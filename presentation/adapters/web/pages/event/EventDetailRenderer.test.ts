@@ -33,7 +33,7 @@ function makeRenderer() {
 }
 
 describe('EventDetailRenderer draft name editing interactions', () => {
-    beforeEach(() => {
+  beforeEach(() => {
     document.body.innerHTML = '<div data-match-player="p1" data-match-bout="2" data-match-table="5"><a>张三</a></div>';
   });
 
@@ -65,7 +65,7 @@ describe('EventDetailRenderer draft name editing interactions', () => {
   it('opens the same edit prompt after a touch long press', async () => {
     const { renderer, onEditMatchPlayer } = makeRenderer();
     await renderer.initialize();
-    prompt = vi.spyOn(window, 'prompt').mockReturnValue('张三丰');
+    const prompt = vi.spyOn(window, 'prompt').mockReturnValue('张三丰');
     renderer.setMatchEditingEnabled(true);
     vi.useFakeTimers();
 
