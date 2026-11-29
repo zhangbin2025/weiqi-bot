@@ -368,11 +368,11 @@ export class EventDetailRenderer {
         this.longPressTimer = undefined;
         this.suppressNextContextMenu = true;
         this.suppressNextPlayerClick = true;
+        this.promptMatchPlayerEdit(target);
         window.setTimeout(() => {
           this.suppressNextContextMenu = false;
           this.suppressNextPlayerClick = false;
         }, 1000);
-        this.promptMatchPlayerEdit(target);
       }, 600);
     }, { signal: controller.signal });
 
