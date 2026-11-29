@@ -9,6 +9,7 @@
  */
 import type { ICard, IInput, IButton, ITabs, IPanel, ISelect, IToast, IAdapterFactory } from '../../../../core/interfaces';
 import type { IEventFormatter } from './IEventFormatter';
+import type { EventDraft } from '../../../../../services/event/EventDraft';
 import type { EventHistoryEntry } from '../../../../../application/event';
 import type { Event } from '../../../../../services/event/types';
 import type { PdfEvent } from '../../../../../services/event/PdfEventTypes';
@@ -43,6 +44,7 @@ export interface EventRendererCallbacks {
   onClearHistory: () => void;
   onViewHistory: (id: string) => void;
   onImportFiles: (files: File[]) => void;
+  onConfirmDraft: () => void;
 }
 
 export class EventRenderer {
@@ -150,6 +152,32 @@ export class EventRenderer {
     });
     document.body.appendChild(input);
     this.fileInput = input;
+  }
+
+  /** 展示 LLM 识别的赛事草稿；最终写库必须由用户显式确认。 */
+  renderDraftPreview(draft: EventDraft): void {
+    const rows = draft.matches.map((match) =>
+      `<tr><td>${match.table}</td><td>${esc(match.p1Name)}</td><td>${match.pdfScores[match.p1Name] ?? 0}</td><td>${esc(match.p2Name || '轮空')}</td><td>${match.p2Name ? (draft.pdfScores[match.p2Name] ?? 0) : 0}</td></tr>`,
+    ).join('');
+    this.importCard.setContent(`
+      <div class="event-draft-preview">
+        <h3>赛事对阵表预览</h3>
+        <p><strong>${esc(draft.title)}</strong> · ${esc(draft.groupName)} · 第 ${draft.round} 轮</p>
+        <p>共 ${draft.matches.length} 场。积分为截至本轮的累计积分，请核对姓名、台次和分数。</p>
+        <div style="overflow-x:auto">
+          <table style="width:100%;border-collapse:collapse">
+            <thead><tr><th>台次</th><th>黑方</th><th>积分</th><th>白方</th><th>积分</th></tr></thead>
+            <tbody>${rows}</tbody>
+          </table>
+        </div>
+        <button type="button" id="confirm-event-draft" class="btn btn-primary">确认导入</button>
+      </div>
+    `);
+    this.importCard.render();
+    setTimeout(() => {
+      document.getElementById('confirm-event-draft')?.addEventListener('click', () => this.cb.onConfirmDraft());
+    }, 0);
+    this.showTab('import');
   }
 
   /** 导入面板：空闲态 */
