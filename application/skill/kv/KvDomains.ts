@@ -24,7 +24,7 @@
  */
 
 import type { KvDomainDescriptor, KvCapability } from './KvTypes';
-import { LocalStorageKvDriver, IndexedDbKvDriver } from './KvDrivers';
+import { LocalStorageKvDriver, IndexedDbKvDriver, TtlCacheKvDriver } from './KvDrivers';
 import { CONTEXT_LIMITS } from '@application/chat/ConversationPrompt';
 
 /** 域名的合法形状：模型只能给这个名字，不能给物理键 / namespace / dbName */
@@ -48,6 +48,7 @@ export const KV_DOMAIN_NAME_RE = /^[a-z][a-z0-9_]*$/;
  */
 export function createDefaultKvDomains(): KvDomainDescriptor[] {
   const local = new LocalStorageKvDriver('weiqi-bot-kv', 'localStorage:weiqi-bot-kv');
+  const handoffTtlMs = 7 * 24 * 60 * 60 * 1000;
   return [
     {
       name: 'prefs',
@@ -65,6 +66,17 @@ export function createDefaultKvDomains(): KvDomainDescriptor[] {
       visibility: 'opaque',
       writableBy: 'host',
       physicalPrefix: 'skill.kv.secrets.',
+    },
+    {
+      name: 'handoffs',
+      summary: '当前聊天会话交给宿主页面消费的临时结构化数据；按会话隔离，七天后自动过期。',
+      driver: new TtlCacheKvDriver('weiqi-bot-skill-handoffs', handoffTtlMs),
+      visibility: 'readable',
+      writableBy: 'model',
+      physicalPrefix: 'skill.kv.handoffs.',
+      sessionScoped: true,
+      ttlMs: handoffTtlMs,
+      limits: { maxEntries: 100 },
     },
     {
       name: 'checkpoints',
