@@ -82,10 +82,10 @@ export class HtmlEventFormatter implements IEventFormatter {
     const bkSh = bkS !== undefined ? `<div style="font-size:0.75em;color:${tokens.colors.textHint};">积分:${bkS}</div>` : '';
     const whSh = whS !== undefined ? `<div style="font-size:0.75em;color:${tokens.colors.textHint};">积分:${whS}</div>` : '';
     const black = match.p1Name
-      ? `<div data-match-player="p1" data-match-bout="${match.bout}" data-match-table="${match.table}" data-player-name="${esc(match.p1Name)}" style="font-weight:500;touch-action:manipulation;user-select:none;">${bl}</div>`
+      ? `<div data-match-player="p1" data-match-bout="${match.bout}" data-match-table="${match.table}" style="font-weight:500;touch-action:manipulation;user-select:none;">${bl}</div>`
       : `<div style="font-weight:500;">${bl}</div>`;
     const white = match.p2Name
-      ? `<div data-match-player="p2" data-match-bout="${match.bout}" data-match-table="${match.table}" data-player-name="${esc(match.p2Name)}" style="font-weight:500;touch-action:manipulation;user-select:none;">${wl}</div>`
+      ? `<div data-match-player="p2" data-match-bout="${match.bout}" data-match-table="${match.table}" style="font-weight:500;touch-action:manipulation;user-select:none;">${wl}</div>`
       : `<div style="font-weight:500;">${wl}</div>`;
     return `<div style="${S.card}" data-match="${esc(bkRaw)}|${esc(whRaw)}"><div style="color:${tokens.colors.primary};font-weight:600;margin-bottom:${tokens.spacing.xs}px;font-size:0.9em;">台号 ${match.table}</div><div style="display:flex;align-items:center;justify-content:space-between;"><div style="text-align:center;flex:1;"><div style="font-size:0.8em;">⚫</div>${black}${bkSh}</div><div style="color:${tokens.colors.textHint};padding:0 ${tokens.spacing.xs}px;font-size:0.9em;">VS ${r}</div><div style="text-align:center;flex:1;"><div style="font-size:0.8em;">⚪</div>${white}${whSh}</div></div></div>`;
   }
