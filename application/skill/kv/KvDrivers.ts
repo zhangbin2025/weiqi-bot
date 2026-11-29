@@ -22,6 +22,7 @@
 
 import { LocalStorageAdapter } from '@infrastructure/storage/adapters/web/LocalStorageAdapter';
 import { IndexedDBAdapter } from '@infrastructure/storage/adapters/web/IndexedDBAdapter';
+import { LocalStorageCacheAdapter } from '@infrastructure/storage/adapters/web/LocalStorageCacheAdapter';
 import type {
   KvDriver, KvCapability, KvStoredValue, KvEntryMeta, KvArgs, KvOutcome,
 } from './KvTypes';
@@ -233,3 +234,61 @@ function parseStored(raw: unknown): KvStoredValue | null {
 function toStored(doc: KvDoc): KvStoredValue | null {
   return parseStored({ value: doc.value, updatedAt: doc.updatedAt, size: doc.size });
 }
+
+/**
+ * TTL 缓存驱动：复用 infrastructure 的 ICacheStorageAdapter，不重复实现过期机制。
+ * initialize 时清理过期项；每次 get 也由底层 adapter 校验 TTL。
+ */
+export class TtlCacheKvDriver implements KvDriver {
+  readonly id: string;
+  readonly capabilities: ReadonlySet<KvCapability> = BASE_KV_CAPABILITIES;
+  private readonly adapter: LocalStorageCacheAdapter;
+  private init: Promise<void> | null = null;
+
+  constructor(namespace: string, private readonly ttlMs: number, id?: string) {
+    this.adapter = new LocalStorageCacheAdapter(namespace);
+    this.id = id ?? `localStorage-cache:${namespace}`;
+  }
+
+  initialize(): Promise<void> {
+    if (!this.init) {
+      this.init = (async () => {
+        await this.adapter.initialize();
+        await this.adapter.cleanup();
+      })().catch((error: unknown) => {
+        this.init = null;
+        throw error;
+      });
+    }
+    return this.init;
+  }
+
+  async get(key: string): Promise<KvStoredValue | null> {
+    await this.initialize();
+    const raw = await this.adapter.get<unknown>(key);
+    return parseStored(raw);
+  }
+
+  async set(key: string, entry: KvStoredValue): Promise<void> {
+    await this.initialize();
+    await this.adapter.set(key, entry, this.ttlMs);
+  }
+
+  async remove(key: string): Promise<void> {
+    await this.initialize();
+    await this.adapter.delete(key);
+  }
+
+  async list(prefix: string): Promise<KvEntryMeta[]> {
+    await this.initialize();
+    const keys = await this.adapter.keys();
+    const out: KvEntryMeta[] = [];
+    for (const key of keys) {
+      if (!key.startsWith(prefix)) continue;
+      const entry = await this.get(key);
+      if (entry) out.push({ key, size: entry.size, updatedAt: entry.updatedAt });
+    }
+    return out;
+  }
+}
+
