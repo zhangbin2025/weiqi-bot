@@ -400,7 +400,7 @@ export class ChatHistoryManager {
    * 删除会话
    */
   async deleteSession(sessionId: string): Promise<void> {
-    await this.onSessionClear?.(sessionId);
+    await this.clearSessionHandoffs(sessionId);
     const favorite = await this.favoriteService.getFavorite(this.category, sessionId);
     if (favorite) {
       await this.favoriteService.removeFavorite(favorite.id);
