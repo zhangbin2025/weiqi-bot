@@ -31,7 +31,7 @@ import { CONTEXT_LIMITS } from '@application/chat/ConversationPrompt';
 export const KV_DOMAIN_NAME_RE = /^[a-z][a-z0-9_]*$/;
 
 /**
- * 默认域清单。这里只放「框架自带、与具体业务无关」的三类：
+ * 默认域清单。这里只放「框架自带、与具体业务无关」的通用域：
  * - prefs      ：使用偏好（自选股、默认分类、回复风格…），模型可读写
  * - secrets    ：敏感数据（API key / token / 任何不该进上下文的东西），宿主独占写、模型不可读
  * - checkpoints：长会话 compact 摘要 / 任务状态，大对象走 IndexedDB，**宿主独占写、模型只读**
@@ -75,7 +75,6 @@ export function createDefaultKvDomains(): KvDomainDescriptor[] {
       writableBy: 'model',
       physicalPrefix: 'skill.kv.handoffs.',
       sessionScoped: true,
-      ttlMs: handoffTtlMs,
       limits: { maxEntries: 100 },
     },
     {
