@@ -243,7 +243,6 @@ export class EventDetailPage implements IPage {
         'round-not-editable': '当前轮次不允许修改',
         'match-not-found': '找不到对应台次，请刷新后重试',
         'player-not-found': '无法识别该选手，请刷新后重试',
-        'duplicate-name': '该姓名已被其他选手使用',
       };
       this.renderer.toast.error(messages[result.reason]);
       return;
