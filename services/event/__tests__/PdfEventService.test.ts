@@ -2,7 +2,7 @@
  * @vitest-environment jsdom
  */
 import 'fake-indexeddb/auto';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PdfEventService } from '../PdfEventService';
 import type { Match } from '../types';
 
@@ -15,7 +15,10 @@ const makeMatch = (): Match => ({
 describe('PdfEventService draft source and persistence', () => {
   let service: PdfEventService;
 
+  let nextId = 0;
+
   beforeEach(async () => {
+    vi.stubGlobal('crypto', { randomUUID: () => `test-id-${++nextId}` });
     service = new PdfEventService();
     await service.init();
     await service.clearAll();
@@ -23,6 +26,7 @@ describe('PdfEventService draft source and persistence', () => {
 
   afterEach(async () => {
     await service.clearAll();
+    vi.unstubAllGlobals();
   });
 
   it('keeps the existing importRound signature read-only by default', async () => {
