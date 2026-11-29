@@ -45,8 +45,7 @@ export function renameDraftPlayer(
       if (match.p2Name === newName && match.p2Id !== playerId) {
         return { ok: false, reason: 'duplicate-name' };
       }
-      if (Object.prototype.hasOwnProperty.call(round.pdfScores, newName)
-        && Object.prototype.hasOwnProperty.call(round.pdfScores, oldName)) {
+      if (Object.prototype.hasOwnProperty.call(round.pdfScores, newName)) {
         return { ok: false, reason: 'duplicate-name' };
       }
     }
