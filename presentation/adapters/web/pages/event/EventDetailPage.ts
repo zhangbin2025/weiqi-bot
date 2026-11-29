@@ -230,9 +230,10 @@ export class EventDetailPage implements IPage {
     side: 'p1' | 'p2',
     nextName: string,
   ): Promise<void> {
-    if (bout !== this.curRound || !this.pdfEvent || !this.selGid || !this.isCurrentDraftRoundEditable()) return;
+    const event = this.pdfEvent;
+    if (bout !== this.curRound || !event || !this.selGid || !this.isCurrentDraftRoundEditable()) return;
     const groupId = this.pdfGroupMap.get(this.selGid);
-    const group = this.pdfEvent.groups.find((item) => item.id === groupId);
+    const group = event.groups.find((item) => item.id === groupId);
     if (!group) return;
 
     const result = renameDraftPlayer(group, bout, table, side, nextName);
@@ -250,18 +251,22 @@ export class EventDetailPage implements IPage {
     if (result.group === group) return;
 
     const previousRounds = group.rounds;
-    const previousUpdatedAt = this.pdfEvent.updatedAt;
+    const previousUpdatedAt = event.updatedAt;
     group.rounds = result.group.rounds;
     try {
-      await this.pdfService.saveEvent(this.pdfEvent);
+      await this.pdfService.saveEvent(event);
     } catch (error) {
       // 持久化失败时恢复原始轮次引用和更新时间，避免内存状态领先于数据库。
       group.rounds = previousRounds;
-      this.pdfEvent.updatedAt = previousUpdatedAt;
+      event.updatedAt = previousUpdatedAt;
       console.error('保存草稿选手姓名失败', error as Error);
       this.renderer.toast.error('保存失败，请重试');
       return;
     }
+
+    // 用户可能在持久化期间切换了赛事、分组或轮次；只更新仍对应的当前视图。
+    if (this.pdfEvent !== event || this.curRound !== bout || this.selGid === undefined
+      || this.pdfGroupMap.get(this.selGid) !== groupId) return;
 
     const currentRound = this.curRound;
     const allMatches = group.rounds.flatMap((item) => item.matches);
