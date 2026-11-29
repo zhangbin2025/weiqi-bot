@@ -490,12 +490,14 @@ export class EventDetailPage implements IPage {
   }
 
   private renderContent(): void {
+    this.renderer.setMatchEditingEnabled(
+      this.curTab === 'matches' && this.isCurrentDraftRoundEditable(),
+    );
     if (this.curTab === 'ranking' && this.rankData) {
       this.renderer.renderRanking(this.rankData);
     } else if (this.curTab === 'matches' && this.matchData) {
       this.renderer.renderRoundNav(this.curRound, this.totRounds);
       const roundMatches = this.filterMatchesByRound(this.matchData, this.curRound);
-      this.renderer.setMatchEditingEnabled(this.isCurrentDraftRoundEditable());
       this.renderer.renderMatches(roundMatches, this.buildScoreMap(this.curRound));
     } else if (this.curTab === 'players' && this.playerData) {
       this.renderer.renderPlayers(this.playerData);
@@ -506,10 +508,12 @@ export class EventDetailPage implements IPage {
 
   private async loadRound(): Promise<void> {
     if (!this.selGid) return;
+    this.renderer.setMatchEditingEnabled(
+      this.curTab === 'matches' && this.isCurrentDraftRoundEditable(),
+    );
     if (this.source === 'pdf') {
       // PDF 模式：对阵数据已在内存中，按轮次过滤后显示
       this.renderer.renderRoundNav(this.curRound, this.totRounds);
-      this.renderer.setMatchEditingEnabled(this.isCurrentDraftRoundEditable());
       if (this.matchData) {
         const roundMatches = this.filterMatchesByRound(this.matchData, this.curRound);
         this.renderer.renderMatches(roundMatches, this.buildScoreMap(this.curRound));
