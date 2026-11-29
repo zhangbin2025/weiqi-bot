@@ -22,6 +22,9 @@
  *   info  -> 元信息（字符数 / 行数 / 状态 / 类型）
  *   slice -> 按字符区间读，对标 dd/sed -n；offset 可翻页
  *   grep  -> 逐行正则匹配 + 前后上下文行，对标 grep -n / -A / -B / -c
+ *   match -> 对全文做 global 正则匹配，只回捕获组子串（不回整行），
+ *            对齐宿主 regex.extract 的 group / unique 语义；skip/limit 翻页
+ *            —— 单行压缩 HTML 里抽图片 URL 不必再 grep 整行 + slice 多次往返
  */
 
 import type { ModelToolDefinition } from '../model/IModelGateway';
@@ -36,8 +39,11 @@ export const WEB_CACHE_READ_TOOL: ModelToolDefinition = {
     '读取 web_fetch 已缓存的完整正文。web_fetch 的观察只含一小段预览，' +
     '未显示的部分必须用它读，绝不能凭预览猜测或编造。' +
     'url 填 web_fetch 观察里给出的那个绝对 URL（缓存按 URL 索引）。' +
-    '三种 mode：info 看总字符数/行数；slice 按字符区间分页（不给 length 时自动按上下文上限推导）；' +
-    'grep 用正则逐行查找，可带 before/after 上下文行、skip/limit 翻页、count 只回计数。' +
+    '四种 mode：info 看总字符数/行数；slice 按字符区间分页（不给 length 时自动按上下文上限推导）；' +
+    'grep 用正则逐行查找，可带 before/after 上下文行、skip/limit 翻页、count 只回计数；' +
+    'match 用带捕获组的正则对全文 global 匹配，只回捕获到的子串（一行一个、不回整行），' +
+    '可用 group 选捕获组、unique 去重、skip/limit 翻页、count 只回计数——压缩成单行的 HTML' +
+    '里抽图片 URL 用它一次拿清单，不用 grep 出整行再 slice。' +
     '每次返回都控制在单条观察上限内，读不完就按提示继续翻页。',
   parameters: {
     type: 'object',
@@ -48,8 +54,8 @@ export const WEB_CACHE_READ_TOOL: ModelToolDefinition = {
       },
       mode: {
         type: 'string',
-        enum: ['info', 'slice', 'grep'],
-        description: 'info=元信息 / slice=字符区间分页 / grep=逐行正则查找',
+        enum: ['info', 'slice', 'grep', 'match'],
+        description: 'info=元信息 / slice=字符区间分页 / grep=逐行正则查找 / match=只回捕获组子串',
       },
       offset: {
         type: 'integer', minimum: 0,
@@ -61,11 +67,11 @@ export const WEB_CACHE_READ_TOOL: ModelToolDefinition = {
       },
       pattern: {
         type: 'string',
-        description: 'grep 的正则字符串；语法受当前 JS 引擎 RegExp 限制',
+        description: 'grep / match 的正则字符串；语法受当前 JS 引擎 RegExp 限制',
       },
       flags: {
         type: 'string',
-        description: 'grep 的正则标志，只允许 i/m/s/u；不允许 g/y（lastIndex 状态会让结果不确定）',
+        description: 'grep / match 的正则标志，只允许 i/m/s/u；不允许 g/y（match 内部自加 g，模型不必也不能传）',
       },
       before: {
         type: 'integer', minimum: 0,
@@ -77,15 +83,23 @@ export const WEB_CACHE_READ_TOOL: ModelToolDefinition = {
       },
       skip: {
         type: 'integer', minimum: 0,
-        description: 'grep 跳过前 N 条命中，用于翻页；不传为 0',
+        description: 'grep 跳过前 N 条命中行 / match 跳过前 N 个捕获组结果，用于翻页；不传为 0',
       },
       limit: {
         type: 'integer', minimum: 1,
-        description: 'grep 最多回多少条命中；不传则按输出字符上限能装多少回多少',
+        description: 'grep 最多回多少条命中行 / match 最多回多少个捕获组结果；不传则按输出字符上限能装多少回多少',
       },
       count: {
         type: 'boolean',
-        description: 'grep 为 true 时只回命中行数，不回行内容',
+        description: 'grep 为 true 时只回命中行数 / match 为 true 时只回捕获组结果数，不回内容',
+      },
+      group: {
+        type: 'integer', minimum: 0,
+        description: 'match 专用：取第几个捕获组（0=整段匹配）；不传为 0，与宿主 regex.extract 同口径',
+      },
+      unique: {
+        type: 'boolean',
+        description: 'match 专用：为 true 时按捕获到的子串去重（保持首次出现顺序），与 regex.extract 同口径',
       },
     },
     required: ['url', 'mode'],
@@ -304,6 +318,88 @@ function doGrep(
   };
 }
 
+/**
+ * match：对缓存全文做 global 正则匹配，只回捕获组子串（一行一个、不回整行）。
+ * 语义对齐宿主 regex.extract：group 选捕获组、unique 去重、空匹配按 code point 推进
+ * （压缩成单行的长 HTML 不会死循环）。翻页 / 预算沿用 doGrep 同款口径：
+ * 整条观察严格 ≤ BUDGET，装不下就按实际显示条数给出续读 skip，不静默丢数据。
+ */
+function doMatch(
+  entry: CachedWebResource,
+  opts: {
+    pattern: string; flags: string; group: number; unique: boolean;
+    skip: number; limit?: number; count: boolean;
+  },
+): ReadResult {
+  const head = header(entry, splitLines(entry.text).lines.length);
+  let re: RegExp;
+  try {
+    // extract 内部自加 g；y 仍禁止（sticky 会让匹配位置依赖 lastIndex 状态）
+    re = new RegExp(opts.pattern, opts.flags.includes('g') ? opts.flags : opts.flags + 'g');
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error);
+    return fail(`pattern 不是合法正则：${reason}`);
+  }
+  const values: string[] = [];
+  const seen = new Set<string>();
+  let hit: RegExpExecArray | null;
+  while ((hit = re.exec(entry.text)) !== null) {
+    const value = hit[opts.group] ?? '';
+    if (!opts.unique || !seen.has(value)) {
+      seen.add(value);
+      values.push(value);
+    }
+    // 空匹配推进：与 regexCore.executeRegex('extract') 逐字同款，避免零宽匹配死循环
+    if (hit[0] === '') {
+      if (re.lastIndex >= entry.text.length) break;
+      const cp = entry.text.codePointAt(re.lastIndex) ?? 0;
+      re.lastIndex += cp > 0xffff ? 2 : 1;
+    }
+  }
+  if (opts.count) {
+    return {
+      observation: head + `match /${opts.pattern}/ 共 ${values.length} 个捕获组结果`,
+      ok: true,
+      detail: `match 命中 ${values.length} 个`,
+    };
+  }
+  // skip / limit 只作用于「已抽出的结果」，与 grep 翻页口径一致
+  const total = values.length;
+  const page = values.slice(opts.skip, opts.limit === undefined ? undefined : opts.skip + opts.limit);
+  const foot = (shown: number): string => {
+    const remaining = total - opts.skip - shown;
+    if (shown === 0 && page.length > 0) {
+      return `\n[没有任何一条结果能装进单条观察：请把 limit 调小或把 pattern 收窄]`;
+    }
+    return `\n[已显示 ${shown} 条，共 ${total} 条；`
+      + (remaining > 0 ? `还有 ${remaining} 条，请把 skip 设为 ${opts.skip + shown} 继续读]` : '已到末尾]');
+  };
+  // 与 doGrep 同款：先按 shown 的最大可能取值算尾部预算，保证任何一步都不越界
+  let footBudget = 0;
+  for (let n = 0; n <= page.length; n++) footBudget = Math.max(footBudget, foot(n).length);
+  const pieces: string[] = [];
+  let used = head.length + footBudget;
+  let shown = 0;
+  for (const value of page) {
+    const line = `${value}\n`;
+    if (used + line.length > BUDGET - footBudget) break;
+    pieces.push(line);
+    used += line.length;
+    shown++;
+  }
+  const observation = head + pieces.join('') + foot(shown);
+  const noRoom = shown === 0 && page.length > 0;
+  return {
+    observation: observation.length > BUDGET
+      ? (head.length >= BUDGET ? head.slice(0, BUDGET) : head + pieces.join('').slice(0, Math.max(0, BUDGET - head.length - footBudget)) + foot(shown))
+      : observation,
+    ok: !noRoom,
+    detail: noRoom
+      ? 'match 结果放不进单条观察，请调小 limit 或收窄 pattern'
+      : `match 命中 ${total} 个，显示 ${shown} 条`,
+  };
+}
+
 /** 读取工具执行器：失败一律变成观察，不抛给 loop */
 export function executeWebCacheRead(
   args: Record<string, unknown>,
@@ -321,8 +417,8 @@ function readImpl(
   const url = args['url'];
   const mode = args['mode'];
   if (typeof url !== 'string' || !url.trim()) return fail('缺少 url（填 web_fetch 观察里的绝对 URL）');
-  if (mode !== 'info' && mode !== 'slice' && mode !== 'grep') {
-    return fail('mode 必须是 info / slice / grep 之一');
+  if (mode !== 'info' && mode !== 'slice' && mode !== 'grep' && mode !== 'match') {
+    return fail('mode 必须是 info / slice / grep / match 之一');
   }
   // 与 validateWebFetchUrl 同口径规范化：URL 构造器会把 https://example.com 补成
   // https://example.com/，而缓存键是规范化后的 URL。模型照抄观察里的 URL 本就一致，
@@ -346,7 +442,7 @@ function readImpl(
     return {
       observation: header(entry, lines.length)
         + `缓存中共有 ${cache.keys().length} 份资源；`
-        + `用 mode=slice 按字符分页，或 mode=grep 按正则查找。`,
+        + `用 mode=slice 按字符分页，mode=grep 按行查找，或 mode=match 只取捕获组子串。`,
       ok: true,
       detail: `info ${entry.text.length} 字符 / ${lines.length} 行`,
     };
@@ -360,9 +456,11 @@ function readImpl(
     return doSlice(entry, offset, length);
   }
 
-  // grep
+  // grep / match 共用：正则、标志与翻页参数校验
   const pattern = args['pattern'];
-  if (typeof pattern !== 'string' || pattern === '') return fail('grep 需要非空 pattern（正则字符串）');
+  if (typeof pattern !== 'string' || pattern === '') {
+    return fail(`${mode} 需要非空 pattern（正则字符串）`);
+  }
   const flags = args['flags'] === undefined ? '' : args['flags'];
   if (typeof flags !== 'string' || /[^imsu]/.test(flags)) {
     return fail('flags 只允许 i/m/s/u，且不允许 g/y');
@@ -380,6 +478,24 @@ function readImpl(
   }
   const count = args['count'];
   if (count !== undefined && typeof count !== 'boolean') return fail('count 必须是布尔值');
+
+  if (mode === 'match') {
+    const group = args['group'] === undefined ? 0 : args['group'];
+    if (!isNonNegInt(group)) return fail('group 必须是非负整数');
+    const unique = args['unique'];
+    if (unique !== undefined && typeof unique !== 'boolean') return fail('unique 必须是布尔值');
+    return doMatch(entry, {
+      pattern,
+      flags,
+      group,
+      unique: unique === true,
+      skip: (args['skip'] as number | undefined) ?? 0,
+      ...(args['limit'] !== undefined ? { limit: args['limit'] as number } : {}),
+      count: count === true,
+    });
+  }
+
+  // grep
   return doGrep(entry, {
     pattern,
     flags,
