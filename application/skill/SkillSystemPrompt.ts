@@ -6,12 +6,16 @@
  * active 为空时原样返回 base —— 零额外 token，闲聊完全不受影响。
  *
  * 2026-11-23 收窄（LLM 不再碰业务数据 / token 最小化）：
- * 带 `workflow` 的配方**不进这里**。它的可选路由词已在路由目录那一行
+ * 带 `workflow` 的配方**默认不进这里**。它的可选路由词已在路由目录那一行
  * `- id | name | 可选路由词（若配方提供）`（SkillRouter.renderCatalog），填参契约已在
  * `run_workflow` 工具定义的 `skillId` enum + inputs 描述（WorkflowTool.buildWorkflowTool），
  * 结果走宿主旁路、成功观察只回「完成 + 句柄」——模型一轮只做一次决策，
- * 不需要整段 summary + prompt + SKILL_FOOTER 说明书。散文配方命中路径原样保留，
- * 不写兼容桥；本轮 active 全是 workflow 配方时逐字返回 base。
+ * 不需要整段 summary + prompt + SKILL_FOOTER 说明书。散文配方命中路径原样保留。
+ *
+ * 2026-11-29 第 ③ 步：显式 opt-in 例外。复杂技能要在同一轮散文 ToolLoop 里
+ * 既跑确定性 workflow（省 token）又用多模态 / 语言分析工具，需要编排指令进 system；
+ * 这类配方显式写 `workflowPromptInChat: true`，其 prompt 才随散文块一起注入。
+ * 不写该字段的存量 workflow 配方逐字保持收窄行为，零回归；不靠字段存在与否推断。
  */
 
 import type { SkillRecipe } from '@application/skill/SkillTypes';
@@ -48,12 +52,14 @@ function renderSkill(skill: SkillRecipe): string {
 }
 
 /**
- * 生成追加了**散文技能**说明的 system prompt。
- * 空 active / active 全是 workflow 配方 → 返回 base 本身（不拼接、不追加空行）。
- * 路由目录与 workflow 工具定义已经承载了 workflow 配方所需的全部路由词 / 填参信息。
+ * 生成追加了技能说明的 system prompt。
+ * 空 active / active 全是「未 opt-in 的 workflow 配方」→ 返回 base 本身（不拼接、不追加空行）。
+ * 散文配方与显式 `workflowPromptInChat:true` 的 workflow 配方一样按 renderSkill 渲染；
+ * 后者只是让模型拿到编排指令，run_workflow / workflow_result_read 仍由 ChatUseCase 并列挂载。
  */
 export function buildSkillSystemPrompt(base: string, active: readonly SkillRecipe[]): string {
-  const prose = active.filter((s) => s.workflow === undefined);
+  const prose = active.filter((s) =>
+    s.workflow === undefined || s.workflowPromptInChat === true);
   if (prose.length === 0) return base;
   const lines = ['本轮可用技能：', ...prose.map(renderSkill), SKILL_FOOTER];
   return `${base}\n\n${lines.join('\n')}`;

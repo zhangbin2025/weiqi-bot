@@ -138,6 +138,22 @@ function readReturnToLLM(raw: Record<string, unknown>): FieldResult<boolean | un
 }
 
 /**
+ * 可选 workflowPromptInChat：若给必须是 boolean；缺省 = undefined（默认 false，
+ * 老 workflow 配方逐字零回归）。与 readReturnToLLM 同口径，不直塞 undefined。
+ * 只有显式 true 才让 workflow 配方的 prompt 进 chat system；用途见 SkillTypes 字段注释。
+ */
+function readWorkflowPromptInChat(
+  raw: Record<string, unknown>,
+): FieldResult<boolean | undefined> {
+  const value = raw['workflowPromptInChat'];
+  if (value === undefined) return { ok: true, value: undefined };
+  if (typeof value !== 'boolean') {
+    return { ok: false, reason: '字段「workflowPromptInChat」若给必须是 boolean' };
+  }
+  return { ok: true, value };
+}
+
+/**
  * 可选 llmProjection（B3）：returnToLLM:true 时声明哪些 yield 顶层段进 LLM 视图。
  * 对象 / 非数组 / keep 为非空字符串数组、每项 trim 后非空，逐字保留原顺序与值
  * （不去重、不 trim 改写声明本身）；非法按既有字段风格抛中文错误。
@@ -674,6 +690,8 @@ export function parseSkillRecipe(
   if (!wf.ok) return wf;
   const returnToLLM = readReturnToLLM(raw);
   if (!returnToLLM.ok) return returnToLLM;
+  const workflowPromptInChat = readWorkflowPromptInChat(raw);
+  if (!workflowPromptInChat.ok) return workflowPromptInChat;
   const llmProjection = readLlmProjection(raw);
   if (!llmProjection.ok) return llmProjection;
 
@@ -691,6 +709,8 @@ export function parseSkillRecipe(
     ...(wf.value.workflow !== undefined ? { workflow: wf.value.workflow } : {}),
     ...(wf.value.inputs !== undefined ? { inputs: wf.value.inputs } : {}),
     ...(returnToLLM.value !== undefined ? { returnToLLM: returnToLLM.value } : {}),
+    ...(workflowPromptInChat.value !== undefined
+      ? { workflowPromptInChat: workflowPromptInChat.value } : {}),
     ...(llmProjection.value !== undefined ? { llmProjection: llmProjection.value } : {}),
     prompt: prompt.value,
   };

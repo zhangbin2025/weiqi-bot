@@ -177,6 +177,15 @@ export interface SkillRecipe {
    * 由 parseSkillRecipe 在安装期做静态校验；primitives 可置空。
    */
   workflow?: WorkflowSpec;
+  /**
+   * 可选，缺省 false。仅带 workflow 的配方有意义：显式为 true 时，这条配方的
+   * prompt 也注入 chat 的 system（buildSkillSystemPrompt），让模型在同一轮散文 ToolLoop
+   * 里既能调用 run_workflow 跑确定性 DAG、又能用散文编排里的多模态/语言分析工具。
+   * 不写 = 逐字保持 2026-11-23 收窄行为（workflow 配方只进路由目录 + run_workflow 定义，
+   * 整段 prompt 不进 system），老配方零回归。显式 opt-in 而非推断，避免存量 workflow
+   * 配方突然多出整段说明书、把省下的 token 又吃回去。出处：用户 2026-11-29 三步走第 ③ 步。
+   */
+  workflowPromptInChat?: boolean;
   /** 可选：模型在 yield 边界填空的参数契约；与 workflow 配套，runner 合并时消费。 */
   inputs?: WorkflowInput[];
   /**

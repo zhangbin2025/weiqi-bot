@@ -279,7 +279,8 @@ function buildSystemSuffix(primitives: ReadonlyMap<string, SkillPrimitive>): str
       + '配方要同时在 prompt 里授权模型据数据做分析、别复述原始 JSON、截断时只据可见部分、不编造。',
     'llmProjection 可选（{ keep: 非空字符串数组 }）：声明哪些 yield 顶层段进 LLM 视图，'
       + '缺省 = B2 全量；仅带 workflow 且 returnToLLM:true 有意义，出处见该技能 README。',
-    'workflow 配方仍要写 summary / prompt（prompt 只是展示说明，不进 model system）；'
+    'workflow 配方仍要写 summary / prompt（默认只是展示说明，不进 model system；'
+      + '仅显式写 workflowPromptInChat:true 时 prompt 才进 chat system，用于「散文编排 + run_workflow」混合技能）；'
       + 'name 可省略，宿主自动命名「技能N」。',
     'call 不校验静态白名单：运行时由宿主 OperatorRegistry 按名精确查表，未注册会结构化报「未注册算子」。'
       + '写之前先看下面清单，别编造算子名。',
