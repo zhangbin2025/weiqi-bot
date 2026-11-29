@@ -43,7 +43,7 @@ import {
 } from '../../../../../application/chat/BrowserCapture';
 import { AppSnifferProvider } from '../../../../../infrastructure/network/adapters/app/AppSnifferProvider';
 import { loadWebProxyOverride } from '../../../../../infrastructure/config/WebProxyOverride';
-import { createKvKit } from '../../../../../application/skill/kv/KvKit';
+import { getKvKit } from '../../../../../application/skill/kv/KvKit';
 import { ConversationCompactor } from '../../../../../application/chat/ConversationCompactor';
 import type { KvKit } from '../../../../../application/skill/kv/KvKit';
 import { collectSecretSpecs } from '../../../../../application/skill/SecretSpec';
