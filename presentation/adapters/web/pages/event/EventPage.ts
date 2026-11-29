@@ -166,7 +166,7 @@ export class EventPage implements IPage {
         p2Id: idFor(match.p2Name),
       }));
       await this.pdfService.importRound(
-        draft.title, draft.groupName, draft.round, matches, draft.pdfScores,
+        draft.title, draft.groupName, draft.round, matches, draft.pdfScores, 'draft',
       );
       const event = await this.pdfService.findEvent(draft.title);
       const importedGroup = event?.groups.find((item) => item.name === draft.groupName);
