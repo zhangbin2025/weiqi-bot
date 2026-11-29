@@ -74,6 +74,22 @@ describe('renameDraftPlayer', () => {
     });
   });
 
+  it('treats legacy rounds without a source marker as read-only', () => {
+    const group = makeGroup();
+    delete group.rounds[0]!.source;
+    expect(renameDraftPlayer(group, 1, 1, 'p1', '新名字')).toEqual({
+      ok: false, reason: 'round-not-editable',
+    });
+  });
+
+  it('rejects a conflicting score snapshot key even if no match currently has that name', () => {
+    const group = makeGroup();
+    group.rounds[1]!.pdfScores['新名字'] = 9;
+    expect(renameDraftPlayer(group, 1, 1, 'p1', '新名字')).toEqual({
+      ok: false, reason: 'duplicate-name',
+    });
+  });
+
   it('rejects a name already owned by a different player ID', () => {
     const result = renameDraftPlayer(makeGroup(), 1, 1, 'p1', '王五');
     expect(result).toEqual({ ok: false, reason: 'duplicate-name' });
