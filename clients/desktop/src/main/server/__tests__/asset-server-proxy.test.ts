@@ -156,6 +156,39 @@ describe('AssetServer.handleProxy 内部跟随重定向', () => {
     });
   });
 
+  it('浏览器自动 referer 不透传，显式 x-referer 仍生效（对齐线上 Worker 口径）', async () => {
+    const seen: Array<http.IncomingHttpHeaders> = [];
+    handler = (req, res) => {
+      seen.push({ ...req.headers });
+      res.writeHead(200, { 'Content-Type': 'text/plain' });
+      res.end('ok');
+    };
+
+    // 模拟浏览器：只带自动 referer 与标准 user-agent，不带任何 X- 前缀头。
+    const { status } = await requestProxy(`${upstreamBase}/ref`, {
+      referer: 'http://127.0.0.1:8765/assistant/chat.html',
+      'user-agent': 'WeiqiApp/1.0',
+    });
+    expect(status).toBe(200);
+    expect(seen).toHaveLength(1);
+    expect(seen[0]['referer']).toBeUndefined();
+    // UA 回落逻辑完全不动：没有 x-user-agent 时仍用浏览器标准 user-agent。
+    expect(seen[0]['user-agent']).toBe('WeiqiApp/1.0');
+
+    // 请求端显式指定 x-referer 时照常透传。
+    const seen2: Array<http.IncomingHttpHeaders> = [];
+    handler = (req, res) => {
+      seen2.push({ ...req.headers });
+      res.writeHead(200, { 'Content-Type': 'text/plain' });
+      res.end('ok');
+    };
+    await requestProxy(`${upstreamBase}/ref2`, {
+      referer: 'http://127.0.0.1:8765/assistant/chat.html',
+      'x-referer': 'https://mp.weixin.qq.com/',
+    });
+    expect(seen2[0]['referer']).toBe('https://mp.weixin.qq.com/');
+  });
+
   it('自定义头在每一跳都保留（x-user-agent / x-referer / x-cookie / 签名头）', async () => {
     const seen: Array<http.IncomingHttpHeaders> = [];
     handler = (req, res) => {

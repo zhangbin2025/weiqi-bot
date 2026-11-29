@@ -571,7 +571,11 @@ export class AssetServer {
       const userAgent = req.headers['x-user-agent'] || req.headers['user-agent'];
       if (userAgent) headers['User-Agent'] = userAgent as string;
 
-      const referer = req.headers['x-referer'] || req.headers['referer'];
+      // 只认请求端显式指定的 x-referer，不回落浏览器自动携带的 referer。
+      // 与线上 Worker（weiqi-proxy/index.js: PREFIXED_HEADER_MAP）口径一致：
+      // 浏览器访问本地 http://127.0.0.1:8765/... 会自动带一个本地来源 Referer，
+      // 透传给微信图片 CDN 会被判为盗链、回 2090 字节占位图而非真图。
+      const referer = req.headers['x-referer'];
       if (referer) headers['Referer'] = referer as string;
 
       const cookie = req.headers['x-cookie'] || req.headers['cookie'];

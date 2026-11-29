@@ -109,8 +109,9 @@ class ProxyHandler(
                 Logger.d(TAG, "Proxy: User-Agent=${userAgent.take(50)}...")
             }
 
+            // 与线上 Worker 口径一致：只认显式 x-referer，不回落浏览器自动
+            // 携带的本地来源 Referer（透传给微信图片 CDN 会触发防盗链占位图）。
             val referer = session.headers?.get("x-referer")
-                ?: session.headers?.get("referer")
             if (!referer.isNullOrEmpty()) {
                 requestBuilder.header("Referer", referer)
                 Logger.d(TAG, "Proxy: Referer=$referer")
