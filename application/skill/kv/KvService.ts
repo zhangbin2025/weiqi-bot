@@ -204,13 +204,21 @@ export class KvService implements KvServiceLike {
     if (!ser) return fail('value 不是可 JSON 序列化的值', 'value 不可序列化');
     const limited = this.checkLimits(d, ser.size, key);
     if (limited) return limited;
+    const physicalKey = this.physical(d, key);
     if (d.limits?.maxEntries !== undefined) {
-      const metas = await d.driver.list(d.physicalPrefix);
-      if (metas.length >= d.limits.maxEntries && !metas.some((m) => m.key === this.physical(d, key))) {
-        return fail(
-          `域 ${d.name} 条目上限 ${d.limits.maxEntries}，已达上限且不是覆盖已有键，未写入。`,
-          '超出条目上限',
-        );
+      const scopedPrefix = d.sessionScoped
+        ? `${d.physicalPrefix}${this.sessionScope}.`
+        : d.physicalPrefix;
+      try {
+        const metas = await d.driver.list(scopedPrefix);
+        if (metas.length >= d.limits.maxEntries && !metas.some((m) => m.key === physicalKey)) {
+          return fail(
+            `域 ${d.name} 当前会话条目上限 ${d.limits.maxEntries}，已达上限且不是覆盖已有键，未写入。`,
+            '超出当前会话条目上限',
+          );
+        }
+      } catch (e) {
+        return fail(`检查域 ${d.name} 条目数量失败：${errText(e)}`, '检查条目数量失败');
       }
     }
     const entry: KvStoredValue = {
@@ -219,7 +227,7 @@ export class KvService implements KvServiceLike {
       size: ser.size,
     };
     try {
-      await d.driver.set(this.physical(d, key), entry);
+      await d.driver.set(physicalKey, entry);
       // opaque 域模型本来就不能写，这里仍不回显值，口径统一
       const reference = d.sessionScoped ? `${this.sessionScope}.${key}` : key;
       return {
