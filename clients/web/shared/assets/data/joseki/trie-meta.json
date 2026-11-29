@@ -4,9 +4,9 @@
   "total": 99721,
   "subtrees": 60,
   "difficulty": {
-    "easy": 38715,
-    "medium": 46004,
-    "hard": 15041
+    "easy": 38717,
+    "medium": 46006,
+    "hard": 15037
   },
-  "indexSize": 37660
+  "indexSize": 37551
 }
