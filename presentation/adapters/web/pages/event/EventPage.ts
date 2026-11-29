@@ -42,6 +42,7 @@ export class EventPage implements IPage {
   private readonly kvKit = createKvKit();
   private pendingDraftKey: string | undefined;
   private draft: EventDraft | undefined;
+  private draftImporting = false;
 
   // PDF 导入
   private pdfParser = new PdfMatchParser();
@@ -88,6 +89,7 @@ export class EventPage implements IPage {
 
   handleParams(params: PageParams): void {
     if (params['draftKey']) {
+      this.draft = undefined;
       this.pendingDraftKey = params['draftKey'];
       if (this.initialized) void this.loadDraft(params['draftKey']);
     }
@@ -131,7 +133,8 @@ export class EventPage implements IPage {
   /** 用户确认后才写入赛事库；重复确认会覆盖同赛事、同分组、同轮次。 */
   private async confirmDraftImport(): Promise<void> {
     const draft = this.draft;
-    if (!draft) return;
+    if (!draft || this.draftImporting) return;
+    this.draftImporting = true;
     try {
       const existing = await this.pdfService.findEvent(draft.title);
       const group = existing?.groups.find((item) => item.name === draft.groupName);
@@ -175,6 +178,8 @@ export class EventPage implements IPage {
       await this.switchTab('recent');
     } catch (error) {
       this.renderer.toast.error(`导入失败：${error instanceof Error ? error.message : String(error)}`);
+    } finally {
+      this.draftImporting = false;
     }
   }
 
