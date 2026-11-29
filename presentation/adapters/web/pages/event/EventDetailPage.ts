@@ -229,7 +229,7 @@ export class EventDetailPage implements IPage {
     side: 'p1' | 'p2',
     nextName: string,
   ): Promise<void> {
-    if (!this.pdfEvent || !this.selGid || !this.isCurrentDraftRoundEditable()) return;
+    if (bout !== this.curRound || !this.pdfEvent || !this.selGid || !this.isCurrentDraftRoundEditable()) return;
     const groupId = this.pdfGroupMap.get(this.selGid);
     const group = this.pdfEvent.groups.find((item) => item.id === groupId);
     const round = group?.rounds.find((item) => item.round === bout && item.source === 'draft');
