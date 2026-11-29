@@ -2,7 +2,7 @@
  * @vitest-environment jsdom
  */
 import 'fake-indexeddb/auto';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PdfEventService } from '../PdfEventService';
 import type { Match } from '../types';
 
@@ -13,14 +13,16 @@ const makeMatch = (): Match => ({
 });
 
 describe('PdfEventService draft source and persistence', () => {
-  let service: PdfEventService;
-
+  const service = new PdfEventService();
   let nextId = 0;
 
-  beforeEach(async () => {
-    vi.stubGlobal('crypto', { randomUUID: () => `test-id-${++nextId}` });
-    service = new PdfEventService();
+  beforeAll(async () => {
     await service.init();
+  });
+
+  beforeEach(async () => {
+    nextId = 0;
+    vi.stubGlobal('crypto', { randomUUID: () => `test-id-${++nextId}` });
     await service.clearAll();
   });
 
