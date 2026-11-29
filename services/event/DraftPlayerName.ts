@@ -38,14 +38,14 @@ export function renameDraftPlayer(
 
   // A different ID already using the requested name would be merged by ranking.
   for (const round of group.rounds) {
+    if (Object.prototype.hasOwnProperty.call(round.pdfScores, newName)) {
+      return { ok: false, reason: 'duplicate-name' };
+    }
     for (const match of round.matches) {
       if (match.p1Name === newName && match.p1Id !== playerId) {
         return { ok: false, reason: 'duplicate-name' };
       }
       if (match.p2Name === newName && match.p2Id !== playerId) {
-        return { ok: false, reason: 'duplicate-name' };
-      }
-      if (Object.prototype.hasOwnProperty.call(round.pdfScores, newName)) {
         return { ok: false, reason: 'duplicate-name' };
       }
     }
