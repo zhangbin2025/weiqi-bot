@@ -62,7 +62,27 @@ function clipForObservation(text: string): string {
 }
 
 export class KvService implements KvServiceLike {
+  private sessionScope: string | null = null;
+
   constructor(private readonly registry: KvDomainRegistry) {}
+
+  /** 由宿主在切换聊天会话时设置；模型不能控制或覆盖该作用域。 */
+  setSessionScope(sessionId: string | null): void {
+    if (sessionId === null) { this.sessionScope = null; return; }
+    const normalized = sessionId.replace(/[^A-Za-z0-9_.-]/g, '_');
+    if (!normalized || normalized.length > 128) throw new Error('无效的聊天会话作用域');
+    this.sessionScope = normalized;
+  }
+
+  /** 清理指定会话的所有临时交接数据；不影响其它聊天类别或会话。 */
+  async clearSession(sessionId: string): Promise<void> {
+    const d = this.registry.get('handoffs');
+    if (!d?.sessionScoped) return;
+    const scope = sessionId.replace(/[^A-Za-z0-9_.-]/g, '_');
+    if (!scope || scope.length > 128) return;
+    const entries = await d.driver.list(`${d.physicalPrefix}${scope}.`);
+    await Promise.all(entries.map((entry) => d.driver.remove(entry.key)));
+  }
 
   domains(): readonly KvDomainDescriptor[] {
     return this.registry.list();
@@ -119,6 +139,10 @@ export class KvService implements KvServiceLike {
   }
 
   private physical(d: KvDomainDescriptor, key: string): string {
+    if (d.sessionScoped) {
+      if (!this.sessionScope) throw new Error(`域 ${d.name} 需要当前聊天会话作用域`);
+      return `${d.physicalPrefix}${this.sessionScope}.${key}`;
+    }
     return `${d.physicalPrefix}${key}`;
   }
 
@@ -197,8 +221,10 @@ export class KvService implements KvServiceLike {
     try {
       await d.driver.set(this.physical(d, key), entry);
       // opaque 域模型本来就不能写，这里仍不回显值，口径统一
+      const reference = d.sessionScoped ? `${this.sessionScope}.${key}` : key;
       return {
-        observation: `kv_write：已保存域 ${d.name} / ${key}（${ser.size} 字符）。`,
+        observation: `kv_write：已保存域 ${d.name} / ${key}（${ser.size} 字符）。`
+          + (d.sessionScoped ? `\n宿主页面交接引用：${reference}` : ''),
         ok: true, detail: `保存 ${d.name}/${key}`,
       };
     } catch (e) {
@@ -226,7 +252,10 @@ export class KvService implements KvServiceLike {
       return fail('prefix 不合法', 'prefix 不合法');
     }
     try {
-      const metas = await d.driver.list(d.physicalPrefix + (typeof prefix === 'string' ? prefix : ''));
+      const scopedPrefix = d.sessionScoped
+        ? `${d.physicalPrefix}${this.sessionScope ?? ''}.`
+        : d.physicalPrefix;
+      const metas = await d.driver.list(scopedPrefix + (typeof prefix === 'string' ? prefix : ''));
       const lines = metas.map((m) =>
         `${m.key.slice(d.physicalPrefix.length)}\t${m.size} 字符\t${new Date(m.updatedAt).toISOString()}`);
       const head = `kv_list：域 ${d.name}，${lines.length} 条（仅键名与元信息，不含值`
@@ -317,7 +346,9 @@ export class KvService implements KvServiceLike {
   async readRaw(domain: string, key: string): Promise<unknown | null> {
     const d = this.registry.get(domain);
     if (!d || !KV_KEY_RE.test(key)) return null;
-    const entry = await d.driver.get(this.physical(d, key));
+    // 宿主页面通过模型写入回执中的完整交接引用读取；该引用已含会话隔离前缀。
+    const physicalKey = d.sessionScoped ? `${d.physicalPrefix}${key}` : this.physical(d, key);
+    const entry = await d.driver.get(physicalKey);
     return entry === null ? null : entry.value;
   }
 
@@ -339,7 +370,10 @@ export class KvService implements KvServiceLike {
   /** 面板删除（可删 host 域） */
   async remove(domain: string, key: string): Promise<void> {
     const d = this.registry.get(domain);
-    if (d && KV_KEY_RE.test(key)) await d.driver.remove(this.physical(d, key));
+    if (d && KV_KEY_RE.test(key)) {
+      const physicalKey = d.sessionScoped ? `${d.physicalPrefix}${key}` : this.physical(d, key);
+      await d.driver.remove(physicalKey);
+    }
   }
 
   /** 面板列元信息（含 opaque 域，仍不回值） */
