@@ -13,6 +13,8 @@ import { PdfMatchParser } from '../../../../../services/pdf/PdfMatchParser';
 import { PdfEventService } from '../../../../../services/event/PdfEventService';
 import { SessionStorageAdapter } from '../../../../../infrastructure/storage/adapters/web/SessionStorageAdapter';
 import { buildPdfScores, recalcWinLoss } from '../../../../../services/event/WinLoss';
+import { validateEventDraft, type EventDraft } from '../../../../../services/event/EventDraft';
+import { createKvKit } from '../../../../../application/skill/kv/KvKit';
 
 type EventTab = 'query' | 'import' | 'recent';
 
@@ -37,6 +39,9 @@ export class EventPage implements IPage {
   private initialized = false;
   private currentTab: EventTab = 'query';
   private renderer: EventRenderer;
+  private readonly kvKit = createKvKit();
+  private pendingDraftKey: string | undefined;
+  private draft: EventDraft | undefined;
 
   // PDF 导入
   private pdfParser = new PdfMatchParser();
@@ -54,6 +59,7 @@ export class EventPage implements IPage {
         onClearHistory: () => this.clearHistory(),
         onViewHistory: (id) => this.viewHistory(id),
         onImportFiles: (files) => this.handleImportFiles(files),
+        onConfirmDraft: () => { void this.confirmDraftImport(); },
       },
       config.adapterFactory,
       config.formatter,
@@ -72,6 +78,7 @@ export class EventPage implements IPage {
     this.renderer.bindActions();
     await this.pdfService.init();
     this.initialized = true;
+    if (this.pendingDraftKey) await this.loadDraft(this.pendingDraftKey);
 
     // 暴露全局入口，供 Android 注入 JS 调用
     (window as any).handlePdfImport = (file: File) => {
@@ -80,6 +87,10 @@ export class EventPage implements IPage {
   }
 
   handleParams(params: PageParams): void {
+    if (params['draftKey']) {
+      this.pendingDraftKey = params['draftKey'];
+      if (this.initialized) void this.loadDraft(params['draftKey']);
+    }
     if (params['keyword']) {
       this.keyword = params['keyword'];
       this.renderer.input.setValue(params['keyword']);
@@ -94,6 +105,76 @@ export class EventPage implements IPage {
         this.month = m;
         this.renderer.setMonth(m);
       }
+    }
+  }
+
+  /** 从统一 KV handoffs 域读取模型整理的草稿；URL 只携带不透明引用。 */
+  private async loadDraft(draftKey: string): Promise<void> {
+    try {
+      const raw = await this.kvKit.service.readRaw('handoffs', draftKey);
+      if (raw === null) {
+        this.renderer.toast.error('赛事草稿不存在或已过期，请回到聊天重新生成');
+        return;
+      }
+      const checked = validateEventDraft(raw);
+      if (!checked.ok) {
+        this.renderer.toast.error(`赛事草稿数据无效：${checked.errors.join('；')}`);
+        return;
+      }
+      this.draft = checked.draft;
+      this.renderer.renderDraftPreview(checked.draft);
+    } catch (error) {
+      this.renderer.toast.error(`读取赛事草稿失败：${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
+
+  /** 用户确认后才写入赛事库；重复确认会覆盖同赛事、同分组、同轮次。 */
+  private async confirmDraftImport(): Promise<void> {
+    const draft = this.draft;
+    if (!draft) return;
+    try {
+      const existing = await this.pdfService.findEvent(draft.title);
+      const group = existing?.groups.find((item) => item.name === draft.groupName);
+      const playerIds = new Map<string, number>();
+      let nextId = 1;
+      for (const round of group?.rounds ?? []) {
+        for (const match of round.matches) {
+          if (match.p1Name && match.p1Id > 0 && !playerIds.has(match.p1Name)) {
+            playerIds.set(match.p1Name, match.p1Id);
+            nextId = Math.max(nextId, match.p1Id + 1);
+          }
+          if (match.p2Name && match.p2Id > 0 && !playerIds.has(match.p2Name)) {
+            playerIds.set(match.p2Name, match.p2Id);
+            nextId = Math.max(nextId, match.p2Id + 1);
+          }
+        }
+      }
+      const idFor = (name: string): number => {
+        if (!name) return 0;
+        const known = playerIds.get(name);
+        if (known !== undefined) return known;
+        const id = nextId++;
+        playerIds.set(name, id);
+        return id;
+      };
+      const matches = draft.matches.map((match) => ({
+        ...match,
+        p1Id: idFor(match.p1Name),
+        p2Id: idFor(match.p2Name),
+      }));
+      await this.pdfService.importRound(
+        draft.title, draft.groupName, draft.round, matches, draft.pdfScores,
+      );
+      const event = await this.pdfService.findEvent(draft.title);
+      const importedGroup = event?.groups.find((item) => item.name === draft.groupName);
+      if (event && importedGroup) {
+        recalcWinLoss(importedGroup);
+        await this.pdfService.saveEvent(event);
+      }
+      this.renderer.toast.success(`${draft.title} / ${draft.groupName} / 第${draft.round}轮，已导入 ${matches.length} 场对阵`);
+      await this.switchTab('recent');
+    } catch (error) {
+      this.renderer.toast.error(`导入失败：${error instanceof Error ? error.message : String(error)}`);
     }
   }
 
