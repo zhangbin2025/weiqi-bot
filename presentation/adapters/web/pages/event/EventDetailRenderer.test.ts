@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { IAdapterFactory, ICard, IOverlay, IToast } from '../../../../../presentation/core/interfaces';
+import type { IAdapterFactory, ICard, IOverlay, IToast } from '../../../../core/interfaces';
 import { EventDetailRenderer } from './EventDetailRenderer';
 import type { IEventFormatter } from './IEventFormatter';
 
@@ -33,14 +33,12 @@ function makeRenderer() {
 }
 
 describe('EventDetailRenderer draft name editing interactions', () => {
-  let prompt: ReturnType<typeof vi.spyOn>;
-
-  beforeEach(() => {
+    beforeEach(() => {
     document.body.innerHTML = '<div data-match-player="p1" data-match-bout="2" data-match-table="5"><a>张三</a></div>';
   });
 
   afterEach(() => {
-    prompt?.mockRestore();
+    vi.restoreAllMocks();
     vi.useRealTimers();
     document.body.innerHTML = '';
   });
@@ -48,7 +46,7 @@ describe('EventDetailRenderer draft name editing interactions', () => {
   it('opens the edit prompt on desktop context menu only when editing is enabled', async () => {
     const { renderer, onEditMatchPlayer } = makeRenderer();
     await renderer.initialize();
-    prompt = vi.spyOn(window, 'prompt').mockReturnValue('张三丰');
+    const prompt = vi.spyOn(window, 'prompt').mockReturnValue('张三丰');
 
     const target = document.querySelector('[data-match-player]')!;
     target.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
