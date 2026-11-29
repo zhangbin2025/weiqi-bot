@@ -14,7 +14,7 @@ import { PdfEventService } from '../../../../../services/event/PdfEventService';
 import { SessionStorageAdapter } from '../../../../../infrastructure/storage/adapters/web/SessionStorageAdapter';
 import { buildPdfScores, recalcWinLoss } from '../../../../../services/event/WinLoss';
 import { validateEventDraft, type EventDraft } from '../../../../../services/event/EventDraft';
-import { createKvKit } from '../../../../../application/skill/kv/KvKit';
+import { getKvKit } from '../../../../../application/skill/kv/KvKit';
 
 type EventTab = 'query' | 'import' | 'recent';
 
@@ -39,7 +39,7 @@ export class EventPage implements IPage {
   private initialized = false;
   private currentTab: EventTab = 'query';
   private renderer: EventRenderer;
-  private readonly kvKit = createKvKit();
+  private readonly kvKit = getKvKit();
   private pendingDraftKey: string | undefined;
   private draft: EventDraft | undefined;
   private draftImporting = false;
