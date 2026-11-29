@@ -231,7 +231,7 @@ export class ChatPage {
       DB_NAME, DB_STORE,
     );
     await storage.initialize();
-    const kvKit = createKvKit();
+    const kvKit = getKvKit();
     this.kvKit = kvKit;
     this.history = new ChatHistoryManager(
       new FavoriteService(storage), CHAT_CATEGORY,
