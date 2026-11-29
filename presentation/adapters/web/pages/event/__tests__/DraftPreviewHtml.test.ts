@@ -1,8 +1,8 @@
 /**
  * 赛事草稿预览 HTML 契约测试
  *
- * 锁住 2026-11-29 的 UI 改动：预览从裸文本表格改为有样式的表格 + 内嵌滚动 +
- * 「确认导入」按钮置顶（表格上方，长表格时无需拖到页面底部）。
+ * 第二轮定稿布局：说明头部 → 固定列表头（独立 table）→ 数据行滚动区 → 底部确认按钮。
+ * 滚动条只覆盖 .event-draft-scroll 内的数据表，起点在列头下沿；整个 tab 压进一屏。
  */
 import { describe, it, expect } from 'vitest';
 import { buildDraftPreviewHtml } from '../EventRenderer';
@@ -23,34 +23,53 @@ function draft(overrides: Partial<EventDraft> = {}): EventDraft {
 }
 
 describe('buildDraftPreviewHtml', () => {
-  it('生成 table 结构与滚动容器', () => {
+  it('双 table：固定列头表 + 滚动区内的数据表', () => {
     const html = buildDraftPreviewHtml(draft());
     expect(html).toContain('class="event-draft-preview"');
+    expect(html).toContain('class="event-draft-table event-draft-table--head"');
+    expect(html).toContain('class="event-draft-table event-draft-table--body"');
     expect(html).toContain('class="event-draft-scroll"');
-    expect(html).toContain('<table class="event-draft-table">');
-    expect(html).toContain('<thead>');
-    expect(html).toContain('<tbody>');
-    // 两场比赛 → 两行
-    expect(html.match(/<tr>/g)?.length).toBe(3); // 1 表头 + 2 数据
+    // 列头表只有 1 行，且列头不在滚动容器内
+    const headTableIdx = html.indexOf('event-draft-table--head');
+    const scrollIdx = html.indexOf('class="event-draft-scroll"');
+    const bodyTableIdx = html.indexOf('event-draft-table--body');
+    expect(headTableIdx).toBeLessThan(scrollIdx);
+    expect(scrollIdx).toBeLessThan(bodyTableIdx);
+    expect(html.indexOf('<thead>')).toBeLessThan(scrollIdx);
+    // 数据表在滚动区里，含 2 个数据行，无 thead
+    const bodyPart = html.slice(bodyTableIdx);
+    expect(bodyPart.match(/<tr>/g)?.length).toBe(2);
+    expect(bodyPart).not.toContain('<thead>');
   });
 
-  it('确认按钮在表格之前（长表格时始终可见），且保留 data-action 绑定', () => {
+  it('确认按钮在滚动表格之后（底部），且保留 data-action 绑定', () => {
     const html = buildDraftPreviewHtml(draft());
+    const bodyEnd = html.indexOf('</table>', html.indexOf('event-draft-table--body'));
+    const scrollEnd = html.indexOf('</div>', html.indexOf('class="event-draft-scroll"'));
     const btnIdx = html.indexOf('data-action="confirmDraft"');
-    const tableIdx = html.indexOf('<table');
-    expect(btnIdx).toBeGreaterThan(-1);
-    expect(tableIdx).toBeGreaterThan(-1);
-    expect(btnIdx).toBeLessThan(tableIdx);
+    expect(btnIdx).toBeGreaterThan(bodyEnd);
+    expect(btnIdx).toBeGreaterThan(scrollEnd);
+    expect(html).toContain('class="event-draft-foot"');
     expect(html).toContain('class="event-draft-confirm"');
   });
 
-  it('头部放在 head 区，说明文字不进滚动区', () => {
+  it('说明头部在表格之前', () => {
     const html = buildDraftPreviewHtml(draft());
     const headIdx = html.indexOf('class="event-draft-head"');
-    const scrollIdx = html.indexOf('class="event-draft-scroll"');
-    expect(html.indexOf('赛事对阵表预览')).toBeLessThan(scrollIdx);
-    expect(html.indexOf('共 2 场')).toBeLessThan(scrollIdx);
-    expect(headIdx).toBeLessThan(scrollIdx);
+    const tableIdx = html.indexOf('<table');
+    expect(headIdx).toBeLessThan(tableIdx);
+    expect(html.indexOf('赛事对阵表预览')).toBeLessThan(tableIdx);
+    expect(html.indexOf('共 2 场')).toBeLessThan(tableIdx);
+  });
+
+  it('两张表共享同一套列宽类（保证对齐）', () => {
+    const html = buildDraftPreviewHtml(draft());
+    const headTable = html.slice(html.indexOf('event-draft-table--head'), html.indexOf('class="event-draft-scroll"'));
+    const bodyTable = html.slice(html.indexOf('event-draft-table--body'));
+    for (const cls of ['c-table', 'c-name', 'c-score', 'num']) {
+      expect(headTable).toContain(cls);
+      expect(bodyTable).toContain(cls);
+    }
   });
 
   it('姓名/标题做 HTML 转义，防止注入', () => {
@@ -70,14 +89,8 @@ describe('buildDraftPreviewHtml', () => {
   it('轮空显示「轮空」且白方积分为 0，积分取 pdfScores', () => {
     const html = buildDraftPreviewHtml(draft());
     expect(html).toContain('轮空');
-    // 张三 4 / 李四 2 / 王五 2 / 轮空 0
     expect(html).toContain('>4</td>');
     expect(html).toContain('>2</td>');
     expect(html).toContain('>0</td>');
-  });
-
-  it('数字列使用 .num 类名（对齐样式钩子）', () => {
-    const html = buildDraftPreviewHtml(draft());
-    expect(html).toContain('class="num"');
   });
 });

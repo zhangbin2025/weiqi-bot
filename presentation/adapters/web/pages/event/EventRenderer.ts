@@ -335,38 +335,45 @@ export function isValidArea(area: string): boolean {
 /**
  * 生成赛事草稿预览 HTML（纯函数，便于单测，不依赖 DOM/组件接口）。
  *
- * 布局契约：
- * - 头部区含标题、赛事信息、说明与「确认导入」按钮；按钮放在表格**上方**，
- *   无论对阵表多长都无需拖到页面底部就能看到并点击；
- * - 表格放在独立滚动容器 .event-draft-scroll 内，内嵌滚动条（见 shell.css），
- *   sticky 表头保证滚动时列名不丢失。
- * 所有数值保持来源清楚：仅用赛事数据本身，不引入任何阈值/拟合常数。
+ * 布局契约（第二轮定稿）：
+ * - 顺序：说明头部 → 固定列表头 → 数据行滚动区 → 底部「确认导入」按钮；
+ * - 列头是**独立的一张 table**，不进滚动容器；滚动条只出现在下方数据区，
+ *   起点正好在列头下沿（用户要求「起始位置是列头高度」）；
+ * - 两张表共用 table-layout:fixed 与同一套列宽变量，保证列对齐；
+ * - 数据区高度由 --draft-body-h 固定为动态视口的一小部分，长对阵表靠内滚；
+ *   对阵表通常很长，做高也看不完，还把按钮和页面挤出可视区，故取小值。
+ * 所有尺寸/比例都是明说的布局约束（集中成 CSS 变量，可争议可改），不是拟合值。
  */
 export function buildDraftPreviewHtml(draft: EventDraft): string {
   const rows = draft.matches.map((match) => {
     const p1Score = draft.pdfScores[match.p1Name] ?? 0;
     const p2Score = match.p2Name ? (draft.pdfScores[match.p2Name] ?? 0) : 0;
     return `<tr>`
-      + `<td class="num">${esc(String(match.table))}</td>`
-      + `<td>${esc(match.p1Name)}</td>`
-      + `<td class="num">${esc(String(p1Score))}</td>`
-      + `<td>${esc(match.p2Name || '轮空')}</td>`
-      + `<td class="num">${esc(String(p2Score))}</td>`
+      + `<td class="num c-table">${esc(String(match.table))}</td>`
+      + `<td class="c-name">${esc(match.p1Name)}</td>`
+      + `<td class="num c-score">${esc(String(p1Score))}</td>`
+      + `<td class="c-name">${esc(match.p2Name || '轮空')}</td>`
+      + `<td class="num c-score">${esc(String(p2Score))}</td>`
       + `</tr>`;
   }).join('');
+  const headRow = `<tr><th class="num c-table">台次</th><th class="c-name">黑方</th><th class="num c-score">积分</th><th class="c-name">白方</th><th class="num c-score">积分</th></tr>`;
   return `
     <div class="event-draft-preview">
       <div class="event-draft-head">
         <h3>赛事对阵表预览</h3>
         <p class="event-draft-meta"><strong>${esc(draft.title)}</strong> · ${esc(draft.groupName)} · 第 ${draft.round} 轮</p>
         <p class="event-draft-hint">共 ${draft.matches.length} 场。积分为截至本轮的累计积分，请核对姓名、台次和分数。</p>
-        <button type="button" data-action="confirmDraft" class="event-draft-confirm">确认导入</button>
       </div>
-      <div class="event-draft-scroll" role="region" aria-label="赛事对阵表" tabindex="0">
-        <table class="event-draft-table">
-          <thead><tr><th class="num">台次</th><th>黑方</th><th class="num">积分</th><th>白方</th><th class="num">积分</th></tr></thead>
+      <table class="event-draft-table event-draft-table--head">
+        <thead>${headRow}</thead>
+      </table>
+      <div class="event-draft-scroll" role="region" aria-label="赛事对阵表数据行" tabindex="0">
+        <table class="event-draft-table event-draft-table--body">
           <tbody>${rows}</tbody>
         </table>
+      </div>
+      <div class="event-draft-foot">
+        <button type="button" data-action="confirmDraft" class="event-draft-confirm">确认导入</button>
       </div>
     </div>
   `;
