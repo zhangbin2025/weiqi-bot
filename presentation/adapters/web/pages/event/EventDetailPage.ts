@@ -245,6 +245,12 @@ export class EventDetailPage implements IPage {
     const oldName = side === 'p1' ? match.p1Name : match.p2Name;
     if (!id || !oldName || oldName === name) return;
 
+    const snapshots = group.rounds.map((item) => ({
+      round: item,
+      matches: item.matches.map((row) => ({ ...row })),
+      pdfScores: { ...item.pdfScores },
+    }));
+
     // Match 的 ID 是跨轮棋手身份；按 ID 更新所有出现位置，避免排名和对手记录分裂。
     for (const item of group.rounds) {
       for (const row of item.matches) {
@@ -260,19 +266,26 @@ export class EventDetailPage implements IPage {
 
     try {
       await this.pdfService.saveEvent(this.pdfEvent);
-      const currentRound = this.curRound;
-      const allMatches = group.rounds.flatMap((item) => item.matches);
-      this.rawMatches = allMatches;
-      this.rankData = await this.computeForCurrentImpl(allMatches);
-      this.totRounds = this.rankData.totalRounds;
-      this.curRound = Math.min(currentRound, this.totRounds);
-      this.matchData = { rows: allMatches, totalBout: this.totRounds, success: true };
-      this.renderContent();
-      this.renderer.toast.success('选手姓名已保存');
     } catch (error) {
+      // 持久化失败时回滚内存，避免当前页面显示未保存的假成功状态。
+      for (const snapshot of snapshots) {
+        snapshot.round.matches.forEach((row, index) => Object.assign(row, snapshot.matches[index]));
+        snapshot.round.pdfScores = snapshot.pdfScores;
+      }
       console.error('保存草稿选手姓名失败', error as Error);
       this.renderer.toast.error('保存失败，请重试');
+      return;
     }
+
+    const currentRound = this.curRound;
+    const allMatches = group.rounds.flatMap((item) => item.matches);
+    this.rawMatches = allMatches;
+    this.rankData = await this.computeForCurrentImpl(allMatches);
+    this.totRounds = this.rankData.totalRounds;
+    this.curRound = Math.min(currentRound, this.totRounds);
+    this.matchData = { rows: allMatches, totalBout: this.totRounds, success: true };
+    this.renderContent();
+    this.renderer.toast.success('选手姓名已保存');
   }
 
   /** PDF 模式：根据数字 id 加载分组数据（同样只提供对阵表，再走统一管线） */
