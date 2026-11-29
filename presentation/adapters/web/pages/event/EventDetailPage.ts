@@ -270,9 +270,13 @@ export class EventDetailPage implements IPage {
 
     const currentRound = this.curRound;
     const allMatches = group.rounds.flatMap((item) => item.matches);
+    const ranking = await this.computeForCurrentImpl(allMatches);
+    if (this.pdfEvent !== event || this.curRound !== bout || this.selGid === undefined
+      || this.pdfGroupMap.get(this.selGid) !== groupId) return;
+
     this.rawMatches = allMatches;
-    this.rankData = await this.computeForCurrentImpl(allMatches);
-    this.totRounds = this.rankData.totalRounds;
+    this.rankData = ranking;
+    this.totRounds = ranking.totalRounds;
     this.curRound = Math.min(currentRound, this.totRounds);
     this.matchData = { rows: allMatches, totalBout: this.totRounds, success: true };
     this.renderContent();
