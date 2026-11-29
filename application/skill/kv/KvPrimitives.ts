@@ -74,7 +74,11 @@ export const KV_FACTORS: Readonly<Record<KvCapability, KvToolFactor>> = {
         properties: {
           domain: domainProperty(),
           key: keyProperty(),
-          value: { description: '任意可 JSON 序列化的值（字符串 / 数字 / 数组 / 对象）' },
+          value: {
+            description: '任意可 JSON 序列化的值（字符串 / 数字 / 数组 / 对象）。'
+              + '结构化交接域（见可用域清单）必须传原生对象本身，不要先转成 JSON 字符串；'
+              + '例如赛事草稿直接传 { "title": "...", "matches": [...] }，不要传 "{\"title\":...}"。',
+          },
         },
         required: ['domain', 'key', 'value'], additionalProperties: false,
       },

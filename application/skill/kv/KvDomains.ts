@@ -75,6 +75,7 @@ export function createDefaultKvDomains(): KvDomainDescriptor[] {
       writableBy: 'model',
       physicalPrefix: 'skill.kv.handoffs.',
       sessionScoped: true,
+      structuredValue: true,
       limits: { maxEntries: 100 },
     },
     {

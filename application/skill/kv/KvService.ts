@@ -51,6 +51,27 @@ function serializeValue(value: unknown): { text: string; size: number } | null {
   }
 }
 
+/**
+ * 结构化交接域的值规范化：模型把对象 JSON.stringify 成字符串时，解析回对象再存。
+ * 只作用于显式声明 structuredValue 的域；解析失败或非对象一律拒绝，绝不静默存字符串
+ * —— 否则宿主页面 readRaw 拿到字符串，validateEventDraft 会报「草稿必须是一个对象」。
+ */
+function normalizeStructuredValue(
+  d: KvDomainDescriptor, raw: unknown,
+): { value: unknown } | { error: KvOutcome } {
+  if (!d.structuredValue || typeof raw !== 'string') return { value: raw };
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw) as unknown;
+  } catch {
+    return { error: fail(`域 ${d.name} 的值必须是结构化对象，收到的是无法解析的字符串`, '值不是结构化对象') };
+  }
+  if (!isRecord(parsed)) {
+    return { error: fail(`域 ${d.name} 的值必须是结构化对象，字符串解析后不是对象`, '值不是结构化对象') };
+  }
+  return { value: parsed };
+}
+
 /** 观察文本预算：直接沿用宿主具名常量，与 ToolLoop.clipObservation 同源，不另造阈值 */
 const OBS_BUDGET = CONTEXT_LIMITS.maxCharsPerMessage;
 
@@ -200,7 +221,9 @@ export class KvService implements KvServiceLike {
     const key = this.readKey(args);
     if (!key) return fail('key 不合法（只允许 1~128 位字母数字 _ . -）', 'key 不合法');
     if (!('value' in args)) return fail('缺少 value', '缺少 value');
-    const ser = serializeValue(args['value']);
+    const value = normalizeStructuredValue(d, args['value']);
+    if ('error' in value) return value.error;
+    const ser = serializeValue(value.value);
     if (!ser) return fail('value 不是可 JSON 序列化的值', 'value 不可序列化');
     const limited = this.checkLimits(d, ser.size, key);
     if (limited) return limited;
