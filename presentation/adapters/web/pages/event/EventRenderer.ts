@@ -170,7 +170,7 @@ export class EventRenderer {
             <tbody>${rows}</tbody>
           </table>
         </div>
-        <button type="button" id="confirm-event-draft" class="btn btn-primary">确认导入</button>
+        <button type="button" data-action="confirmDraft" class="btn btn-primary">确认导入</button>
       </div>
     `);
     this.importCard.render();
@@ -240,9 +240,8 @@ export class EventRenderer {
   }
 
   bindActions(): void {
-    document.addEventListener('click', (event) => {
-      const target = event.target as HTMLElement | null;
-      if (target?.closest?.('#confirm-event-draft')) this.cb.onConfirmDraft();
+    this.importCard.onAction((action) => {
+      if (action === 'confirmDraft') this.cb.onConfirmDraft();
     });
     this.historyCard.onAction((action, data) => {
       if (action === 'viewHistory' && data?.['id']) {
