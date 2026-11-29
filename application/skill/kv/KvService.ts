@@ -251,13 +251,16 @@ export class KvService implements KvServiceLike {
     if (prefix !== undefined && (typeof prefix !== 'string' || !KV_KEY_RE.test(prefix))) {
       return fail('prefix 不合法', 'prefix 不合法');
     }
+    if (d.sessionScoped && !this.sessionScope) {
+      return fail(`域 ${d.name} 需要当前聊天会话作用域`, '缺少会话作用域');
+    }
     try {
       const scopedPrefix = d.sessionScoped
-        ? `${d.physicalPrefix}${this.sessionScope ?? ''}.`
+        ? `${d.physicalPrefix}${this.sessionScope}.`
         : d.physicalPrefix;
       const metas = await d.driver.list(scopedPrefix + (typeof prefix === 'string' ? prefix : ''));
       const lines = metas.map((m) =>
-        `${m.key.slice(d.physicalPrefix.length)}\t${m.size} 字符\t${new Date(m.updatedAt).toISOString()}`);
+        `${m.key.slice(scopedPrefix.length)}\t${m.size} 字符\t${new Date(m.updatedAt).toISOString()}`);
       const head = `kv_list：域 ${d.name}，${lines.length} 条（仅键名与元信息，不含值`
         + (d.visibility === 'opaque' ? '；敏感域永不回显值' : '') + '）';
       return readonly(lines.length ? `${head}\n${lines.join('\n')}` : `${head}\n（空）`, `列出 ${d.name}`);
