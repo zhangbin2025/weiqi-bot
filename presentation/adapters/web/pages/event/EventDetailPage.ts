@@ -250,12 +250,14 @@ export class EventDetailPage implements IPage {
     if (result.group === group) return;
 
     const previousRounds = group.rounds;
+    const previousUpdatedAt = this.pdfEvent.updatedAt;
     group.rounds = result.group.rounds;
     try {
       await this.pdfService.saveEvent(this.pdfEvent);
     } catch (error) {
-      // 持久化失败时恢复原始轮次引用，避免页面显示未保存的修改。
+      // 持久化失败时恢复原始轮次引用和更新时间，避免内存状态领先于数据库。
       group.rounds = previousRounds;
+      this.pdfEvent.updatedAt = previousUpdatedAt;
       console.error('保存草稿选手姓名失败', error as Error);
       this.renderer.toast.error('保存失败，请重试');
       return;
