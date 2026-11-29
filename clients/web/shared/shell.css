@@ -364,3 +364,70 @@ footer {
   border: 0;
   cursor: pointer;
 }
+
+/* ===== 赛事草稿预览（event 页） =====
+   数值出处：.event-draft-scroll 的 max-height 用 50vh，是「表格区最多占视口一半高度，
+   其余留给标题/按钮/页面其它内容」的布局约束，非经验拟合的像素值。
+   样式全部限定在 .event-draft-* 命名空间，不影响全局 button/table 规则。 */
+.event-draft-preview h3 {
+  font-size: 1.1em;
+  font-weight: 600;
+  color: #333;
+  margin-bottom: 8px;
+}
+.event-draft-meta {
+  color: #333;
+  margin-bottom: 4px;
+}
+.event-draft-hint {
+  color: #666;
+  font-size: 0.9em;
+  margin-bottom: 0;
+}
+/* 确认按钮置于表格上方，始终可见；复用 shell.css 全局 button 的渐变主色，
+   仅补一层圆角/内边距，显式声明以覆盖将来可能的 .btn 变化。 */
+.event-draft-confirm {
+  width: 100%;
+  margin: 12px 0;
+  padding: 12px 24px;
+  border: none;
+  border-radius: 8px;
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  color: #fff;
+  font-size: 16px;
+  cursor: pointer;
+}
+.event-draft-confirm:hover { opacity: 0.9; }
+.event-draft-confirm:active { transform: scale(0.99); }
+/* 内嵌滚动：表格区独立滚动，页面主体不被长表格撑高。 */
+.event-draft-scroll {
+  max-height: 50vh;
+  overflow: auto;
+  -webkit-overflow-scrolling: touch;
+  border: 1px solid #e0e0e0;
+  border-radius: 8px;
+}
+.event-draft-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+.event-draft-table th,
+.event-draft-table td {
+  border-bottom: 1px solid #eee;
+  padding: 8px 10px;
+  text-align: left;
+  white-space: nowrap;
+}
+.event-draft-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: #f5f5f5;
+  font-weight: 600;
+  color: #333;
+}
+.event-draft-table tbody tr:nth-child(even) { background: #fafafa; }
+.event-draft-table tbody tr:hover { background: #eef1ff; }
+.event-draft-table .num { text-align: right; font-variant-numeric: tabular-nums; }
+.event-draft-table tbody tr:last-child td { border-bottom: none; }

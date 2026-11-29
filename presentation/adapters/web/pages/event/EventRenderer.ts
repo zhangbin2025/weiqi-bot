@@ -156,23 +156,7 @@ export class EventRenderer {
 
   /** 展示 LLM 识别的赛事草稿；最终写库必须由用户显式确认。 */
   renderDraftPreview(draft: EventDraft): void {
-    const rows = draft.matches.map((match) =>
-      `<tr><td>${esc(String(match.table))}</td><td>${esc(match.p1Name)}</td><td>${draft.pdfScores[match.p1Name] ?? 0}</td><td>${esc(match.p2Name || '轮空')}</td><td>${match.p2Name ? (draft.pdfScores[match.p2Name] ?? 0) : 0}</td></tr>`,
-    ).join('');
-    this.importCard.setContent(`
-      <div class="event-draft-preview">
-        <h3>赛事对阵表预览</h3>
-        <p><strong>${esc(draft.title)}</strong> · ${esc(draft.groupName)} · 第 ${draft.round} 轮</p>
-        <p>共 ${draft.matches.length} 场。积分为截至本轮的累计积分，请核对姓名、台次和分数。</p>
-        <div style="overflow-x:auto">
-          <table style="width:100%;border-collapse:collapse">
-            <thead><tr><th>台次</th><th>黑方</th><th>积分</th><th>白方</th><th>积分</th></tr></thead>
-            <tbody>${rows}</tbody>
-          </table>
-        </div>
-        <button type="button" data-action="confirmDraft" class="btn btn-primary">确认导入</button>
-      </div>
-    `);
+    this.importCard.setContent(buildDraftPreviewHtml(draft));
     this.importCard.render();
     this.showTab('import');
   }
@@ -346,6 +330,46 @@ export class EventRenderer {
 /** 校验省份是否在支持的列表中 */
 export function isValidArea(area: string): boolean {
   return EVENT_AREAS.some((a) => a.value === area);
+}
+
+/**
+ * 生成赛事草稿预览 HTML（纯函数，便于单测，不依赖 DOM/组件接口）。
+ *
+ * 布局契约：
+ * - 头部区含标题、赛事信息、说明与「确认导入」按钮；按钮放在表格**上方**，
+ *   无论对阵表多长都无需拖到页面底部就能看到并点击；
+ * - 表格放在独立滚动容器 .event-draft-scroll 内，内嵌滚动条（见 shell.css），
+ *   sticky 表头保证滚动时列名不丢失。
+ * 所有数值保持来源清楚：仅用赛事数据本身，不引入任何阈值/拟合常数。
+ */
+export function buildDraftPreviewHtml(draft: EventDraft): string {
+  const rows = draft.matches.map((match) => {
+    const p1Score = draft.pdfScores[match.p1Name] ?? 0;
+    const p2Score = match.p2Name ? (draft.pdfScores[match.p2Name] ?? 0) : 0;
+    return `<tr>`
+      + `<td class="num">${esc(String(match.table))}</td>`
+      + `<td>${esc(match.p1Name)}</td>`
+      + `<td class="num">${esc(String(p1Score))}</td>`
+      + `<td>${esc(match.p2Name || '轮空')}</td>`
+      + `<td class="num">${esc(String(p2Score))}</td>`
+      + `</tr>`;
+  }).join('');
+  return `
+    <div class="event-draft-preview">
+      <div class="event-draft-head">
+        <h3>赛事对阵表预览</h3>
+        <p class="event-draft-meta"><strong>${esc(draft.title)}</strong> · ${esc(draft.groupName)} · 第 ${draft.round} 轮</p>
+        <p class="event-draft-hint">共 ${draft.matches.length} 场。积分为截至本轮的累计积分，请核对姓名、台次和分数。</p>
+        <button type="button" data-action="confirmDraft" class="event-draft-confirm">确认导入</button>
+      </div>
+      <div class="event-draft-scroll" role="region" aria-label="赛事对阵表" tabindex="0">
+        <table class="event-draft-table">
+          <thead><tr><th class="num">台次</th><th>黑方</th><th class="num">积分</th><th>白方</th><th class="num">积分</th></tr></thead>
+          <tbody>${rows}</tbody>
+        </table>
+      </div>
+    </div>
+  `;
 }
 
 function esc(s: string): string {
