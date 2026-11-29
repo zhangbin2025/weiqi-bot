@@ -345,7 +345,7 @@ export class KvService implements KvServiceLike {
    */
   async readRaw(domain: string, key: string): Promise<unknown | null> {
     const d = this.registry.get(domain);
-    if (!d || !KV_KEY_RE.test(key)) return null;
+    if (!d || !(d.sessionScoped ? /^[A-Za-z0-9_.-]{1,256}$/.test(key) : KV_KEY_RE.test(key))) return null;
     // 宿主页面通过模型写入回执中的完整交接引用读取；该引用已含会话隔离前缀。
     const physicalKey = d.sessionScoped ? `${d.physicalPrefix}${key}` : this.physical(d, key);
     const entry = await d.driver.get(physicalKey);
@@ -370,7 +370,7 @@ export class KvService implements KvServiceLike {
   /** 面板删除（可删 host 域） */
   async remove(domain: string, key: string): Promise<void> {
     const d = this.registry.get(domain);
-    if (d && KV_KEY_RE.test(key)) {
+    if (d && (d.sessionScoped ? /^[A-Za-z0-9_.-]{1,256}$/.test(key) : KV_KEY_RE.test(key))) {
       const physicalKey = d.sessionScoped ? `${d.physicalPrefix}${key}` : this.physical(d, key);
       await d.driver.remove(physicalKey);
     }
