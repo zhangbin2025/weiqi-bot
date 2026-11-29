@@ -1,15 +1,19 @@
 import type { PdfGroup } from './PdfEventTypes';
+import { normalizePlayerIds } from './PlayerIds';
 
 export type DraftPlayerSide = 'p1' | 'p2';
 
 export type DraftPlayerRenameResult =
   | { ok: true; group: PdfGroup; oldName: string; newName: string }
-  | { ok: false; reason: 'empty-name' | 'round-not-editable' | 'match-not-found' | 'player-not-found' | 'duplicate-name' };
+  | { ok: false; reason: 'empty-name' | 'round-not-editable' | 'match-not-found' | 'player-not-found' };
 
 /**
  * Create an immutable group copy with one draft player's name corrected.
- * All occurrences of the same player ID and that player's per-round score
- * snapshots are updated together. The source group is never mutated.
+ * All occurrences of the selected player ID are renamed. If the corrected
+ * name already exists (the common OCR-mismatch case), normalizePlayerIds
+ * merges the two identities using the same name-based rule as the detail page.
+ * Score snapshots keep the already-canonical name's value when both keys exist.
+ * The source group is never mutated.
  */
 export function renameDraftPlayer(
   group: PdfGroup,
@@ -36,21 +40,6 @@ export function renameDraftPlayer(
     return { ok: true, group, oldName, newName };
   }
 
-  // A different ID already using the requested name would be merged by ranking.
-  for (const round of group.rounds) {
-    if (Object.prototype.hasOwnProperty.call(round.pdfScores, newName)) {
-      return { ok: false, reason: 'duplicate-name' };
-    }
-    for (const match of round.matches) {
-      if (match.p1Name === newName && match.p1Id !== playerId) {
-        return { ok: false, reason: 'duplicate-name' };
-      }
-      if (match.p2Name === newName && match.p2Id !== playerId) {
-        return { ok: false, reason: 'duplicate-name' };
-      }
-    }
-  }
-
   const updatedGroup: PdfGroup = {
     ...group,
     rounds: group.rounds.map((round) => ({
@@ -64,12 +53,20 @@ export function renameDraftPlayer(
         if (!Object.prototype.hasOwnProperty.call(round.pdfScores, oldName)) {
           return { ...round.pdfScores };
         }
-        const scores = { ...round.pdfScores, [newName]: round.pdfScores[oldName]! };
+        const scores = { ...round.pdfScores };
+        // If the corrected name already has a snapshot, it is the canonical
+        // entry; otherwise migrate the selected player's previous score.
+        if (!Object.prototype.hasOwnProperty.call(scores, newName)) {
+          scores[newName] = scores[oldName]!;
+        }
         delete scores[oldName];
         return scores;
       })(),
     })),
   };
 
+  // OCR errors can give the same real player a different temporary ID because
+  // import assigns IDs by recognized name. Re-normalize after correcting it.
+  normalizePlayerIds(updatedGroup.rounds);
   return { ok: true, group: updatedGroup, oldName, newName };
 }
