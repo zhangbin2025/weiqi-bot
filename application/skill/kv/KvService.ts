@@ -204,6 +204,9 @@ export class KvService implements KvServiceLike {
     if (!ser) return fail('value 不是可 JSON 序列化的值', 'value 不可序列化');
     const limited = this.checkLimits(d, ser.size, key);
     if (limited) return limited;
+    if (d.sessionScoped && !this.sessionScope) {
+      return fail(`域 ${d.name} 需要当前聊天会话作用域`, '缺少会话作用域');
+    }
     const physicalKey = this.physical(d, key);
     if (d.limits?.maxEntries !== undefined) {
       const scopedPrefix = d.sessionScoped
