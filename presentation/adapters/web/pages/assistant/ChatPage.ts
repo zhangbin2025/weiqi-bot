@@ -43,7 +43,7 @@ import {
 } from '../../../../../application/chat/BrowserCapture';
 import { AppSnifferProvider } from '../../../../../infrastructure/network/adapters/app/AppSnifferProvider';
 import { loadWebProxyOverride } from '../../../../../infrastructure/config/WebProxyOverride';
-import { createKvKit } from '../../../../../application/skill/kv/KvKit';
+import { getKvKit } from '../../../../../application/skill/kv/KvKit';
 import { ConversationCompactor } from '../../../../../application/chat/ConversationCompactor';
 import type { KvKit } from '../../../../../application/skill/kv/KvKit';
 import { collectSecretSpecs } from '../../../../../application/skill/SecretSpec';
@@ -231,7 +231,12 @@ export class ChatPage {
       DB_NAME, DB_STORE,
     );
     await storage.initialize();
-    this.history = new ChatHistoryManager(new FavoriteService(storage), CHAT_CATEGORY);
+    const kvKit = getKvKit();
+    this.kvKit = kvKit;
+    this.history = new ChatHistoryManager(
+      new FavoriteService(storage), CHAT_CATEGORY,
+      (sessionId) => kvKit.service.clearSession(sessionId),
+    );
 
     // 插件系统作为「可选能力」装配：装上了也只在 plugin 角色下启用。
     // 任何装配异常都不阻塞对话页：降级为纯聊天是设计内的兜底，不是错误吞掉。
@@ -280,8 +285,6 @@ export class ChatPage {
     const skillSources = new SkillCatalogSources();
     // 本地数据层：原语并入宿主注册表（供技能配方引用 / 面板校验），
     // kit 同时交给 ChatUseCase 做 chat 角色的恒定工具注入与 system 说明。
-    const kvKit = createKvKit();
-    this.kvKit = kvKit;
     // 通用凭据规格表：装配期空表，每轮 loadSkills 用「已启用配方」刷新。
     // http_fetch_auth 只按 secretKey 查这里，allowedHosts / header 拼法模型传不进来。
     const secretSpecs = createSecretSpecRegistry();
@@ -848,6 +851,7 @@ export class ChatPage {
       const messages = await this.history.loadSession(lastId);
       if (messages) {
         // 角色从会话数据本身恢复，不靠页面侧映射
+        this.kvKit?.service.setSessionScope(lastId);
         this.currentRole = await this.readSessionRole(lastId);
         await this.renderSession(messages);
         return;
@@ -861,6 +865,7 @@ export class ChatPage {
       const messages = await this.history.loadSession(recent.sessionId);
       if (messages) {
         localStorage.setItem(LAST_SESSION_KEY, recent.sessionId);
+        this.kvKit?.service.setSessionScope(recent.sessionId);
         this.currentRole = await this.readSessionRole(recent.sessionId);
         await this.renderSession(messages);
         return;
@@ -949,6 +954,7 @@ export class ChatPage {
 
   private async newSession(clearUI = true): Promise<void> {
     const id = await this.history.createSession('新对话');
+    this.kvKit?.service.setSessionScope(id);
     localStorage.setItem(LAST_SESSION_KEY, id);
     // 角色固化进会话数据：新建的会话沿用当前角色
     // （切换角色时会先改 currentRole 再调这里）
@@ -1042,6 +1048,7 @@ export class ChatPage {
         const messages = await this.history.loadSession(id);
         if (!messages) return;
         localStorage.setItem(LAST_SESSION_KEY, id);
+        this.kvKit?.service.setSessionScope(id);
         // 关键：打开历史会话必须恢复它自己的角色，否则会用上一个会话的角色
         // 去解释这段历史（system prompt / 插件能力全错）。
         this.currentRole = await this.readSessionRole(id);
@@ -1126,6 +1133,7 @@ export class ChatPage {
       const messages = await this.history.loadSession(next.sessionId);
       if (messages) {
         localStorage.setItem(LAST_SESSION_KEY, next.sessionId);
+        this.kvKit?.service.setSessionScope(next.sessionId);
         this.currentRole = await this.readSessionRole(next.sessionId);
         await this.renderSession(messages);
       } else {

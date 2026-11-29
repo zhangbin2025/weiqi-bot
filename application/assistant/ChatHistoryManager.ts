@@ -78,13 +78,19 @@ export class ChatHistoryManager {
   private readonly category: string;
   private currentSessionId: string | null = null;
   private currentMessages: ChatMessage[] = [];
+  private readonly onSessionClear: ((sessionId: string) => Promise<void>) | undefined;
   /**
    * @param category 会话存储分类。功能助手用默认 'chat-session'；
    *   独立对话页传 'chat-conversation'，两套会话互不干扰，导出/清空天然隔离。
    */
-  constructor(favoriteService: IFavoriteService, category: string = 'chat-session') {
+  constructor(
+    favoriteService: IFavoriteService,
+    category: string = 'chat-session',
+    onSessionClear?: (sessionId: string) => Promise<void>,
+  ) {
     this.favoriteService = favoriteService;
     this.category = category;
+    this.onSessionClear = onSessionClear;
   }
   /**
    * 创建新会话
@@ -357,12 +363,22 @@ export class ChatHistoryManager {
     );
   }
 
+  /** 临时交接数据清理是 best-effort，不能阻断聊天历史操作。 */
+  private async clearSessionHandoffs(sessionId: string): Promise<void> {
+    try {
+      await this.onSessionClear?.(sessionId);
+    } catch {
+      // 会话历史是主操作；临时数据由 TTL 兜底清理。
+    }
+  }
+
   /**
    * 清空「当前会话」的消息，保留会话本身（空会话）。
    * 与功能助手的 clearAll()（清空全部会话）区分，供对话页菜单使用。
    */
   async clearCurrentSession(): Promise<void> {
     if (!this.currentSessionId) return;
+    await this.clearSessionHandoffs(this.currentSessionId);
     const existing = await this.favoriteService.getFavorite(this.category, this.currentSessionId);
     const existingData = existing?.data ? (existing.data as unknown as ChatSessionData) : undefined;
     this.currentMessages = [];
@@ -384,6 +400,7 @@ export class ChatHistoryManager {
    * 删除会话
    */
   async deleteSession(sessionId: string): Promise<void> {
+    await this.clearSessionHandoffs(sessionId);
     const favorite = await this.favoriteService.getFavorite(this.category, sessionId);
     if (favorite) {
       await this.favoriteService.removeFavorite(favorite.id);
@@ -398,6 +415,8 @@ export class ChatHistoryManager {
    * 清空所有会话
    */
   async clearAll(): Promise<void> {
+    const sessions = await this.getAllSessions();
+    await Promise.all(sessions.map((session) => this.clearSessionHandoffs(session.sessionId)));
     await this.favoriteService.clear(this.category);
     this.currentSessionId = null;
     this.currentMessages = [];

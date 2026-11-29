@@ -147,6 +147,8 @@ export interface KvDomainDescriptor {
    * 模型完全接触不到，因此无法借 kv_* 触达其它存储键。
    */
   physicalPrefix: string;
+  /** 是否按当前聊天会话隔离物理键（仅宿主设置作用域，模型不能指定）。 */
+  sessionScoped?: boolean;
   limits?: {
     maxValueChars?: number;
     maxEntries?: number;
