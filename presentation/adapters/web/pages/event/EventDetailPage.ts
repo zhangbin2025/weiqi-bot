@@ -95,6 +95,7 @@ export class EventDetailPage implements IPage {
       onShowOpponents: (n) => this.showOpp(n),
       onRankingPluginChange: (id) => void this.setRankingPlugin(id),
       onRefresh: () => this.refresh(),
+      onEditMatchPlayer: (bout, table, side, name) => this.editDraftPlayerName(bout, table, side, name),
     }, c.adapterFactory, c.formatter);
   }
 
@@ -211,6 +212,67 @@ export class EventDetailPage implements IPage {
       if (pgId === pdfGroupId) return numId;
     }
     return undefined;
+  }
+
+  /** 当前轮次是否来自图片草稿导入；只有这类对阵允许在详情页修正姓名。 */
+  private isCurrentDraftRoundEditable(): boolean {
+    if (this.source !== 'pdf' || !this.pdfEvent || !this.selGid) return false;
+    const groupId = this.pdfGroupMap.get(this.selGid);
+    const group = this.pdfEvent.groups.find((item) => item.id === groupId);
+    return group?.rounds.some((round) => round.round === this.curRound && round.source === 'draft') ?? false;
+  }
+
+  /** 修正图片草稿中的棋手姓名，并同步更新同一棋手 ID 的跨轮记录与累计分快照。 */
+  private async editDraftPlayerName(
+    bout: number,
+    table: number,
+    side: 'p1' | 'p2',
+    nextName: string,
+  ): Promise<void> {
+    if (!this.pdfEvent || !this.selGid || !this.isCurrentDraftRoundEditable()) return;
+    const groupId = this.pdfGroupMap.get(this.selGid);
+    const group = this.pdfEvent.groups.find((item) => item.id === groupId);
+    const round = group?.rounds.find((item) => item.round === bout && item.source === 'draft');
+    const match = round?.matches.find((item) => item.table === table);
+    if (!group || !round || !match) return;
+
+    const name = nextName.trim();
+    if (!name) {
+      this.renderer.toast.error('选手姓名不能为空');
+      return;
+    }
+    const id = side === 'p1' ? match.p1Id : match.p2Id;
+    const oldName = side === 'p1' ? match.p1Name : match.p2Name;
+    if (!id || !oldName || oldName === name) return;
+
+    // Match 的 ID 是跨轮棋手身份；按 ID 更新所有出现位置，避免排名和对手记录分裂。
+    for (const item of group.rounds) {
+      for (const row of item.matches) {
+        if (row.p1Id === id) row.p1Name = name;
+        if (row.p2Id === id) row.p2Name = name;
+      }
+      // pdfScores 以姓名为键，重命名时同步迁移该棋手的累计积分快照。
+      if (Object.prototype.hasOwnProperty.call(item.pdfScores, oldName)) {
+        item.pdfScores[name] = item.pdfScores[oldName]!;
+        delete item.pdfScores[oldName];
+      }
+    }
+
+    try {
+      await this.pdfService.saveEvent(this.pdfEvent);
+      const currentRound = this.curRound;
+      const allMatches = group.rounds.flatMap((item) => item.matches);
+      this.rawMatches = allMatches;
+      this.rankData = await this.computeForCurrentImpl(allMatches);
+      this.totRounds = this.rankData.totalRounds;
+      this.curRound = Math.min(currentRound, this.totRounds);
+      this.matchData = { rows: allMatches, totalBout: this.totRounds, success: true };
+      this.renderContent();
+      this.renderer.toast.success('选手姓名已保存');
+    } catch (error) {
+      console.error('保存草稿选手姓名失败', error as Error);
+      this.renderer.toast.error('保存失败，请重试');
+    }
   }
 
   /** PDF 模式：根据数字 id 加载分组数据（同样只提供对阵表，再走统一管线） */
@@ -420,6 +482,7 @@ export class EventDetailPage implements IPage {
     } else if (this.curTab === 'matches' && this.matchData) {
       this.renderer.renderRoundNav(this.curRound, this.totRounds);
       const roundMatches = this.filterMatchesByRound(this.matchData, this.curRound);
+      this.renderer.setMatchEditingEnabled(this.isCurrentDraftRoundEditable());
       this.renderer.renderMatches(roundMatches, this.buildScoreMap(this.curRound));
     } else if (this.curTab === 'players' && this.playerData) {
       this.renderer.renderPlayers(this.playerData);
@@ -433,6 +496,7 @@ export class EventDetailPage implements IPage {
     if (this.source === 'pdf') {
       // PDF 模式：对阵数据已在内存中，按轮次过滤后显示
       this.renderer.renderRoundNav(this.curRound, this.totRounds);
+      this.renderer.setMatchEditingEnabled(this.isCurrentDraftRoundEditable());
       if (this.matchData) {
         const roundMatches = this.filterMatchesByRound(this.matchData, this.curRound);
         this.renderer.renderMatches(roundMatches, this.buildScoreMap(this.curRound));
