@@ -157,7 +157,7 @@ export class EventRenderer {
   /** 展示 LLM 识别的赛事草稿；最终写库必须由用户显式确认。 */
   renderDraftPreview(draft: EventDraft): void {
     const rows = draft.matches.map((match) =>
-      `<tr><td>${match.table}</td><td>${esc(match.p1Name)}</td><td>${match.pdfScores[match.p1Name] ?? 0}</td><td>${esc(match.p2Name || '轮空')}</td><td>${match.p2Name ? (draft.pdfScores[match.p2Name] ?? 0) : 0}</td></tr>`,
+      `<tr><td>${esc(String(match.table))}</td><td>${esc(match.p1Name)}</td><td>${draft.pdfScores[match.p1Name] ?? 0}</td><td>${esc(match.p2Name || '轮空')}</td><td>${match.p2Name ? (draft.pdfScores[match.p2Name] ?? 0) : 0}</td></tr>`,
     ).join('');
     this.importCard.setContent(`
       <div class="event-draft-preview">
@@ -174,9 +174,6 @@ export class EventRenderer {
       </div>
     `);
     this.importCard.render();
-    setTimeout(() => {
-      document.getElementById('confirm-event-draft')?.addEventListener('click', () => this.cb.onConfirmDraft());
-    }, 0);
     this.showTab('import');
   }
 
@@ -243,6 +240,10 @@ export class EventRenderer {
   }
 
   bindActions(): void {
+    document.addEventListener('click', (event) => {
+      const target = event.target as HTMLElement | null;
+      if (target?.closest?.('#confirm-event-draft')) this.cb.onConfirmDraft();
+    });
     this.historyCard.onAction((action, data) => {
       if (action === 'viewHistory' && data?.['id']) {
         this.cb.onViewHistory(data['id']);
