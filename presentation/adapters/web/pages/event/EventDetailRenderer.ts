@@ -28,7 +28,7 @@ export interface EventDetailRendererCallbacks {
   /** 选中某个 rank 实现：插件从对阵表自行算全部列；undefined = 回到内置实现 */
   onRankingPluginChange: (artifactId: string | undefined) => void;
   onRefresh?: () => Promise<void>;
-  onEditMatchPlayer: (bout: number, table: number, side: 'p1' | 'p2', name: string) => Promise<void>;
+  onEditMatchPlayer?: (bout: number, table: number, side: 'p1' | 'p2', name: string) => Promise<void>;
 }
 
 /** ⚙️ 菜单里的插件条目（只含展示所需的精简字段，不含源码） */
@@ -403,7 +403,7 @@ export class EventDetailRenderer {
       return;
     }
     if (name === currentName) return;
-    void this.cb.onEditMatchPlayer(bout, table, side, name);
+    void this.cb.onEditMatchPlayer?.(bout, table, side, name);
   }
 
   renderMatches(data: AgainstPlanResult, scoreMap?: Map<string, number>): void {
