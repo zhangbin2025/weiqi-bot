@@ -1,0 +1,98 @@
+import { describe, expect, it } from 'vitest';
+import type { PdfGroup } from '../PdfEventTypes';
+import type { Match } from '../types';
+import { renameDraftPlayer } from '../DraftPlayerName';
+
+const match = (
+  bout: number, table: number,
+  p1Id: number, p1Name: string,
+  p2Id: number, p2Name: string,
+): Match => ({
+  bout, table, p1Id, p1Name, p1Score: 0, p2Id, p2Name, p2Score: 0,
+});
+
+function makeGroup(): PdfGroup {
+  return {
+    id: 'group-1',
+    name: '公开组',
+    rounds: [
+      {
+        round: 1,
+        source: 'draft',
+        importedAt: 1,
+        matches: [match(1, 1, 11, '张三', 12, '李四')],
+        pdfScores: { 张三: 2, 李四: 0 },
+      },
+      {
+        round: 2,
+        source: 'draft',
+        importedAt: 2,
+        matches: [match(2, 1, 13, '王五', 11, '张三')],
+        pdfScores: { 张三: 4, 王五: 2 },
+      },
+    ],
+  };
+}
+
+describe('renameDraftPlayer', () => {
+  it('updates the selected player in both colors across rounds and migrates score keys', () => {
+    const original = makeGroup();
+    const result = renameDraftPlayer(original, 1, 1, 'p1', '  张三丰  ');
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.oldName).toBe('张三');
+    expect(result.newName).toBe('张三丰');
+    expect(result.group.rounds[0]!.matches[0]!.p1Name).toBe('张三丰');
+    expect(result.group.rounds[1]!.matches[0]!.p2Name).toBe('张三丰');
+    expect(result.group.rounds[0]!.pdfScores).toEqual({ 张三丰: 2, 李四: 0 });
+    expect(result.group.rounds[1]!.pdfScores).toEqual({ 张三丰: 4, 王五: 2 });
+    expect(original.rounds[0]!.matches[0]!.p1Name).toBe('张三');
+    expect(original.rounds[1]!.matches[0]!.p2Name).toBe('张三');
+  });
+
+  it('updates a white player without changing the opponent', () => {
+    const result = renameDraftPlayer(makeGroup(), 1, 1, 'p2', '李四新');
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.group.rounds[0]!.matches[0]!.p2Name).toBe('李四新');
+    expect(result.group.rounds[0]!.matches[0]!.p1Name).toBe('张三');
+  });
+
+  it('rejects empty names and keeps the original data untouched', () => {
+    const original = makeGroup();
+    const result = renameDraftPlayer(original, 1, 1, 'p1', '  ');
+    expect(result).toEqual({ ok: false, reason: 'empty-name' });
+    expect(original.rounds[0]!.matches[0]!.p1Name).toBe('张三');
+  });
+
+  it('rejects editing a PDF-imported round', () => {
+    const group = makeGroup();
+    group.rounds[0]!.source = 'pdf';
+    expect(renameDraftPlayer(group, 1, 1, 'p1', '新名字')).toEqual({
+      ok: false, reason: 'round-not-editable',
+    });
+  });
+
+  it('rejects a name already owned by a different player ID', () => {
+    const result = renameDraftPlayer(makeGroup(), 1, 1, 'p1', '王五');
+    expect(result).toEqual({ ok: false, reason: 'duplicate-name' });
+  });
+
+  it('rejects missing matches and empty player slots', () => {
+    expect(renameDraftPlayer(makeGroup(), 1, 99, 'p1', '新名字')).toEqual({
+      ok: false, reason: 'match-not-found',
+    });
+    const group = makeGroup();
+    group.rounds[0]!.matches[0]!.p1Id = 0;
+    expect(renameDraftPlayer(group, 1, 1, 'p1', '新名字')).toEqual({
+      ok: false, reason: 'player-not-found',
+    });
+  });
+
+  it('returns the original group for an unchanged name', () => {
+    const group = makeGroup();
+    const result = renameDraftPlayer(group, 1, 1, 'p1', '张三');
+    expect(result).toEqual({ ok: true, group, oldName: '张三', newName: '张三' });
+  });
+});
