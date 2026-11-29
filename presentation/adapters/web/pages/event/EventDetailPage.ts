@@ -16,6 +16,7 @@ import { EventDetailRenderer } from './EventDetailRenderer';
 import { SessionStorageAdapter } from '../../../../../infrastructure/storage/adapters/web/SessionStorageAdapter';
 import { LocalStorageAdapter } from '../../../../../infrastructure/storage/adapters/web/LocalStorageAdapter';
 import { normalizePlayerIds } from '../../../../../services/event/PlayerIds';
+import { renameDraftPlayer } from '../../../../../services/event/DraftPlayerName';
 
 /** ⚙️ 菜单里「当前选中的排名插件」持久化键；没有/失效时一律回落内置排序 */
 const RANKING_PLUGIN_KEY = 'event-ranking-plugin';
@@ -222,7 +223,7 @@ export class EventDetailPage implements IPage {
     return group?.rounds.some((round) => round.round === this.curRound && round.source === 'draft') ?? false;
   }
 
-  /** 修正图片草稿中的棋手姓名，并同步更新同一棋手 ID 的跨轮记录与累计分快照。 */
+  /** 修正图片草稿中的棋手姓名，并同步更新跨轮记录与积分快照。 */
   private async editDraftPlayerName(
     bout: number,
     table: number,
@@ -232,46 +233,29 @@ export class EventDetailPage implements IPage {
     if (bout !== this.curRound || !this.pdfEvent || !this.selGid || !this.isCurrentDraftRoundEditable()) return;
     const groupId = this.pdfGroupMap.get(this.selGid);
     const group = this.pdfEvent.groups.find((item) => item.id === groupId);
-    const round = group?.rounds.find((item) => item.round === bout && item.source === 'draft');
-    const match = round?.matches.find((item) => item.table === table);
-    if (!group || !round || !match) return;
+    if (!group) return;
 
-    const name = nextName.trim();
-    if (!name) {
-      this.renderer.toast.error('选手姓名不能为空');
+    const result = renameDraftPlayer(group, bout, table, side, nextName);
+    if (!result.ok) {
+      const messages: Record<typeof result.reason, string> = {
+        'empty-name': '选手姓名不能为空',
+        'round-not-editable': '当前轮次不允许修改',
+        'match-not-found': '找不到对应台次，请刷新后重试',
+        'player-not-found': '无法识别该选手，请刷新后重试',
+        'duplicate-name': '该姓名已被其他选手使用',
+      };
+      this.renderer.toast.error(messages[result.reason]);
       return;
     }
-    const id = side === 'p1' ? match.p1Id : match.p2Id;
-    const oldName = side === 'p1' ? match.p1Name : match.p2Name;
-    if (!id || !oldName || oldName === name) return;
+    if (result.group === group) return;
 
-    const snapshots = group.rounds.map((item) => ({
-      round: item,
-      matches: item.matches.map((row) => ({ ...row })),
-      pdfScores: { ...item.pdfScores },
-    }));
-
-    // Match 的 ID 是跨轮棋手身份；按 ID 更新所有出现位置，避免排名和对手记录分裂。
-    for (const item of group.rounds) {
-      for (const row of item.matches) {
-        if (row.p1Id === id) row.p1Name = name;
-        if (row.p2Id === id) row.p2Name = name;
-      }
-      // pdfScores 以姓名为键，重命名时同步迁移该棋手的累计积分快照。
-      if (Object.prototype.hasOwnProperty.call(item.pdfScores, oldName)) {
-        item.pdfScores[name] = item.pdfScores[oldName]!;
-        delete item.pdfScores[oldName];
-      }
-    }
-
+    const previousRounds = group.rounds;
+    group.rounds = result.group.rounds;
     try {
       await this.pdfService.saveEvent(this.pdfEvent);
     } catch (error) {
-      // 持久化失败时回滚内存，避免当前页面显示未保存的假成功状态。
-      for (const snapshot of snapshots) {
-        snapshot.round.matches.forEach((row, index) => Object.assign(row, snapshot.matches[index]));
-        snapshot.round.pdfScores = snapshot.pdfScores;
-      }
+      // 持久化失败时恢复原始轮次引用，避免页面显示未保存的修改。
+      group.rounds = previousRounds;
       console.error('保存草稿选手姓名失败', error as Error);
       this.renderer.toast.error('保存失败，请重试');
       return;
