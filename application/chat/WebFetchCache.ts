@@ -275,7 +275,7 @@ function doGrep(
   const foot = (shown: number): string => {
     const remaining = hits.length - opts.skip - shown;
     if (shown === 0 && page.length > 0) {
-      return `\n[没有任何一条命中能装进单条观察：请改用 mode=slice 按字符读，或把 before/after 调小]`;
+      return `\n[没有任何一条命中能装进单条观察：命中行过长（如压缩成单行的 HTML）请改用 mode=match 只取捕获组子串（如 data-src 的 URL）；确需按字符读整段原文再用 mode=slice，或把 before/after 调小]`;
     }
     return `\n[已显示 ${shown} 条命中，共 ${hits.length} 条；`
       + (remaining > 0 ? `还有 ${remaining} 条，请把 skip 设为 ${opts.skip + shown} 继续读]` : '已到末尾]');
@@ -313,7 +313,7 @@ function doGrep(
       : observation,
     ok: !noRoom,
     detail: noRoom
-      ? 'grep 命中行放不进单条观察，请改用 slice 或调小上下文'
+      ? 'grep 命中行放不进单条观察，请改用 mode=match 收窄捕获组；确需原文再 slice 或调小 before/after'
       : `grep 命中 ${hits.length} 行，显示 ${shown} 条`,
   };
 }

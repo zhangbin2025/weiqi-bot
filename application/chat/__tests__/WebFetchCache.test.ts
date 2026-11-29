@@ -157,12 +157,14 @@ describe('web_cache_read：grep / info / 参数', () => {
     expect(c.observation).not.toContain('>');
   });
 
-  it('命中行装不进预算时明确判失败并指路 slice，不静默丢数据', async () => {
+  it('命中行装不进预算时明确判失败并优先指路 mode=match，不静默丢数据', async () => {
     const cache = await fetchInto(`head\n${'X'.repeat(BUDGET * 2)}\ntail\n`);
     const g = executeWebCacheRead(
       { url: URL_, mode: 'grep', pattern: '^X+$', before: 2, after: 2 }, cache,
     );
     expect(g.ok).toBe(false);
+    // 单行压缩 HTML 场景优先引导 mode=match 收窄捕获组，slice 只作按字符读原文的兜底
+    expect(g.observation).toContain('mode=match');
     expect(g.observation).toContain('mode=slice');
   });
 
