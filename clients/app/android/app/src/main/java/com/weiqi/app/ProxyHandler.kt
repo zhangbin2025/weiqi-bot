@@ -163,7 +163,10 @@ class ProxyHandler(
                 } else {
                     (postBodyText ?: "").toRequestBody(mediaType)
                 }
-                Logger.d(TAG, "Proxy: POST body = ${if (postBodyBytes != null) postBodyBytes!!.size.toString() + " bytes (raw)" else (postBodyText ?: "").take(100)}")
+                // 不依赖对 var 的智能转换（字符串插值里不保证成立），故先算成局部 val。
+                val postBodyDesc = postBodyBytes?.let { "${it.size} bytes (raw)" }
+                    ?: (postBodyText ?: "").take(100)
+                Logger.d(TAG, "Proxy: POST body = $postBodyDesc")
                 requestBuilder.post(body)
             }
 
