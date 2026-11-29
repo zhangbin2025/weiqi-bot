@@ -78,13 +78,19 @@ export class ChatHistoryManager {
   private readonly category: string;
   private currentSessionId: string | null = null;
   private currentMessages: ChatMessage[] = [];
+  private readonly onSessionClear?: (sessionId: string) => Promise<void>;
   /**
    * @param category 会话存储分类。功能助手用默认 'chat-session'；
    *   独立对话页传 'chat-conversation'，两套会话互不干扰，导出/清空天然隔离。
    */
-  constructor(favoriteService: IFavoriteService, category: string = 'chat-session') {
+  constructor(
+    favoriteService: IFavoriteService,
+    category: string = 'chat-session',
+    onSessionClear?: (sessionId: string) => Promise<void>,
+  ) {
     this.favoriteService = favoriteService;
     this.category = category;
+    this.onSessionClear = onSessionClear;
   }
   /**
    * 创建新会话
@@ -363,6 +369,7 @@ export class ChatHistoryManager {
    */
   async clearCurrentSession(): Promise<void> {
     if (!this.currentSessionId) return;
+    await this.onSessionClear?.(this.currentSessionId);
     const existing = await this.favoriteService.getFavorite(this.category, this.currentSessionId);
     const existingData = existing?.data ? (existing.data as unknown as ChatSessionData) : undefined;
     this.currentMessages = [];
@@ -384,6 +391,7 @@ export class ChatHistoryManager {
    * 删除会话
    */
   async deleteSession(sessionId: string): Promise<void> {
+    await this.onSessionClear?.(sessionId);
     const favorite = await this.favoriteService.getFavorite(this.category, sessionId);
     if (favorite) {
       await this.favoriteService.removeFavorite(favorite.id);
@@ -398,6 +406,8 @@ export class ChatHistoryManager {
    * 清空所有会话
    */
   async clearAll(): Promise<void> {
+    const sessions = await this.getAllSessions();
+    await Promise.all(sessions.map((session) => this.onSessionClear?.(session.sessionId)));
     await this.favoriteService.clear(this.category);
     this.currentSessionId = null;
     this.currentMessages = [];
