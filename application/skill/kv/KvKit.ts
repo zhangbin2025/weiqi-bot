@@ -36,3 +36,11 @@ export function createKvKit(): KvKit {
     service,
   };
 }
+
+/** 页面间共享同一运行时实例，避免重复创建 registry/service。 */
+let sharedKvKit: KvKit | undefined;
+
+export function getKvKit(): KvKit {
+  if (!sharedKvKit) sharedKvKit = createKvKit();
+  return sharedKvKit;
+}
