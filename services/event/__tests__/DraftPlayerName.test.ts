@@ -82,17 +82,23 @@ describe('renameDraftPlayer', () => {
     });
   });
 
-  it('rejects a conflicting score snapshot key even if no match currently has that name', () => {
+  it('merges a corrected OCR variant into the existing player identity', () => {
     const group = makeGroup();
-    group.rounds[1]!.pdfScores['新名字'] = 9;
-    expect(renameDraftPlayer(group, 1, 1, 'p1', '新名字')).toEqual({
-      ok: false, reason: 'duplicate-name',
-    });
-  });
+    group.rounds[0]!.matches.push(match(1, 2, 14, '张三丰', 15, '赵六'));
+    group.rounds[0]!.pdfScores['张三丰'] = 3;
 
-  it('rejects a name already owned by a different player ID', () => {
-    const result = renameDraftPlayer(makeGroup(), 1, 1, 'p1', '王五');
-    expect(result).toEqual({ ok: false, reason: 'duplicate-name' });
+    const result = renameDraftPlayer(group, 1, 1, 'p1', '张三丰');
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+
+    const [first, second] = result.group.rounds[0]!.matches;
+    expect(first!.p1Name).toBe('张三丰');
+    expect(second!.p1Name).toBe('张三丰');
+    expect(first!.p1Id).toBe(second!.p1Id);
+    // When both keys existed in one snapshot, retain the canonical-name value.
+    expect(result.group.rounds[0]!.pdfScores).toMatchObject({ 张三丰: 3 });
+    expect(result.group.rounds[0]!.pdfScores).not.toHaveProperty('张三');
+    expect(result.group.rounds[1]!.pdfScores).toMatchObject({ 张三丰: 4 });
   });
 
   it('rejects missing matches and empty player slots', () => {
