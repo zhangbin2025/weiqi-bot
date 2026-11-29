@@ -65,6 +65,7 @@ export class EventDetailRenderer {
   private matchEditAbort?: AbortController;
   private longPressTimer?: number;
   private suppressNextContextMenu = false;
+  private suppressNextPlayerClick = false;
   constructor(
     private readonly cb: EventDetailRendererCallbacks,
     private readonly factory: IAdapterFactory,
@@ -349,6 +350,15 @@ export class EventDetailRenderer {
       this.promptMatchPlayerEdit(target);
     }, { signal: controller.signal });
 
+    document.addEventListener('click', (event) => {
+      if (!this.suppressNextPlayerClick) return;
+      const target = (event.target as HTMLElement | null)?.closest<HTMLElement>('[data-match-player]');
+      if (!target) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      this.suppressNextPlayerClick = false;
+    }, { capture: true, signal: controller.signal });
+
     document.addEventListener('pointerdown', (event) => {
       if (event.pointerType !== 'touch' || !this.matchEditingEnabled) return;
       const target = (event.target as HTMLElement | null)?.closest<HTMLElement>('[data-match-player]');
@@ -357,7 +367,11 @@ export class EventDetailRenderer {
       this.longPressTimer = window.setTimeout(() => {
         this.longPressTimer = undefined;
         this.suppressNextContextMenu = true;
-        window.setTimeout(() => { this.suppressNextContextMenu = false; }, 1000);
+        this.suppressNextPlayerClick = true;
+        window.setTimeout(() => {
+          this.suppressNextContextMenu = false;
+          this.suppressNextPlayerClick = false;
+        }, 1000);
         this.promptMatchPlayerEdit(target);
       }, 600);
     }, { signal: controller.signal });
@@ -379,7 +393,7 @@ export class EventDetailRenderer {
     const bout = Number(target.dataset['matchBout']);
     const table = Number(target.dataset['matchTable']);
     const side = target.dataset['matchPlayer'] as 'p1' | 'p2' | undefined;
-    const currentName = target.dataset['playerName'] ?? target.textContent?.trim() ?? '';
+    const currentName = target.textContent?.trim() ?? '';
     if (!Number.isInteger(bout) || !Number.isInteger(table) || (side !== 'p1' && side !== 'p2')) return;
     const nextName = window.prompt('修改选手姓名', currentName);
     if (nextName === null) return;
