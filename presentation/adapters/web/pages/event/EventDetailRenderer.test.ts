@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { IAdapterFactory, ICard, IOverlay, IToast } from '../../../../core/interfaces';
+import type { IAdapterFactory, ICard, IOverlay, IToast, IDialog } from '../../../../core/interfaces';
 import { EventDetailRenderer } from './EventDetailRenderer';
 import type { IEventFormatter } from './IEventFormatter';
 
@@ -17,10 +17,14 @@ function makeRenderer() {
     show: vi.fn(), success: vi.fn(), error: vi.fn(), warning: vi.fn(),
     info: vi.fn(), closeAll: vi.fn(), destroy: vi.fn(),
   } as unknown as IToast;
+  const dialog = {
+    show: vi.fn(async () => '张三丰'), close: vi.fn(), setContent: vi.fn(), destroy: vi.fn(),
+  } as unknown as IDialog;
   const factory = {
     createCard: () => card,
     createOverlay: () => overlay,
     createToast: () => toast,
+    createDialog: () => dialog,
   } as unknown as IAdapterFactory;
   const onEditMatchPlayer = vi.fn(async () => undefined);
   const callbacks = {
@@ -29,7 +33,7 @@ function makeRenderer() {
     onRankingPluginChange: vi.fn(), onEditMatchPlayer,
   };
   const formatter = {} as IEventFormatter;
-  return { renderer: new EventDetailRenderer(callbacks, factory, formatter), onEditMatchPlayer, toast };
+  return { renderer: new EventDetailRenderer(callbacks, factory, formatter), onEditMatchPlayer, toast, dialog };
 }
 
 describe('EventDetailRenderer draft name editing interactions', () => {
@@ -43,10 +47,9 @@ describe('EventDetailRenderer draft name editing interactions', () => {
     document.body.innerHTML = '';
   });
 
-  it('opens the edit prompt on desktop context menu only when editing is enabled', async () => {
-    const { renderer, onEditMatchPlayer } = makeRenderer();
+  it('opens the app dialog on desktop context menu only when editing is enabled', async () => {
+    const { renderer, onEditMatchPlayer, dialog } = makeRenderer();
     await renderer.initialize();
-    const prompt = vi.spyOn(window, 'prompt').mockReturnValue('张三丰');
 
     const target = document.querySelector('[data-match-player]')!;
     target.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
@@ -57,15 +60,17 @@ describe('EventDetailRenderer draft name editing interactions', () => {
     target.dispatchEvent(event);
 
     expect(event.defaultPrevented).toBe(true);
-    expect(prompt).toHaveBeenCalledWith('修改选手姓名', '张三');
-    expect(onEditMatchPlayer).toHaveBeenCalledWith(2, 5, 'p1', '张三丰');
+    expect(dialog.show).toHaveBeenCalledWith({
+      type: 'prompt', title: '修改选手姓名', inputDefaultValue: '张三',
+      inputPlaceholder: '请输入选手姓名', confirmText: '保存',
+    });
+    await vi.waitFor(() => expect(onEditMatchPlayer).toHaveBeenCalledWith(2, 5, 'p1', '张三丰'));
     renderer.destroy();
   });
 
-  it('opens the same edit prompt after a touch long press', async () => {
-    const { renderer, onEditMatchPlayer } = makeRenderer();
+  it('opens the app dialog after a touch long press', async () => {
+    const { renderer, onEditMatchPlayer, dialog } = makeRenderer();
     await renderer.initialize();
-    const prompt = vi.spyOn(window, 'prompt').mockReturnValue('张三丰');
     renderer.setMatchEditingEnabled(true);
     vi.useFakeTimers();
 
@@ -75,8 +80,8 @@ describe('EventDetailRenderer draft name editing interactions', () => {
     target.dispatchEvent(pointerDown);
     vi.advanceTimersByTime(600);
 
-    expect(prompt).toHaveBeenCalledWith('修改选手姓名', '张三');
-    expect(onEditMatchPlayer).toHaveBeenCalledWith(2, 5, 'p1', '张三丰');
+    expect(dialog.show).toHaveBeenCalledWith(expect.objectContaining({ type: 'prompt', inputDefaultValue: '张三' }));
+    await vi.waitFor(() => expect(onEditMatchPlayer).toHaveBeenCalledWith(2, 5, 'p1', '张三丰'));
     renderer.destroy();
   });
 });
