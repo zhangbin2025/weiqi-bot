@@ -64,8 +64,7 @@ describe('EventDetailRenderer draft name editing interactions', () => {
       type: 'prompt', title: '修改选手姓名', inputDefaultValue: '张三',
       inputPlaceholder: '请输入选手姓名', confirmText: '保存',
     });
-    await Promise.resolve();
-    expect(onEditMatchPlayer).toHaveBeenCalledWith(2, 5, 'p1', '张三丰');
+    await vi.waitFor(() => expect(onEditMatchPlayer).toHaveBeenCalledWith(2, 5, 'p1', '张三丰'));
     renderer.destroy();
   });
 
