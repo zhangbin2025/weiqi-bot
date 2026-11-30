@@ -19,14 +19,12 @@
  *   图片 / PDF 等二进制不往上下文塞。读 PDF / 图片请用独立工具
  *   web_read_pdf / web_read_image（见 WebResourceTools.ts），它们复用本文件的
  *   URL 校验与代理链路，把字节交给端侧抽取 / 多模态转换器。
- * - 授权（Authorization / X-Cookie / X-Referer）由后续端侧插件决定，
- *   本工具不提供任何鉴权来源，也不注入伪造的 Referer / User-Agent。
- *   唯一多带一个 X-User-Agent：透明代理只认请求端显式给出的头、不会回落到
- *   浏览器自动携带的 UA，缺 UA 时部分站点（如微信公众号文章）只返回验证页
- *   而非正文；代理把该头还原成标准 User-Agent。三端代理均已支持 X-User-Agent。
- *   取值统一由本模块导出的 resolveProxyUserAgent() 决定（纯 Web 用浏览器真实
- *   UA；原生壳的 WeiqiApp/1.0 分流标识回落到既有标准浏览器 UA），web_fetch
- *   与 ResourceInput.fetchResourceFromUrl（图片/PDF 字节）共用同一真相源。
+ * - 可选 headers 由调用方显式提供，本工具不提供任何鉴权来源；目标请求头通过
+ *   X-Target-Header-* 封装后交给透明代理还原，支持浏览器禁止直接设置的头。
+ *   仅排除 Host、连接控制、代理控制等不能安全转发的协议字段。没有显式 User-Agent
+ *   时仍带 X-User-Agent：透明代理不会回落浏览器自动 UA，缺 UA 时部分站点（如微信）
+ *   只返回验证页；取值统一由 resolveProxyUserAgent() 决定，web_fetch 与
+ *   ResourceInput.fetchResourceFromUrl（图片/PDF 字节）共用同一真相源。
  *
  * URL 校验是防护边界而非业务语义：只放行 http/https，拒绝环回 / 私网
  * 字面地址（RFC 1918 / 3927 / 5735 定义的地址段）。域名解析到私网 IP
@@ -135,6 +133,8 @@ export const WEB_FETCH_TOOL: ModelToolDefinition = {
     + '不回任何正文或预览；阶段二 workflow 用 JSON 沙箱算子 从上游 value 提取、'
     + 'display 纯渲染（本阶段 storeOnly 只写缓存，不读缓存），'
     + '大体积 JSON 不进模型上下文；此时不要用 web_cache_read 读回来，也不要凭句柄猜测正文。' +
+    '可选 headers：任意合法 HTTP 请求头的键值对象；用于公开 API 的请求协商或签名。' +
+    '请求头由代理转发到目标站点；不要把不应向该站点披露的凭据放入其中。' +
     '只用于 GET；只传 http/https 绝对 URL。返回的是原始文本，不是搜索结果。',
   parameters: {
     type: 'object',
@@ -142,6 +142,11 @@ export const WEB_FETCH_TOOL: ModelToolDefinition = {
       url: {
         type: 'string',
         description: '要取回的公开网页绝对 URL，必须是 http:// 或 https:// 开头',
+      },
+      headers: {
+        type: 'object',
+        description: '可选。任意合法 HTTP 请求头键值对象，值必须是字符串；代理会将其转发给目标站点。',
+        additionalProperties: { type: 'string' },
       },
       storeOnly: {
         type: 'boolean',
@@ -183,6 +188,19 @@ export interface WebFetchToolDeps {
 }
 
 const NO_FETCH_BODY_METHOD = 'GET';
+
+// 兼容当前已部署的透明代理请求头合同；这只是旧代理的传输优化，不是允许头白名单。
+// 未列入旧合同的任意合法头始终走 X-Target-Header-* 通用通道。
+const LEGACY_PROXY_DIRECT_HEADERS = new Set([
+  'content-type', 'accept', 'accept-language', 'authorization',
+  'appkey', 'checksum', 'accesstoken', 'nonce', 'curtime',
+  'timestamp', 'usertoken', 'version', 'platform', 'uuid',
+]);
+const LEGACY_PROXY_PREFIXED_HEADERS: Record<string, string> = {
+  referer: 'X-Referer',
+  'user-agent': 'X-User-Agent',
+  cookie: 'X-Cookie',
+};
 
 /** 与 Worker 同口径的私网 / 环回字面地址判定 */
 function isPrivateHost(hostname: string): boolean {
@@ -227,11 +245,37 @@ export function validateWebFetchUrl(raw: string): string {
 export async function executeWebFetch(args: Record<string, unknown>, deps: WebFetchToolDeps): Promise<WebFetchResult> {
   let url: string;
   let storeOnly = false;
+  let customHeaders: Record<string, string> = {};
   try {
     if (typeof args['url'] !== 'string' || !args['url'].trim()) {
       throw new Error('缺少 url 参数');
     }
     url = validateWebFetchUrl(args['url'].trim());
+    // headers 允许任意合法 HTTP 字段；仅拒绝协议控制字段，避免请求走私或覆盖代理连接。
+    const rawHeaders = args['headers'];
+    if (rawHeaders !== undefined) {
+      if (rawHeaders === null || typeof rawHeaders !== 'object' || Array.isArray(rawHeaders)) {
+        throw new Error('headers 必须是字符串键值对象');
+      }
+      const forbidden = new Set([
+        'host', 'connection', 'content-length', 'transfer-encoding', 'upgrade',
+        'keep-alive', 'proxy-authorization', 'proxy-authenticate', 'te', 'trailer',
+      ]);
+      for (const [name, value] of Object.entries(rawHeaders as Record<string, unknown>)) {
+        const lowerName = name.toLowerCase();
+        if (!/^[!#$%&'*+.^_`|~0-9a-z-]+$/i.test(name) || forbidden.has(lowerName)
+          || lowerName.startsWith('proxy-') || lowerName.startsWith('cf-')
+          || lowerName.startsWith('x-target-header-')) {
+          throw new Error(`headers 包含不允许转发的字段名：${name}`);
+        }
+        if (typeof value !== 'string'
+          || /[\u0000-\u0008\u000A-\u001F\u007F]/.test(value)
+          || [...value].some((char) => char.charCodeAt(0) > 0xff)) {
+          throw new Error(`headers.${name} 必须是合法的 HTTP 字段值`);
+        }
+        customHeaders[name] = value;
+      }
+    }
     // storeOnly 只认严格布尔 true；其它值一律按缺省（完整观察）处理，不静默吞正文。
     storeOnly = args['storeOnly'] === true;
   } catch (error) {
@@ -248,8 +292,19 @@ export async function executeWebFetch(args: Record<string, unknown>, deps: WebFe
   // 微信等站点只返回验证页。UA 口径统一由 resolveProxyUserAgent() 决定，
   // 与 fetchResourceFromUrl（图片/PDF 字节）共用同一真相源。
   const headers: Record<string, string> = {};
+  // 旧代理合同内的常见头继续沿用原通道，确保已部署版本可立即使用；
+  // 浏览器禁止直接设置的头走既有 X-* 映射；其它任意合法头走新的通用传输前缀。
+  for (const [name, value] of Object.entries(customHeaders)) {
+    const lowerName = name.toLowerCase();
+    const legacyPrefix = LEGACY_PROXY_PREFIXED_HEADERS[lowerName];
+    if (legacyPrefix) headers[legacyPrefix] = value;
+    else if (LEGACY_PROXY_DIRECT_HEADERS.has(lowerName)) headers[name] = value;
+    else headers[`X-Target-Header-${name}`] = value;
+  }
   const proxyUserAgent = resolveProxyUserAgent();
-  if (proxyUserAgent) headers['X-User-Agent'] = proxyUserAgent;
+  if (proxyUserAgent && !Object.keys(customHeaders).some((name) => name.toLowerCase() === 'user-agent')) {
+    headers['X-User-Agent'] = proxyUserAgent;
+  }
   try {
     const response = await fetchImpl(target, {
       method: NO_FETCH_BODY_METHOD,

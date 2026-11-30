@@ -25,6 +25,7 @@ describe('WEB_FETCH_TOOL 声明', () => {
     expect(WEB_FETCH_TOOL.name).toBe(WEB_FETCH_TOOL_NAME);
     expect(WEB_FETCH_TOOL.parameters.required).toEqual(['url']);
     expect(WEB_FETCH_TOOL.parameters.type).toBe('object');
+    expect(WEB_FETCH_TOOL.parameters.properties).toHaveProperty('headers');
   });
 });
 
@@ -64,6 +65,38 @@ describe('executeWebFetch', () => {
     expect(r.observation).toContain('<html>柯洁</html>');
     expect((d.fetchImpl as ReturnType<typeof vi.fn>).mock.calls[0]![0])
       .toBe('https://api.weiqi.lol/?url=https%3A%2F%2Fexample.com%2F');
+  });
+
+  it('自定义请求头兼容旧代理并支持通用扩展头', async () => {
+    const d = deps();
+    await executeWebFetch({
+      url: 'https://api.example.com/list',
+      headers: {
+        AppKey: 'key', CheckSum: 'digest', Authorization: 'Bearer token',
+        Cookie: 'sid=abc', Referer: 'https://example.com/',
+        'User-Agent': 'CustomAgent/1.0', 'X-Trace-Id': 'trace-1',
+      },
+    }, d);
+    const init = (d.fetchImpl as ReturnType<typeof vi.fn>).mock.calls[0]![1] as RequestInit;
+    expect(init.headers).toMatchObject({
+      AppKey: 'key',
+      CheckSum: 'digest',
+      Authorization: 'Bearer token',
+      'X-Cookie': 'sid=abc',
+      'X-Referer': 'https://example.com/',
+      'X-User-Agent': 'CustomAgent/1.0',
+      'X-Target-Header-X-Trace-Id': 'trace-1',
+    });
+  });
+
+  it('拒绝协议控制头和非法 header 值，不发起网络请求', async () => {
+    const d = deps();
+    const invalid = await executeWebFetch({ url: 'https://example.com/', headers: { Host: 'evil.test' } }, d);
+    expect(invalid.ok).toBe(false);
+    expect(invalid.observation).toContain('不允许转发');
+    const newline = await executeWebFetch({ url: 'https://example.com/', headers: { 'X-Test': 'a' + String.fromCharCode(13) + 'b' } }, d);
+    expect(newline.ok).toBe(false);
+    expect(d.fetchImpl).not.toHaveBeenCalled();
   });
 
   it('参数无效 / 防护拒绝都变成观察，不抛给 loop', async () => {
