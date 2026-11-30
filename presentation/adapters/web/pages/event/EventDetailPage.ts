@@ -17,6 +17,7 @@ import { SessionStorageAdapter } from '../../../../../infrastructure/storage/ada
 import { LocalStorageAdapter } from '../../../../../infrastructure/storage/adapters/web/LocalStorageAdapter';
 import { normalizePlayerIds } from '../../../../../services/event/PlayerIds';
 import { renameDraftPlayer } from '../../../../../services/event/DraftPlayerName';
+import { recalcWinLoss } from '../../../../../services/event/WinLoss';
 
 /** ⚙️ 菜单里「当前选中的排名插件」持久化键；没有/失效时一律回落内置排序 */
 const RANKING_PLUGIN_KEY = 'event-ranking-plugin';
@@ -249,6 +250,8 @@ export class EventDetailPage implements IPage {
     }
     if (result.group === group) return;
 
+    // 姓名和 pdfScores 键发生变化后，必须按最新累计分快照重算各轮胜负分。
+    recalcWinLoss(result.group);
     const previousRounds = group.rounds;
     const previousUpdatedAt = event.updatedAt;
     group.rounds = result.group.rounds;
