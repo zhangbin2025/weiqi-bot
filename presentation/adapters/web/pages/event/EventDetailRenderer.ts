@@ -1,7 +1,7 @@
 /**
  * 详情页渲染器，完全照搬 events.html 的风格
  */
-import type { ICard, IToast, IAdapterFactory, IOverlay } from '../../../../core/interfaces';
+import type { ICard, IToast, IAdapterFactory, IOverlay, IDialog } from '../../../../core/interfaces';
 import type { IEventFormatter } from './IEventFormatter';
 import type { Group, Player, PlayerListResult, AgainstPlanResult } from '../../../../../services/event/types';
 import type { RankingTable, PlayerGame } from '../../../../../domain/ranking';
@@ -62,8 +62,9 @@ export class EventDetailRenderer {
   private readonly sessionStore = new SessionStorageAdapter('weiqi-bot');
   private selectInstance?: SelectInstance | undefined;
   private matchEditingEnabled = false;
-  private matchEditAbort?: AbortController;
-  private longPressTimer?: number;
+  private readonly matchEditDialog: IDialog;
+  private matchEditAbort: AbortController | undefined;
+  private longPressTimer: number | undefined;
   private suppressNextContextMenu = false;
   private suppressNextPlayerClick = false;
   constructor(
@@ -77,6 +78,7 @@ export class EventDetailRenderer {
     this.roundNav = factory.createCard();
     this.overlay = factory.createOverlay();
     this.toast = factory.createToast();
+    this.matchEditDialog = factory.createDialog();
   }
   async initialize(): Promise<void> {
     // 页面渲染时直接在这里渲染标签按钮
@@ -347,7 +349,7 @@ export class EventDetailRenderer {
         this.suppressNextContextMenu = false;
         return;
       }
-      this.promptMatchPlayerEdit(target);
+      void this.promptMatchPlayerEdit(target);
     }, { signal: controller.signal });
 
     document.addEventListener('click', (event) => {
@@ -368,7 +370,7 @@ export class EventDetailRenderer {
         this.longPressTimer = undefined;
         this.suppressNextContextMenu = true;
         this.suppressNextPlayerClick = true;
-        this.promptMatchPlayerEdit(target);
+        void this.promptMatchPlayerEdit(target);
         window.setTimeout(() => {
           this.suppressNextContextMenu = false;
           this.suppressNextPlayerClick = false;
@@ -389,21 +391,28 @@ export class EventDetailRenderer {
     }
   }
 
-  private promptMatchPlayerEdit(target: HTMLElement): void {
+  private async promptMatchPlayerEdit(target: HTMLElement): Promise<void> {
     const bout = Number(target.dataset['matchBout']);
     const table = Number(target.dataset['matchTable']);
     const side = target.dataset['matchPlayer'] as 'p1' | 'p2' | undefined;
     const currentName = target.textContent?.trim() ?? '';
     if (!Number.isInteger(bout) || !Number.isInteger(table) || (side !== 'p1' && side !== 'p2')) return;
-    const nextName = window.prompt('修改选手姓名', currentName);
-    if (nextName === null) return;
-    const name = nextName.trim();
+
+    const result = await this.matchEditDialog.show({
+      type: 'prompt',
+      title: '修改选手姓名',
+      inputDefaultValue: currentName,
+      inputPlaceholder: '请输入选手姓名',
+      confirmText: '保存',
+    });
+    if (typeof result !== 'string') return;
+    const name = result.trim();
     if (!name) {
       this.toast.error('选手姓名不能为空');
       return;
     }
     if (name === currentName) return;
-    void this.cb.onEditMatchPlayer?.(bout, table, side, name);
+    await this.cb.onEditMatchPlayer?.(bout, table, side, name);
   }
 
   renderMatches(data: AgainstPlanResult, scoreMap?: Map<string, number>): void {
@@ -667,6 +676,7 @@ export class EventDetailRenderer {
     this.clearLongPress();
     this.matchEditAbort?.abort();
     this.matchEditAbort = undefined;
+    this.matchEditDialog.destroy();
     this.overlay.destroy();
     this.rankingCard.destroy();
     this.matchCard.destroy();
