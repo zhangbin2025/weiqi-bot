@@ -1,17 +1,12 @@
 /**
- * 会话历史里的「附件」类型与重放逻辑
+ * 模型请求使用的附件本体类型与重放逻辑
  * @module application/chat/ChatAttachment
  *
- * 2026-11-13 决策（第 6 点）：PDF/图片提取后的文字或 base64 落入历史，
- * 支持多轮追问。刻意作为 ChatMessage 的独立字段，不塞进 content ——
- * 否则 marked 会把 base64 当正文渲染、会话标题截到一串 base64、
- * splitMessageByUrls 的 URL 卡片也会误伤（昨晚刚修过那处）。
+ * 附件本体不再写入会话历史：IChatAttachmentStore 负责抽象，IndexedDB 适配器负责独立持久化，
+ * ChatMessage 只保存 ChatAttachmentRef；请求边界按上下文窗口解析引用。
+ * 本文件的 ChatAttachment 仅代表已解析、可交给模型的运行时附件。
  *
- * 数值口径（第 5 点选 A，零新常数）：
- * - 附件不计入 CONTEXT_LIMITS 的字符预算（否则一张图的 base64 必被
- *   maxCharsPerMessage=2000 截断，模型收到半张图且无任何报错）。
- * - 附件随其所在的消息一起受 maxMessages=20 窗口约束，天然限量。
- * - 不新设字节上限：超出端点/浏览器能力时由失败路径变观察，不静默截断。
+ * 附件不计入 CONTEXT_LIMITS 的文本字符预算，避免裁断图片/PDF数据。
  */
 
 import type { ModelPart } from '../model/IModelGateway';
@@ -25,7 +20,7 @@ export type ChatAttachment =
   | { kind: 'image'; mimeType: string; dataUri: string; label: string };
 
 /** 展示用摘要：历史气泡 / 会话列表只显示这个，绝不打印 base64 正文 */
-export function describeAttachment(a: ChatAttachment): string {
+export function describeAttachment(a: { kind: ChatAttachment['kind']; label: string }): string {
   switch (a.kind) {
     case 'pdf-text': return `📄 ${a.label}（已提取文字）`;
     case 'pdf-native': return `📄 ${a.label}（原文）`;

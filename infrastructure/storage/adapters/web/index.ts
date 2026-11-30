@@ -7,3 +7,4 @@ export { SessionStorageAdapter } from './SessionStorageAdapter';
 export { IndexedDBAdapter } from './IndexedDBAdapter';
 export { IndexedDBFileAdapter } from './IndexedDBFileAdapter';
 export { LibraryChunkStore } from './LibraryChunkStore';
+export { IndexedDBChatAttachmentStore } from './IndexedDBChatAttachmentStore';

@@ -4,6 +4,9 @@
  */
 import type { IFavoriteService } from '../../services/favorite/IFavoriteService';
 import type { ChatAttachment } from '../chat/ChatAttachment';
+import {
+  isChatAttachmentRef, type ChatAttachmentEntry, type ChatAttachmentRef, type IChatAttachmentStore,
+} from '../chat/ChatAttachmentStore';
 import { clampTitle } from '../chat/SessionTitle';
 /** 聊天消息 */
 export interface ChatMessage {
@@ -12,11 +15,10 @@ export interface ChatMessage {
   /** 消息内容（纯文本，附件绝不塞进来：否则 markdown/标题/URL 卡片会误伤 base64） */
   content: string;
   /**
-   * 随消息落历史的资源附件（PDF 抽取文字 / 原生 PDF / 图片 base64）。
-   * 2026-11-13 决策：落历史以支持多轮追问；字符预算只管 content，
-   * 附件随所在消息受 maxMessages 窗口约束，不另设字节上限。
+   * 随消息保存的附件引用；旧会话可能仍含内嵌附件，加载时惰性迁移。
+   * 附件本体独立存储，请求时按上下文窗口解析引用。
    */
-  attachments?: ChatAttachment[];
+  attachments?: ChatAttachmentEntry[];
   /** 识别的意图 */
   intent?: string;
   /** 提取的实体 */
@@ -87,6 +89,7 @@ export class ChatHistoryManager {
     favoriteService: IFavoriteService,
     category: string = 'chat-session',
     onSessionClear?: (sessionId: string) => Promise<void>,
+    private readonly attachmentStore?: IChatAttachmentStore,
   ) {
     this.favoriteService = favoriteService;
     this.category = category;
@@ -163,6 +166,7 @@ export class ChatHistoryManager {
     if (!favorite) return null;
     this.currentSessionId = sessionId;
     this.currentMessages = ((favorite.data as unknown) as ChatSessionData).messages || [];
+    await this.migrateLegacyAttachments();
     return this.currentMessages;
   }
   /**
@@ -172,13 +176,19 @@ export class ChatHistoryManager {
     if (!this.currentSessionId) {
       await this.createSession();
     }
+    const storedMessage = await this.storeMessageAttachments(message);
     const fullMessage: ChatMessage = {
-      ...message,
+      ...storedMessage,
       timestamp: Date.now(),
     };
     this.currentMessages.push(fullMessage);
-    // 更新会话
-    await this.saveCurrentSession();
+    try {
+      await this.saveCurrentSession();
+    } catch (error) {
+      this.currentMessages.pop();
+      await this.collectUnreferencedAttachments(fullMessage.attachments ?? []);
+      throw error;
+    }
   }
   
   /**
@@ -191,15 +201,17 @@ export class ChatHistoryManager {
    */
   async appendAttachmentsToLastUser(attachments: ChatAttachment[]): Promise<void> {
     if (!this.currentSessionId || attachments.length === 0) return;
-    for (let i = this.currentMessages.length - 1; i >= 0; i--) {
-      const msg = this.currentMessages[i]!;
-      if (msg.role === 'user') {
-        const existing = msg.attachments ?? [];
-        // exactOptionalPropertyTypes：只在真的有合并结果时写字段
-        msg.attachments = [...existing, ...attachments];
-        await this.saveCurrentSession();
-        return;
-      }
+    const target = [...this.currentMessages].reverse().find((message) => message.role === 'user');
+    if (!target) return;
+    const storedAttachments = await this.storeAttachments(attachments);
+    const existing = target.attachments ?? [];
+    target.attachments = [...existing, ...storedAttachments];
+    try {
+      await this.saveCurrentSession();
+    } catch (error) {
+      target.attachments = existing;
+      await this.collectUnreferencedAttachments(storedAttachments);
+      throw error;
     }
   }
 
@@ -296,8 +308,9 @@ export class ChatHistoryManager {
       }
     }
     if (index < 0) return false;
-    this.currentMessages.splice(index, 1);
+    const removed = this.currentMessages.splice(index, 1)[0];
     await this.saveCurrentSession();
+    await this.collectUnreferencedAttachments(removed?.attachments ?? []);
     return true;
   }
 
@@ -308,6 +321,106 @@ export class ChatHistoryManager {
    */
   getMessages(): ChatMessage[] {
     return this.currentMessages;
+  }
+
+  /** 仅在模型请求边界解析引用；会话内存与持久化仍只保留引用。 */
+  async resolveAttachmentsForModel(messageIndexes?: readonly number[]): Promise<ChatMessage[]> {
+    if (!this.attachmentStore) return this.currentMessages;
+    const selected = messageIndexes ? new Set(messageIndexes) : null;
+    return Promise.all(this.currentMessages.map(async (message, index) => {
+      if (selected && !selected.has(index)) return message;
+      return {
+        ...message,
+        ...(message.attachments ? {
+          attachments: await Promise.all(message.attachments.map((entry) =>
+            isChatAttachmentRef(entry) ? this.attachmentStore!.load(entry) : Promise.resolve(entry),
+          )),
+        } : {}),
+      };
+    }));
+  }
+
+  private async storeAttachments(attachments: ChatAttachment[]): Promise<ChatAttachmentEntry[]> {
+    if (!this.attachmentStore) return attachments;
+    const stored: ChatAttachmentRef[] = [];
+    try {
+      for (const attachment of attachments) stored.push(await this.attachmentStore.save(attachment));
+      return stored;
+    } catch (error) {
+      await Promise.all(stored.map((ref) => this.attachmentStore!.delete(ref).catch(() => undefined)));
+      throw error;
+    }
+  }
+
+  private async storeMessageAttachments<T extends { attachments?: ChatAttachmentEntry[] }>(message: T): Promise<T> {
+    if (!this.attachmentStore || !message.attachments?.length) return message;
+    const attachments: ChatAttachmentEntry[] = [];
+    const created: ChatAttachmentRef[] = [];
+    try {
+      for (const entry of message.attachments) {
+        if (isChatAttachmentRef(entry)) attachments.push(entry);
+        else {
+          const ref = await this.attachmentStore.save(entry);
+          created.push(ref);
+          attachments.push(ref);
+        }
+      }
+      return { ...message, attachments };
+    } catch (error) {
+      await Promise.all(created.map((ref) => this.attachmentStore!.delete(ref).catch(() => undefined)));
+      throw error;
+    }
+  }
+
+  private async migrateLegacyAttachments(): Promise<void> {
+    if (!this.attachmentStore) return;
+    let changed = false;
+    const migrated: ChatMessage[] = [];
+    for (const message of this.currentMessages) {
+      const next = await this.storeMessageAttachments(message);
+      migrated.push(next);
+      if (next !== message) changed = true;
+    }
+    if (changed) {
+      const previous = this.currentMessages;
+      this.currentMessages = migrated;
+      try {
+        await this.saveCurrentSession();
+      } catch (error) {
+        this.currentMessages = previous;
+        const created = migrated.flatMap((message) => message.attachments ?? [])
+          .filter(isChatAttachmentRef);
+        await this.collectUnreferencedAttachments(created);
+        throw error;
+      }
+    }
+  }
+
+  private async collectUnreferencedAttachments(candidates: ChatAttachmentEntry[]): Promise<void> {
+    if (!this.attachmentStore || candidates.length === 0) return;
+    const ids = new Map<string, ChatAttachmentRef>();
+    for (const entry of candidates) if (isChatAttachmentRef(entry)) ids.set(entry.id, entry);
+    if (!ids.size) return;
+    const referenced = new Set<string>();
+    let sessions: ChatSession[];
+    try {
+      sessions = await this.getAllSessions();
+    } catch {
+      // 无法确认引用关系时宁可暂时保留文件，不能误删仍在使用的附件。
+      return;
+    }
+    for (const session of sessions) {
+      for (const message of session.data.messages ?? []) {
+        for (const entry of message.attachments ?? []) {
+          if (isChatAttachmentRef(entry)) referenced.add(entry.id);
+        }
+      }
+    }
+    for (const [id, ref] of ids) {
+      if (!referenced.has(id)) {
+        try { await this.attachmentStore.delete(ref); } catch { /* orphan cleanup is best-effort */ }
+      }
+    }
   }
   
   /**
@@ -403,6 +516,7 @@ export class ChatHistoryManager {
     await this.clearSessionHandoffs(this.currentSessionId);
     const existing = await this.favoriteService.getFavorite(this.category, this.currentSessionId);
     const existingData = existing?.data ? (existing.data as unknown as ChatSessionData) : undefined;
+    const removedAttachments = this.currentMessages.flatMap((message) => message.attachments ?? []);
     this.currentMessages = [];
     await this.favoriteService.addFavorite(
       this.category,
@@ -416,6 +530,7 @@ export class ChatHistoryManager {
         ...(existingData?.role ? { role: existingData.role } : {}),
       },
     );
+    await this.collectUnreferencedAttachments(removedAttachments);
   }
 
   /**
@@ -424,9 +539,12 @@ export class ChatHistoryManager {
   async deleteSession(sessionId: string): Promise<void> {
     await this.clearSessionHandoffs(sessionId);
     const favorite = await this.favoriteService.getFavorite(this.category, sessionId);
+    const removedAttachments = ((favorite?.data as unknown as ChatSessionData | undefined)?.messages ?? [])
+      .flatMap((message) => message.attachments ?? []);
     if (favorite) {
       await this.favoriteService.removeFavorite(favorite.id);
     }
+    await this.collectUnreferencedAttachments(removedAttachments);
     // 如果删除的是当前会话，清空
     if (this.currentSessionId === sessionId) {
       this.currentSessionId = null;
@@ -438,8 +556,10 @@ export class ChatHistoryManager {
    */
   async clearAll(): Promise<void> {
     const sessions = await this.getAllSessions();
+    const removedAttachments = sessions.flatMap((session) => session.data.messages.flatMap((message) => message.attachments ?? []));
     await Promise.all(sessions.map((session) => this.clearSessionHandoffs(session.sessionId)));
     await this.favoriteService.clear(this.category);
+    await this.collectUnreferencedAttachments(removedAttachments);
     this.currentSessionId = null;
     this.currentMessages = [];
   }

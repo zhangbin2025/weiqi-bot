@@ -87,10 +87,22 @@ describe('ChatUseCase 本地附件', () => {
     expect(Array.isArray(lastUser.content)).toBe(true);
     const parts = lastUser.content as Array<{ type: string; uri?: string }>;
     expect(parts.some((p) => p.type === 'image' && p.uri?.startsWith('data:image/png;base64,'))).toBe(true);
+    expect(parts.filter((p) => p.type === 'image')).toHaveLength(1); // 历史已带附件，不再由 localParts 重复注入
     // 历史里 content 是纯文本，附件独立字段
     expect(h.store[0]!.content).toBe('这是什么？');
     expect(h.store[0]!.attachments?.[0]).toMatchObject({ kind: 'image', label: 'board.png' });
     expect(JSON.stringify(h.store[0]!.content)).not.toContain('base64');
+  });
+
+  it('下一轮追问从历史附件恢复图片，且每轮只注入一次', async () => {
+    const h = history();
+    const gw = gateway([{ text: '识别结果' }, { text: '继续分析' }]);
+    const useCase = make(gw, h, renderer());
+    await useCase.send('先看图', { files: [localPng()] });
+    await useCase.send('继续分析');
+    const secondTurnUser = gw.calls[1]!.find((message) => message.role === 'user')!;
+    const parts = secondTurnUser.content as Array<{ type: string }>;
+    expect(parts.filter((part) => part.type === 'image')).toHaveLength(1);
   });
 
   it('不支持的文件类型给可见提示，不编造内容、不阻断其它附件', async () => {

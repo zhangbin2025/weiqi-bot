@@ -13,7 +13,7 @@
  *
  * 语义边界：
  * - complete history 不删：`ChatHistoryManager` / `FavoriteService` 里的完整消息、
- *   附件本体、标题、角色均不动；compact 只改「模型本轮所见上下文」。
+ *   附件引用、标题、角色均不动；附件本体由独立存储管理。compact 只改「模型本轮所见上下文」。
  * - compact 是宿主内部行为：不挂模型工具、不进 `kv_*` 工具集、不进过程块、
  *   不写会话历史；摘要请求是旁路纯文本调用，复用 `generateSessionTitle()` 的范式。
  * - checkpoint 每次**追加**（不覆盖），链留在 `checkpoints` 域（host-only 写）；
@@ -21,7 +21,7 @@
  * - 失败静默降级：摘要失败 / 存储不可用 → 退回现有窗口裁剪，对话照常，不抛错、
  *   不提示、不重试。
  * - 摘要输入不带图片 / PDF base64：只带 `describeAttachment()` 的文字描述；
- *   旧附件本体仍留在完整历史里。
+ *   完整历史保留附件引用，模型请求时再按需解析本体。
  *
  * 数值铁律：本文件不改写 `maxMessages / maxCharsPerMessage / maxTotalChars`，
  * 不引入新 magic number。摘要输出按 `CONTEXT_LIMITS.maxCharsPerMessage` 硬截断

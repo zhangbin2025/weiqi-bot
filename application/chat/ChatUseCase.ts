@@ -24,13 +24,13 @@
  * - 过程块懒建：纯闲聊、plugin 角色纯问答（无工具调用）都不挂空壳。
  */
 
-import type { IModelGateway, ModelMessage, ModelPart, ModelToolDefinition } from '../model/IModelGateway';
+import type { IModelGateway, ModelMessage, ModelToolDefinition } from '../model/IModelGateway';
 import type { ChatHistoryManager } from '../assistant/ChatHistoryManager';
 import type { IMessageRenderer } from '../assistant/IMessageRenderer';
 import type { ChatAttachment } from './ChatAttachment';
 import { describeAttachment } from './ChatAttachment';
 import {
-  buildConversationMessages, buildOverflowFallbackMessages,
+  buildConversationMessages, buildOverflowFallbackMessages, planConversationWindow,
   CONVERSATION_SYSTEM_PROMPT, CONTEXT_LIMITS,
 } from './ConversationPrompt';
 import type { ConversationSummary } from './ConversationPrompt';
@@ -114,16 +114,15 @@ export interface SendOptions {
 }
 
 /**
- * 本地文件 → 附件 + 需要注入当前轮消息的多模态 parts。
+ * 本地文件 → 待独立持久化的附件。
  * 用户已经明确给了文件，不需要模型「决定」读取，因此不走 tool_calls。
  * 失败逐个变一段可见文本（不假装读过），不阻断其余附件。
  */
 async function prepareLocalFiles(
   files: LocalFileInput[],
   pdfMode: 'text' | 'native',
-): Promise<{ attachments: ChatAttachment[]; parts: ModelPart[]; notes: string[] }> {
+): Promise<{ attachments: ChatAttachment[]; notes: string[] }> {
   const attachments: ChatAttachment[] = [];
-  const parts: ModelPart[] = [];
   const notes: string[] = [];
   for (const file of files) {
     try {
@@ -132,12 +131,10 @@ async function prepareLocalFiles(
       if (resource.kind === 'pdf') {
         const r = await processPdf(resource, pdfMode);
         if (r.attachment) attachments.push(r.attachment);
-        if (r.parts) parts.push(...r.parts);
         if (!r.ok) notes.push(`《${file.name}》：${r.detail}`);
       } else if (resource.kind === 'image') {
         const r = processImage(resource);
         if (r.attachment) attachments.push(r.attachment);
-        if (r.parts) parts.push(...r.parts);
       } else {
         notes.push(`《${file.name}》：不支持的文件类型（${file.type || '未知'}）`);
       }
@@ -146,7 +143,7 @@ async function prepareLocalFiles(
       notes.push(`《${file.name}》读取失败：${reason}`);
     }
   }
-  return { attachments, parts, notes };
+  return { attachments, notes };
 }
 
 /** 上下文里是否还带着图片 / 原生 PDF 附件（重放的历史附件也算） */
@@ -261,7 +258,7 @@ export class ChatUseCase {
     // 本地附件：宿主在发送瞬间预处理，不劳模型「决定」读取。
     const local = options?.files?.length
       ? await prepareLocalFiles(options.files, options.pdfMode ?? 'text')
-      : { attachments: [] as ChatAttachment[], parts: [] as ModelPart[], notes: [] as string[] };
+      : { attachments: [] as ChatAttachment[], notes: [] as string[] };
 
     // 用户气泡 + 落盘（附件作为独立字段，不进 content）
     const bubbleText = local.notes.length
@@ -332,21 +329,21 @@ export class ChatUseCase {
       // 把摘要注入本轮上下文，不做 fire-and-forget。失败由 compactor 静默降级。
       const sessionId = this.history.getCurrentSession()?.sessionId ?? '';
       const checkpoint = this.compactor && sessionId
-        ? await this.compactor.maybeCompact(this.history.getMessages(), sessionId)
+        ? await this.compactor.maybeCompact(this.history.getMessages() as Parameters<ConversationCompactor['maybeCompact']>[0], sessionId)
         : null;
       const summary: ConversationSummary | undefined = checkpoint
         ? { seq: checkpoint.seq, summary: checkpoint.summary, firstKeptIndex: checkpoint.firstKeptIndex }
         : undefined;
       let result: ToolLoopResult;
       try {
-        result = await this.runTurn(usePlugin, devMode, local.parts, onTrace, summary);
+        result = await this.runTurn(usePlugin, devMode, local.attachments.length > 0, onTrace, summary);
       } catch (error) {
         // 溢出恢复：同一 turn 只重试一次（封顶 1 次），且只在 compactor 认出是
         // 上下文溢出时触发。重试把窗口收到最小（主 system + 摘要 + 当前句），
         // 不改任何 CONTEXT_LIMITS 常量；其它错误照旧走下面的失败提示。
         const isOverflow = this.compactor?.isOverflowError(error) === true;
         if (!isOverflow) throw error;
-        result = await this.runTurn(usePlugin, devMode, local.parts, onTrace, summary, true);
+        result = await this.runTurn(usePlugin, devMode, local.attachments.length > 0, onTrace, summary, true);
       }
 
       // 工具这一轮读到的资源落进用户消息，下一轮追问能重放。
@@ -424,25 +421,24 @@ export class ChatUseCase {
   private async runTurn(
     usePlugin: boolean,
     devMode: boolean,
-    localParts: ModelPart[],
+    hasLocalAttachments: boolean,
     onTrace?: (step: PluginTraceStep) => void,
     summary?: ConversationSummary,
     overflowFallback = false,
   ): Promise<ToolLoopResult> {
-    const history = this.history.getMessages();
+    const currentHistory = this.history.getMessages();
+    const window = planConversationWindow(currentHistory as Parameters<typeof planConversationWindow>[0]);
+    const selectedIndexes = overflowFallback
+      ? window.kept.slice(-1).map((message) => message.historyIndex)
+      : window.kept.map((message) => message.historyIndex);
+    const resolveHistory = (this.history as ChatHistoryManager & {
+      resolveAttachmentsForModel?: (indexes?: readonly number[]) => Promise<ReturnType<ChatHistoryManager['getMessages']>>;
+    }).resolveAttachmentsForModel;
+    const history = typeof resolveHistory === 'function'
+      ? await resolveHistory.call(this.history, selectedIndexes)
+      : currentHistory;
     const build = overflowFallback ? buildOverflowFallbackMessages : buildConversationMessages;
-    const messages: ModelMessage[] = build(history, summary);
-    // 本地附件的多模态 parts 注入「当前句」：历史构造已把用户消息放在最后，
-    // 这里把它从 string 提升为 part 数组，追加图片 / 原生 PDF。
-    if (localParts.length > 0) {
-      const last = messages[messages.length - 1];
-      if (last && last.role === 'user') {
-        const head: ModelPart[] = typeof last.content === 'string'
-          ? [{ type: 'text', text: last.content }]
-          : last.content;
-        last.content = [...head, ...localParts];
-      }
-    }
+    const messages: ModelMessage[] = build(history as Parameters<typeof buildConversationMessages>[0], summary);
 
     // chat 角色没装网络工具依赖时退回单次纯文本调用（精简装配场景）。
     // 保留 options.jsonMode=false，与既有配置口径一致。
@@ -468,13 +464,13 @@ export class ChatUseCase {
     // 其余分支沿用旧行为（chat 走 chat 超集，精简装配走基础 web kit）。
     let kit: ToolKit;
     if (usePlugin && devMode) {
-      kit = await this.buildDevToolKit(messages, localParts.length > 0, onTrace);
+      kit = await this.buildDevToolKit(messages, hasLocalAttachments, onTrace);
     } else if (usePlugin) {
       kit = this.pluginToolKit!;
     } else if (this.skills || this.kvKit || this.captureDeps) {
       // 精简装配只注入了 captureDeps（无技能 / kv）时也必须走 buildChatToolKit，
       // 否则会落到 createWebToolKit 把 browser_capture* 工具与 system 说明整条丢掉。
-      kit = await this.buildChatToolKit(messages, localParts.length > 0, devMode, onTrace);
+      kit = await this.buildChatToolKit(messages, hasLocalAttachments, devMode, onTrace);
     } else {
       kit = createWebToolKit(this.webTools!);
     }

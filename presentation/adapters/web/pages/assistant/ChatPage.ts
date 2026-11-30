@@ -26,6 +26,7 @@
 
 import { AssistantRenderer } from './AssistantRenderer';
 import { ChatHistoryManager, type ChatMessage, type ChatSession } from '../../../../../application/assistant/ChatHistoryManager';
+import { IndexedDBChatAttachmentStore } from '../../../../../infrastructure/storage/adapters/web/IndexedDBChatAttachmentStore';
 import { FavoriteService } from '../../../../../services/favorite/FavoriteService';
 import { IndexedDBAdapter } from '../../../../../infrastructure/storage/adapters/web/IndexedDBAdapter';
 import { WebFileExporter } from '../../../../../infrastructure/utils/export/WebFileExporter';
@@ -233,9 +234,12 @@ export class ChatPage {
     await storage.initialize();
     const kvKit = getKvKit();
     this.kvKit = kvKit;
+    const attachmentStore = new IndexedDBChatAttachmentStore();
+    await attachmentStore.initialize();
     this.history = new ChatHistoryManager(
       new FavoriteService(storage), CHAT_CATEGORY,
       (sessionId) => kvKit.service.clearSession(sessionId),
+      attachmentStore,
     );
     this.renderer.setMessageActions({
       onDelete: (role, content, timestamp) => this.history.deleteMessage(role, content, timestamp),
@@ -899,7 +903,7 @@ export class ChatPage {
         );
       }
       // 附件摘要跟在该条气泡后面：只显示文件名/类型，绝不打印 base64。
-      // 资源本体由 buildConversationMessages 重放进模型上下文（多轮追问）。
+      // 资源本体由请求边界按引用解析后重放进模型上下文（多轮追问）。
       if (msg.attachments?.length) {
         const holder = document.createElement('div');
         holder.className = 'msg-attachments';
@@ -1166,6 +1170,8 @@ export class ChatPage {
       return;
     }
     const stored = await this.history.getCurrentSessionWithTitle();
+    // 导出是独立快照：将附件引用还原为本体，确保 JSON 文件可离线携带。
+    const exportMessages = await this.history.resolveAttachmentsForModel();
     const filename = `weiqi-chat-${new Date().toISOString().slice(0, 10)}.json`;
     const result = await this.exporter.exportJSON(
       {
@@ -1173,13 +1179,13 @@ export class ChatPage {
         title: clampTitle(stored?.title ?? this.sessionTitle(meta)),
         // 角色是会话固有属性，导出一并带上，避免回灌后角色丢失
         role: this.currentRole,
-        messages: meta.messages,
+        messages: exportMessages,
       },
       filename,
     );
     const hasAttachments = meta.messages.some((m) => m.attachments?.length);
     const note = result.success && hasAttachments
-      ? '（含 PDF/图片附件的 base64，文件可能较大，请自行保管）'
+      ? '（包含 PDF/图片附件本体，文件可能较大，请自行保管）'
       : '';
     await this.renderer.renderMessage(
       (result.success ? `已导出当前会话（${meta.messages.length} 条消息）` : `导出失败：${result.error ?? '未知错误'}`) + note,
