@@ -1504,20 +1504,23 @@ export class ChatPage {
 
     // 远程源码与本地工件一样只用 textContent 展示，绝不拼进 innerHTML
     if (entry.kind === 'plugin' && entry.remoteCode !== undefined) {
-      const viewBtn = this.pluginAction('查看源码', () => {
+      const viewBtn = this.pluginAction('查看', () => {
         const existing = card.querySelector('.plugin-panel__code');
         if (existing) {
           existing.remove();
-          viewBtn.textContent = '查看源码';
+          viewBtn.textContent = '查看';
           return;
         }
         const pre = document.createElement('pre');
         pre.className = 'plugin-panel__code';
         pre.textContent = entry.remoteCode ?? '';
         card.appendChild(pre);
-        viewBtn.textContent = '收起源码';
+        viewBtn.textContent = '收起';
       });
       actions.appendChild(viewBtn);
+      const copyBtn = this.pluginAction('复制', () =>
+        void this.copyPluginText(entry.remoteCode ?? '', copyBtn));
+      actions.appendChild(copyBtn);
     }
 
     const installable = entry.kind === 'plugin'
@@ -1743,22 +1746,22 @@ export class ChatPage {
     const actions = document.createElement('div');
     actions.className = 'plugin-panel__actions';
 
-    const viewBtn = this.pluginAction('查看源码', () => {
+    const viewBtn = this.pluginAction('查看', () => {
       const existing = card.querySelector('.plugin-panel__code');
       if (existing) {
         existing.remove();
-        viewBtn.textContent = '查看源码';
+        viewBtn.textContent = '查看';
         return;
       }
       const pre = document.createElement('pre');
       pre.className = 'plugin-panel__code';
       pre.textContent = artifact.code; // 完整源码，textContent 防注入
       card.appendChild(pre);
-      viewBtn.textContent = '收起源码';
+      viewBtn.textContent = '收起';
     });
     actions.appendChild(viewBtn);
 
-    const copyBtn = this.pluginAction('复制源码', () => void this.copyPluginText(artifact.code, copyBtn));
+    const copyBtn = this.pluginAction('复制', () => void this.copyPluginText(artifact.code, copyBtn));
     actions.appendChild(copyBtn);
 
     // 在线安装件的本地 id 由资源仓事实决定，只读、不能改名；只给自建件显示入口。
@@ -1821,7 +1824,7 @@ export class ChatPage {
   }
 
   private async copyPluginText(text: string, btn: HTMLButtonElement): Promise<void> {
-    const original = btn.textContent ?? '复制源码';
+    const original = btn.textContent ?? '复制';
     const done = (): void => {
       btn.textContent = '已复制';
       setTimeout(() => { btn.textContent = original; }, 2000);
@@ -2172,17 +2175,23 @@ export class ChatPage {
     const actions = document.createElement('div');
     actions.className = 'plugin-panel__actions';
 
-    actions.appendChild(this.pluginAction('查看配方', () => {
+    const viewBtn = this.pluginAction('查看', () => {
       const existing = card.querySelector('.plugin-panel__code');
       if (existing) {
         existing.remove();
+        viewBtn.textContent = '查看';
         return;
       }
       const pre = document.createElement('pre');
       pre.className = 'plugin-panel__code';
       pre.textContent = JSON.stringify(recipe, null, 2);
       card.appendChild(pre);
-    }));
+      viewBtn.textContent = '收起';
+    });
+    actions.appendChild(viewBtn);
+    const copyBtn = this.pluginAction('复制', () =>
+      void this.copyPluginText(JSON.stringify(recipe, null, 2), copyBtn));
+    actions.appendChild(copyBtn);
 
     actions.appendChild(this.pluginAction(entry.enabled ? '停用' : '启用', () => {
       void (async () => {
@@ -2259,17 +2268,23 @@ export class ChatPage {
     const card = this.buildSkillCardHead(recipe, state);
     const actions = document.createElement('div');
     actions.className = 'plugin-panel__actions';
-    actions.appendChild(this.pluginAction('查看配方', () => {
+    const viewBtn = this.pluginAction('查看', () => {
       const existing = card.querySelector('.plugin-panel__code');
       if (existing) {
         existing.remove();
+        viewBtn.textContent = '查看';
         return;
       }
       const pre = document.createElement('pre');
       pre.className = 'plugin-panel__code';
       pre.textContent = JSON.stringify(recipe, null, 2);
       card.appendChild(pre);
-    }));
+      viewBtn.textContent = '收起';
+    });
+    actions.appendChild(viewBtn);
+    const copyBtn = this.pluginAction('复制', () =>
+      void this.copyPluginText(JSON.stringify(recipe, null, 2), copyBtn));
+    actions.appendChild(copyBtn);
     if (item.state === 'new' || item.state === 'update') {
       actions.appendChild(this.pluginAction(item.state === 'update' ? '更新' : '安装', () => {
         void (async () => {

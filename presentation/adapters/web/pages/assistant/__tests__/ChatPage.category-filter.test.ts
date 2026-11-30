@@ -292,6 +292,62 @@ describe('安装/更新成功后筛选重置，保证定位条目可见', () => 
     expect(page['pluginPanelFocus']).toEqual({ key: 'local:a1', enableHint: true });
   });
 
+  it('在线技能：查看与复制按钮并排，配方收起时仍可复制', async () => {
+    const page = makePage();
+    const writeText = vi.fn(async (_text: string) => {});
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true, value: { writeText },
+    });
+    const item: SkillBrowseItem = { recipe: recipe('weather.wttr'), state: 'installed' };
+    const card = (page['buildOnlineSkillCard'] as (
+      i: SkillBrowseItem, s: SkillSource, c: SkillCatalogService,
+    ) => HTMLElement).call(page, item, skillSource, {} as SkillCatalogService);
+
+    const buttons = Array.from(card.querySelectorAll<HTMLButtonElement>('.plugin-panel__actions button'));
+    expect(buttons.slice(0, 2).map((button) => button.textContent)).toEqual(['查看', '复制']);
+    expect(card.querySelector('.plugin-panel__code')).toBeNull();
+
+    buttons[1]!.click();
+    await vi.waitFor(() => expect(writeText).toHaveBeenCalledWith(JSON.stringify(item.recipe, null, 2)));
+    expect(card.querySelector('.plugin-panel__code')).toBeNull();
+
+    buttons[0]!.click();
+    expect(card.querySelector('.plugin-panel__code')?.textContent)
+      .toBe(JSON.stringify(item.recipe, null, 2));
+    buttons[0]!.click();
+    expect(card.querySelector('.plugin-panel__code')).toBeNull();
+  });
+
+  it('本地技能：查看与复制按钮并排', async () => {
+    const page = makePage();
+    const entry = { recipe: recipe('weather.wttr'), source: 'local', enabled: false } as UserSkillEntry;
+    const card = (page['buildUserSkillCard'] as (
+      e: UserSkillEntry, c: SkillCatalogService,
+    ) => HTMLElement).call(page, entry, {} as SkillCatalogService);
+    const buttons = Array.from(card.querySelectorAll<HTMLButtonElement>('.plugin-panel__actions button'));
+    expect(buttons.slice(0, 2).map((button) => button.textContent)).toEqual(['查看', '复制']);
+    expect(card.querySelector('.plugin-panel__code')).toBeNull();
+    buttons[0]!.click();
+    expect(card.querySelector('.plugin-panel__code')?.textContent)
+      .toBe(JSON.stringify(entry.recipe, null, 2));
+  });
+
+  it('在线插件：查看源码改为查看，复制按钮与之并排', () => {
+    const page = makePage();
+    const entry = {
+      ...catalogEntry('ranking.total-score', 'ranking'),
+      remoteCode: 'export function rank() {}',
+    } as unknown as CatalogEntry;
+    const card = (page['buildCatalogCard'] as (
+      e: CatalogEntry, c: PluginCatalogService,
+    ) => HTMLElement).call(page, entry, {} as PluginCatalogService);
+    const buttons = Array.from(card.querySelectorAll<HTMLButtonElement>('.plugin-panel__actions button'));
+    expect(buttons.slice(0, 2).map((button) => button.textContent)).toEqual(['查看', '复制']);
+    expect(card.querySelector('.plugin-panel__code')).toBeNull();
+    buttons[0]!.click();
+    expect(card.querySelector('.plugin-panel__code')?.textContent).toBe(entry.remoteCode);
+  });
+
   it('技能：原先筛「围棋」，装完回到「全部」', async () => {
     const page = makePage();
     page['skillPanelTab'] = 'online';
