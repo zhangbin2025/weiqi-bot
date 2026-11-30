@@ -73,7 +73,7 @@ describe('renameDraftPlayer', () => {
       pdfScores: { 张三丰: 6, 赵六: 2 },
     });
     // 第 2 轮仍然保留 OCR 变体名；它与第 1/3 轮的真实棋手 ID 不同。
-    group.rounds[1]!.matches[0]!.p2Id = 13;
+    group.rounds[1]!.matches[0]!.p2Id = 18;
     group.rounds[1]!.matches[0]!.p2Name = '张叁';
     group.rounds[1]!.pdfScores = { 张叁: 4, 王五: 2 };
     group.rounds[0]!.matches[0]!.p1Score = 1;
