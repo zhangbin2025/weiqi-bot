@@ -75,6 +75,7 @@ describe('renameDraftPlayer', () => {
     // 第 2 轮仍然保留 OCR 变体名；它与第 1/3 轮的真实棋手 ID 不同。
     group.rounds[1]!.matches[0]!.p2Name = '张叁';
     group.rounds[1]!.pdfScores = { 张叁: 4, 王五: 2 };
+    group.rounds[0]!.matches[0]!.p1Score = 1;
     const matchCounts = group.rounds.map((round) => round.matches.length);
 
     const result = renameDraftPlayer(group, 1, 1, 'p1', '张三丰');
@@ -88,8 +89,10 @@ describe('renameDraftPlayer', () => {
 
     expect(result.group.rounds.map((round) => round.matches.length)).toEqual(matchCounts);
     expect(result.group.rounds.flatMap((round) => round.matches).some((item) => item.p1Id === -1)).toBe(false);
-    // 第 2 轮缺少 canonical 名称的快照，不能把已有胜负分错误重算为负分。
-    expect(result.group.rounds[0]!.matches[0]!.p1Score).toBe(0);
+    expect(result.group.rounds[1]!.pdfScores).toEqual({ 张三丰: 4, 王五: 2 });
+    // OCR 变体快照已迁移到 canonical 名称，胜负分可以正确差分回算。
+    expect(result.group.rounds[0]!.matches[0]!.p1Score).toBe(2);
+    expect(result.group.rounds[1]!.matches[0]!.p2Score).toBe(2);
   });
 
   it('updates a white player without changing the opponent', () => {
