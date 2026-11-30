@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { PdfGroup } from '../PdfEventTypes';
 import type { Match } from '../types';
 import { renameDraftPlayer } from '../DraftPlayerName';
+import { recalcWinLoss } from '../WinLoss';
 
 const match = (
   bout: number, table: number,
@@ -49,6 +50,17 @@ describe('renameDraftPlayer', () => {
     expect(result.group.rounds[1]!.pdfScores).toEqual({ 张三丰: 4, 王五: 2 });
     expect(original.rounds[0]!.matches[0]!.p1Name).toBe('张三');
     expect(original.rounds[1]!.matches[0]!.p2Name).toBe('张三');
+  });
+
+  it('recalculates round win/loss scores after a corrected name is applied', () => {
+    const result = renameDraftPlayer(makeGroup(), 1, 1, 'p1', '张三丰');
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+
+    recalcWinLoss(result.group);
+
+    expect(result.group.rounds[0]!.matches[0]!.p1Score).toBe(2);
+    expect(result.group.rounds[0]!.matches[0]!.p2Score).toBe(0);
   });
 
   it('updates a white player without changing the opponent', () => {
