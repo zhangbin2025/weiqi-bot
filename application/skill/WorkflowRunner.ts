@@ -82,7 +82,9 @@ const INPUTS_STEP_ID = '<inputs>';
  * 配方是严格 JSON，占位符只能是字符串值；裸 `{{...}}` 非合法 JSON、禁用。
  */
 const WHOLE_PLACEHOLDER_RE = /^\{\{input\.([^{}]+)\}\}$/;
-const EMBEDDED_PLACEHOLDER_RE = /\{\{(?:input\.[^{}]+|item(?:\.[^{}]+)?|index|state(?:\.[^{}]+)?|urlencode\.(?:input\.[^{}]+|item(?:\.[^{}]+)?|state(?:\.[^{}]+)?))\}\}/g;
+// Workflow 由宿主提供确定的时区日期，避免把「今天」交给 LLM 推断。
+const TODAY_PLACEHOLDER_RE = /^\{\{today(?:\.([A-Za-z0-9_+-]+(?:\/[A-Za-z0-9_+-]+)*))?\}\}$/;
+const EMBEDDED_PLACEHOLDER_RE = /\{\{(?:input\.[^{}]+|item(?:\.[^{}]+)?|index|state(?:\.[^{}]+)?|today(?:\.[A-Za-z0-9_+-]+(?:\/[A-Za-z0-9_+-]+)*)?|urlencode\.(?:input\.[^{}]+|item(?:\.[^{}]+)?|state(?:\.[^{}]+)?))\}\}/g;
 const SCOPE_PLACEHOLDER_RE = /^\{\{(item(?:\.[^{}]+)?|index|state(?:\.[^{}]+)?)\}\}$/;
 const URL_ENCODE_PLACEHOLDER_RE = /^\{\{urlencode\.(input\.[^{}]+|item(?:\.[^{}]+)?|state(?:\.[^{}]+)?)\}\}$/;
 /** 三项预算的默认值（经验值）与持久化、off 语义统一在 WorkflowConfig 维护。 */
@@ -227,12 +229,30 @@ function resolveUrlEncodePlaceholder(
   return { ok: true, value: encodeURIComponent(String(value)) };
 }
 
+function currentDateInTimeZone(timeZone = 'UTC', nowMs = Date.now()): string {
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone, year: 'numeric', month: '2-digit', day: '2-digit',
+  }).formatToParts(new Date(nowMs));
+  const part = (type: Intl.DateTimeFormatPartTypes): string => {
+    const value = parts.find((entry) => entry.type === type)?.value;
+    if (!value) throw new Error(`无法按时区 ${timeZone} 计算当前日期`);
+    return value;
+  };
+  return `${part('year')}-${part('month')}-${part('day')}`;
+}
+
 function substituteInputs(
   node: unknown,
   resolved: Record<string, unknown>,
   scope?: WorkflowTemplateScope,
+  nowMs = Date.now(),
 ): { ok: true; value: unknown } | { ok: false; error: string } {
   if (typeof node === 'string') {
+    const todayWhole = TODAY_PLACEHOLDER_RE.exec(node);
+    if (todayWhole) {
+      try { return { ok: true, value: currentDateInTimeZone(todayWhole[1] || 'UTC', nowMs) }; }
+      catch (error) { return { ok: false, error: error instanceof Error ? error.message : String(error) }; }
+    }
     const encodedWhole = URL_ENCODE_PLACEHOLDER_RE.exec(node);
     if (encodedWhole) return resolveUrlEncodePlaceholder(encodedWhole[0].slice(2, -2), resolved, scope);
     const whole = WHOLE_PLACEHOLDER_RE.exec(node);
@@ -252,6 +272,11 @@ function substituteInputs(
         const got = resolveUrlEncodePlaceholder('urlencode.' + encoded[1]!, resolved, scope);
         if (!got.ok) { failure = got.error; return token; }
         return got.value;
+      }
+      const today = TODAY_PLACEHOLDER_RE.exec(token);
+      if (today) {
+        try { return currentDateInTimeZone(today[1] || 'UTC', nowMs); }
+        catch (error) { failure = error instanceof Error ? error.message : String(error); return token; }
       }
       const input = /^\{\{input\.([^{}]+)\}\}$/.exec(token);
       if (input) {
@@ -273,7 +298,7 @@ function substituteInputs(
   if (Array.isArray(node)) {
     const out: unknown[] = [];
     for (const item of node) {
-      const r = substituteInputs(item, resolved, scope);
+      const r = substituteInputs(item, resolved, scope, nowMs);
       if (!r.ok) return r;
       out.push(r.value);
     }
@@ -282,7 +307,7 @@ function substituteInputs(
   if (node !== null && typeof node === 'object') {
     const out: Record<string, unknown> = {};
     for (const [k, v] of Object.entries(node as Record<string, unknown>)) {
-      const r = substituteInputs(v, resolved, scope);
+      const r = substituteInputs(v, resolved, scope, nowMs);
       if (!r.ok) return r;
       setOwn(out, k, r.value);
     }
@@ -473,6 +498,8 @@ export async function runWorkflow(
     return fail(INPUTS_STEP_ID, resolved.error, `workflow 参数校验失败：${resolved.error}`);
   }
   const resolvedInputs = resolved.values;
+  // All {{today...}} placeholders in this run share one instant, including across loops.
+  const workflowNowMs = Date.now();
 
   let totalLoopIterations = 0;
   type Scope = WorkflowTemplateScope;
@@ -493,7 +520,7 @@ export async function runWorkflow(
       const callName = step.call ?? (step.forEach ? '<forEach>' : step.repeat ? '<repeat>' : '<ifElse>');
 
       if (step.call !== undefined) {
-        const literal = substituteInputs(step.args ?? {}, resolvedInputs, scope);
+        const literal = substituteInputs(step.args ?? {}, resolvedInputs, scope, workflowNowMs);
         if (!literal.ok) return { ok: false, stepId, error: literal.error, detail: `节点 ${stepId} 参数失败：${literal.error}` };
         const mergedArgs: Record<string, unknown> = { ...(literal.value as Record<string, unknown>) };
         for (const binding of step.bindings ?? []) {
@@ -625,7 +652,7 @@ export async function runWorkflow(
       }
 
       const repeat = step.repeat!;
-      const maxResult = substituteInputs(repeat.maxIterations, resolvedInputs, scope);
+      const maxResult = substituteInputs(repeat.maxIterations, resolvedInputs, scope, workflowNowMs);
       if (!maxResult.ok) return { ok: false, stepId, error: maxResult.error, detail: `节点 ${stepId} 循环次数参数无效：${maxResult.error}` };
       const maxIterations = maxResult.value;
       if (typeof maxIterations !== 'number' || !Number.isInteger(maxIterations) || maxIterations < 1
@@ -635,7 +662,7 @@ export async function runWorkflow(
           : `repeat.maxIterations 必须是 1 到 ${limits.maxIterationsPerLoop} 之间的整数`;
         return { ok: false, stepId, error: reason, detail: `节点 ${stepId} 循环次数超出宿主允许范围` };
       }
-      const initial = substituteInputs(repeat.initialState ?? {}, resolvedInputs, scope);
+      const initial = substituteInputs(repeat.initialState ?? {}, resolvedInputs, scope, workflowNowMs);
       if (!initial.ok) return { ok: false, stepId, error: initial.error, detail: `节点 ${stepId} 初始状态无效：${initial.error}` };
       if (!initial.value || typeof initial.value !== 'object' || Array.isArray(initial.value)) {
         return { ok: false, stepId, error: 'repeat.initialState 必须是对象', detail: `节点 ${stepId} 初始状态不是对象` };

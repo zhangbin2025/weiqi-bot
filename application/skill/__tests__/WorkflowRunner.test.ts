@@ -781,3 +781,32 @@ describe('forEach onError=continue 的失败项在 trace 里如实可见', () =>
     expect(loop?.detail).toContain('单项失败');
   });
 });
+
+describe('runWorkflow — 宿主当前日期占位符', () => {
+  it('按显式时区计算日期，不依赖模型输入或服务器本地时区', async () => {
+    let restoreClock = (): void => {};
+    try {
+      const seen: Record<string, unknown>[] = [];
+      let clockCalls = 0;
+      const now = vi.spyOn(Date, 'now').mockImplementation(() => {
+        clockCalls += 1;
+        return clockCalls === 1 ? Date.parse('2026-11-30T16:30:00.000Z') : Date.parse('2026-11-30T16:59:59.999Z');
+      });
+      restoreClock = () => now.mockRestore();
+      const reg = fakeRegistry({ echo: (args) => { seen.push(args); return { value: args }; } });
+      const spec: WorkflowSpec = {
+        steps: [
+          step({ id: 'date', call: 'echo', yield: true,
+            args: { china: '{{today.Asia/Shanghai}}', utc: '{{today}}', text: 'date={{today.Asia/Shanghai}}' } }),
+          step({ id: 'dateAgain', call: 'echo', yield: true, args: { china: '{{today.Asia/Shanghai}}' } }),
+        ],
+      };
+      const result = await runWorkflow(spec, {}, reg);
+      expect(result.ok).toBe(true);
+      expect(seen[0]).toEqual({ china: '2026-12-01', utc: '2026-11-30', text: 'date=2026-12-01' });
+      expect(seen[1]).toEqual({ china: '2026-12-01' });
+    } finally {
+      restoreClock();
+    }
+  });
+});
