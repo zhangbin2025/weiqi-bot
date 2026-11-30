@@ -28,10 +28,10 @@ export const DEFAULT_LLM_MODEL = '';
 /**
  * 默认请求超时（毫秒）。
  * 20s 对「意图分类」够用，但推理模型（如 tc-code-latest）在闲聊时要先生成
- * 一长段 reasoning_content 再吐 content，实测常超过 20s。故默认 60s，
+ * 多模态数据处理和推理请求耗时较长，默认 300s，
  * 并允许 /llm timeout <秒> 调整（5~300s）。
  */
-export const DEFAULT_LLM_TIMEOUT_MS = 60_000;
+export const DEFAULT_LLM_TIMEOUT_MS = 300_000;
 export const MIN_LLM_TIMEOUT_MS = 5_000;
 export const MAX_LLM_TIMEOUT_MS = 300_000;
 

@@ -119,17 +119,17 @@ describe('凭据加密存取（无需 Web Crypto）', () => {
     expect(loadApiKey()).toBe(KEY);
   });
 
-  it('默认超时 60s，且可保存到配置', () => {
+  it('默认超时 300s，且可保存到配置', () => {
     const cfg = saveLLMCredentials('https://api.x.com/v1', KEY, 'tc-code-latest');
     expect(cfg.timeoutMs).toBe(DEFAULT_LLM_TIMEOUT_MS);
-    expect(DEFAULT_LLM_TIMEOUT_MS).toBe(60_000);
-    expect(loadLLMConfig()?.timeoutMs).toBe(60_000);
+    expect(DEFAULT_LLM_TIMEOUT_MS).toBe(300_000);
+    expect(loadLLMConfig()?.timeoutMs).toBe(300_000);
   });
 
   it('超时收敛到 5~300 秒', () => {
     expect(normalizeTimeoutMs(1000)).toBe(5_000);
     expect(normalizeTimeoutMs(999_000)).toBe(300_000);
-    expect(normalizeTimeoutMs('abc')).toBe(60_000);
+    expect(normalizeTimeoutMs('abc')).toBe(300_000);
     expect(normalizeTimeoutMs(90_000)).toBe(90_000);
   });
 
@@ -140,7 +140,7 @@ describe('凭据加密存取（无需 Web Crypto）', () => {
     const legacy = { ...loadLLMConfig() };
     delete (legacy as any).timeoutMs;
     store.set('weiqi.llm.config', JSON.stringify(legacy));
-    expect(loadLLMConfig()?.timeoutMs).toBe(60_000);
+    expect(loadLLMConfig()?.timeoutMs).toBe(300_000);
     expect(loadApiKey()).toBe(KEY);
   });
 

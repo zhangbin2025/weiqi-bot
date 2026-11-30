@@ -22,7 +22,7 @@
  * 登记的是 Promise，请求侧 await 保证第一次请求不会先于注入发出。
  */
 
-import { buildChatCompletionsUrl } from './LLMCredentialStore';
+import { buildChatCompletionsUrl, DEFAULT_LLM_TIMEOUT_MS } from './LLMCredentialStore';
 import { resolveLLMRequestUrl } from './LLMProxyUrl';
 import { emitTokenUsage } from '../../application/token/TokenUsageSink';
 import { normalizeTokenValue } from '../../application/token/TokenUsageStats';
@@ -85,7 +85,7 @@ export interface OpenAICompatibleConfig {
   baseUrl: string;
   apiKey: string;
   model?: string;
-  /** 超时（毫秒），默认 60s（推理模型闲聊较慢） */
+  /** 超时（毫秒），默认 300s（多模态及推理请求可能较慢） */
   timeoutMs?: number;
   /**
    * 单次补全 token 预算，默认 4096。
@@ -128,7 +128,7 @@ export class OpenAICompatibleClient {
     this.apiKey = config.apiKey;
     // 不再兜底任何默认模型：各家 ID 不同，写死会直接 400 invalid model
     this.model = config.model || '';
-    this.timeoutMs = config.timeoutMs ?? 60_000;
+    this.timeoutMs = config.timeoutMs ?? DEFAULT_LLM_TIMEOUT_MS;
     this.maxTokens = config.maxTokens ?? 4096;
     this.disableThinking = config.disableThinking ?? true;
     this.task = config.task ?? 'unspecified';

@@ -84,7 +84,7 @@ function usage(): string {
     '|---|---|',
     '| `/llm <baseUrl> <apiKey> <model>` | 配置启用（模型必填） |',
     '| `/llm model <name>` | 改模型名 |',
-    '| `/llm timeout <秒>` | 请求超时（默认 60s） |',
+    '| `/llm timeout <秒>` | 请求超时（默认 300s） |',
     '| `/llm maxtokens <数>` | token 预算（默认 4096） |',
     '| `/llm thinking on\\|off` | 思考开关（默认 off） |',
     '| `/llm repairs <1-50>` | 插件自主决策次数（默认 10） |',
