@@ -9,10 +9,10 @@ export type DraftPlayerRenameResult =
 
 /**
  * Create an immutable group copy with one draft player's name corrected.
- * All occurrences of the selected player ID are renamed. If the corrected
- * name already exists (the common OCR-mismatch case), normalizePlayerIds
- * merges the two identities using the same name-based rule as the detail page.
- * Score snapshots keep the already-canonical name's value when both keys exist.
+ * All occurrences of the selected player ID and an existing canonical-name ID
+ * are renamed. Their OCR name aliases are removed from every score snapshot,
+ * retaining the canonical value when both canonical and alias keys exist.
+ * normalizePlayerIds then merges the identities using the detail page's rule.
  * The source group is never mutated.
  */
 export function renameDraftPlayer(
