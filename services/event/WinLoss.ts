@@ -70,7 +70,17 @@ function findPlayerId(rounds: readonly ScoreRound[], name: string): number {
  * 按 round 升序，逐轮用下一轮快照减本轮快照；本轮没出现在对阵里、但累计分上涨的
  * 选手补一条轮空胜；最后一轮胜负置 0。与 EventPage 原私有方法逐字等价。
  */
-export function recalcWinLoss(group: { rounds: ScoreRound[] }): void {
+export interface RecalcWinLossOptions {
+  /** Whether to synthesize bye matches for score increases without a match. Defaults to true. */
+  addByeMatches?: boolean;
+  /** Preserve an existing result when either score snapshot lacks that player's name. Defaults to false. */
+  preserveScoresWhenSnapshotMissing?: boolean;
+}
+
+export function recalcWinLoss(
+  group: { rounds: ScoreRound[] },
+  options: RecalcWinLossOptions = {},
+): void {
   const rounds = group.rounds.sort((a, b) => a.round - b.round);
   if (rounds.length === 0) return;
 
@@ -90,13 +100,23 @@ export function recalcWinLoss(group: { rounds: ScoreRound[] }): void {
     const nextPdfScores = rounds[i + 1]!.pdfScores;
 
     for (const m of curRound.matches) {
-      const nextP1 = nextPdfScores[m.p1Name] ?? 0;
-      const nextP2 = nextPdfScores[m.p2Name] ?? 0;
-      const curP1 = curRound.pdfScores[m.p1Name] ?? 0;
-      const curP2 = curRound.pdfScores[m.p2Name] ?? 0;
-      m.p1Score = deltaToWinLoss(nextP1 - curP1);
-      m.p2Score = deltaToWinLoss(nextP2 - curP2);
+      const hasNextP1 = Object.prototype.hasOwnProperty.call(nextPdfScores, m.p1Name);
+      const hasNextP2 = Object.prototype.hasOwnProperty.call(nextPdfScores, m.p2Name);
+      const hasCurP1 = Object.prototype.hasOwnProperty.call(curRound.pdfScores, m.p1Name);
+      const hasCurP2 = Object.prototype.hasOwnProperty.call(curRound.pdfScores, m.p2Name);
+      if (!options.preserveScoresWhenSnapshotMissing || (hasNextP1 && hasCurP1)) {
+        const nextP1 = nextPdfScores[m.p1Name] ?? 0;
+        const curP1 = curRound.pdfScores[m.p1Name] ?? 0;
+        m.p1Score = deltaToWinLoss(nextP1 - curP1);
+      }
+      if (!options.preserveScoresWhenSnapshotMissing || (hasNextP2 && hasCurP2)) {
+        const nextP2 = nextPdfScores[m.p2Name] ?? 0;
+        const curP2 = curRound.pdfScores[m.p2Name] ?? 0;
+        m.p2Score = deltaToWinLoss(nextP2 - curP2);
+      }
     }
+
+    if (options.addByeMatches === false) continue;
 
     const matchPlayerNames = new Set<string>();
     for (const m of curRound.matches) {

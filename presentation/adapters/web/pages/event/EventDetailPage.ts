@@ -16,6 +16,8 @@ import { EventDetailRenderer } from './EventDetailRenderer';
 import { SessionStorageAdapter } from '../../../../../infrastructure/storage/adapters/web/SessionStorageAdapter';
 import { LocalStorageAdapter } from '../../../../../infrastructure/storage/adapters/web/LocalStorageAdapter';
 import { normalizePlayerIds } from '../../../../../services/event/PlayerIds';
+import { renameDraftPlayer } from '../../../../../services/event/DraftPlayerName';
+import { recalcWinLoss } from '../../../../../services/event/WinLoss';
 
 /** ⚙️ 菜单里「当前选中的排名插件」持久化键；没有/失效时一律回落内置排序 */
 const RANKING_PLUGIN_KEY = 'event-ranking-plugin';
@@ -95,6 +97,7 @@ export class EventDetailPage implements IPage {
       onShowOpponents: (n) => this.showOpp(n),
       onRankingPluginChange: (id) => void this.setRankingPlugin(id),
       onRefresh: () => this.refresh(),
+      onEditMatchPlayer: (bout, table, side, name) => this.editDraftPlayerName(bout, table, side, name),
     }, c.adapterFactory, c.formatter);
   }
 
@@ -211,6 +214,79 @@ export class EventDetailPage implements IPage {
       if (pgId === pdfGroupId) return numId;
     }
     return undefined;
+  }
+
+  /** 当前轮次是否来自图片草稿导入；只有这类对阵允许在详情页修正姓名。 */
+  private isCurrentDraftRoundEditable(): boolean {
+    if (this.source !== 'pdf' || !this.pdfEvent || !this.selGid) return false;
+    const groupId = this.pdfGroupMap.get(this.selGid);
+    const group = this.pdfEvent.groups.find((item) => item.id === groupId);
+    return group?.rounds.some((round) => round.round === this.curRound && round.source === 'draft') ?? false;
+  }
+
+  /** 修正图片草稿中的棋手姓名，并同步更新跨轮记录与积分快照。 */
+  private async editDraftPlayerName(
+    bout: number,
+    table: number,
+    side: 'p1' | 'p2',
+    nextName: string,
+  ): Promise<void> {
+    const event = this.pdfEvent;
+    if (bout !== this.curRound || !event || !this.selGid || !this.isCurrentDraftRoundEditable()) return;
+    const groupId = this.pdfGroupMap.get(this.selGid);
+    const group = event.groups.find((item) => item.id === groupId);
+    if (!group) return;
+
+    const result = renameDraftPlayer(group, bout, table, side, nextName);
+    if (!result.ok) {
+      const messages: Record<typeof result.reason, string> = {
+        'empty-name': '选手姓名不能为空',
+        'round-not-editable': '当前轮次不允许修改',
+        'match-not-found': '找不到对应台次，请刷新后重试',
+        'player-not-found': '无法识别该选手，请刷新后重试',
+      };
+      this.renderer.toast.error(messages[result.reason]);
+      return;
+    }
+    if (result.group === group) return;
+
+    // 姓名和 pdfScores 键发生变化后，必须按最新累计分快照重算各轮胜负分。
+    recalcWinLoss(result.group, {
+      // 改名不是重新导入：不要从 OCR 残留姓名合成轮空对局；缺少对应姓名快照时保留既有胜负分。
+      addByeMatches: false,
+      preserveScoresWhenSnapshotMissing: true,
+    });
+    const previousRounds = group.rounds;
+    const previousUpdatedAt = event.updatedAt;
+    group.rounds = result.group.rounds;
+    try {
+      await this.pdfService.saveEvent(event);
+    } catch (error) {
+      // 持久化失败时恢复原始轮次引用和更新时间，避免内存状态领先于数据库。
+      group.rounds = previousRounds;
+      event.updatedAt = previousUpdatedAt;
+      console.error('保存草稿选手姓名失败', error as Error);
+      this.renderer.toast.error('保存失败，请重试');
+      return;
+    }
+
+    // 用户可能在持久化期间切换了赛事、分组或轮次；只更新仍对应的当前视图。
+    if (this.pdfEvent !== event || this.curRound !== bout || this.selGid === undefined
+      || this.pdfGroupMap.get(this.selGid) !== groupId) return;
+
+    const currentRound = this.curRound;
+    const allMatches = group.rounds.flatMap((item) => item.matches);
+    const ranking = await this.computeForCurrentImpl(allMatches);
+    if (this.pdfEvent !== event || this.curRound !== bout || this.selGid === undefined
+      || this.pdfGroupMap.get(this.selGid) !== groupId) return;
+
+    this.rawMatches = allMatches;
+    this.rankData = ranking;
+    this.totRounds = ranking.totalRounds;
+    this.curRound = Math.min(currentRound, this.totRounds);
+    this.matchData = { rows: allMatches, totalBout: this.totRounds, success: true };
+    this.renderContent();
+    this.renderer.toast.success('选手姓名已保存');
   }
 
   /** PDF 模式：根据数字 id 加载分组数据（同样只提供对阵表，再走统一管线） */
@@ -415,6 +491,9 @@ export class EventDetailPage implements IPage {
   }
 
   private renderContent(): void {
+    this.renderer.setMatchEditingEnabled(
+      this.curTab === 'matches' && this.isCurrentDraftRoundEditable(),
+    );
     if (this.curTab === 'ranking' && this.rankData) {
       this.renderer.renderRanking(this.rankData);
     } else if (this.curTab === 'matches' && this.matchData) {
@@ -430,6 +509,9 @@ export class EventDetailPage implements IPage {
 
   private async loadRound(): Promise<void> {
     if (!this.selGid) return;
+    this.renderer.setMatchEditingEnabled(
+      this.curTab === 'matches' && this.isCurrentDraftRoundEditable(),
+    );
     if (this.source === 'pdf') {
       // PDF 模式：对阵数据已在内存中，按轮次过滤后显示
       this.renderer.renderRoundNav(this.curRound, this.totRounds);

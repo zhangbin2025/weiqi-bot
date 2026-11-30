@@ -48,14 +48,21 @@ export class PdfEventService {
     return all.find(e => e.title === title) ?? null;
   }
 
-  async importRound(title: string, groupName: string, round: number, matches: Match[], pdfScores: Record<string, number>): Promise<PdfEvent> {
+  async importRound(
+    title: string,
+    groupName: string,
+    round: number,
+    matches: Match[],
+    pdfScores: Record<string, number>,
+    source: PdfRound['source'] = 'pdf',
+  ): Promise<PdfEvent> {
     const db = await this.ensureDb();
 
     const all = await this.listEvents();
     let event = all.find(e => e.title === title) ?? null;
 
     const now = Date.now();
-    const newRound: PdfRound = { round, matches, pdfScores, importedAt: now };
+    const newRound: PdfRound = { round, matches, pdfScores, importedAt: now, source };
 
     if (!event) {
       event = {

@@ -1,7 +1,7 @@
 /**
  * 详情页渲染器，完全照搬 events.html 的风格
  */
-import type { ICard, IToast, IAdapterFactory, IOverlay } from '../../../../core/interfaces';
+import type { ICard, IToast, IAdapterFactory, IOverlay, IDialog } from '../../../../core/interfaces';
 import type { IEventFormatter } from './IEventFormatter';
 import type { Group, Player, PlayerListResult, AgainstPlanResult } from '../../../../../services/event/types';
 import type { RankingTable, PlayerGame } from '../../../../../domain/ranking';
@@ -28,6 +28,7 @@ export interface EventDetailRendererCallbacks {
   /** 选中某个 rank 实现：插件从对阵表自行算全部列；undefined = 回到内置实现 */
   onRankingPluginChange: (artifactId: string | undefined) => void;
   onRefresh?: () => Promise<void>;
+  onEditMatchPlayer?: (bout: number, table: number, side: 'p1' | 'p2', name: string) => Promise<void>;
 }
 
 /** ⚙️ 菜单里的插件条目（只含展示所需的精简字段，不含源码） */
@@ -60,6 +61,12 @@ export class EventDetailRenderer {
   private contentReadyOnce: Array<() => void> = [];
   private readonly sessionStore = new SessionStorageAdapter('weiqi-bot');
   private selectInstance?: SelectInstance | undefined;
+  private matchEditingEnabled = false;
+  private readonly matchEditDialog: IDialog;
+  private matchEditAbort: AbortController | undefined;
+  private longPressTimer: number | undefined;
+  private suppressNextContextMenu = false;
+  private suppressNextPlayerClick = false;
   constructor(
     private readonly cb: EventDetailRendererCallbacks,
     private readonly factory: IAdapterFactory,
@@ -71,10 +78,12 @@ export class EventDetailRenderer {
     this.roundNav = factory.createCard();
     this.overlay = factory.createOverlay();
     this.toast = factory.createToast();
+    this.matchEditDialog = factory.createDialog();
   }
   async initialize(): Promise<void> {
     // 页面渲染时直接在这里渲染标签按钮
     this.renderTabs();
+    this.bindMatchEditActions();
     // 从 sessionStorage 恢复上次选中的棋手（从等级分页面返回时）
     try {
       await this.sessionStore.initialize();
@@ -321,13 +330,101 @@ export class EventDetailRenderer {
     this.contentReadyOnce = [];
     waits.forEach((fn) => { try { fn(); } catch { /* ignore */ } });
   }
+  setMatchEditingEnabled(enabled: boolean): void {
+    this.matchEditingEnabled = enabled;
+    if (!enabled) this.clearLongPress();
+  }
+
+  /** 详情页采用事件委托，避免每次切轮次重绑姓名节点。 */
+  private bindMatchEditActions(): void {
+    if (this.matchEditAbort) return;
+    const controller = new AbortController();
+    this.matchEditAbort = controller;
+
+    document.addEventListener('contextmenu', (event) => {
+      const target = (event.target as HTMLElement | null)?.closest<HTMLElement>('[data-match-player]');
+      if (!target || !this.matchEditingEnabled) return;
+      event.preventDefault();
+      if (this.suppressNextContextMenu) {
+        this.suppressNextContextMenu = false;
+        return;
+      }
+      void this.promptMatchPlayerEdit(target);
+    }, { signal: controller.signal });
+
+    document.addEventListener('click', (event) => {
+      if (!this.suppressNextPlayerClick) return;
+      const target = (event.target as HTMLElement | null)?.closest<HTMLElement>('[data-match-player]');
+      if (!target) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      this.suppressNextPlayerClick = false;
+    }, { capture: true, signal: controller.signal });
+
+    document.addEventListener('pointerdown', (event) => {
+      if (event.pointerType !== 'touch' || !this.matchEditingEnabled) return;
+      const target = (event.target as HTMLElement | null)?.closest<HTMLElement>('[data-match-player]');
+      if (!target) return;
+      this.clearLongPress();
+      this.longPressTimer = window.setTimeout(() => {
+        this.longPressTimer = undefined;
+        this.suppressNextContextMenu = true;
+        this.suppressNextPlayerClick = true;
+        void this.promptMatchPlayerEdit(target);
+        window.setTimeout(() => {
+          this.suppressNextContextMenu = false;
+          this.suppressNextPlayerClick = false;
+        }, 1000);
+      }, 600);
+    }, { signal: controller.signal });
+
+    const cancelLongPress = (): void => this.clearLongPress();
+    document.addEventListener('pointerup', cancelLongPress, { signal: controller.signal });
+    document.addEventListener('pointercancel', cancelLongPress, { signal: controller.signal });
+    document.addEventListener('pointermove', cancelLongPress, { signal: controller.signal });
+  }
+
+  private clearLongPress(): void {
+    if (this.longPressTimer !== undefined) {
+      window.clearTimeout(this.longPressTimer);
+      this.longPressTimer = undefined;
+    }
+  }
+
+  private async promptMatchPlayerEdit(target: HTMLElement): Promise<void> {
+    const bout = Number(target.dataset['matchBout']);
+    const table = Number(target.dataset['matchTable']);
+    const side = target.dataset['matchPlayer'] as 'p1' | 'p2' | undefined;
+    const currentName = target.textContent?.trim() ?? '';
+    if (!Number.isInteger(bout) || !Number.isInteger(table) || (side !== 'p1' && side !== 'p2')) return;
+
+    const result = await this.matchEditDialog.show({
+      type: 'prompt',
+      title: '修改选手姓名',
+      inputDefaultValue: currentName,
+      inputPlaceholder: '请输入选手姓名',
+      confirmText: '保存',
+    });
+    if (typeof result !== 'string') return;
+    const name = result.trim();
+    if (!name) {
+      this.toast.error('选手姓名不能为空');
+      return;
+    }
+    if (name === currentName) return;
+    await this.cb.onEditMatchPlayer?.(bout, table, side, name);
+  }
+
   renderMatches(data: AgainstPlanResult, scoreMap?: Map<string, number>): void {
     this.hideOverlay();
     this.roundNav.render();
+    const hint = this.matchEditingEnabled
+      ? '<div style="padding:6px 10px;margin-bottom:8px;color:#667085;font-size:12px;text-align:center;">长按或右键选手姓名，可修正图片识别错误</div>'
+      : '';
     this.matchCard.setContent(
-      (!data.rows || data.rows.length === 0)
+      hint + ((!data.rows || data.rows.length === 0)
         ? this.formatter.formatEmptyMatches()
-        : data.rows.map((m) => this.formatter.formatMatchCard(m, undefined, scoreMap)).join('\n')
+        : data.rows.map((m) => this.formatter.formatMatchCard(m, undefined, scoreMap)).join('\n'))
     );
     this.matchCard.render();
     // 确保轮次导航在对阵列表之前
@@ -576,6 +673,10 @@ export class EventDetailRenderer {
   }
 
   destroy(): void {
+    this.clearLongPress();
+    this.matchEditAbort?.abort();
+    this.matchEditAbort = undefined;
+    this.matchEditDialog.destroy();
     this.overlay.destroy();
     this.rankingCard.destroy();
     this.matchCard.destroy();

@@ -37,7 +37,6 @@ export class WebDialog implements IDialog {
       title,
       content,
       type = 'alert',
-// placeholder removed - not in IDialogConfig
       confirmText = '确定',
       cancelText = '取消'
     } = config;
@@ -56,8 +55,10 @@ export class WebDialog implements IDialog {
     let inputEl: HTMLInputElement | null = null;
     if (type === 'prompt') {
       inputEl = document.createElement('input');
-      inputEl.type = 'text';
-      inputEl.placeholder = '';
+      inputEl.type = config.inputType ?? 'text';
+      inputEl.placeholder = config.inputPlaceholder ?? '';
+      inputEl.value = config.inputDefaultValue ?? '';
+      inputEl.autocomplete = 'off';
       inputEl.style.cssText = 'width: 100%; padding: 8px; margin-top: 12px; box-sizing: border-box;';
       this.dialog.appendChild(inputEl);
     }
@@ -137,6 +138,7 @@ export class WebDialog implements IDialog {
     this.dialog.appendChild(buttonContainer);
     this.overlay.style.display = 'flex';
     document.body.appendChild(this.overlay);
+    inputEl?.focus();
     return new Promise((resolve) => {
       this.resolvePromise = resolve;
     });

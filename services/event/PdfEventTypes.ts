@@ -43,6 +43,8 @@ export interface PdfRound {
   pdfScores: Record<string, number>;
   /** 导入时间 */
   importedAt: number;
+  /** 导入来源：仅图片草稿导入允许在详情页修正姓名；旧数据按 PDF 处理 */
+  source?: 'draft' | 'pdf';
 }
 
 /** sessionStorage 传递给 detail 页的数据 */
