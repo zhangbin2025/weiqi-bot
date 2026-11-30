@@ -40,7 +40,7 @@ export interface ResourceInput {
 
 /** 送 vision 端点接受的 raster 图片 MIME；SVG 含脚本且端点普遍不支持，显式排除 */
 const RASTER_MIME = new Set([
-  'image/png', 'image/jpeg', 'image/gif', 'image/webp', 'image/bmp',
+  'image/png', 'image/jpeg', 'image/webp', 'image/bmp',
 ]);
 
 /**
@@ -61,7 +61,7 @@ export function sniffResourceKind(bytes: Uint8Array, contentType: string): Resou
   if (RASTER_MIME.has(ct)) return 'image';
   if (bytes[0] === 0x89 && head('\x89PNG')) return 'image';
   if (bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return 'image';
-  if (head('GIF87a') || head('GIF89a')) return 'image';
+  // GIF 暂不支持：部分视觉模型端点（如 HY4）不接受 image/gif。
   if (head('RIFF') && bytes[8] === 0x57 && bytes[9] === 0x45 && bytes[10] === 0x42 && bytes[11] === 0x50) return 'image';
   if (head('BM')) return 'image';
   // 有 image/* 头但不在白名单（如 SVG / AVIF）：明确当不支持，避免把
@@ -73,10 +73,10 @@ export function sniffResourceKind(bytes: Uint8Array, contentType: string): Resou
 export function resolveMimeType(bytes: Uint8Array, contentType: string, kind: ResourceKind): string {
   const ct = contentType.split(';')[0]!.trim().toLowerCase();
   if (kind === 'pdf') return 'application/pdf';
+  if (kind === 'unsupported') return 'application/octet-stream';
   if (kind === 'image' && RASTER_MIME.has(ct)) return ct;
   if (bytes[0] === 0x89 && bytes[1] === 0x50) return 'image/png';
   if (bytes[0] === 0xff && bytes[1] === 0xd8) return 'image/jpeg';
-  if (bytes[0] === 0x47 && bytes[1] === 0x49) return 'image/gif';
   if (bytes[0] === 0x52 && bytes[1] === 0x49) return 'image/webp';
   if (bytes[0] === 0x42 && bytes[1] === 0x4d) return 'image/bmp';
   return 'image/png';

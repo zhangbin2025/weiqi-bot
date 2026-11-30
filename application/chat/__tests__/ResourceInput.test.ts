@@ -24,9 +24,11 @@ describe('sniffResourceKind', () => {
   it('raster 图片按魔数识别', () => {
     expect(sniffResourceKind(new Uint8Array(PNG_MAGIC), '')).toBe('image');
     expect(sniffResourceKind(new Uint8Array(JPEG_MAGIC), '')).toBe('image');
-    expect(sniffResourceKind(new Uint8Array(GIF_MAGIC), '')).toBe('image');
+    expect(sniffResourceKind(new Uint8Array(GIF_MAGIC), '')).toBe('unsupported');
+    expect(sniffResourceKind(new Uint8Array(GIF_MAGIC), 'image/gif')).toBe('unsupported');
   });
-  it('SVG / AVIF 等白名单外类型明确 unsupported，不塞进上下文假装读过', () => {
+  it('GIF、SVG / AVIF 等不支持类型明确 unsupported，不塞进上下文假装读过', () => {
+    expect(sniffResourceKind(new Uint8Array(GIF_MAGIC), 'image/gif')).toBe('unsupported');
     expect(sniffResourceKind(new Uint8Array([0x3c, 0x73, 0x76, 0x67]), 'image/svg+xml')).toBe('unsupported');
     expect(sniffResourceKind(new Uint8Array([1, 2, 3]), 'application/octet-stream')).toBe('unsupported');
   });
@@ -87,10 +89,15 @@ describe('fetchResourceFromUrl', () => {
     expect(r1.ok).toBe(false);
     if (!r1.ok) expect(r1.error).toContain('HTTP 403');
 
-    const svg = deps(new Uint8Array([0x3c]), 'image/svg+xml');
-    const r2 = await fetchResourceFromUrl('https://example.com/x.svg', svg);
+    const gif = deps(new Uint8Array(GIF_MAGIC), 'image/gif');
+    const r2 = await fetchResourceFromUrl('https://example.com/x.gif', gif);
     expect(r2.ok).toBe(false);
     if (!r2.ok) expect(r2.error).toContain('不受支持');
+
+    const svg = deps(new Uint8Array([0x3c]), 'image/svg+xml');
+    const r3 = await fetchResourceFromUrl('https://example.com/x.svg', svg);
+    expect(r3.ok).toBe(false);
+    if (!r3.ok) expect(r3.error).toContain('不受支持');
   });
 });
 
@@ -105,6 +112,17 @@ describe('resourceFromFile', () => {
     expect(r.label).toBe('棋谱.pdf');
     expect(r.mimeType).toBe('application/pdf');
     expect(r.sourceUrl).toBeUndefined();
+  });
+
+  it('本地 GIF 文件标记为 unsupported，不进入图片多模态链路', async () => {
+    const file = {
+      name: 'animation.gif',
+      type: 'image/gif',
+      arrayBuffer: async () => new Uint8Array(GIF_MAGIC).buffer,
+    };
+    const r = await resourceFromFile(file);
+    expect(r.kind).toBe('unsupported');
+    expect(r.mimeType).toBe('application/octet-stream');
   });
 });
 
