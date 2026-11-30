@@ -40,26 +40,45 @@ export function renameDraftPlayer(
     return { ok: true, group, oldName, newName };
   }
 
+  // Include an already-existing canonical identity so OCR aliases attached to
+  // either ID are collapsed together, not just the name on the selected row.
+  const playerIds = new Set<number>([playerId]);
+  for (const round of group.rounds) {
+    for (const match of round.matches) {
+      if (match.p1Name === newName && match.p1Id) playerIds.add(match.p1Id);
+      if (match.p2Name === newName && match.p2Id) playerIds.add(match.p2Id);
+    }
+  }
+  const aliasNames = new Set<string>([oldName, newName]);
+  for (const round of group.rounds) {
+    for (const match of round.matches) {
+      if (playerIds.has(match.p1Id) && match.p1Name) aliasNames.add(match.p1Name);
+      if (playerIds.has(match.p2Id) && match.p2Name) aliasNames.add(match.p2Name);
+    }
+  }
+
   const updatedGroup: PdfGroup = {
     ...group,
     rounds: group.rounds.map((round) => ({
       ...round,
       matches: round.matches.map((match) => ({
         ...match,
-        ...(match.p1Id === playerId ? { p1Name: newName } : {}),
-        ...(match.p2Id === playerId ? { p2Name: newName } : {}),
+        ...(playerIds.has(match.p1Id) ? { p1Name: newName } : {}),
+        ...(playerIds.has(match.p2Id) ? { p2Name: newName } : {}),
       })),
       pdfScores: (() => {
-        if (!Object.prototype.hasOwnProperty.call(round.pdfScores, oldName)) {
-          return { ...round.pdfScores };
-        }
         const scores = { ...round.pdfScores };
-        // If the corrected name already has a snapshot, it is the canonical
-        // entry; otherwise migrate the selected player's previous score.
+        // Keep the canonical snapshot when present; otherwise migrate the first
+        // available OCR alias value. Remove every alias to prevent phantom byes.
         if (!Object.prototype.hasOwnProperty.call(scores, newName)) {
-          scores[newName] = scores[oldName]!;
+          const sourceName = [...aliasNames].find((name) =>
+            Object.prototype.hasOwnProperty.call(scores, name),
+          );
+          if (sourceName !== undefined) scores[newName] = scores[sourceName]!;
         }
-        delete scores[oldName];
+        for (const alias of aliasNames) {
+          if (alias !== newName) delete scores[alias];
+        }
         return scores;
       })(),
     })),
