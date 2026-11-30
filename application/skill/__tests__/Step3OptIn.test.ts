@@ -58,6 +58,20 @@ describe('parseSkillRecipe：workflowPromptInChat 可选布尔', () => {
     }
   });
 
+  it('接受宿主提供的 today 时区日期占位符，并拒绝未知占位符', () => {
+    const accepted = parseSkillRecipe(raw({ workflow: { steps: [
+      { id: 'date', call: 'json.parse', args: { text: '"{{today.Asia/Shanghai}}"' } },
+      { id: 'utc', call: 'echo', args: { date: '{{today}}' } },
+    ] } }));
+    expect(accepted.ok).toBe(true);
+
+    const rejected = parseSkillRecipe(raw({ workflow: { steps: [
+      { id: 'date', call: 'echo', args: { date: '{{tomorrow}}' } },
+    ] } }));
+    expect(rejected.ok).toBe(false);
+    if (!rejected.ok) expect(rejected.reason).toContain('不支持的 Workflow 占位符');
+  });
+
   it('散文配方也能带该字段（解析层不拒，只是注入层不用它）', () => {
     const r = parseSkillRecipe(raw({ workflow: undefined, workflowPromptInChat: true }));
     expect(r.ok).toBe(true);

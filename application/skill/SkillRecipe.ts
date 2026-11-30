@@ -546,6 +546,11 @@ function validateWorkflowTemplates(
         }
         continue;
       }
+      // 宿主确定性日期占位符；时区格式与 WorkflowRunner 的解析规则保持一致。
+      if (/^today(?:\.[A-Za-z0-9_+-]+(?:\/[A-Za-z0-9_+-]+)*)?$/.test(name)) {
+        if (urlEncode) return { ok: false, reason: `${where} 不支持对日期占位符使用 urlencode` };
+        continue;
+      }
       return { ok: false, reason: `${where} 包含不支持的 Workflow 占位符：{{${token}}}` };
     }
     return { ok: true, value: true };
