@@ -63,6 +63,35 @@ describe('renameDraftPlayer', () => {
     expect(result.group.rounds[0]!.matches[0]!.p2Score).toBe(0);
   });
 
+  it('does not create ghost bye matches when OCR variants remain in other rounds', () => {
+    const group = makeGroup();
+    group.rounds.push({
+      round: 3,
+      source: 'draft',
+      importedAt: 3,
+      matches: [match(3, 1, 16, '张三丰', 17, '赵六')],
+      pdfScores: { 张三丰: 6, 赵六: 2 },
+    });
+    // 第 2 轮仍然保留 OCR 变体名；它与第 1/3 轮的真实棋手 ID 不同。
+    group.rounds[1]!.matches[0]!.p2Name = '张叁';
+    group.rounds[1]!.pdfScores = { 张叁: 4, 王五: 2 };
+    const matchCounts = group.rounds.map((round) => round.matches.length);
+
+    const result = renameDraftPlayer(group, 1, 1, 'p1', '张三丰');
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+
+    recalcWinLoss(result.group, {
+      addByeMatches: false,
+      preserveScoresWhenSnapshotMissing: true,
+    });
+
+    expect(result.group.rounds.map((round) => round.matches.length)).toEqual(matchCounts);
+    expect(result.group.rounds.flatMap((round) => round.matches).some((item) => item.p1Id === -1)).toBe(false);
+    // 第 2 轮缺少 canonical 名称的快照，不能把已有胜负分错误重算为负分。
+    expect(result.group.rounds[0]!.matches[0]!.p1Score).toBe(0);
+  });
+
   it('updates a white player without changing the opponent', () => {
     const result = renameDraftPlayer(makeGroup(), 1, 1, 'p2', '李四新');
     expect(result.ok).toBe(true);
