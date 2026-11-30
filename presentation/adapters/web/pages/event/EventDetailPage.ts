@@ -251,7 +251,11 @@ export class EventDetailPage implements IPage {
     if (result.group === group) return;
 
     // 姓名和 pdfScores 键发生变化后，必须按最新累计分快照重算各轮胜负分。
-    recalcWinLoss(result.group);
+    recalcWinLoss(result.group, {
+      // 改名不是重新导入：不要从 OCR 残留姓名合成轮空对局；缺少对应姓名快照时保留既有胜负分。
+      addByeMatches: false,
+      preserveScoresWhenSnapshotMissing: true,
+    });
     const previousRounds = group.rounds;
     const previousUpdatedAt = event.updatedAt;
     group.rounds = result.group.rounds;
