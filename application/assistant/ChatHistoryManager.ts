@@ -279,6 +279,28 @@ export class ChatHistoryManager {
     return this.currentMessages.some(msg => msg.taskId === taskId);
   }
   
+  /** 删除当前会话中的指定消息；历史消息优先用时间戳定位，实时消息回退到最后一条内容匹配项。 */
+  async deleteMessage(role: ChatMessage['role'], content: string, timestamp?: number): Promise<boolean> {
+    if (!this.currentSessionId) return false;
+    let index = -1;
+    if (timestamp !== undefined) {
+      index = this.currentMessages.findIndex((message) => message.role === role
+        && message.content === content && message.timestamp === timestamp);
+    } else {
+      for (let i = this.currentMessages.length - 1; i >= 0; i--) {
+        const message = this.currentMessages[i];
+        if (message?.role === role && message.content === content) {
+          index = i;
+          break;
+        }
+      }
+    }
+    if (index < 0) return false;
+    this.currentMessages.splice(index, 1);
+    await this.saveCurrentSession();
+    return true;
+  }
+
   /**
    * 获取当前会话的所有消息
    * 

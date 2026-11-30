@@ -71,6 +71,111 @@ function splitMessageByUrls(text: string): UrlTextPart[] {
  * 实现 IMessageRenderer 接口，渲染消息到 UI
  */
 export class AssistantRenderer implements IMessageRenderer {
+  private messageActions?: {
+    onDelete: (role: 'user' | 'assistant', content: string, timestamp?: number) => Promise<boolean>;
+  };
+
+  setMessageActions(actions: { onDelete: (role: 'user' | 'assistant', content: string, timestamp?: number) => Promise<boolean> }): void {
+    this.messageActions = actions;
+  }
+
+  private attachMessageActions(messageDiv: HTMLElement, content: string, isUser: boolean, timestamp?: number): HTMLElement {
+    const toolbar = document.createElement('div');
+    toolbar.className = 'message-actions';
+    toolbar.setAttribute('role', 'toolbar');
+    toolbar.setAttribute('aria-label', '消息操作');
+
+    const copyButton = document.createElement('button');
+    copyButton.type = 'button';
+    copyButton.className = 'message-action-btn';
+    copyButton.title = '复制消息';
+    copyButton.setAttribute('aria-label', '复制消息');
+    copyButton.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"></rect><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"></path></svg>';
+    copyButton.addEventListener('click', async (event) => {
+      event.stopPropagation();
+      try {
+        const content = messageDiv.querySelector<HTMLElement>('.message-content')?.innerText ?? '';
+        await navigator.clipboard.writeText(content);
+        copyButton.title = '已复制';
+        copyButton.setAttribute('aria-label', '已复制');
+        copyButton.classList.add('is-copied');
+        window.setTimeout(() => {
+          copyButton.title = '复制消息';
+          copyButton.setAttribute('aria-label', '复制消息');
+          copyButton.classList.remove('is-copied');
+        }, 1200);
+      } catch (error) {
+        console.warn('[AssistantRenderer] 复制消息失败:', error);
+      }
+    });
+
+    const deleteButton = document.createElement('button');
+    deleteButton.type = 'button';
+    deleteButton.className = 'message-action-btn message-action-delete';
+    deleteButton.title = '删除消息';
+    deleteButton.setAttribute('aria-label', '删除消息');
+    deleteButton.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6m4-6v6M6 7l1 14h10l1-14M9 7V4h6v3"></path></svg>';
+    deleteButton.addEventListener('click', async (event) => {
+      event.stopPropagation();
+      deleteButton.disabled = true;
+      try {
+        const deleted = await this.messageActions?.onDelete(isUser ? 'user' : 'assistant', content, timestamp);
+        if (deleted) messageDiv.remove();
+      } catch (error) {
+        console.error('[AssistantRenderer] 删除消息失败:', error);
+      } finally {
+        deleteButton.disabled = false;
+        messageDiv.classList.remove('message-actions-visible');
+      }
+    });
+    toolbar.append(copyButton, deleteButton);
+
+    let pressTimer: number | undefined;
+    let longPressTriggered = false;
+    let startX = 0;
+    let startY = 0;
+    const cancelPress = () => {
+      if (pressTimer !== undefined) window.clearTimeout(pressTimer);
+      pressTimer = undefined;
+    };
+    messageDiv.addEventListener('pointerdown', (event) => {
+      if (event.pointerType === 'mouse') return;
+      startX = event.clientX;
+      startY = event.clientY;
+      cancelPress();
+      pressTimer = window.setTimeout(() => {
+        messageDiv.classList.add('message-actions-visible');
+        longPressTriggered = true;
+        pressTimer = undefined;
+      }, 500);
+    }, { passive: true });
+    messageDiv.addEventListener('pointermove', (event) => {
+      if (Math.abs(event.clientX - startX) > 10 || Math.abs(event.clientY - startY) > 10) cancelPress();
+    }, { passive: true });
+    messageDiv.addEventListener('pointerup', cancelPress, { passive: true });
+    messageDiv.addEventListener('pointercancel', cancelPress, { passive: true });
+    messageDiv.addEventListener('contextmenu', (event) => {
+      // 只拦截触屏设备的系统长按菜单；桌面右键菜单保持浏览器默认行为。
+      if (typeof window.matchMedia === 'function'
+        && window.matchMedia('(hover: none) and (pointer: coarse)').matches) {
+        event.preventDefault();
+        messageDiv.classList.add('message-actions-visible');
+      }
+    });
+    messageDiv.addEventListener('click', (event) => {
+      if ((event.target as HTMLElement).closest('.message-actions')) {
+        longPressTriggered = false;
+        return;
+      }
+      if (longPressTriggered) {
+        longPressTriggered = false;
+        event.preventDefault();
+        return;
+      }
+      if (messageDiv.classList.contains('message-actions-visible')) messageDiv.classList.remove('message-actions-visible');
+    });
+    return toolbar;
+  }
   /**
    * 基于当前 URL 解析相对路径为绝对路径
    */
@@ -111,6 +216,7 @@ export class AssistantRenderer implements IMessageRenderer {
     // 闲聊变体加专属 class：只影响 chat，功能消息 / 意图消息保持原样
     // variant 仅为兼容旧历史数据保留：chat 不再有专属样式，统一按普通消息块渲染
     messageDiv.className = `message ${isUser ? 'user' : 'assistant'}`;
+    const messageActions = this.attachMessageActions(messageDiv, text, isUser, timestamp);
     
     // 如果提供了 taskId，设置 data-task-id 属性
     if (taskId) {
@@ -158,7 +264,10 @@ export class AssistantRenderer implements IMessageRenderer {
         contentDiv.appendChild(entityDiv);
       }
     }
-    messageDiv.appendChild(contentDiv);
+    const messageBody = document.createElement('div');
+    messageBody.className = 'message-body';
+    messageBody.appendChild(contentDiv);
+    messageDiv.appendChild(messageBody);
     chatContainer.appendChild(messageDiv);
     
     // 滚动到新消息（使用 scrollIntoView 确保 scroll-margin-bottom 生效）
@@ -181,12 +290,12 @@ export class AssistantRenderer implements IMessageRenderer {
     }
     // 显示消息时间
     const displayTimestamp = timestamp ?? Date.now();
-    if (displayTimestamp) {
-      const timeDiv = document.createElement('div');
-      timeDiv.className = 'message-time';
-      timeDiv.textContent = this.formatTime(displayTimestamp);
-      messageDiv.appendChild(timeDiv);
-    }
+    const timeDiv = document.createElement('div');
+    timeDiv.className = 'message-time';
+    const timeLabel = document.createElement('span');
+    timeLabel.textContent = this.formatTime(displayTimestamp);
+    timeDiv.append(timeLabel, messageActions);
+    messageBody.appendChild(timeDiv);
 
     if (actionUrl && actionText) {
       const actionBtn = document.createElement('a');
@@ -699,6 +808,7 @@ export class AssistantRenderer implements IMessageRenderer {
     const messageDiv = document.createElement('div');
     // variant 仅为兼容旧历史数据保留：chat 不再有专属样式，统一按普通消息块渲染
     messageDiv.className = `message ${isUser ? 'user' : 'assistant'}`;
+    const messageActions = this.attachMessageActions(messageDiv, text, isUser, timestamp);
     
     if (taskId) {
       messageDiv.setAttribute('data-task-id', taskId);
@@ -745,16 +855,19 @@ export class AssistantRenderer implements IMessageRenderer {
       }
     }
     
-    messageDiv.appendChild(contentDiv);
+    const messageBody = document.createElement('div');
+    messageBody.className = 'message-body';
+    messageBody.appendChild(contentDiv);
+    messageDiv.appendChild(messageBody);
     
     // 显示消息时间
     const displayTimestamp = timestamp ?? Date.now();
-    if (displayTimestamp) {
-      const timeDiv = document.createElement('div');
-      timeDiv.className = 'message-time';
-      timeDiv.textContent = this.formatTime(displayTimestamp);
-      messageDiv.appendChild(timeDiv);
-    }
+    const timeDiv = document.createElement('div');
+    timeDiv.className = 'message-time';
+    const timeLabel = document.createElement('span');
+    timeLabel.textContent = this.formatTime(displayTimestamp);
+    timeDiv.append(timeLabel, messageActions);
+    messageBody.appendChild(timeDiv);
     
     // 插入到第一条消息之前（状态提示之后）
     const firstMessage = chatContainer.querySelector('.message');

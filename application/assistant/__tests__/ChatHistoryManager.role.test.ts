@@ -116,3 +116,46 @@ describe('ChatSessionData.role 持久化', () => {
     expect(await roleOf(history, b)).toBe('chat');
   });
 });
+
+
+describe('ChatHistoryManager.deleteMessage', () => {
+  it('按时间戳删除指定的重复消息，而不是同角色的第一条', async () => {
+    const { history, store } = makeManager();
+    const sessionId = 'session:duplicate';
+    store.set(sessionId, {
+      id: 'fav:duplicate', category: CATEGORY, key: sessionId,
+      data: {
+        title: '重复消息',
+        messages: [
+          { role: 'user', content: '重复内容', timestamp: 1 },
+          { role: 'user', content: '重复内容', timestamp: 2 },
+        ],
+        createdAt: 1, updatedAt: 2,
+      },
+    });
+    await history.loadSession(sessionId);
+
+    expect(await history.deleteMessage('user', '重复内容', 2)).toBe(true);
+    expect(history.getMessages().map((message) => message.timestamp)).toEqual([1]);
+  });
+
+  it('实时消息没有时间戳时，从最后一条匹配消息开始删除', async () => {
+    const { history, store } = makeManager();
+    const sessionId = 'session:duplicate-live';
+    store.set(sessionId, {
+      id: 'fav:duplicate-live', category: CATEGORY, key: sessionId,
+      data: {
+        title: '重复消息',
+        messages: [
+          { role: 'user', content: '重复内容', timestamp: 1 },
+          { role: 'user', content: '重复内容', timestamp: 2 },
+        ],
+        createdAt: 1, updatedAt: 2,
+      },
+    });
+    await history.loadSession(sessionId);
+
+    expect(await history.deleteMessage('user', '重复内容')).toBe(true);
+    expect(history.getMessages().map((message) => message.timestamp)).toEqual([1]);
+  });
+});

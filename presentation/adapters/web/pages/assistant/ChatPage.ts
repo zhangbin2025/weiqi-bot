@@ -237,6 +237,9 @@ export class ChatPage {
       new FavoriteService(storage), CHAT_CATEGORY,
       (sessionId) => kvKit.service.clearSession(sessionId),
     );
+    this.renderer.setMessageActions({
+      onDelete: (role, content, timestamp) => this.history.deleteMessage(role, content, timestamp),
+    });
 
     // 插件系统作为「可选能力」装配：装上了也只在 plugin 角色下启用。
     // 任何装配异常都不阻塞对话页：降级为纯聊天是设计内的兜底，不是错误吞掉。

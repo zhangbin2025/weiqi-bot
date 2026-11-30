@@ -61,6 +61,48 @@ describe('AssistantRenderer 聊天意图标识', () => {
     expect(firstMessage().querySelectorAll('.intent-badge').length).toBe(0);
   });
 
+  it('新消息的复制/删除按钮挂载在时间栏内', async () => {
+    await renderer.renderMessage('消息正文', false, null, null, undefined, undefined, false);
+    const timeRow = firstMessage().querySelector('.message-time');
+    expect(timeRow?.querySelector('.message-actions')).not.toBeNull();
+    expect(timeRow?.querySelectorAll('.message-action-btn')).toHaveLength(2);
+  });
+
+  it('向上懒加载的历史消息同样挂载操作栏到时间栏', async () => {
+    await renderer.prependMessage('较早的消息', true);
+    const timeRow = firstMessage().querySelector('.message-time');
+    expect(timeRow?.querySelector('.message-actions')).not.toBeNull();
+    expect(timeRow?.querySelectorAll('.message-action-btn')).toHaveLength(2);
+  });
+
+  it('触屏长按消息后显示操作栏', async () => {
+    vi.useFakeTimers();
+    try {
+      await renderer.renderMessage('长按测试', false, null, null, undefined, undefined, false);
+      const message = firstMessage();
+      const pointerDown = new Event('pointerdown');
+      Object.defineProperties(pointerDown, {
+        pointerType: { value: 'touch' }, clientX: { value: 20 }, clientY: { value: 30 },
+      });
+      message.dispatchEvent(pointerDown);
+      expect(message.classList.contains('message-actions-visible')).toBe(false);
+      vi.advanceTimersByTime(500);
+      expect(message.classList.contains('message-actions-visible')).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('删除按钮调用持久化回调，成功后移除对应消息块', async () => {
+    const onDelete = vi.fn(async () => true);
+    renderer.setMessageActions({ onDelete });
+    await renderer.renderMessage('待删除消息', true, null, null, undefined, undefined, false, undefined, 123);
+    const message = firstMessage();
+    (message.querySelector('.message-action-delete') as HTMLButtonElement).click();
+    await vi.waitFor(() => expect(onDelete).toHaveBeenCalledWith('user', '待删除消息', 123));
+    await vi.waitFor(() => expect(document.querySelector('#chatContainer .message')).toBeNull());
+  });
+
   it('prependMessage（历史/懒加载）同样显示「聊天」徽章', async () => {
     await renderer.prependMessage('聊点什么吧', false, null, null,
       undefined, undefined, undefined, undefined, 'chat');

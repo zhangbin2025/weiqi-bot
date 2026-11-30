@@ -114,6 +114,17 @@
             padding-left: 46px;
             align-items: flex-end;
         }
+        .message-body {
+            display: flex;
+            flex-direction: column;
+            min-width: 0;
+        }
+        .message.assistant .message-body { width: 100%; }
+        .message.user .message-body {
+            width: fit-content;
+            max-width: 100%;
+            align-self: flex-end;
+        }
         
         .message-content {
             /* 气泡在内容盒内吃满可用宽度（右侧头像位由 .message.assistant 预留） */
@@ -153,14 +164,54 @@
         }
 
         
-        /* 消息时间 */
+        /* 操作栏与时间同行；桌面悬停显示，触屏设备由长按添加显隐状态 */
         .message-time {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            width: 100%;
+            gap: 8px;
+            min-height: 28px;
             font-size: 11px;
             color: #999;
             margin-top: 2px;
             line-height: 1;
         }
-        
+        .message-actions {
+            display: none;
+            align-items: center;
+            gap: 3px;
+            padding: 0;
+            border: 0;
+            border-radius: 0;
+            background: transparent;
+        }
+        /* 时间保留原来的位置：AI 在左、用户在右；操作栏放到气泡另一侧。 */
+        .message.user .message-time { flex-direction: row-reverse; }
+        .message-actions-visible .message-actions { display: inline-flex; }
+        @media (hover: hover) and (pointer: fine) {
+            .message:hover .message-actions { display: inline-flex; }
+        }
+        .message-action-btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 26px;
+            height: 24px;
+            padding: 4px;
+            border: 0;
+            border-radius: 5px;
+            color: #666;
+            background: transparent;
+            cursor: pointer;
+        }
+        .message-action-btn:hover { background: #f1f1f1; color: #222; }
+        .message-action-btn svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+        .message-action-delete:hover { color: #d93025; }
+        .message-action-btn.is-copied { color: #188038; }
+        .message-action-btn:disabled { opacity: .5; cursor: wait; }
+
+
         /* 最后一个消息块 - 预留输入框高度 */
         .message:last-child {
             scroll-margin-bottom: 80px;
