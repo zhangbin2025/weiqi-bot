@@ -37,7 +37,6 @@ export class WebDialog implements IDialog {
       title,
       content,
       type = 'alert',
-// placeholder removed - not in IDialogConfig
       confirmText = '确定',
       cancelText = '取消'
     } = config;
