@@ -961,17 +961,17 @@ export class ChatPage {
         : attachment.label;
 
       if (attachment.kind === 'image' && previewUrl) {
-        const preview = document.createElement('a');
+        const preview = document.createElement('button');
+        preview.type = 'button';
         preview.className = 'msg-attachment-preview';
-        preview.href = previewUrl;
-        preview.target = '_blank';
-        preview.rel = 'noopener noreferrer';
-        preview.title = `查看图片：${attachment.label}`;
+        preview.title = `放大查看图片：${attachment.label}`;
+        preview.setAttribute('aria-label', `放大查看图片：${attachment.label}`);
         const image = document.createElement('img');
         image.src = previewUrl;
         image.alt = attachment.label;
         image.loading = 'lazy';
         preview.append(image);
+        preview.addEventListener('click', () => this.openImagePreview(previewUrl, attachment.label));
         card.append(preview);
       } else {
         const preview = document.createElement('a');
@@ -1016,6 +1016,50 @@ export class ChatPage {
       const body = bubble.querySelector('.message-body') ?? bubble;
       body.append(holder);
     }
+  }
+
+  /** 在当前聊天页面内预览图片，避免浏览器阻止顶层 data: URL 导航。 */
+  private openImagePreview(src: string, label: string): void {
+    document.querySelector('.chat-image-lightbox')?.remove();
+    const overlay = document.createElement('div');
+    overlay.className = 'chat-image-lightbox';
+    overlay.setAttribute('role', 'dialog');
+    overlay.setAttribute('aria-modal', 'true');
+    overlay.setAttribute('aria-label', `图片预览：${label}`);
+
+    const toolbar = document.createElement('div');
+    toolbar.className = 'chat-image-lightbox-toolbar';
+    const filename = document.createElement('span');
+    filename.className = 'chat-image-lightbox-filename';
+    filename.textContent = label;
+    const close = document.createElement('button');
+    close.type = 'button';
+    close.className = 'chat-image-lightbox-close';
+    close.textContent = '关闭';
+    close.setAttribute('aria-label', '关闭图片预览');
+    toolbar.append(filename, close);
+
+    const image = document.createElement('img');
+    image.className = 'chat-image-lightbox-image';
+    image.src = src;
+    image.alt = label;
+    image.draggable = false;
+    overlay.append(toolbar, image);
+
+    const closePreview = () => {
+      overlay.remove();
+      document.removeEventListener('keydown', onKeyDown);
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') closePreview();
+    };
+    close.addEventListener('click', closePreview);
+    overlay.addEventListener('click', (event) => {
+      if (event.target === overlay) closePreview();
+    });
+    document.addEventListener('keydown', onKeyDown);
+    document.body.append(overlay);
+    close.focus();
   }
 
   /**
