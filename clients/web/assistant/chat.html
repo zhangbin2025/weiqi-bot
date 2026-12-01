@@ -62,7 +62,7 @@
         }
         .msg-attachment-preview { display: block; width: 100%; padding: 0; border: 0; cursor: zoom-in; background: #f5f5f8; }
         .msg-attachment-preview img { display: block; width: 100%; max-height: 170px; object-fit: contain; }
-        .chat-image-lightbox { position: fixed; inset: 0; z-index: 10000; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 20px; background: rgba(0,0,0,.88); }
+        .chat-image-lightbox { position: fixed; inset: 0; z-index: 10000; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: calc(20px + env(safe-area-inset-top)) 20px calc(20px + env(safe-area-inset-bottom)); background: rgba(0,0,0,.88); }
         .chat-image-lightbox-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 16px; width: min(100%, 1100px); color: #fff; }
         .chat-image-lightbox-filename { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
         .chat-image-lightbox-controls { display: flex; flex: 0 0 auto; align-items: center; gap: 7px; }
