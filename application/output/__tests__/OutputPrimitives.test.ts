@@ -36,12 +36,15 @@ describe('LLM output primitives', () => {
     const service = new OutputService(new Files());
     const primitives = new Map(createOutputPrimitives(service).map((p) => [p.name, p]));
     const source = await service.create({ filename: '题目', format: 'markdown', title: '题目集' });
-    await service.append(source.id, '# 第一题\n正文');
+    await service.append(source.id, '# 第一题\n\n| 台次 | 黑方 | 白方 |\n|---:|---|---|\n| 1 | 张三 | 李四 |\n\n正文');
     await service.finalize(source.id);
     const converted = await primitives.get('format_convert')!.execute({ sourceTaskId: source.id, targetFormat: 'html' });
     expect(converted.ok).toBe(true);
     expect(converted.assistantAttachment).toMatchObject({ kind: 'file', label: '题目.html', mimeType: 'text/html;charset=utf-8' });
-    expect(await (await service.getFile(source.id)).blob.text()).toBe('# 第一题\n正文');
-    expect(await (converted.assistantAttachment as { blob: Blob }).blob.text()).toContain('<h1>第一题</h1>');
+    expect(await (await service.getFile(source.id)).blob.text()).toBe('# 第一题\n\n| 台次 | 黑方 | 白方 |\n|---:|---|---|\n| 1 | 张三 | 李四 |\n\n正文');
+    const html = await (converted.assistantAttachment as { blob: Blob }).blob.text();
+    expect(html).toContain('<h1>第一题</h1>');
+    expect(html).toContain('<table>');
+    expect(html).toContain('<td>张三</td>');
   });
 });

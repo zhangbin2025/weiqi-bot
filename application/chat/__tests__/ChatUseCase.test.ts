@@ -707,6 +707,7 @@ describe('ChatUseCase.send — compact 集成', () => {
     expect(req.messages[req.messages.length - 1]!.content).toBe('继续');
     expect(h.renderer.renderMessage).toHaveBeenLastCalledWith(
       '回复内容', false, null, null, undefined, undefined, true,
+      undefined, undefined, undefined, undefined, [],
     );
   });
 
@@ -723,6 +724,7 @@ describe('ChatUseCase.send — compact 集成', () => {
     expect(retry.messages[2]!.content).toBe('那他跟李世石呢');
     expect(h.renderer.renderMessage).toHaveBeenLastCalledWith(
       '已恢复', false, null, null, undefined, undefined, true,
+      undefined, undefined, undefined, undefined, [],
     );
   });
 

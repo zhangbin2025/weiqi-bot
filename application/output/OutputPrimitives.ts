@@ -10,7 +10,7 @@ const definitions = [
 
 export function createOutputPrimitives(service: OutputService): SkillPrimitive[] {
   const converter = new FormatConversionService(service);
-  const convertDefinition = { name: 'format_convert', description: '显式调用宿主格式转换。当前支持将已完成的 Markdown 输出任务确定性转换为 A4 打印 HTML；不会重新生成内容。转换结果创建为新的输出任务文件。', parameters: { type: 'object', properties: { sourceTaskId: { type: 'string' }, targetFormat: { type: 'string', enum: ['html'] }, filename: { type: 'string' }, title: { type: 'string' } }, required: ['sourceTaskId', 'targetFormat'], additionalProperties: false } } as const;
+  const convertDefinition = { name: 'format_convert', description: '显式调用宿主格式转换。当前支持将已完成的 Markdown 输出任务转换为 A4 打印 HTML，使用 GFM Markdown 解析（含表格、任务列表、删除线和自动链接）；不会重新生成内容或执行 Markdown 内嵌 HTML。转换结果创建为新的输出任务文件并作为附件交付。', parameters: { type: 'object', properties: { sourceTaskId: { type: 'string' }, targetFormat: { type: 'string', enum: ['html'] }, filename: { type: 'string' }, title: { type: 'string' } }, required: ['sourceTaskId', 'targetFormat'], additionalProperties: false } } as const;
   const base: SkillPrimitive[] = definitions.map((definition): SkillPrimitive => ({
     name: definition.name,
     definition: { name: definition.name, description: definition.description, parameters: definition.parameters },

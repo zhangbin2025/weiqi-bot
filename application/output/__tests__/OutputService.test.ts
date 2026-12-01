@@ -91,12 +91,36 @@ describe('OutputService', () => {
     expect(content).toContain('"乙","10"');
   });
 
-  it('独立 Markdown 转换能力生成包含 A4 页面、打印边距和安全转义的 HTML', () => {
-    const html = createPrintableHtml('<报告>', '<script>alert(1)</script>', 'markdown');
+  it('独立 Markdown 转换使用 GFM 解析表格等语法，并生成安全的 A4 HTML', () => {
+    const markdown = [
+      '# 对阵表',
+      '',
+      '| 台次 | 黑方 | 白方 | 结果 |',
+      '|:---:|:---|---:|:---:|',
+      '| 1 | 张三 | 李四 | 黑胜 |',
+      '| 2 | 王五 | 赵六 | 白胜 |',
+      '',
+      '- [x] 已完成',
+      '- 普通项目',
+      '  - **子项目**',
+      '',
+      '~~旧结果~~ 与 `新结果`',
+      '',
+      '<script>alert(1)</script>',
+    ].join('\n');
+    const html = createPrintableHtml('<报告>', markdown, 'markdown');
     expect(html).toContain('@page{size:A4;margin:20mm 18mm 20mm 18mm}');
     expect(html).toContain('@media print');
     expect(html).toContain('&lt;报告&gt;');
-    expect(html).toContain('&lt;script&gt;');
+    expect(html).toContain('<table>');
+    expect(html).toContain('<th align="center">台次</th>');
+    expect(html).toContain('<th align="right">白方</th>');
+    expect(html).toContain('<th align="center">结果</th>');
+    expect(html).toContain('<td align="left">张三</td>');
+    expect(html).toContain('<input');
+    expect(html).toContain('<del>旧结果</del>');
+    expect(html).toContain('<strong>子项目</strong>');
+    expect(html).toContain('&lt;script&gt;alert(1)&lt;/script&gt;');
     expect(html).not.toContain('<script>alert');
   });
 
