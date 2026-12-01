@@ -567,6 +567,7 @@ export class ChatUseCase {
             const out: ToolOutcome = { observation: r.observation, ok: r.ok, detail: r.detail };
             if (r.actionLink) out.actionLink = r.actionLink;
             if (r.displayMarkdown) out.displayMarkdown = r.displayMarkdown;
+            if (r.assistantAttachment) out.assistantAttachment = r.assistantAttachment;
             if (r.preparatory) out.preparatory = true;
             return out;
           };

@@ -8,6 +8,8 @@ import { WEB_READ_IMAGE_TOOL_NAME } from '../WebResourceTools';
 import type { IModelGateway, ModelMessage } from '../../model/IModelGateway';
 import type { IMessageRenderer } from '../../assistant/IMessageRenderer';
 import type { ChatHistoryManager } from '../../assistant/ChatHistoryManager';
+import type { KvKit } from '../../skill/kv/KvKit';
+import type { SkillPrimitive } from '../../skill/SkillTypes';
 
 const PNG_MAGIC = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 
@@ -17,6 +19,7 @@ function renderer() {
     clearMessages: vi.fn(), showTyping: vi.fn(), hideTyping: vi.fn(),
     showCountdownJump: vi.fn(),
     renderPluginTrace: vi.fn().mockResolvedValue(undefined),
+    renderAttachments: vi.fn(),
     beginPluginTrace: vi.fn().mockReturnValue(true),
     appendPluginTraceStep: vi.fn(),
     finishPluginTrace: vi.fn(),
@@ -142,5 +145,30 @@ describe('ChatUseCase 工具附件落历史（多轮追问）', () => {
     expect(h.store[0]!.attachments?.[0]).toMatchObject({ kind: 'image' });
     expect(h.store[0]!.content).toBe('看看 https://example.com/board.png');
     expect(h.store[1]!.attachments).toBeUndefined(); // 不落在 assistant 上
+  });
+});
+
+
+describe('ChatUseCase 输出文件附件交付', () => {
+  it('将 KvKit 原语返回的 assistantAttachment 传到历史和消息渲染器', async () => {
+    const h = history();
+    const r = renderer();
+    const file = { kind: 'file' as const, blob: new Blob(['# 模拟试卷']), mimeType: 'text/markdown', label: '模拟试卷.md', outputTaskId: 'task-1' };
+    const primitive: SkillPrimitive = {
+      name: 'output_finalize',
+      definition: { name: 'output_finalize', description: 'finalize', parameters: { type: 'object', properties: {}, required: [] } },
+      idempotent: true, outputSchema: {}, kind: 'io',
+      execute: async () => ({ ok: true, observation: 'file ready', detail: '生成文件', preparatory: true, assistantAttachment: file }),
+    };
+    const kvKit = { primitives: [primitive], systemSuffix: '', service: {}, outputService: {}, outputWorkflowOperators: [] } as unknown as KvKit;
+    const gw = gateway([
+      { text: '', toolCalls: [{ id: 'out-1', name: 'output_finalize', arguments: '{}' }] },
+      { text: '试卷已生成。' },
+    ]);
+    const useCase = new ChatUseCase(gw, h, r, undefined, () => 'chat', webTools, undefined, kvKit);
+    await useCase.send('生成一份试卷');
+
+    expect(h.store.at(-1)?.attachments).toEqual([file]);
+    expect((r.renderAttachments as ReturnType<typeof vi.fn>)).toHaveBeenCalledWith([file]);
   });
 });
