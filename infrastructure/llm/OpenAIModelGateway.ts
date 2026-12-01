@@ -102,7 +102,12 @@ export class OpenAIModelGateway implements IModelGateway {
       // exactOptionalPropertyTypes：只在有值时传
       ...(req.options?.maxTokens !== undefined
         ? { maxTokens: req.options.maxTokens }
-        : (config.maxTokens !== undefined ? { maxTokens: config.maxTokens } : {})),
+        // Tool arguments are structured output and often substantially longer than
+        // prose replies. Use the supported ceiling for tool-calling turns by default;
+        // explicit per-request overrides still win.
+        : (req.tools && req.tools.length > 0
+          ? { maxTokens: 16384 }
+          : (config.maxTokens !== undefined ? { maxTokens: config.maxTokens } : {}))),
       ...(req.options?.timeoutMs !== undefined
         ? { timeoutMs: req.options.timeoutMs }
         : (config.timeoutMs !== undefined ? { timeoutMs: config.timeoutMs } : {})),

@@ -234,6 +234,17 @@ export async function runToolLoop(
     }
 
     const calls = result.toolCalls ?? [];
+    // finish_reason=length 表示本轮输出不完整；tool arguments 可能只是 JSON 前缀。
+    // 绝不能执行，也不能把残缺 assistant(tool_calls) 写回上下文再请求下一轮，
+    // 否则既可能产生半份业务数据，也会让 OpenAI 兼容端点因 tool_call 未闭合而 400。
+    if (result.truncated && calls.length > 0) {
+      push(decisionNo, 'decision', false, '模型工具调用输出达到 token 上限，参数可能不完整，已停止执行');
+      return done(
+        '模型生成的工具参数被截断，未执行任何本轮工具，也未保存不完整数据。请提高模型输出预算，或缩小本次处理材料后重试。',
+        decisionNo,
+        false,
+      );
+    }
     if (calls.length === 0) {
       // 保留既有文案「未访问网络」：闲聊角色的 trace 断言依赖它，
       // 通用 loop 里同样成立（没有 tool_calls 就没访问任何工具/资源）。

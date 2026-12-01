@@ -60,6 +60,20 @@ describe('runToolLoop 基本循环', () => {
     expect(r.trace[0]!.source).toBe('plugin');
   });
 
+  it('工具调用输出被截断时不执行工具，也不把残缺 tool_calls 发给下一轮', async () => {
+    const execute = vi.fn(async () => ({ observation: '不应执行', ok: true, detail: '不应执行' }));
+    const gw = gatewayWith([{
+      text: '', truncated: true,
+      toolCalls: [{ id: 'broken', name: 'echo', arguments: '{\"text\":\"被截断' }],
+    }]);
+    const kit = echoKit({ executors: { echo: execute } });
+    const r = await runToolLoop({ gateway: gw, ...kit, source: 'plugin' }, { messages: baseMessages() });
+    expect(execute).not.toHaveBeenCalled();
+    expect(gw.calls).toHaveLength(1);
+    expect(r.reply).toContain('被截断');
+    expect(r.trace.at(-1)?.ok).toBe(false);
+  });
+
   it('tool_calls → tool 观察回填（tool_call_id 对齐）→ 再决策给最终文本', async () => {
     const gw = gatewayWith([
       {
