@@ -81,6 +81,14 @@ export function createDefaultKvDomains(): KvDomainDescriptor[] {
       limits: { maxEntries: 100 },
     },
     {
+      name: 'outputs',
+      summary: '宿主管理的长内容输出任务元数据；文件正文由 IFileStorage 保存。',
+      driver: new IndexedDbKvDriver('weiqi-skill-kv', 'outputs'),
+      visibility: 'opaque',
+      writableBy: 'host',
+      physicalPrefix: 'skill.kv.outputs.',
+    },
+    {
       name: 'checkpoints',
       summary: '宿主生成的长会话 compact 摘要与长期任务状态。大对象存 IndexedDB，模型只可分页读取，写入/删除由宿主内部完成。',
       driver: new IndexedDbKvDriver('weiqi-skill-kv', 'checkpoints'),

@@ -47,6 +47,14 @@ describe('OpenAICompatibleClient.chatWithTools', () => {
   });
 
 
+  it('挂载 output_append 时也关闭并行工具调用，确保长文档逐片显示进度', async () => {
+    const appendTool: ToolDefinition = { ...TOOL, function: { ...TOOL.function, name: 'output_append' } };
+    const spy = stubFetch({ choices: [{ message: { content: '完成' }, finish_reason: 'stop' }] });
+    await client().chatWithTools([{ role: 'user', content: '生成长文档' }], [TOOL, appendTool]);
+    const body = JSON.parse((spy.mock.calls[0]![1] as RequestInit).body as string);
+    expect(body.parallel_tool_calls).toBe(false);
+  });
+
   it('挂载 kv_write 时关闭并行工具调用，确保每个分块单独请求 / 回执', async () => {
     const kvTool: ToolDefinition = {
       ...TOOL,

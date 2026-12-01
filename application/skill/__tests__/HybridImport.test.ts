@@ -68,9 +68,9 @@ function operatorRegistry(webDeps: WebFetchToolDeps) {
 }
 
 describe('event.import 混合配方（workflow 抽清单 + 散文读图）', () => {
-  it('配方解析：version=4 / workflow+非空 primitives 共存 / opt-in / returnToLLM', () => {
+  it('配方解析：version=8 / workflow+非空 primitives 共存 / opt-in / returnToLLM', () => {
     const s = loadRecipe();
-    expect(s.version).toBe(4);
+    expect(s.version).toBe(8);
     expect(s.workflow?.steps).toHaveLength(2);
     expect(s.workflow?.steps[0]?.call).toBe('web_fetch');
     expect(s.workflow?.steps[1]?.call).toBe('regex.extract');
@@ -80,7 +80,7 @@ describe('event.import 混合配方（workflow 抽清单 + 散文读图）', () 
     expect(s.returnToLLM).toBe(true);
     expect(s.inputs).toEqual([{ name: 'url', type: 'string', required: false }]);
     expect(s.routeHint?.some((hint) => hint.includes('PDF'))).toBe(true);
-    expect(s.routeHint?.some((hint) => hint.includes('上传'))).toBe(true);
+    expect(s.routeHint?.some((hint) => hint.includes('附带'))).toBe(true);
     expect(s.prompt).toContain('用户直接上传 PDF');
     expect(s.prompt).toContain('不要调用旧的宿主赛事 PDF 解析器');
     expect(s.prompt).toContain('直接阅读当前对话中的图片附件');

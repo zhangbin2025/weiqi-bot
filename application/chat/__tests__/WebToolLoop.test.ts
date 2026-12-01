@@ -86,7 +86,7 @@ describe('runWebToolLoop', () => {
       { gateway: gw, toolDeps: toolDeps() },
       { messages: baseMessages(), onTrace: (s) => steps.push(s) },
     );
-    const observe = steps.find((s) => s.phase === 'observe');
+    const observe = steps.find((s) => s.phase === 'observe' && s.status !== 'running');
     expect(observe?.source).toBe('web');
     expect(observe?.detail).toContain('https://example.com/');
     expect(observe?.detail).toContain('HTTP 200');

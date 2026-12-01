@@ -17,6 +17,11 @@ import { KvDomainRegistry, createDefaultKvDomains } from './KvDomains';
 import { KvService } from './KvService';
 import { createKvPrimitives, buildKvSystemSuffix } from './KvPrimitives';
 import type { SkillPrimitive } from '@application/skill/SkillTypes';
+import { IndexedDBFileAdapter } from '@infrastructure/storage/adapters/web/IndexedDBFileAdapter';
+import { WebFileExporter } from '@infrastructure/utils/export/WebFileExporter';
+import { OutputService } from '@application/output/OutputService';
+import { createOutputPrimitives } from '@application/output/OutputPrimitives';
+import { createOutputWorkflowOperators } from '@application/output/OutputWorkflowOperators';
 
 export interface KvKit {
   /** 展开进宿主原语注册表 */
@@ -25,15 +30,21 @@ export interface KvKit {
   systemSuffix: string;
   /** 面板 / 宿主代码用的编程接口；不要挂进任何模型可见工具集 */
   service: KvService;
+  outputService: OutputService;
+  outputWorkflowOperators: ReturnType<typeof createOutputWorkflowOperators>;
 }
 
 export function createKvKit(): KvKit {
   const registry = new KvDomainRegistry(createDefaultKvDomains());
   const service = new KvService(registry);
+  const outputService = new OutputService(new IndexedDBFileAdapter('weiqi-bot-output-files'), service);
+  const fileExporter = new WebFileExporter();
   return {
-    primitives: createKvPrimitives(service),
+    primitives: [...createKvPrimitives(service), ...createOutputPrimitives(outputService, fileExporter)],
     systemSuffix: buildKvSystemSuffix(service),
     service,
+    outputService,
+    outputWorkflowOperators: createOutputWorkflowOperators(outputService, fileExporter),
   };
 }
 

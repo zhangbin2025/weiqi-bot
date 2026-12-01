@@ -76,6 +76,29 @@ describe('runToolLoop 实时工具进度', () => {
 });
 
 describe('runToolLoop KV 分片单调用约束', () => {
+  it('同一响应包含多个 output_append 时也整批拒绝', async () => {
+    const append = vi.fn(async () => ({ observation: '已保存', ok: true, detail: '保存输出', preparatory: true }));
+    const gw = gatewayWith([
+      { text: '', truncated: false, toolCalls: [
+        { id: 'a1', name: 'output_append', arguments: '{"taskId":"a","content":"1"}' },
+        { id: 'a2', name: 'output_append', arguments: '{"taskId":"a","content":"2"}' },
+      ] },
+      { text: '', truncated: false, toolCalls: [
+        { id: 'a3', name: 'output_append', arguments: '{"taskId":"a","content":"1"}' },
+      ] },
+      { text: '已完成', truncated: false },
+    ]);
+    const r = await runToolLoop({
+      gateway: gw, source: 'plugin', maxTurns: 2,
+      tools: [{ name: 'output_append', description: '写入', parameters: { type: 'object' } }],
+      executors: { output_append: append },
+    }, { messages: baseMessages() });
+    expect(append).toHaveBeenCalledTimes(1);
+    expect(r.reply).toBe('已完成');
+    expect(r.turns).toBe(1);
+    expect(r.trace.some((step) => step.detail.includes('多个分片写入'))).toBe(true);
+  });
+
   it('同一响应包含多个 kv_write 时整批拒绝；逐个写入不占决策额度', async () => {
     const write = vi.fn(async () => ({
       observation: '已保存分块', ok: true, detail: '保存 handoffs/chunk', preparatory: true,
@@ -101,7 +124,7 @@ describe('runToolLoop KV 分片单调用约束', () => {
     expect(write).toHaveBeenCalledTimes(1);
     expect(r.reply).toBe('分片写入完成');
     expect(r.turns).toBe(1);
-    expect(r.trace.some((step) => step.detail.includes('多个 kv_write'))).toBe(true);
+    expect(r.trace.some((step) => step.detail.includes('多个分片写入'))).toBe(true);
     const second = gw.calls[1] as { messages: ModelMessage[] };
     const rejectedAssistant = second.messages.findIndex((message) =>
       message.role === 'assistant' && 'tool_calls' in message && message.tool_calls?.length === 2,

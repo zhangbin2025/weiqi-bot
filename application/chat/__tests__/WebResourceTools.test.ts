@@ -56,7 +56,7 @@ describe('executeWebReadPdf', () => {
     );
     expect(r.ok).toBe(true);
     expect(r.observation).toContain('https://example.com/a.pdf');
-    expect(r.observation).toContain('黑1 星位');
+    expect(r.parts?.some((part) => part.type === 'text' && part.text.includes('黑1 星位'))).toBe(true);
     expect(r.attachment?.kind).toBe('pdf-text');
   });
 

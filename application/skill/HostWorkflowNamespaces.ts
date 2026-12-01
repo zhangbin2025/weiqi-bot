@@ -10,10 +10,12 @@
  *
  * 来源：application/plugin/HostWorkflowOperators.ts（json / regex）
  *       application/plugin/WorkflowStorageOperators.ts（storage）
+ *       application/output/OutputWorkflowOperators.ts（output）
  * 新增宿主算子命名空间时，先在这里登记，再补两处依赖推导的回归用例。
  */
 export const HOST_WORKFLOW_OPERATOR_NAMESPACES: ReadonlySet<string> = new Set([
   'json',
   'regex',
   'storage',
+  'output',
 ]);

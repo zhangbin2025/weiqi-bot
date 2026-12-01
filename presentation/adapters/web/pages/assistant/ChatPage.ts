@@ -297,6 +297,7 @@ export class ChatPage {
     // http_fetch_auth 只按 secretKey 查这里，allowedHosts / header 拼法模型传不进来。
     const secretSpecs = createSecretSpecRegistry();
     this.secretSpecs = secretSpecs;
+    await kvKit.outputService.initialize();
     const skillPrimitives = createSkillRegistry([
       ...createBasicPrimitives(webTools),
       ...capturePrimitives,
@@ -372,6 +373,7 @@ export class ChatPage {
       hostOperators: [
         ...createHostWorkflowOperators(),
         ...createWorkflowStorageOperators(kvKit.service),
+        ...kvKit.outputWorkflowOperators,
       ],
       artifacts: this.plugin?.artifacts ?? {
         // 最小降级桩：只实现 createOperatorRegistry 会调的 listActive()。

@@ -1,0 +1,102 @@
+import { describe, expect, it } from 'vitest';
+import type { IFileStorage, IFileMetadata } from '@infrastructure/storage/interfaces/IFileStorage';
+import { OutputService, createPrintableHtml } from '../OutputService';
+
+class MemoryFiles implements IFileStorage {
+  readonly data = new Map<string, Blob>();
+  async initialize(): Promise<void> {}
+  async upload(path: string, data: Blob | ArrayBuffer): Promise<void> { this.data.set(path, data instanceof Blob ? data : new Blob([data])); }
+  async download(path: string): Promise<Blob> { const v = this.data.get(path); if (!v) throw new Error('missing'); return v; }
+  async delete(path: string): Promise<void> { this.data.delete(path); }
+  async exists(path: string): Promise<boolean> { return this.data.has(path); }
+  async getMetadata(path: string): Promise<IFileMetadata> { const b = await this.download(path); return { path, size: b.size, contentType: b.type, lastModified: new Date() }; }
+  async readChunk(path: string, start: number, end: number): Promise<ArrayBuffer> { return (await this.download(path)).slice(start, end).arrayBuffer(); }
+  async listFiles(dir: string): Promise<string[]> { return [...this.data.keys()].filter((p) => p.startsWith(dir)); }
+  async createDirectory(): Promise<void> {}
+  async deleteDirectory(dir: string): Promise<void> { for (const p of await this.listFiles(dir)) this.data.delete(p); }
+}
+
+describe('OutputService', () => {
+  it('持久化有序分片并组装 Markdown 文件', async () => {
+    const files = new MemoryFiles(); const service = new OutputService(files);
+    const task = await service.create({ filename: '题目集', format: 'markdown', title: '围棋题目集' });
+    await service.append(task.id, '# 第一章\n');
+    await service.append(task.id, '题目正文');
+    const done = await service.finalize(task.id);
+    expect(done.status).toBe('completed');
+    const file = await service.getFile(task.id);
+    expect(await file.blob.text()).toBe('# 第一章\n题目正文');
+    expect(done.filename).toBe('题目集.md');
+    expect(await files.exists(`outputs/${task.id}/chunks/000000`)).toBe(false);
+  });
+
+  it('输出任务元数据同步持久化到现有 outputs KV 域', async () => {
+    const values = new Map<string, unknown>();
+    const kv = {
+      put: async (_domain: string, key: string, value: unknown) => { values.set(key, value); return { ok: true }; },
+      readRaw: async (_domain: string, key: string) => values.get(key) ?? null,
+    } as never;
+    const service = new OutputService(new MemoryFiles(), kv);
+    const task = await service.create({ filename: 'report', format: 'markdown' });
+    expect(values.get(task.id)).toMatchObject({ status: 'writing', format: 'markdown' });
+    await service.append(task.id, 'body');
+    await service.finalize(task.id);
+    expect(values.get(task.id)).toMatchObject({ status: 'completed', filePath: `outputs/${task.id}/report.md` });
+  });
+
+  it('拒绝空分片、过大分片以及完成后追加', async () => {
+    const service = new OutputService(new MemoryFiles());
+    const task = await service.create({ filename: 'a', format: 'csv' });
+    await expect(service.append(task.id, '')).rejects.toThrow(/不能为空/);
+    await expect(service.append(task.id, 'x'.repeat(256 * 1024 + 1))).rejects.toThrow(/分片不能超过/);
+    await service.append(task.id, 'a,b'); await service.finalize(task.id);
+    await expect(service.append(task.id, 'c,d')).rejects.toThrow(/已完成/);
+  });
+
+  it('结构化数据可直接写成 CSV', async () => {
+    const service = new OutputService(new MemoryFiles());
+    const task = await service.create({ filename: 'records', format: 'csv' });
+    await service.appendData(task.id, [{ name: '甲', score: 9 }, { name: '乙', score: 10 }]);
+    await service.finalize(task.id);
+    const content = await (await service.getFile(task.id)).blob.text();
+    expect(content).toContain('"name","score"');
+    expect(content).toContain('"甲","9"');
+  });
+
+  it('结构化 JSON 多批次追加组装成有效 JSON 数组', async () => {
+    const service = new OutputService(new MemoryFiles());
+    const task = await service.create({ filename: 'items', format: 'json' });
+    await service.appendData(task.id, { id: 1, name: '甲' });
+    await service.appendData(task.id, { id: 2, name: '乙' });
+    await service.finalize(task.id);
+    const content = await (await service.getFile(task.id)).blob.text();
+    expect(JSON.parse(content)).toEqual([{ id: 1, name: '甲' }, { id: 2, name: '乙' }]);
+  });
+
+  it('CSV 后续批次字段与首批表头不一致时拒绝写入', async () => {
+    const service = new OutputService(new MemoryFiles());
+    const task = await service.create({ filename: 'records', format: 'csv' });
+    await service.appendData(task.id, [{ name: '甲', score: 9 }]);
+    await expect(service.appendData(task.id, [{ name: '乙', rank: 1 }])).rejects.toThrow(/未声明字段/);
+  });
+
+  it('CSV 多批次追加只生成一次表头', async () => {
+    const service = new OutputService(new MemoryFiles());
+    const task = await service.create({ filename: 'records', format: 'csv' });
+    await service.appendData(task.id, [{ name: '甲', score: 9 }]);
+    await service.appendData(task.id, [{ name: '乙', score: 10 }]);
+    await service.finalize(task.id);
+    const content = await (await service.getFile(task.id)).blob.text();
+    expect(content.match(/"name","score"/g)).toHaveLength(1);
+    expect(content).toContain('"乙","10"');
+  });
+
+  it('HTML 输出包含 A4 页面、打印边距和屏幕预览规则，并转义标题及正文', () => {
+    const html = createPrintableHtml('<报告>', '<script>alert(1)</script>', 'markdown');
+    expect(html).toContain('@page{size:A4;margin:20mm 18mm 20mm 18mm}');
+    expect(html).toContain('@media print');
+    expect(html).toContain('&lt;报告&gt;');
+    expect(html).toContain('&lt;script&gt;');
+    expect(html).not.toContain('<script>alert');
+  });
+});
