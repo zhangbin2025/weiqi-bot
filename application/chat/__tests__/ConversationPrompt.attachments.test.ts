@@ -63,6 +63,18 @@ describe('buildConversationMessages 附件重放', () => {
     }
   });
 
+
+  it('生成文件附件重放输出任务 ID，支持后续基于原文件转换格式', () => {
+    const msgs = buildConversationMessages([{
+      role: 'assistant', content: '文件已生成。',
+      attachments: [{ kind: 'file', mimeType: 'text/markdown', blob: new Blob(['# 题目']), label: '题目.md', outputTaskId: 'output-task-123' }],
+    }]);
+    const parts = msgs[1]!.content as ModelPart[];
+    const reference = parts.find((part) => part.type === 'text' && part.text.includes('output-task-123'));
+    expect(reference?.type).toBe('text');
+    if (reference?.type === 'text') expect(reference.text).toContain('format_convert');
+  });
+
   it('附件随所在消息受 maxMessages 窗口约束（滚出窗口即不再重放）', () => {
     const history = Array.from({ length: CONTEXT_LIMITS.maxMessages + 1 }, (_, i) => ({
       role: 'user' as const,

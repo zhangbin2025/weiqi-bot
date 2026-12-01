@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import type { IFileStorage } from '@infrastructure/storage/interfaces/IFileStorage';
 import { OutputService } from '../OutputService';
 import { createOutputPrimitives } from '../OutputPrimitives';
@@ -15,14 +15,9 @@ class Files implements IFileStorage {
 }
 
 describe('LLM output primitives', () => {
-  it('creates, appends, finalizes and exports; content operations do not consume decision budget', async () => {
+  it('creates, appends and finalizes as an assistant file attachment without triggering a download', async () => {
     const service = new OutputService(new Files());
-    const exportBlob = vi.fn(async () => ({ success: true }));
-    const primitives = new Map(createOutputPrimitives(service, {
-      exportBlob, exportText: vi.fn(), exportBase64: vi.fn(), exportJSON: vi.fn(),
-      isAvailable: () => true,
-      getCapabilities: () => ({ text: true, binary: true, share: false, pickLocation: false, maxFileSize: -1 }),
-    }).map((p) => [p.name, p]));
+    const primitives = new Map(createOutputPrimitives(service).map((p) => [p.name, p]));
     const create = primitives.get('output_create')!;
     const append = primitives.get('output_append')!;
     const finalize = primitives.get('output_finalize')!;
@@ -33,6 +28,20 @@ describe('LLM output primitives', () => {
     expect(part.ok).toBe(true); expect(part.preparatory).toBe(true);
     const done = await finalize.execute({ taskId: id });
     expect(done.ok).toBe(true); expect(done.preparatory).toBe(true);
-    expect(exportBlob).toHaveBeenCalledOnce();
+    expect(done.assistantAttachment).toMatchObject({ kind: 'file', label: '题目集.html', mimeType: 'text/html;charset=utf-8' });
+    expect(await (done.assistantAttachment as { blob: Blob }).blob.text()).toBe('# 第一章\n题目');
+  });
+
+  it('LLM 可显式把已有 Markdown 输出转换为 HTML 附件，且保留原始输出', async () => {
+    const service = new OutputService(new Files());
+    const primitives = new Map(createOutputPrimitives(service).map((p) => [p.name, p]));
+    const source = await service.create({ filename: '题目', format: 'markdown', title: '题目集' });
+    await service.append(source.id, '# 第一题\n正文');
+    await service.finalize(source.id);
+    const converted = await primitives.get('format_convert')!.execute({ sourceTaskId: source.id, targetFormat: 'html' });
+    expect(converted.ok).toBe(true);
+    expect(converted.assistantAttachment).toMatchObject({ kind: 'file', label: '题目.html', mimeType: 'text/html;charset=utf-8' });
+    expect(await (await service.getFile(source.id)).blob.text()).toBe('# 第一题\n正文');
+    expect(await (converted.assistantAttachment as { blob: Blob }).blob.text()).toContain('<h1>第一题</h1>');
   });
 });

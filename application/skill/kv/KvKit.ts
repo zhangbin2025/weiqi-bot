@@ -18,7 +18,6 @@ import { KvService } from './KvService';
 import { createKvPrimitives, buildKvSystemSuffix } from './KvPrimitives';
 import type { SkillPrimitive } from '@application/skill/SkillTypes';
 import { IndexedDBFileAdapter } from '@infrastructure/storage/adapters/web/IndexedDBFileAdapter';
-import { WebFileExporter } from '@infrastructure/utils/export/WebFileExporter';
 import { OutputService } from '@application/output/OutputService';
 import { createOutputPrimitives } from '@application/output/OutputPrimitives';
 import { createOutputWorkflowOperators } from '@application/output/OutputWorkflowOperators';
@@ -38,13 +37,12 @@ export function createKvKit(): KvKit {
   const registry = new KvDomainRegistry(createDefaultKvDomains());
   const service = new KvService(registry);
   const outputService = new OutputService(new IndexedDBFileAdapter('weiqi-bot-output-files'), service);
-  const fileExporter = new WebFileExporter();
   return {
-    primitives: [...createKvPrimitives(service), ...createOutputPrimitives(outputService, fileExporter)],
+    primitives: [...createKvPrimitives(service), ...createOutputPrimitives(outputService)],
     systemSuffix: buildKvSystemSuffix(service),
     service,
     outputService,
-    outputWorkflowOperators: createOutputWorkflowOperators(outputService, fileExporter),
+    outputWorkflowOperators: createOutputWorkflowOperators(outputService),
   };
 }
 

@@ -55,6 +55,8 @@ export interface ToolOutcome {
   parts?: ModelPart[];
   /** 需要落历史的附件 */
   attachment?: ChatAttachment;
+  /** 生成的文件作为 assistant 消息附件，而不是挂到 user 输入消息。 */
+  assistantAttachment?: ChatAttachment;
   /** 本轮涉及的完整源码，交给过程块「查看本轮代码」展示（可选） */
   code?: string;
   /**
@@ -133,6 +135,8 @@ export interface ToolLoopResult {
   displayMarkdown?: string;
   /** 本轮工具读到的资源附件，交给上层落到用户消息上（多轮追问） */
   attachments: ChatAttachment[];
+  /** 本轮生成并交付给用户的文件附件。 */
+  assistantAttachments: ChatAttachment[];
   /** 实际决策轮数 */
   turns: number;
   /** 是否因轮数用尽而终止（模型未给出最终文本） */
@@ -164,6 +168,7 @@ export async function runToolLoop(
   const messages: ModelMessage[] = [...req.messages];
   const trace: PluginTraceStep[] = [];
   const attachments: ChatAttachment[] = [];
+  const assistantAttachments: ChatAttachment[] = [];
   const source = deps.source ?? 'web';
   const maxTurns = deps.maxTurns ?? Math.max(1, DEFAULT_PLUGIN_MAX_ATTEMPTS) + 1;
 
@@ -190,7 +195,7 @@ export async function runToolLoop(
   let actionLink: ToolLoopResult['actionLink'];
   let displayMarkdown: ToolLoopResult['displayMarkdown'];
   const done = (reply: string, turns: number, exhausted: boolean): ToolLoopResult =>
-    ({ reply, trace, attachments, turns, exhausted,
+    ({ reply, trace, attachments, assistantAttachments, turns, exhausted,
       ...(actionLink ? { actionLink } : {}),
       ...(displayMarkdown ? { displayMarkdown } : {}) });
 
@@ -301,6 +306,7 @@ export async function runToolLoop(
         messages.push({ role: 'user', content: [{ type: 'text', text: intro }, ...outcome.parts] });
       }
       if (outcome.attachment) attachments.push(outcome.attachment);
+      if (outcome.assistantAttachment) assistantAttachments.push(outcome.assistantAttachment);
       // 只要有一个工具是实质动作，这一轮就计一次自主决策。
       if (!outcome.repairable && !outcome.preparatory) allContinuation = false;
     }

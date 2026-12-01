@@ -962,7 +962,9 @@ export class ChatPage {
         ? attachment.dataUri
         : attachment.kind === 'pdf-native'
           ? attachment.dataUri
-          : attachment.originalDataUri;
+          : attachment.kind === 'file'
+            ? URL.createObjectURL(attachment.blob)
+            : attachment.originalDataUri;
       const downloadUrl = previewUrl ?? (attachment.kind === 'pdf-text'
         ? URL.createObjectURL(new Blob([attachment.text], { type: 'text/plain;charset=utf-8' }))
         : '');

@@ -16,6 +16,21 @@ describe('ChatAttachmentStore', () => {
     await expect(store.load(image)).rejects.toThrow('File not found');
   });
 
+  it('生成文件作为普通聊天附件独立保存并可恢复下载内容', async () => {
+    const store = new IndexedDBChatAttachmentStore(`chat-attachment-file-test-${Date.now()}`);
+    const blob = new Blob(['<h1>报告</h1>'], { type: 'text/html;charset=utf-8' });
+    const ref = await store.save({ kind: 'file', mimeType: blob.type, blob, label: 'report.html', outputTaskId: 'output-task-123' });
+    expect(ref).not.toHaveProperty('blob');
+    const restored = await store.load(ref);
+    expect(restored.kind).toBe('file');
+    if (restored.kind === 'file') {
+      expect(restored.label).toBe('report.html');
+      expect(restored.outputTaskId).toBe('output-task-123');
+      expect(await restored.blob.text()).toBe('<h1>报告</h1>');
+    }
+    await store.delete(ref);
+  });
+
   it('PDF 提取文本与原始 PDF 分开保存，历史可预览/下载原文件', async () => {
     const store = new IndexedDBChatAttachmentStore(`chat-attachment-text-test-${Date.now()}`);
     const text = '这是 PDF 的完整提取文本';

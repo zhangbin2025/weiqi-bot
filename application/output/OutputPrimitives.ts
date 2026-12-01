@@ -1,21 +1,23 @@
 import type { SkillPrimitive } from '@application/skill/SkillTypes';
 import type { OutputFormat, OutputService } from './OutputService';
-import type { IFileExporter } from '@infrastructure/utils/export/IFileExporter';
+import { FormatConversionService } from './FormatConversionService';
 
 const definitions = [
-  { name: 'output_create', description: '创建一个长内容输出任务。先选择 markdown、json、csv 或 html（html 会生成适配 A4 纸张的打印文档）。返回 taskId。随后分段调用 output_append，最后调用 output_finalize。每次只追加一个不超过 256KB 的内容分片。', parameters: { type: 'object', properties: { filename: { type: 'string' }, format: { type: 'string', enum: ['markdown', 'json', 'csv', 'html'] }, title: { type: 'string' } }, required: ['filename', 'format'], additionalProperties: false } },
+  { name: 'output_create', description: '创建一个长内容输出任务。先选择 markdown、json、csv 或 html（原样保存 HTML 源码，不做格式转换）。返回 taskId。随后分段调用 output_append，最后调用 output_finalize。每次只追加一个不超过 256KB 的内容分片。', parameters: { type: 'object', properties: { filename: { type: 'string' }, format: { type: 'string', enum: ['markdown', 'json', 'csv', 'html'] }, title: { type: 'string' } }, required: ['filename', 'format'], additionalProperties: false } },
   { name: 'output_append', description: '向未完成的输出任务追加一个有序文本分片。分片会立即持久化；该操作是内容写入，不代表新的自主决策。', parameters: { type: 'object', properties: { taskId: { type: 'string' }, content: { type: 'string' } }, required: ['taskId', 'content'], additionalProperties: false } },
-  { name: 'output_finalize', description: '完成输出任务，校验并组装文件。必须在所有内容分片写入后调用。完成后由宿主文件导出器交付给用户。', parameters: { type: 'object', properties: { taskId: { type: 'string' } }, required: ['taskId'], additionalProperties: false } },
+  { name: 'output_finalize', description: '完成输出任务并组装文件。必须在所有内容分片写入后调用。文件将作为助手消息附件展示，用户点击下载。不会自动下载或转换格式。', parameters: { type: 'object', properties: { taskId: { type: 'string' } }, required: ['taskId'], additionalProperties: false } },
 ] as const;
 
-export function createOutputPrimitives(service: OutputService, exporter: IFileExporter): SkillPrimitive[] {
-  return definitions.map((definition) => ({
+export function createOutputPrimitives(service: OutputService): SkillPrimitive[] {
+  const converter = new FormatConversionService(service);
+  const convertDefinition = { name: 'format_convert', description: '显式调用宿主格式转换。当前支持将已完成的 Markdown 输出任务确定性转换为 A4 打印 HTML；不会重新生成内容。转换结果创建为新的输出任务文件。', parameters: { type: 'object', properties: { sourceTaskId: { type: 'string' }, targetFormat: { type: 'string', enum: ['html'] }, filename: { type: 'string' }, title: { type: 'string' } }, required: ['sourceTaskId', 'targetFormat'], additionalProperties: false } } as const;
+  const base: SkillPrimitive[] = definitions.map((definition): SkillPrimitive => ({
     name: definition.name,
     definition: { name: definition.name, description: definition.description, parameters: definition.parameters },
     idempotent: definition.name !== 'output_append',
     outputSchema: {},
     kind: 'io',
-    execute: async (args) => {
+    execute: async (args: Record<string, unknown>) => {
       try {
         if (definition.name === 'output_create') {
           const task = await service.create({ filename: String(args['filename'] ?? ''), format: args['format'] as OutputFormat, ...(typeof args['title'] === 'string' ? { title: args['title'] } : {}) });
@@ -28,12 +30,12 @@ export function createOutputPrimitives(service: OutputService, exporter: IFileEx
         }
         const task = await service.finalize(taskId);
         const { blob } = await service.getFile(taskId);
-        const exported = await exporter.exportBlob(blob, task.filename, { mimeType: blob.type, title: task.title });
-        if (!exported.success) throw new Error(exported.error || '文件下载失败');
-        return { ok: true, observation: `文件已生成并已交付：${task.filename}。`, detail: `完成并交付 ${task.filename}`, preparatory: true, value: task };
+        return { ok: true, observation: `文件已生成：${task.filename}（输出任务 ID：${task.id}）。已作为助手消息附件交付，用户可点击下载。`, detail: `生成文件 ${task.filename}`, preparatory: true, value: task, assistantAttachment: { kind: 'file', blob, mimeType: blob.type || 'application/octet-stream', label: task.filename, outputTaskId: task.id } };
       } catch (error) {
         return { ok: false, observation: error instanceof Error ? error.message : '输出操作失败', detail: '输出操作失败' };
       }
     },
   }));
+  const convert: SkillPrimitive = { name: convertDefinition.name, definition: { name: convertDefinition.name, description: convertDefinition.description, parameters: convertDefinition.parameters }, idempotent: false, outputSchema: {}, kind: 'io', execute: async (args) => { try { const result = await converter.convert({ sourceTaskId: String(args['sourceTaskId'] ?? ''), targetFormat: 'html', ...(typeof args['filename'] === 'string' ? { filename: args['filename'] } : {}), ...(typeof args['title'] === 'string' ? { title: args['title'] } : {}) }); const { blob } = await service.getFile(result.taskId); return { ok: true, observation: `已确定性转换为 ${result.filename}，内容与原 Markdown 一致；文件已作为助手消息附件交付。`, detail: `格式转换 ${result.filename}`, preparatory: true, value: result, assistantAttachment: { kind: 'file', blob, mimeType: blob.type || 'text/html;charset=utf-8', label: result.filename, outputTaskId: result.taskId } }; } catch (error) { return { ok: false, observation: error instanceof Error ? error.message : '格式转换失败', detail: '格式转换失败' }; } } };
+  return [...base, convert];
 }

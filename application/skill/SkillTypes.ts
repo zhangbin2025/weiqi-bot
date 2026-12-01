@@ -9,6 +9,7 @@
 
 import type { ModelToolDefinition } from '../model/IModelGateway';
 import type { SecretSpec } from './SecretSpec';
+import type { ChatAttachment } from '@application/chat/ChatAttachment';
 import type { OperatorJsonSchema, OperatorKind } from '@domain/plugin/types';
 
 /** 宿主内置原语：真正能执行的函数。在线资源永远不含代码。 */
@@ -55,6 +56,8 @@ export interface PrimitiveResult {
    * （见 DisplayJsonListPrimitive），在线纯 JSON 配方无法构造本字段。
    */
   displayMarkdown?: string;
+  /** 作为助手消息附件交付的文件；不会进入模型上下文。 */
+  assistantAttachment?: ChatAttachment;
   /** 算子的纯 value 出参；阶段二 workflow 连线只认它。渲染/动作仍走 displayMarkdown / actionLink。 */
   value?: unknown;
 }

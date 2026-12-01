@@ -17,7 +17,9 @@ export type ChatAttachment =
   /** 原生 PDF 的 base64（送模型原生 PDF 能力） */
   | { kind: 'pdf-native'; mimeType: string; dataUri: string; label: string; sourceUrl?: string }
   /** 图片的 base64（送 vision 端点） */
-  | { kind: 'image'; mimeType: string; dataUri: string; label: string; sourceUrl?: string };
+  | { kind: 'image'; mimeType: string; dataUri: string; label: string; sourceUrl?: string }
+  /** 宿主生成的可下载文件附件；Blob 仅存在运行时，历史只保存引用。 */
+  | { kind: 'file'; mimeType: string; blob: Blob; label: string; sourceUrl?: string; outputTaskId?: string };
 
 /** 展示用摘要：历史气泡 / 会话列表只显示这个，绝不打印 base64 正文 */
 export function describeAttachment(a: { kind: ChatAttachment['kind']; label: string }): string {
@@ -25,6 +27,7 @@ export function describeAttachment(a: { kind: ChatAttachment['kind']; label: str
     case 'pdf-text': return `📄 ${a.label}（已提取文字）`;
     case 'pdf-native': return `📄 ${a.label}（原文）`;
     case 'image': return `🖼️ ${a.label}`;
+    case 'file': return `📎 ${a.label}${'outputTaskId' in a && a.outputTaskId ? `（输出任务 ID：${a.outputTaskId}）` : ''}`;
   }
 }
 
@@ -51,6 +54,9 @@ export function attachmentsToModelParts(attachments: ChatAttachment[]): ModelPar
         break;
       case 'image':
         parts.push({ type: 'image', uri: a.dataUri, mimeType: a.mimeType, label: a.label });
+        break;
+      case 'file':
+        parts.push({ type: 'text', text: `[此前生成的文件附件：${a.label}${a.outputTaskId ? `；输出任务 ID：${a.outputTaskId}` : ''}。如需转换格式，可基于该任务 ID 调用 format_convert。]` });
         break;
     }
   }

@@ -17,13 +17,26 @@ class MemoryFiles implements IFileStorage {
 describe('Workflow output operators', () => {
   it('提供 create / append / finalize，输出可下载的 A4 HTML 文件', async () => {
     const service = new OutputService(new MemoryFiles());
-    const ops = new Map(createOutputWorkflowOperators(service, { exportBlob: async () => ({ success: true }), exportText: async () => ({ success: true }), exportBase64: async () => ({ success: true }), exportJSON: async () => ({ success: true }), isAvailable: () => true, getCapabilities: () => ({ text: true, binary: true, share: false, pickLocation: false, maxFileSize: -1 }) }).map((op) => [op.name, op]));
-    expect([...ops.keys()]).toEqual(['output.create', 'output.append', 'output.finalize']);
+    const ops = new Map(createOutputWorkflowOperators(service).map((op) => [op.name, op]));
+    expect([...ops.keys()]).toEqual(['output.create', 'output.append', 'output.finalize', 'format.markdownToHtml']);
     const created = (await ops.get('output.create')!.run({ filename: '报告', format: 'html', title: '报告' })).value as { id: string };
     await ops.get('output.append')!.run({ taskId: created.id, content: '# 结论\n正文' });
     const done = (await ops.get('output.finalize')!.run({ taskId: created.id })).value as { filePath: string };
     expect(done.filePath).toContain('.html');
     expect((await service.getFile(created.id)).blob.type).toContain('text/html');
-    expect(await (await service.getFile(created.id)).blob.text()).toContain('size:A4');
+    expect(await (await service.getFile(created.id)).blob.text()).toBe('# 结论\n正文');
+  });
+
+  it('格式转换作为独立能力，基于原 Markdown 生成 HTML，不改写原文件', async () => {
+    const service = new OutputService(new MemoryFiles());
+    const ops = new Map(createOutputWorkflowOperators(service).map((op) => [op.name, op]));
+    const source = (await ops.get('output.create')!.run({ filename: '题目', format: 'markdown', title: '题目集' })).value as { id: string };
+    await ops.get('output.append')!.run({ taskId: source.id, content: '# 题目\n正文' });
+    await ops.get('output.finalize')!.run({ taskId: source.id });
+    const converted = (await ops.get('format.markdownToHtml')!.run({ sourceTaskId: source.id })).value as { taskId: string; filename: string };
+    const html = await (await service.getFile(converted.taskId)).blob.text();
+    expect(html).toContain('@page{size:A4');
+    expect(html).toContain('<h1>题目</h1>');
+    expect(await (await service.getFile(source.id)).blob.text()).toBe('# 题目\n正文');
   });
 });

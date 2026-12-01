@@ -4,6 +4,7 @@
  */
 import type { IntentConfig } from '../../domain/intent/intent-config';
 import type { PluginTraceStep } from '../../domain/plugin/types';
+import type { ChatAttachment } from '../chat/ChatAttachment';
 /**
  * 消息渲染器接口
  * 由表现层实现，用于渲染消息到 UI
@@ -40,6 +41,8 @@ export interface IMessageRenderer {
     variant?: 'chat',
     displayMarkdown?: string
   ): Promise<void>;
+  /** 将附件卡片追加到刚刚渲染的助手消息。 */
+  renderAttachments?(attachments: ChatAttachment[]): void;
   /**
    * 清空所有消息
    */

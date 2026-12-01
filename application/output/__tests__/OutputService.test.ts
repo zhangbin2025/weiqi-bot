@@ -91,12 +91,21 @@ describe('OutputService', () => {
     expect(content).toContain('"乙","10"');
   });
 
-  it('HTML 输出包含 A4 页面、打印边距和屏幕预览规则，并转义标题及正文', () => {
+  it('独立 Markdown 转换能力生成包含 A4 页面、打印边距和安全转义的 HTML', () => {
     const html = createPrintableHtml('<报告>', '<script>alert(1)</script>', 'markdown');
     expect(html).toContain('@page{size:A4;margin:20mm 18mm 20mm 18mm}');
     expect(html).toContain('@media print');
     expect(html).toContain('&lt;报告&gt;');
     expect(html).toContain('&lt;script&gt;');
     expect(html).not.toContain('<script>alert');
+  });
+
+  it('HTML 输出任务原样保存 HTML，不做 Markdown 转换或转义', async () => {
+    const service = new OutputService(new MemoryFiles());
+    const task = await service.create({ filename: 'page', format: 'html' });
+    const source = '<!doctype html><html><body><h1>题目</h1></body></html>';
+    await service.append(task.id, source);
+    await service.finalize(task.id);
+    expect(await (await service.getFile(task.id)).blob.text()).toBe(source);
   });
 });

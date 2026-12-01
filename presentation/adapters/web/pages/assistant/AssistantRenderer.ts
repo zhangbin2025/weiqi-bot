@@ -4,6 +4,7 @@
  */
 import type { IMessageRenderer } from '../../../../../application/assistant/IMessageRenderer';
 import type { PluginTraceStep } from '../../../../../domain/plugin/types';
+import type { ChatAttachment } from '../../../../../application/chat/ChatAttachment';
 import { typewriterEffectHTML } from '../../../../../clients/web/assistant/typewriter';
 import { INTENT_CONFIG } from '../../../../../domain/intent/intent-config';
 import {
@@ -197,6 +198,40 @@ export class AssistantRenderer implements IMessageRenderer {
     }
     return '/' + parts.join('/');
   }
+
+  renderAttachments(attachments: ChatAttachment[]): void {
+    const bubble = document.getElementById('chatContainer')?.querySelector<HTMLElement>('.message.assistant:last-child');
+    if (!bubble || attachments.length === 0) return;
+    bubble.querySelector('.msg-attachments')?.remove();
+    const holder = document.createElement('div');
+    holder.className = 'msg-attachments';
+    holder.style.width = '100%';
+    const body = bubble.querySelector<HTMLElement>('.message-body');
+    if (body) body.style.width = '100%';
+    for (const attachment of attachments) {
+      if (attachment.kind !== 'file') continue;
+      const card = document.createElement('div');
+      card.className = 'msg-attachment-card msg-attachment-card--file';
+      const filename = document.createElement('div');
+      filename.className = 'msg-attachment-file-name';
+      filename.textContent = attachment.label;
+      card.append(filename);
+      const actions = document.createElement('div');
+      actions.className = 'msg-attachment-actions';
+      const download = document.createElement('a');
+      const url = URL.createObjectURL(attachment.blob);
+      download.className = 'msg-attachment-download';
+      download.href = url;
+      download.download = attachment.label;
+      download.textContent = '下载';
+      download.setAttribute('aria-label', `下载 ${attachment.label}`);
+      actions.append(download);
+      card.append(actions);
+      holder.append(card);
+    }
+    if (holder.childElementCount) (body ?? bubble).append(holder);
+  }
+
   async renderMessage(
     text: string,
     isUser: boolean,

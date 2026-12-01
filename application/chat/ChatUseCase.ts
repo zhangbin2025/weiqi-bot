@@ -405,7 +405,12 @@ export class ChatUseCase {
         role: 'assistant', content: safe,
         ...(link ? { actionUrl: link.url, actionText: link.label } : {}),
         ...(display ? { displayMarkdown: display } : {}),
+        ...(result.assistantAttachments?.length ? { attachments: result.assistantAttachments } : {}),
       });
+      if (result.assistantAttachments?.length) {
+        const renderAttachments = (this.renderer as typeof this.renderer & { renderAttachments?: (attachments: ChatAttachment[]) => void }).renderAttachments;
+        renderAttachments?.call(this.renderer, result.assistantAttachments);
+      }
     } catch (error) {
       this.renderer.hideTyping();
       traceFailed = true;
@@ -457,7 +462,7 @@ export class ChatUseCase {
         options: { jsonMode: false },
       });
       return {
-        reply: result.text, trace: [], attachments: [], turns: 1, exhausted: false,
+        reply: result.text, trace: [], attachments: [], assistantAttachments: [], turns: 1, exhausted: false,
       };
     }
 
