@@ -67,8 +67,12 @@
         .chat-image-lightbox { position: fixed; inset: 0; z-index: 10000; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 20px; background: rgba(0,0,0,.88); }
         .chat-image-lightbox-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 16px; width: min(100%, 1100px); color: #fff; }
         .chat-image-lightbox-filename { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
-        .chat-image-lightbox-close { flex: 0 0 auto; padding: 7px 14px; border: 1px solid rgba(255,255,255,.55); border-radius: 7px; color: #fff; background: rgba(255,255,255,.12); cursor: pointer; }
-        .chat-image-lightbox-image { display: block; max-width: min(100%, 1100px); max-height: calc(100vh - 90px); object-fit: contain; }
+        .chat-image-lightbox-controls { display: flex; flex: 0 0 auto; align-items: center; gap: 7px; }
+        .chat-image-lightbox-control, .chat-image-lightbox-close { min-width: 34px; padding: 7px 10px; border: 1px solid rgba(255,255,255,.55); border-radius: 7px; color: #fff; background: rgba(255,255,255,.12); cursor: pointer; }
+        .chat-image-lightbox-control:disabled { opacity: .4; cursor: default; }
+        .chat-image-lightbox-zoom { min-width: 44px; text-align: center; font-size: 12px; }
+        .chat-image-lightbox-stage { display: flex; flex: 1; min-height: 0; width: 100%; align-items: center; justify-content: center; overflow: hidden; touch-action: none; }
+        .chat-image-lightbox-image { display: block; max-width: min(100%, 1100px); max-height: calc(100vh - 90px); object-fit: contain; transform-origin: center; user-select: none; }
         .msg-attachment-file { display: block; padding: 14px 12px; color: #514d70; text-decoration: none; font-size: 12px; overflow-wrap: anywhere; }
         .msg-attachment-file:hover { background: #f4f3ff; }
         .msg-attachment-actions { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 5px 8px; font-size: 11px; }

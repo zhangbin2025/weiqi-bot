@@ -1032,19 +1032,85 @@ export class ChatPage {
     const filename = document.createElement('span');
     filename.className = 'chat-image-lightbox-filename';
     filename.textContent = label;
+    const zoomOut = document.createElement('button');
+    zoomOut.type = 'button';
+    zoomOut.className = 'chat-image-lightbox-control';
+    zoomOut.textContent = '−';
+    zoomOut.setAttribute('aria-label', '缩小图片');
+    const zoomLabel = document.createElement('span');
+    zoomLabel.className = 'chat-image-lightbox-zoom';
+    const zoomIn = document.createElement('button');
+    zoomIn.type = 'button';
+    zoomIn.className = 'chat-image-lightbox-control';
+    zoomIn.textContent = '+';
+    zoomIn.setAttribute('aria-label', '放大图片');
+    const resetZoom = document.createElement('button');
+    resetZoom.type = 'button';
+    resetZoom.className = 'chat-image-lightbox-control';
+    resetZoom.textContent = '适应窗口';
     const close = document.createElement('button');
     close.type = 'button';
     close.className = 'chat-image-lightbox-close';
     close.textContent = '关闭';
     close.setAttribute('aria-label', '关闭图片预览');
-    toolbar.append(filename, close);
+    const controls = document.createElement('div');
+    controls.className = 'chat-image-lightbox-controls';
+    controls.append(zoomOut, zoomLabel, zoomIn, resetZoom, close);
+    toolbar.append(filename, controls);
 
+    const stage = document.createElement('div');
+    stage.className = 'chat-image-lightbox-stage';
     const image = document.createElement('img');
     image.className = 'chat-image-lightbox-image';
     image.src = src;
     image.alt = label;
     image.draggable = false;
-    overlay.append(toolbar, image);
+    stage.append(image);
+    overlay.append(toolbar, stage);
+
+    let zoom = 1;
+    let panX = 0;
+    let panY = 0;
+    let dragging = false;
+    let dragX = 0;
+    let dragY = 0;
+    const renderZoom = () => {
+      image.style.transform = `translate(${panX}px, ${panY}px) scale(${zoom})`;
+      image.style.cursor = zoom > 1 ? (dragging ? 'grabbing' : 'grab') : 'default';
+      zoomLabel.textContent = `${Math.round(zoom * 100)}%`;
+      zoomOut.disabled = zoom <= 1;
+      zoomIn.disabled = zoom >= 5;
+    };
+    const changeZoom = (next: number) => {
+      zoom = Math.max(1, Math.min(5, next));
+      if (zoom === 1) panX = panY = 0;
+      renderZoom();
+    };
+    zoomOut.addEventListener('click', () => changeZoom(zoom - 0.25));
+    zoomIn.addEventListener('click', () => changeZoom(zoom + 0.25));
+    resetZoom.addEventListener('click', () => changeZoom(1));
+    stage.addEventListener('wheel', (event) => {
+      event.preventDefault();
+      changeZoom(zoom + (event.deltaY < 0 ? 0.2 : -0.2));
+    }, { passive: false });
+    stage.addEventListener('pointerdown', (event) => {
+      if (zoom <= 1 || event.button !== 0) return;
+      dragging = true;
+      dragX = event.clientX - panX;
+      dragY = event.clientY - panY;
+      stage.setPointerCapture(event.pointerId);
+      renderZoom();
+    });
+    stage.addEventListener('pointermove', (event) => {
+      if (!dragging) return;
+      panX = event.clientX - dragX;
+      panY = event.clientY - dragY;
+      renderZoom();
+    });
+    const stopDragging = () => { dragging = false; renderZoom(); };
+    stage.addEventListener('pointerup', stopDragging);
+    stage.addEventListener('pointercancel', stopDragging);
+    renderZoom();
 
     const closePreview = () => {
       overlay.remove();
@@ -1052,6 +1118,9 @@ export class ChatPage {
     };
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') closePreview();
+      else if (event.key === '+' || event.key === '=') changeZoom(zoom + 0.25);
+      else if (event.key === '-') changeZoom(zoom - 0.25);
+      else if (event.key === '0') changeZoom(1);
     };
     close.addEventListener('click', closePreview);
     overlay.addEventListener('click', (event) => {
