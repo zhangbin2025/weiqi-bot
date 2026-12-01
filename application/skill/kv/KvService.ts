@@ -386,7 +386,47 @@ export class KvService implements KvServiceLike {
     // 宿主页面通过模型写入回执中的完整交接引用读取；该引用已含会话隔离前缀。
     const physicalKey = d.sessionScoped ? `${d.physicalPrefix}${key}` : this.physical(d, key);
     const entry = await d.driver.get(physicalKey);
-    return entry === null ? null : entry.value;
+    if (entry === null) return null;
+    return this.resolveChunkedValue(d, entry.value, new Set([key]));
+  }
+
+  /**
+   * Resolve the storage-level chunk envelope. This is deliberately domain-agnostic:
+   * any handoff may store large array fields in separately-written chunks.
+   * Envelope: { $kvChunked: 1, value: object, arrays: { field: [chunkKey, ...] } }.
+   * Each referenced chunk is an object containing an `items` array.
+   */
+  private async resolveChunkedValue(
+    d: KvDomainDescriptor,
+    raw: unknown,
+    visited: Set<string>,
+  ): Promise<unknown> {
+    if (!isRecord(raw) || raw['$kvChunked'] !== 1) return raw;
+    const base = raw['value'];
+    const arrays = raw['arrays'];
+    if (!isRecord(base) || !isRecord(arrays)) throw new Error('分片交接清单格式无效');
+    const resolved: Record<string, unknown> = { ...base };
+    for (const [field, refs] of Object.entries(arrays)) {
+      if (!/^[A-Za-z][A-Za-z0-9_]{0,63}$/.test(field) || !Array.isArray(refs)
+        || refs.length === 0 || refs.length > 200) {
+        throw new Error('分片交接字段或引用列表无效');
+      }
+      const items: unknown[] = [];
+      for (const ref of refs) {
+        if (typeof ref !== 'string' || !(d.sessionScoped ? /^[A-Za-z0-9_.-]{1,256}$/.test(ref) : KV_KEY_RE.test(ref)) || visited.has(ref)) {
+          throw new Error('分片引用无效或重复');
+        }
+        visited.add(ref);
+        const chunkKey = d.sessionScoped ? `${d.physicalPrefix}${ref}` : this.physical(d, ref);
+        const chunk = await d.driver.get(chunkKey);
+        if (!chunk || !isRecord(chunk.value) || !Array.isArray(chunk.value['items'])) {
+          throw new Error(`分片 ${ref} 不存在或格式无效`);
+        }
+        items.push(...chunk.value['items']);
+      }
+      resolved[field] = items;
+    }
+    return resolved;
   }
 
   /** 面板写入（可写 host 域）；返回结构化结果，不给模型用 */

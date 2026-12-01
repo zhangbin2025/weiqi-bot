@@ -67,7 +67,9 @@ export const KV_FACTORS: Readonly<Record<KvCapability, KvToolFactor>> = {
         '把一条可 JSON 序列化的值保存到本地数据层（覆盖同键）。domain 只给逻辑名。'
         + '仅「模型可读写」的域可写；宿主独占域（如 secrets 凭据、checkpoints 摘要）由宿主/用户面板维护，'
         + '模型写入一律被拒绝，不要试图写到别的域绕过。'
-        + '值必须能放进单条观察（超出该域声明的上限会被拒绝，如实告知用户，不要改域）。'
+        + '单次写入应保持精简；大数组可分批写入多个键（每块 value 使用 {items:[...]}），'
+        + '最后写入清单对象：{$kvChunked:1,value:{普通字段...},arrays:{数组字段名:[分块key,...]}}。'
+        + '宿主 readRaw 会按清单顺序自动合并数组字段；分块 key 与清单 key 必须在同一 domain。'
         + '\n可用域：\n' + domains,
       parameters: {
         type: 'object',

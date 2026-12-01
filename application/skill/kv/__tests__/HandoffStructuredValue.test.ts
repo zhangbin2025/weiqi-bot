@@ -127,6 +127,37 @@ describe('structuredValue 域的值规范化', () => {
       .toEqual({ ...draft, title: '另一个会话的草稿' });
   });
 
+  it('通用分片清单按引用顺序合并数组字段', async () => {
+    const s = makeService();
+    const first = await s.execute('write', {
+      domain: 'handoffs', key: 'chunk-001', value: { items: [{ table: 1 }, { table: 2 }] },
+    });
+    const second = await s.execute('write', {
+      domain: 'handoffs', key: 'chunk-002', value: { items: [{ table: 3 }] },
+    });
+    expect(first.ok).toBe(true);
+    expect(second.ok).toBe(true);
+    const ref1 = handoffRef(first.observation);
+    const ref2 = handoffRef(second.observation);
+    const manifest = await s.execute('write', {
+      domain: 'handoffs', key: 'manifest',
+      value: { $kvChunked: 1, value: { title: '测试杯', round: 1 }, arrays: { matches: [ref1, ref2] } },
+    });
+    expect(manifest.ok).toBe(true);
+    const raw = await s.readRaw('handoffs', handoffRef(manifest.observation));
+    expect(raw).toEqual({ title: '测试杯', round: 1, matches: [{ table: 1 }, { table: 2 }, { table: 3 }] });
+  });
+
+  it('分片引用缺失时拒绝返回不完整数据', async () => {
+    const s = makeService();
+    const manifest = await s.execute('write', {
+      domain: 'handoffs', key: 'broken',
+      value: { $kvChunked: 1, value: { title: '测试杯' }, arrays: { matches: ['sess-1.missing'] } },
+    });
+    expect(manifest.ok).toBe(true);
+    await expect(s.readRaw('handoffs', handoffRef(manifest.observation))).rejects.toThrow('分片');
+  });
+
   it('kv_write 工具定义里提示了结构化域必须传原生对象', () => {
     const s = makeService();
     const writeTool = createKvPrimitives(s).find((p) => p.name === KV_TOOL_NAMES.write);
