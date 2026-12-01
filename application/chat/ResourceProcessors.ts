@@ -59,6 +59,7 @@ export async function processPdf(
         mimeType: 'application/pdf',
         dataUri,
         label: resource.label,
+        ...(resource.sourceUrl ? { sourceUrl: resource.sourceUrl } : {}),
       },
     };
   }
@@ -84,6 +85,7 @@ export async function processPdf(
         text: extracted.text,
         label: resource.label,
         ...(resource.sourceUrl ? { sourceUrl: resource.sourceUrl } : {}),
+        originalDataUri: toDataUri(resource.bytes, 'application/pdf'),
       },
     };
   } catch (error) {
@@ -111,6 +113,7 @@ export function processImage(resource: ResourceInput): ProcessedResource {
       mimeType: resource.mimeType,
       dataUri,
       label: resource.label,
+      ...(resource.sourceUrl ? { sourceUrl: resource.sourceUrl } : {}),
     },
   };
 }

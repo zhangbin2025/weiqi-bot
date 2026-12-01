@@ -68,7 +68,8 @@ import {
 } from '../../../../../services/skill-catalog/SkillCatalogService';
 import { SkillCatalogSources, type SkillSource } from '../../../../../services/skill-catalog/SkillCatalogSources';
 import { clampTitle } from '../../../../../application/chat/SessionTitle';
-import { describeAttachment } from '../../../../../application/chat/ChatAttachment';
+import { describeAttachment, type ChatAttachment } from '../../../../../application/chat/ChatAttachment';
+import { isChatAttachmentRef, type ChatAttachmentEntry } from '../../../../../application/chat/ChatAttachmentStore';
 import { OpenAIModelGateway } from '../../../../../infrastructure/llm/OpenAIModelGateway';
 import { loadLLMConfig, DEFAULT_LLM_TIMEOUT_MS } from '../../../../../infrastructure/llm/LLMCredentialStore';
 import { createPluginSystem, type PluginSystem } from '../../../../../application/plugin/PluginSystem';
@@ -709,10 +710,12 @@ export class ChatPage {
       .filter((m) => m.role === 'user').length === 0;
     const titleSessionId = this.history.getCurrentSession()?.sessionId;
     const titleSourceText = text || '请阅读我附加的文件并说明其内容。';
+    const historyStartIndex = this.history.getMessages().length;
     await this.useCase.send(titleSourceText, {
       ...(files.length > 0 ? { files } : {}),
       pdfMode,
     });
+    await this.renderLatestUserAttachments(historyStartIndex);
     if (isFirstUserTurn && titleSessionId) {
       // 先立刻刷新一次：send() 已写入短兜底标题，短输入（无需精炼）也要能看到。
       void this.updateTitle();
@@ -885,11 +888,13 @@ export class ChatPage {
 
   private async renderSession(messages: ChatMessage[]): Promise<void> {
     this.renderer.clearMessages();
-    const sorted = [...messages].sort((a, b) => a.timestamp - b.timestamp);
-    for (const msg of sorted) {
+    // 恢复附件本体只用于 UI 预览；会话持久化仍然只保存轻量引用。
+    const resolved = await this.history.resolveAttachmentsForModel();
+    const sorted = [...resolved].sort((a, b) => a.timestamp - b.timestamp);
+    const container = document.getElementById('chatContainer');
+    for (let index = 0; index < sorted.length; index++) {
+      const msg = sorted[index]!;
       // 历史恢复不用打字机，避免刷新后逐字动画
-      // 有展示块才补第 11 参回放（新闻表格等）：它不是 content，不会被重放进模型上下文；
-      // 普通历史消息保持旧版 9 参调用形状。
       if (msg.displayMarkdown) {
         await this.renderer.renderMessage(
           msg.content, msg.role === 'user', null, null,
@@ -902,27 +907,115 @@ export class ChatPage {
           msg.actionUrl, msg.actionText, false, undefined, msg.timestamp,
         );
       }
-      // 附件摘要跟在该条气泡后面：只显示文件名/类型，绝不打印 base64。
-      // 资源本体由请求边界按引用解析后重放进模型上下文（多轮追问）。
       if (msg.attachments?.length) {
-        const holder = document.createElement('div');
-        holder.className = 'msg-attachments';
-        for (const a of msg.attachments) {
-          const chip = document.createElement('span');
-          chip.className = 'msg-attachment';
-          chip.textContent = describeAttachment(a);
-          holder.append(chip);
-        }
-        const container = document.getElementById('chatContainer');
-        // 取最后一条消息气泡（容器里可能还有状态/打字指示器等其它节点，
-        // :last-child 不一定指向气泡）
-        const bubbles = container?.querySelectorAll('.message');
-        const lastBubble = bubbles?.item(bubbles.length - 1);
-        (lastBubble ?? container)?.append(holder);
+        const bubble = container?.querySelectorAll<HTMLElement>('.message').item(index);
+        if (bubble) this.renderMessageAttachments(bubble, msg.attachments);
       }
     }
     void this.updateTitle();
     this.scrollToBottom();
+  }
+
+  /** 本轮结束后回填用户消息附件；其中也包含工具实际送入模型的网页图片/PDF。 */
+  private async renderLatestUserAttachments(startIndex: number): Promise<void> {
+    const messages = this.history.getMessages();
+    let index = -1;
+    for (let i = messages.length - 1; i >= startIndex; i--) {
+      if (messages[i]?.role === 'user' && messages[i]?.attachments?.length) { index = i; break; }
+    }
+    if (index < 0) return;
+    const resolved = (await this.history.resolveAttachmentsForModel([index]))[index];
+    const bubble = document.getElementById('chatContainer')?.querySelectorAll<HTMLElement>('.message.user');
+    const lastBubble = bubble?.item(bubble.length - 1);
+    if (lastBubble && resolved?.attachments?.length) {
+      this.renderMessageAttachments(lastBubble, resolved.attachments);
+    }
+  }
+
+  /** 图片/PDF 以可预览缩略图或文件卡片展示，并提供独立下载入口。 */
+  private renderMessageAttachments(bubble: HTMLElement, entries: ChatAttachmentEntry[]): void {
+    bubble.querySelector('.msg-attachments')?.remove();
+    const holder = document.createElement('div');
+    holder.className = 'msg-attachments';
+    for (const entry of entries) {
+      if (isChatAttachmentRef(entry)) {
+        const fallback = document.createElement('span');
+        fallback.className = 'msg-attachment';
+        fallback.textContent = describeAttachment(entry);
+        holder.append(fallback);
+        continue;
+      }
+      const attachment = entry as ChatAttachment;
+      const card = document.createElement('div');
+      card.className = `msg-attachment-card msg-attachment-card--${attachment.kind}`;
+      const previewUrl = attachment.kind === 'image'
+        ? attachment.dataUri
+        : attachment.kind === 'pdf-native'
+          ? attachment.dataUri
+          : attachment.originalDataUri;
+      const downloadUrl = previewUrl ?? (attachment.kind === 'pdf-text'
+        ? URL.createObjectURL(new Blob([attachment.text], { type: 'text/plain;charset=utf-8' }))
+        : '');
+      const downloadName = attachment.kind === 'pdf-text' && !attachment.originalDataUri
+        ? `${attachment.label.replace(/\.pdf$/i, '')}.txt`
+        : attachment.label;
+
+      if (attachment.kind === 'image' && previewUrl) {
+        const preview = document.createElement('a');
+        preview.className = 'msg-attachment-preview';
+        preview.href = previewUrl;
+        preview.target = '_blank';
+        preview.rel = 'noopener noreferrer';
+        preview.title = `查看图片：${attachment.label}`;
+        const image = document.createElement('img');
+        image.src = previewUrl;
+        image.alt = attachment.label;
+        image.loading = 'lazy';
+        preview.append(image);
+        card.append(preview);
+      } else {
+        const preview = document.createElement('a');
+        preview.className = 'msg-attachment-file';
+        preview.href = previewUrl ?? downloadUrl;
+        preview.target = '_blank';
+        preview.rel = 'noopener noreferrer';
+        preview.textContent = `📄 ${attachment.label}${attachment.kind === 'pdf-text' && !attachment.originalDataUri ? '（文字版）' : ''}`;
+        preview.title = `预览：${attachment.label}`;
+        card.append(preview);
+      }
+
+      const actions = document.createElement('div');
+      actions.className = 'msg-attachment-actions';
+      const name = document.createElement('span');
+      name.className = 'msg-attachment-name';
+      name.textContent = `${describeAttachment(attachment)} · ${attachment.kind === 'pdf-text' ? '提取文字已提交给模型' : '已提交给模型'}`;
+      actions.append(name);
+      if (attachment.sourceUrl) {
+        const source = document.createElement('a');
+        source.className = 'msg-attachment-download';
+        source.href = attachment.sourceUrl;
+        source.target = '_blank';
+        source.rel = 'noopener noreferrer';
+        source.textContent = '来源';
+        source.title = attachment.sourceUrl;
+        actions.append(source);
+      }
+      if (downloadUrl) {
+        const download = document.createElement('a');
+        download.className = 'msg-attachment-download';
+        download.href = downloadUrl;
+        download.download = downloadName;
+        download.textContent = '下载';
+        download.setAttribute('aria-label', `下载 ${downloadName}`);
+        actions.append(download);
+      }
+      card.append(actions);
+      holder.append(card);
+    }
+    if (holder.childElementCount) {
+      const body = bubble.querySelector('.message-body') ?? bubble;
+      body.append(holder);
+    }
   }
 
   /**

@@ -7,6 +7,8 @@ export interface ChatAttachmentRef {
   label: string;
   mimeType?: string;
   sourceUrl?: string;
+  /** 文字模式 PDF 仍保留原始 PDF，供聊天记录预览/下载。 */
+  originalFileSize?: number;
   size: number;
 }
 

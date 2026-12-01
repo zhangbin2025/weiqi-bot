@@ -27,9 +27,18 @@ export class IndexedDBChatAttachmentStore implements IChatAttachmentStore {
       ?? `attachment-${Date.now()}-${Math.random().toString(36).slice(2)}`;
     let blob: Blob;
     let mimeType: string;
+    let originalFile: Blob | undefined;
     if (attachment.kind === 'pdf-text') {
       mimeType = 'text/plain';
       blob = new Blob([attachment.text], { type: mimeType });
+      if (attachment.originalDataUri) {
+        const comma = attachment.originalDataUri.indexOf(',');
+        if (comma < 0) throw new Error(`Invalid original PDF data URI: ${attachment.label}`);
+        const binary = atob(attachment.originalDataUri.slice(comma + 1));
+        const bytes = new Uint8Array(binary.length);
+        for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+        originalFile = new Blob([bytes], { type: 'application/pdf' });
+      }
     } else {
       mimeType = attachment.mimeType;
       const comma = attachment.dataUri.indexOf(',');
@@ -46,9 +55,11 @@ export class IndexedDBChatAttachmentStore implements IChatAttachmentStore {
       }
     }
     await this.files.upload(`attachments/${id}`, blob);
+    if (originalFile) await this.files.upload(`attachments/${id}.original`, originalFile);
     return {
       id, kind: attachment.kind, label: attachment.label, mimeType,
-      ...(attachment.kind === 'pdf-text' && attachment.sourceUrl ? { sourceUrl: attachment.sourceUrl } : {}),
+      ...(attachment.sourceUrl ? { sourceUrl: attachment.sourceUrl } : {}),
+      ...(originalFile ? { originalFileSize: originalFile.size } : {}),
       size: blob.size,
     };
   }
@@ -57,9 +68,20 @@ export class IndexedDBChatAttachmentStore implements IChatAttachmentStore {
     await this.initialize();
     const blob = await this.files.download(`attachments/${ref.id}`);
     if (ref.kind === 'pdf-text') {
+      let originalDataUri: string | undefined;
+      if (ref.originalFileSize) {
+        const original = await this.files.download(`attachments/${ref.id}.original`);
+        const bytes = new Uint8Array(await original.arrayBuffer());
+        let binary = '';
+        for (let offset = 0; offset < bytes.length; offset += 0x8000) {
+          binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000));
+        }
+        originalDataUri = `data:application/pdf;base64,${btoa(binary)}`;
+      }
       return {
         kind: 'pdf-text', text: await blob.text(), label: ref.label,
         ...(ref.sourceUrl ? { sourceUrl: ref.sourceUrl } : {}),
+        ...(originalDataUri ? { originalDataUri } : {}),
       };
     }
     const bytes = new Uint8Array(await blob.arrayBuffer());
@@ -70,12 +92,13 @@ export class IndexedDBChatAttachmentStore implements IChatAttachmentStore {
     const mimeType = ref.mimeType || blob.type || 'application/octet-stream';
     const dataUri = `data:${mimeType};base64,${btoa(binary)}`;
     return ref.kind === 'image'
-      ? { kind: 'image', mimeType, dataUri, label: ref.label }
-      : { kind: 'pdf-native', mimeType, dataUri, label: ref.label };
+      ? { kind: 'image', mimeType, dataUri, label: ref.label, ...(ref.sourceUrl ? { sourceUrl: ref.sourceUrl } : {}) }
+      : { kind: 'pdf-native', mimeType, dataUri, label: ref.label, ...(ref.sourceUrl ? { sourceUrl: ref.sourceUrl } : {}) };
   }
 
   async delete(ref: ChatAttachmentRef): Promise<void> {
     await this.initialize();
     await this.files.delete(`attachments/${ref.id}`);
+    if (ref.originalFileSize) await this.files.delete(`attachments/${ref.id}.original`);
   }
 }

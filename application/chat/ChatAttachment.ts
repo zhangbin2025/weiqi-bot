@@ -13,11 +13,11 @@ import type { ModelPart } from '../model/IModelGateway';
 
 export type ChatAttachment =
   /** 端侧抽出的 PDF 文字层（文本，可直接进上下文） */
-  | { kind: 'pdf-text'; text: string; label: string; sourceUrl?: string }
+  | { kind: 'pdf-text'; text: string; label: string; sourceUrl?: string; originalDataUri?: string }
   /** 原生 PDF 的 base64（送模型原生 PDF 能力） */
-  | { kind: 'pdf-native'; mimeType: string; dataUri: string; label: string }
+  | { kind: 'pdf-native'; mimeType: string; dataUri: string; label: string; sourceUrl?: string }
   /** 图片的 base64（送 vision 端点） */
-  | { kind: 'image'; mimeType: string; dataUri: string; label: string };
+  | { kind: 'image'; mimeType: string; dataUri: string; label: string; sourceUrl?: string };
 
 /** 展示用摘要：历史气泡 / 会话列表只显示这个，绝不打印 base64 正文 */
 export function describeAttachment(a: { kind: ChatAttachment['kind']; label: string }): string {
