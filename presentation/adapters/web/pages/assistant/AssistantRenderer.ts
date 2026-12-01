@@ -72,6 +72,9 @@ function splitMessageByUrls(text: string): UrlTextPart[] {
  * 实现 IMessageRenderer 接口，渲染消息到 UI
  */
 export class AssistantRenderer implements IMessageRenderer {
+  /** 最近一次由 renderMessage 创建的消息节点；不依赖 chatContainer 的 :last-child。 */
+  private lastRenderedMessage: HTMLElement | null = null;
+
   private messageActions?: {
     onDelete: (role: 'user' | 'assistant', content: string, timestamp?: number) => Promise<boolean>;
   };
@@ -200,8 +203,8 @@ export class AssistantRenderer implements IMessageRenderer {
   }
 
   renderAttachments(attachments: ChatAttachment[]): void {
-    const bubble = document.getElementById('chatContainer')?.querySelector<HTMLElement>('.message.assistant:last-child');
-    if (!bubble || attachments.length === 0) return;
+    const bubble = this.lastRenderedMessage;
+    if (!bubble || !bubble.classList.contains('assistant') || attachments.length === 0) return;
     bubble.querySelector('.msg-attachments')?.remove();
     const holder = document.createElement('div');
     holder.className = 'msg-attachments';
@@ -251,6 +254,7 @@ export class AssistantRenderer implements IMessageRenderer {
     // 闲聊变体加专属 class：只影响 chat，功能消息 / 意图消息保持原样
     // variant 仅为兼容旧历史数据保留：chat 不再有专属样式，统一按普通消息块渲染
     messageDiv.className = `message ${isUser ? 'user' : 'assistant'}`;
+    this.lastRenderedMessage = messageDiv;
     const messageActions = this.attachMessageActions(messageDiv, text, isUser, timestamp);
     
     // 如果提供了 taskId，设置 data-task-id 属性
@@ -843,6 +847,7 @@ export class AssistantRenderer implements IMessageRenderer {
     const messageDiv = document.createElement('div');
     // variant 仅为兼容旧历史数据保留：chat 不再有专属样式，统一按普通消息块渲染
     messageDiv.className = `message ${isUser ? 'user' : 'assistant'}`;
+    this.lastRenderedMessage = messageDiv;
     const messageActions = this.attachMessageActions(messageDiv, text, isUser, timestamp);
     
     if (taskId) {
@@ -1159,6 +1164,7 @@ export class AssistantRenderer implements IMessageRenderer {
     }
   }
   clearMessages(): void {
+    this.lastRenderedMessage = null;
     const chatContainer = document.getElementById('chatContainer');
     if (chatContainer) {
       // 保留状态提示
