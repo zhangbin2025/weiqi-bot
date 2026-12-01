@@ -939,6 +939,8 @@ export class ChatPage {
     bubble.querySelector('.msg-attachments')?.remove();
     const holder = document.createElement('div');
     holder.className = 'msg-attachments';
+    // 一行最多两张；按实际附件数决定列数，避免单张/双张时出现空白占位列。
+    holder.style.gridTemplateColumns = `repeat(${Math.min(entries.length, 2)}, minmax(0, 220px))`;
     for (const entry of entries) {
       if (isChatAttachmentRef(entry)) {
         const fallback = document.createElement('span');
@@ -980,14 +982,6 @@ export class ChatPage {
         filename.className = 'msg-attachment-file-name';
         filename.textContent = attachment.label;
         card.append(filename);
-        if (previewUrl && previewUrl.startsWith('data:application/pdf')) {
-          const frame = document.createElement('iframe');
-          frame.className = 'msg-attachment-pdf-preview';
-          frame.src = previewUrl;
-          frame.title = `PDF 预览：${attachment.label}`;
-          frame.loading = 'lazy';
-          card.append(frame);
-        }
       }
 
       const actions = document.createElement('div');
