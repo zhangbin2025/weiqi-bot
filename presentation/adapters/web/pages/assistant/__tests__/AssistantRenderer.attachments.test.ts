@@ -14,22 +14,22 @@ describe('AssistantRenderer output attachments', () => {
 
   afterEach(() => vi.unstubAllGlobals());
 
-  it('typing indicator and trace siblings do not prevent the file card from attaching to the assistant message', async () => {
+  it('将文件附件直接渲染到对应助手消息，不依赖最近消息指针或容器末尾节点', async () => {
     const renderer = new AssistantRenderer();
     renderer.beginPluginTrace('访问过程');
     renderer.showTyping();
-    await renderer.renderMessage('文件已生成。', false, null, null, undefined, undefined, false);
+    const file = {
+      kind: 'file' as const, blob: new Blob(['exam content'], { type: 'text/markdown' }),
+      mimeType: 'text/markdown', label: '深圳中考英语模拟笔试.md', outputTaskId: 'task-e2e',
+    };
+    await renderer.renderMessage('文件已生成。', false, null, null, undefined, undefined, false,
+      undefined, undefined, undefined, undefined, [file]);
     renderer.hideTyping();
     renderer.finishPluginTrace(true);
-    // 页面可能还存在状态提示等非消息节点；附件不能依赖助手消息恰好是容器最后一个子节点。
+    // 页面可能还存在状态提示等非消息节点；附件应在 renderMessage 内绑定到确切消息。
     const status = document.createElement('div');
     status.className = 'status';
     document.getElementById('chatContainer')?.append(status);
-
-    renderer.renderAttachments([{
-      kind: 'file', blob: new Blob(['exam content'], { type: 'text/markdown' }),
-      mimeType: 'text/markdown', label: '深圳中考英语模拟笔试.md', outputTaskId: 'task-e2e',
-    }]);
 
     const card = document.querySelector('.message.assistant .msg-attachment-card--file');
     expect(card).not.toBeNull();

@@ -390,13 +390,13 @@ export class ChatUseCase {
         await this.renderer.renderMessage(
           safe, false, null, null,
           link?.url, link?.label,
-          true, undefined, undefined, undefined, display,
+          true, undefined, undefined, undefined, display, result.assistantAttachments,
         );
       } else {
         await this.renderer.renderMessage(
           safe, false, null, null,
           link?.url, link?.label,
-          true,
+          true, undefined, undefined, undefined, undefined, result.assistantAttachments,
         );
       }
       // 历史里只有干净的 user/assistant 文本 + 结构化字段，trace 与 tool 消息永远不进来；
@@ -407,10 +407,6 @@ export class ChatUseCase {
         ...(display ? { displayMarkdown: display } : {}),
         ...(result.assistantAttachments?.length ? { attachments: result.assistantAttachments } : {}),
       });
-      if (result.assistantAttachments?.length) {
-        const renderAttachments = (this.renderer as typeof this.renderer & { renderAttachments?: (attachments: ChatAttachment[]) => void }).renderAttachments;
-        renderAttachments?.call(this.renderer, result.assistantAttachments);
-      }
     } catch (error) {
       this.renderer.hideTyping();
       traceFailed = true;

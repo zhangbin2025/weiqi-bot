@@ -39,9 +39,10 @@ export interface IMessageRenderer {
     taskId?: string,
     timestamp?: number,
     variant?: 'chat',
-    displayMarkdown?: string
+    displayMarkdown?: string,
+    attachments?: ChatAttachment[]
   ): Promise<void>;
-  /** 将附件卡片追加到刚刚渲染的助手消息。 */
+  /** 将附件卡片追加到刚刚渲染的助手消息（兼容旧调用方）。 */
   renderAttachments?(attachments: ChatAttachment[]): void;
   /**
    * 清空所有消息

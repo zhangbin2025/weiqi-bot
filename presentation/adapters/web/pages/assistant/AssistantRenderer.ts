@@ -203,7 +203,11 @@ export class AssistantRenderer implements IMessageRenderer {
   }
 
   renderAttachments(attachments: ChatAttachment[]): void {
-    const bubble = this.lastRenderedMessage;
+    this.appendAttachments(this.lastRenderedMessage, attachments);
+  }
+
+  /** 附件直接绑定到所属消息节点，避免依赖可变的「最近一条消息」引用。 */
+  private appendAttachments(bubble: HTMLElement | null, attachments: ChatAttachment[]): void {
     if (!bubble || !bubble.classList.contains('assistant') || attachments.length === 0) return;
     bubble.querySelector('.msg-attachments')?.remove();
     const holder = document.createElement('div');
@@ -246,7 +250,8 @@ export class AssistantRenderer implements IMessageRenderer {
     taskId?: string,
     timestamp?: number,
     variant?: 'chat',
-    displayMarkdown?: string
+    displayMarkdown?: string,
+    attachments?: ChatAttachment[]
   ): Promise<void> {
     const chatContainer = document.getElementById('chatContainer');
     if (!chatContainer) return;
@@ -348,6 +353,9 @@ export class AssistantRenderer implements IMessageRenderer {
     // 也不被上面任何「针对模型 markdown 输出」的后处理触碰。
     if (!isUser && displayMarkdown) {
       await this.renderDisplayBlock(contentDiv, displayMarkdown);
+    }
+    if (!isUser && attachments?.length) {
+      this.appendAttachments(messageDiv, attachments);
     }
   }
   /**

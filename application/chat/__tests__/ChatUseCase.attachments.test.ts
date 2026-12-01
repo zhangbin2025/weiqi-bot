@@ -169,6 +169,9 @@ describe('ChatUseCase 输出文件附件交付', () => {
     await useCase.send('生成一份试卷');
 
     expect(h.store.at(-1)?.attachments).toEqual([file]);
-    expect((r.renderAttachments as ReturnType<typeof vi.fn>)).toHaveBeenCalledWith([file]);
+    const assistantRender = (r.renderMessage as ReturnType<typeof vi.fn>).mock.calls.at(-1)!;
+    expect(assistantRender[0]).toBe('试卷已生成。');
+    expect(assistantRender[11]).toEqual([file]);
+    expect((r.renderAttachments as ReturnType<typeof vi.fn>)).not.toHaveBeenCalled();
   });
 });
