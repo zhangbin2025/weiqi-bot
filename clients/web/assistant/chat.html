@@ -56,9 +56,12 @@
         .attach-mode { display: none; align-items: center; gap: 8px; padding: 6px 12px 0; font-size: 12px; color: #666; }
         .attach-mode select { font-size: 12px; padding: 2px 6px; }
         /* 历史恢复时的附件摘要：只显示文件名/类型，不打印 base64 */
-        .msg-attachments { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px; margin-top: 8px; }
+        .msg-attachments { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px; margin-top: 8px; width: max-content; max-width: 100%; }
+        .message.user .message-body { width: fit-content; max-width: 100%; align-self: flex-end; }
+        .message.user .message-content { width: 100%; }
+        .message.user .msg-attachments { width: 100%; }
         .msg-attachment-card {
-            min-width: 120px; max-width: min(220px, 100%); overflow: hidden;
+            width: 220px; min-width: 120px; max-width: 100%; overflow: hidden;
             border: 1px solid rgba(102,126,234,.25); border-radius: 9px;
             background: rgba(255,255,255,.78); color: #514d70;
         }
@@ -73,8 +76,8 @@
         .chat-image-lightbox-zoom { min-width: 44px; text-align: center; font-size: 12px; }
         .chat-image-lightbox-stage { display: flex; flex: 1; min-height: 0; width: 100%; align-items: center; justify-content: center; overflow: hidden; touch-action: none; }
         .chat-image-lightbox-image { display: block; max-width: min(100%, 1100px); max-height: calc(100vh - 90px); object-fit: contain; transform-origin: center; user-select: none; }
-        .msg-attachment-file { display: block; padding: 14px 12px; color: #514d70; text-decoration: none; font-size: 12px; overflow-wrap: anywhere; }
-        .msg-attachment-file:hover { background: #f4f3ff; }
+        .msg-attachment-file-name { padding: 9px 10px; color: #514d70; font-size: 12px; overflow-wrap: anywhere; }
+        .msg-attachment-pdf-preview { display: block; width: 100%; height: 210px; border: 0; border-top: 1px solid rgba(102,126,234,.18); background: #f5f5f8; }
         .msg-attachment-actions { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 5px 8px; font-size: 11px; }
         .msg-attachment-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
         .msg-attachment-download { flex: 0 0 auto; color: #5d62bd; text-decoration: none; }

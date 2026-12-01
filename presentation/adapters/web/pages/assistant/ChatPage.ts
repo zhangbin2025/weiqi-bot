@@ -924,12 +924,14 @@ export class ChatPage {
       if (messages[i]?.role === 'user' && messages[i]?.attachments?.length) { index = i; break; }
     }
     if (index < 0) return;
-    const resolved = (await this.history.resolveAttachmentsForModel([index]))[index];
-    const bubble = document.getElementById('chatContainer')?.querySelectorAll<HTMLElement>('.message.user');
-    const lastBubble = bubble?.item(bubble.length - 1);
-    if (lastBubble && resolved?.attachments?.length) {
-      this.renderMessageAttachments(lastBubble, resolved.attachments);
-    }
+    // 解析完整消息快照后按历史中的 user 序号定位 DOM，避免中间的提示/工具消息
+    // 以及异步渲染时序让附件挂到错误气泡；刷新历史时也走同一套映射。
+    const resolved = (await this.history.resolveAttachmentsForModel())[index];
+    if (!resolved?.attachments?.length) return;
+    const userOrdinal = messages.slice(0, index + 1).filter((message) => message.role === 'user').length - 1;
+    const userBubbles = document.getElementById('chatContainer')?.querySelectorAll<HTMLElement>('.message.user');
+    const targetBubble = userBubbles?.item(userOrdinal) ?? userBubbles?.item(userBubbles.length - 1);
+    if (targetBubble) this.renderMessageAttachments(targetBubble, resolved.attachments);
   }
 
   /** 图片/PDF 以可预览缩略图或文件卡片展示，并提供独立下载入口。 */
@@ -973,23 +975,29 @@ export class ChatPage {
         preview.append(image);
         preview.addEventListener('click', () => this.openImagePreview(previewUrl, attachment.label));
         card.append(preview);
-      } else {
-        const preview = document.createElement('a');
-        preview.className = 'msg-attachment-file';
-        preview.href = previewUrl ?? downloadUrl;
-        preview.target = '_blank';
-        preview.rel = 'noopener noreferrer';
-        preview.textContent = `📄 ${attachment.label}${attachment.kind === 'pdf-text' && !attachment.originalDataUri ? '（文字版）' : ''}`;
-        preview.title = `预览：${attachment.label}`;
-        card.append(preview);
+      } else if (attachment.kind !== 'image') {
+        const filename = document.createElement('div');
+        filename.className = 'msg-attachment-file-name';
+        filename.textContent = attachment.label;
+        card.append(filename);
+        if (previewUrl && previewUrl.startsWith('data:application/pdf')) {
+          const frame = document.createElement('iframe');
+          frame.className = 'msg-attachment-pdf-preview';
+          frame.src = previewUrl;
+          frame.title = `PDF 预览：${attachment.label}`;
+          frame.loading = 'lazy';
+          card.append(frame);
+        }
       }
 
       const actions = document.createElement('div');
       actions.className = 'msg-attachment-actions';
-      const name = document.createElement('span');
-      name.className = 'msg-attachment-name';
-      name.textContent = `${describeAttachment(attachment)} · ${attachment.kind === 'pdf-text' ? '提取文字已提交给模型' : '已提交给模型'}`;
-      actions.append(name);
+      if (attachment.kind === 'image') {
+        const name = document.createElement('span');
+        name.className = 'msg-attachment-name';
+        name.textContent = `${describeAttachment(attachment)} · 已提交给模型`;
+        actions.append(name);
+      }
       if (attachment.sourceUrl) {
         const source = document.createElement('a');
         source.className = 'msg-attachment-download';
@@ -1005,7 +1013,7 @@ export class ChatPage {
         download.className = 'msg-attachment-download';
         download.href = downloadUrl;
         download.download = downloadName;
-        download.textContent = '下载';
+        download.textContent = attachment.kind === 'pdf-text' && !attachment.originalDataUri ? '下载文字' : '下载';
         download.setAttribute('aria-label', `下载 ${downloadName}`);
         actions.append(download);
       }
@@ -1089,6 +1097,9 @@ export class ChatPage {
     zoomOut.addEventListener('click', () => changeZoom(zoom - 0.25));
     zoomIn.addEventListener('click', () => changeZoom(zoom + 0.25));
     resetZoom.addEventListener('click', () => changeZoom(1));
+    stage.addEventListener('click', (event) => {
+      if (event.target === stage) closePreview();
+    });
     stage.addEventListener('wheel', (event) => {
       event.preventDefault();
       changeZoom(zoom + (event.deltaY < 0 ? 0.2 : -0.2));
