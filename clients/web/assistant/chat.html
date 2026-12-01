@@ -56,10 +56,10 @@
         .attach-mode { display: none; align-items: center; gap: 8px; padding: 6px 12px 0; font-size: 12px; color: #666; }
         .attach-mode select { font-size: 12px; padding: 2px 6px; }
         /* 历史恢复时的附件摘要：只显示文件名/类型，不打印 base64 */
-        .msg-attachments { display: grid; align-items: start; gap: 8px; margin-top: 8px; width: fit-content; max-width: 100%; }
+        .msg-attachments { display: grid; align-items: start; gap: 8px; margin-top: 8px; width: 100%; max-width: 100%; box-sizing: border-box; }
         .message.user .message-body { width: fit-content; max-width: 100%; align-self: flex-end; }
         .message.user .message-content { width: 100%; }
-        .message.user .msg-attachments { width: fit-content; }
+        .message.user .msg-attachments { width: 100%; }
         .msg-attachment-card {
             width: 100%; min-width: 0; max-width: 100%; overflow: hidden;
             border: 1px solid rgba(102,126,234,.25); border-radius: 9px;

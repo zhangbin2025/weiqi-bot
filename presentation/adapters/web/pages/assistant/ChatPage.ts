@@ -939,8 +939,12 @@ export class ChatPage {
     bubble.querySelector('.msg-attachments')?.remove();
     const holder = document.createElement('div');
     holder.className = 'msg-attachments';
-    // 一行最多两张；按实际附件数决定列数，避免单张/双张时出现空白占位列。
-    holder.style.gridTemplateColumns = `repeat(${Math.min(entries.length, 2)}, minmax(0, 220px))`;
+    // 附件消息与普通消息使用同一可用宽度，避免图片卡片被固定 220px 限窄。
+    // 有附件时让消息 body 撑满消息内容区，附件网格随之等宽；最多两列。
+    const messageBody = bubble.querySelector<HTMLElement>('.message-body');
+    if (messageBody) messageBody.style.width = '100%';
+    holder.style.width = '100%';
+    holder.style.gridTemplateColumns = `repeat(${Math.min(entries.length, 2)}, minmax(0, 1fr))`;
     for (const entry of entries) {
       if (isChatAttachmentRef(entry)) {
         const fallback = document.createElement('span');
