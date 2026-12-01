@@ -505,12 +505,12 @@
             </div>
         </div>
 
-        <!-- PDF 处理模式：默认交给模型理解原文；仅在端点不支持 PDF 时切换为端侧抽文字 -->
+        <!-- OpenAI-compatible Chat Completions 端点不一定支持 file_data PDF；默认提取文字后以文本发送。 -->
         <div class="attach-mode" id="attachMode">
             <label for="pdfMode">PDF 读取方式</label>
             <select id="pdfMode">
-                <option value="native" selected>模型读取原文（推荐，保留表格版式；端点需支持 PDF）</option>
-                <option value="text">端侧抽文字（兼容模式，可能丢失表格布局）</option>
+                <option value="text" selected>提取文字后发送（推荐，兼容性最好）</option>
+                <option value="native">原生 PDF 文件（实验模式，需端点明确支持）</option>
             </select>
         </div>
         <div id="attachPreview"></div>
