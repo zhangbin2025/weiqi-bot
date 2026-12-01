@@ -218,6 +218,17 @@ describe('AssistantRenderer 实时过程日志（逐步输出）', () => {
     expect(document.querySelectorAll('.plugin-trace__step--fail')).toHaveLength(1);
   });
 
+  it('执行中步骤可原位更新为完成结果，不增加步骤计数', () => {
+    renderer.beginPluginTrace();
+    renderer.appendPluginTraceStep(step({ detail: 'kv_write：正在执行…', phase: 'observe', status: 'running' }));
+    expect(document.querySelector('.plugin-trace__flag')?.textContent).toBe('…');
+    renderer.updateLastPluginTraceStep(step({ detail: 'kv_write：写入完成', phase: 'observe' }));
+    expect(document.querySelectorAll('.plugin-trace__step')).toHaveLength(1);
+    expect(document.querySelector('.plugin-trace__detail')?.textContent).toBe('kv_write：写入完成');
+    expect(document.querySelector('.plugin-trace__flag')?.textContent).toBe('✓');
+    expect(document.querySelector('.plugin-trace__summary')?.textContent).toContain('1 步');
+  });
+
   it('实时追加的代码步骤也带完整源码与复制按钮', () => {
     renderer.beginPluginTrace();
     renderer.appendPluginTraceStep(step({ phase: 'llm', code: 'function rank(p){return p}' }));

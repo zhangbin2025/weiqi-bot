@@ -261,6 +261,13 @@ export async function runToolLoop(
 
     let allContinuation = true;
     for (const call of calls) {
+      // 先把执行中状态推给 UI；它是临时展示事件，不写入最终 trace / 模型上下文。
+      try {
+        req.onTrace?.({
+          source, attempt: decisionNo, phase: 'observe', ok: true,
+          detail: `${call.name}：正在执行…`, status: 'running',
+        });
+      } catch { /* 纯展示，不能影响工具执行 */ }
       const outcome = await runOneTool(call, deps);
       push(decisionNo, 'observe', outcome.ok, `${call.name}：${outcome.detail}`, outcome.code);
       if (outcome.actionLink) actionLink = outcome.actionLink;

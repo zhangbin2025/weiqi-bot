@@ -317,7 +317,13 @@ export class ChatUseCase {
           if (step.phase !== 'observe' && !started) return;
           if (!ensureStarted()) return;
           try {
-            this.renderer.appendPluginTraceStep!(step);
+            if (step.status === 'running') {
+              this.renderer.appendPluginTraceStep!(step);
+            } else if (step.phase === 'observe' && this.renderer.updateLastPluginTraceStep) {
+              this.renderer.updateLastPluginTraceStep(step);
+            } else {
+              this.renderer.appendPluginTraceStep!(step);
+            }
             if (!step.ok) traceFailed = true;
           } catch { /* ignore */ }
         }

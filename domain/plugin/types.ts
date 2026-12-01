@@ -266,6 +266,8 @@ export interface PluginTraceStep {
   ok: boolean;
   detail: string;
   code?: string;
+  /** 实时工具步骤状态；running 仅用于 UI 占位，不进入最终 trace。 */
+  status?: 'running' | 'complete';
 }
 
 export type PluginTraceSink = (step: PluginTraceStep) => void;

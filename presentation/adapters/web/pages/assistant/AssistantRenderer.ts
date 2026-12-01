@@ -945,7 +945,7 @@ export class AssistantRenderer implements IMessageRenderer {
   /** 生成一行步骤 DOM（实时与全量两种模式共用） */
   private buildTraceStepRow(step: PluginTraceStep): HTMLElement {
     const row = document.createElement('div');
-    row.className = `plugin-trace__step${step.ok ? '' : ' plugin-trace__step--fail'}`;
+    row.className = `plugin-trace__step${step.ok ? '' : ' plugin-trace__step--fail'}${step.status === 'running' ? ' plugin-trace__step--running' : ''}`;
 
     const head = document.createElement('div');
     head.className = 'plugin-trace__head';
@@ -956,7 +956,7 @@ export class AssistantRenderer implements IMessageRenderer {
     tag.textContent = `[${sourceLabel} · 第 ${step.attempt} 轮 · ${step.phase}]`;
     const flag = document.createElement('span');
     flag.className = 'plugin-trace__flag';
-    flag.textContent = step.ok ? '✓' : '✗';
+    flag.textContent = step.status === 'running' ? '…' : (step.ok ? '✓' : '✗');
     head.appendChild(tag);
     head.appendChild(flag);
     row.appendChild(head);
@@ -1055,6 +1055,21 @@ export class AssistantRenderer implements IMessageRenderer {
     if (!step.ok) view.failed++;
     this.setTraceSummary(view, true);
     // 只在用户没有手动折叠时自动滚动，避免打断查看历史步骤
+    const details = view.wrapper.querySelector('details');
+    if (details?.open) row.scrollIntoView({ behavior: 'smooth', block: 'end' });
+  }
+
+  /** 将最后一条执行中步骤替换为最终结果，不额外增加步骤计数。 */
+  updateLastPluginTraceStep(step: PluginTraceStep): void {
+    const view = this.pluginTraceView;
+    const previous = view?.list.lastElementChild as HTMLElement | null | undefined;
+    if (!view || !previous || !view.wrapper.isConnected) return;
+    if (previous.classList.contains('plugin-trace__step--fail')) view.failed--;
+    const row = this.buildTraceStepRow({ ...step, status: 'complete' });
+    previous.replaceWith(row);
+    this.bindCopyButtons(row);
+    if (!step.ok) view.failed++;
+    this.setTraceSummary(view, true);
     const details = view.wrapper.querySelector('details');
     if (details?.open) row.scrollIntoView({ behavior: 'smooth', block: 'end' });
   }

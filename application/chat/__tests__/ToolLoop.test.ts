@@ -46,6 +46,35 @@ const echoKit = (overrides: Partial<ToolKit> = {}): ToolKit => ({
   ...overrides,
 });
 
+describe('runToolLoop 实时工具进度', () => {
+  it('工具开始时立即发 running 事件，结束后发完成事件，决策计数仍按整轮计算', async () => {
+    const events: Array<{ detail: string; status?: string }> = [];
+    let release!: () => void;
+    const pending = new Promise<void>((resolve) => { release = resolve; });
+    const kit = echoKit({ executors: { echo: async () => {
+      await pending;
+      return { observation: '写入完成', ok: true, detail: '写入完成' };
+    } } });
+    const gw = gatewayWith([
+      { text: '', truncated: false, toolCalls: [
+        { id: 'a', name: 'echo', arguments: '{}' },
+        { id: 'b', name: 'echo', arguments: '{}' },
+      ] },
+      { text: '完成', truncated: false },
+    ]);
+    const running = runToolLoop({ gateway: gw, ...kit, source: 'plugin' }, {
+      messages: baseMessages(),
+      onTrace: (step) => events.push({ detail: step.detail, status: step.status }),
+    });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(events.find((event) => event.status === 'running')?.detail).toContain('正在执行');
+    release();
+    const result = await running;
+    expect(result.turns).toBe(2);
+    expect(events.filter((event) => event.detail.includes('写入完成'))).toHaveLength(2);
+  });
+});
+
 describe('runToolLoop 基本循环', () => {
   it('无 tool_calls：一次决策直接收敛', async () => {
     const gw = gatewayWith([{ text: '你好', truncated: false }]);

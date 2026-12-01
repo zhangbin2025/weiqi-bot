@@ -80,6 +80,8 @@ export interface IMessageRenderer {
   beginPluginTrace?(title?: string): boolean;
   /** 实时追加一步（步骤产生时立刻调用），逐步出现在折叠块里 */
   appendPluginTraceStep?(step: PluginTraceStep): void;
+  /** 更新当前最后一条实时步骤（用于将执行中状态替换为执行结果）。 */
+  updateLastPluginTraceStep?(step: PluginTraceStep): void;
   /** 收尾：更新标题为最终状态、停止进行中动画 */
   finishPluginTrace?(ok: boolean): void;
 }
