@@ -68,6 +68,23 @@ describe('ChatPage 附件按钮早期绑定', () => {
     expect(preview.style.display).toBe('flex');
   });
 
+  it('附件下载点击时交给文件导出器，而不是让 GeckoView 处理 data/blob 下载', async () => {
+    const { doc, page } = harness();
+    const blob = new Blob(['generated attachment'], { type: 'text/plain' });
+    const exportBlob = vi.fn().mockResolvedValue({ success: true, path: 'result.txt' });
+    page['exporter'] = { exportBlob } as unknown as ChatPage['exporter'];
+    const bubble = doc.createElement('div');
+    bubble.innerHTML = '<div class="message-body"></div>';
+    (page['renderMessageAttachments'] as (bubble: HTMLElement, entries: unknown[]) => void).call(page, bubble, [
+      { kind: 'file', blob, mimeType: 'text/plain', label: 'result.txt' },
+    ]);
+    const link = bubble.querySelector<HTMLAnchorElement>('.msg-attachment-download')!;
+    const click = new MouseEvent('click', { bubbles: true, cancelable: true });
+    link.dispatchEvent(click);
+    expect(click.defaultPrevented).toBe(true);
+    await vi.waitFor(() => expect(exportBlob).toHaveBeenCalledWith(blob, 'result.txt'));
+  });
+
   it('识别 CSV / TSV 表格粘贴，不把普通多行文本误判为表格', () => {
     expect(detectPastedTableFormat('台次,黑方,白方\n1,张三,李四')).toBe('csv');
     expect(detectPastedTableFormat('台次\t黑方\t白方\n1\t张三\t李四')).toBe('tsv');

@@ -1055,9 +1055,14 @@ export class ChatPage {
             : attachment.kind === 'text-file'
               ? URL.createObjectURL(new Blob([attachment.text], { type: attachment.mimeType }))
               : attachment.originalDataUri;
-      const downloadUrl = previewUrl ?? (attachment.kind === 'pdf-text'
-        ? URL.createObjectURL(new Blob([attachment.text], { type: 'text/plain;charset=utf-8' }))
-        : '');
+      const downloadBlob = attachment.kind === 'file'
+        ? attachment.blob
+        : attachment.kind === 'text-file'
+          ? new Blob([attachment.text], { type: attachment.mimeType })
+          : attachment.kind === 'pdf-text' && !attachment.originalDataUri
+            ? new Blob([attachment.text], { type: 'text/plain;charset=utf-8' })
+            : undefined;
+      const downloadUrl = previewUrl ?? (downloadBlob ? URL.createObjectURL(downloadBlob) : '');
       const downloadName = attachment.kind === 'pdf-text' && !attachment.originalDataUri
         ? `${attachment.label.replace(/\.pdf$/i, '')}.txt`
         : attachment.label;
@@ -1109,6 +1114,12 @@ export class ChatPage {
         download.download = downloadName;
         download.textContent = attachment.kind === 'pdf-text' && !attachment.originalDataUri ? '下载文字' : '下载';
         download.setAttribute('aria-label', `下载 ${downloadName}`);
+        // App 内必须走与「导出会话」相同的 file:save → SAF 桥接。
+        // GeckoView 的通用外部下载回调无法用 DownloadManager 保存 data: URI。
+        download.addEventListener('click', (event) => {
+          event.preventDefault();
+          void this.downloadAttachment(downloadUrl, downloadBlob, downloadName);
+        });
         actions.append(download);
       }
       card.append(actions);
@@ -1117,6 +1128,26 @@ export class ChatPage {
     if (holder.childElementCount) {
       const body = bubble.querySelector('.message-body') ?? bubble;
       body.append(holder);
+    }
+  }
+
+  /** 附件下载统一交给文件导出器：Web 使用浏览器下载，Android App 使用原生 SAF 保存。 */
+  private async downloadAttachment(url: string, blob: Blob | undefined, filename: string): Promise<void> {
+    try {
+      // 已有 Blob（生成文件/文本附件）直接传递，避免经 object URL 再复制一次。
+      // data: URL（图片/PDF）和历史 blob: URL 则由 Fetch API 解码为 Blob。
+      const data = blob ?? await (async () => {
+        const response = await fetch(url);
+        if (!response.ok) throw new Error(`读取附件失败（HTTP ${response.status}）`);
+        return response.blob();
+      })();
+      const result = await this.exporter.exportBlob(data, filename);
+      if (!result.success) {
+        await this.renderer.renderMessage(`附件下载失败：${result.error ?? '未知错误'}`, false, null, null, undefined, undefined, false);
+      }
+    } catch (error) {
+      const message = error instanceof Error ? error.message : '未知错误';
+      await this.renderer.renderMessage(`附件下载失败：${message}`, false, null, null, undefined, undefined, false);
     }
   }
 

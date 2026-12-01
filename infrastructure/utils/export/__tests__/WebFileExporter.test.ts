@@ -3,7 +3,8 @@
  * @vitest-environment happy-dom
  */
 
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+
 import { WebFileExporter } from '../WebFileExporter';
 
 describe('WebFileExporter', () => {
@@ -11,6 +12,11 @@ describe('WebFileExporter', () => {
 
   beforeEach(() => {
     exporter = new WebFileExporter();
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
   });
 
   describe('exportText', () => {
@@ -45,6 +51,28 @@ describe('WebFileExporter', () => {
       const result = await exporter.exportBlob(buffer, 'test.bin');
 
       expect(result.success).toBe(true);
+    });
+  });
+
+  describe('App 文件桥接', () => {
+    it('WeiqiApp 环境通过 file:save 桥接保存 Blob，并保留文件名和 MIME 类型', async () => {
+      vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 WeiqiApp');
+      const promptMock = vi.fn().mockReturnValue(JSON.stringify({ path: 'Downloads/image.png' }));
+      vi.stubGlobal('prompt', promptMock);
+
+      const blob = new Blob(['png-data'], { type: 'image/png' });
+      const result = await exporter.exportBlob(blob, 'image.png');
+
+      expect(result).toEqual({ success: true, path: 'Downloads/image.png' });
+      expect(promptMock).toHaveBeenCalledTimes(1);
+      const request = String(promptMock.mock.calls[0]?.[0]);
+      expect(request.startsWith('file:save:')).toBe(true);
+      const payload = JSON.parse(request.slice('file:save:'.length)) as {
+        filename: string; content: string; mimeType: string;
+      };
+      expect(payload.filename).toBe('image.png');
+      expect(payload.mimeType).toBe('image/png');
+      expect(payload.content).toBe(btoa('png-data'));
     });
   });
 
