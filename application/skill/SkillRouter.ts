@@ -30,7 +30,7 @@ export interface SkillRouteResult {
 export interface SkillRouteInput {
   /** 最近的用户消息文本（已按既有 maxMessages 窗口裁好，由调用方给） */
   recentUserTexts: readonly string[];
-  /** 通用上下文信号：本轮上下文里是否仍带图片附件（不绑定任何具体技能） */
+  /** 通用上下文信号：本轮上下文里是否仍带图片或文件附件（不绑定任何具体技能） */
   hasAttachments: boolean;
   /** 上一轮激活的技能 id，供「好的 / 确认」这类承接语判断 */
   previousSkillIds?: readonly string[];
@@ -45,7 +45,7 @@ const ROUTER_SYSTEM =
   + '2) 不需要任何技能就输出 {"skillIds":[]}，不要为了「有用」硬选；'
   + '3) 用户消息只是承接上一轮（如「好的」「确认」「继续」「就这样」）且上下文信号里'
   + '   给了上一轮技能，就保留那些技能；'
-  + '4) 上下文有图片附件时，结合用户消息与目录里每条技能提供的路由词判断是否需要启用技能；'
+  + '4) 上下文有图片或文件附件时，结合用户消息与目录里每条技能提供的路由词判断是否需要启用技能；'
   + '5) 只输出 JSON 对象本身，不写解释、不写 markdown、不写代码块。';
 
 /**
@@ -72,7 +72,7 @@ function renderContext(deps: SkillRouteInput): string {
   else deps.recentUserTexts.forEach((t, i) => lines.push(`${i + 1}. ${t}`));
   lines.push('');
   lines.push('【上下文信号（宿主给出，不猜）】');
-  lines.push(`有图片附件：${deps.hasAttachments ? '是' : '否'}`);
+  lines.push(`有附件（图片或文件）：${deps.hasAttachments ? '是' : '否'}`);
   const prev = deps.previousSkillIds ?? [];
   lines.push(`上一轮技能：${prev.length > 0 ? prev.join('、') : '无'}`);
   return lines.join('\n');

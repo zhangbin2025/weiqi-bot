@@ -146,8 +146,8 @@ async function prepareLocalFiles(
   return { attachments, notes };
 }
 
-/** 上下文里是否还带着图片 / 原生 PDF 附件（重放的历史附件也算） */
-function hasImagePart(messages: readonly ModelMessage[]): boolean {
+/** 上下文里是否还带着图片 / PDF 附件（重放的历史附件也算） */
+function hasAttachmentPart(messages: readonly ModelMessage[]): boolean {
   return messages.some((m) => {
     const c = m.content;
     return Array.isArray(c) && c.some((p) => p.type === 'image' || p.type === 'file');
@@ -569,10 +569,10 @@ export class ChatUseCase {
     } catch {
       recipes = [];
     }
-    // 图片导入是「预览 → 用户确认 → 写库」两阶段：确认那一轮没有新附件，
-    // 但历史里的图片附件仍随上下文重放。用它保持导入技能挂载，直到图片滑出
+    // 附件导入是「预览 → 用户确认 → 写库」两阶段：确认那一轮没有新附件，
+    // 但历史里的图片 / PDF 附件仍随上下文重放。用它保持导入技能挂载，直到附件滑出
     // 20 条消息窗口（沿用既有 maxMessages，不另设过期时间/阈值）。
-    const contextHasImage = hasNewParts || hasImagePart(messages);
+    const contextHasAttachment = hasNewParts || hasAttachmentPart(messages);
     // LLM 技能路由：目录只用 id / name / summary；输入是最近的用户消息（沿用
     // 既有 maxMessages 窗口）+ 宿主给出的结构化上下文信号。失败 → 空激活，
     // 不回落关键词、不重试、不打断对话。
@@ -584,7 +584,7 @@ export class ChatUseCase {
         : m.content.filter((p) => p.type === 'text').map((p) => p.text).join('\n')));
     const routeInput = {
       recentUserTexts,
-      hasAttachments: contextHasImage,
+      hasAttachments: contextHasAttachment,
       previousSkillIds: this.previousSkillIds,
     };
     let routedIds: string[] = [];
@@ -601,7 +601,7 @@ export class ChatUseCase {
     // 激活前硬检查：只认路由 id + 原语全部存在（见 SkillSelector）。
     const active = this.skills
       ? selectSkills(
-        routedIds, contextHasImage, recipes, this.skills.primitives,
+        routedIds, contextHasAttachment, recipes, this.skills.primitives,
       )
       : [];
     // 下一轮的承接语靠这个信号续上；本轮没激活就清空，避免技能粘连。

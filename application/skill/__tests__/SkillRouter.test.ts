@@ -144,7 +144,7 @@ describe('routeSkills', () => {
     // 执行说明仍在配方里（散文命中后注入），但目录里不靠它触发
     expect(userText).not.toContain('某项不该进目录的内部细节');
     // 规则 4 只讲结构，不枚举具体能力词
-    expect(systemText).toContain('上下文有图片附件时');
+    expect(systemText).toContain('上下文有图片或文件附件时');
     for (const word of ['图片 / 拍照', '棋谱识别', '拍照', '摆子', '记谱']) {
       expect(systemText).not.toContain(word);
     }
@@ -162,7 +162,7 @@ describe('routeSkills', () => {
     });
     const userText = (execute.mock.calls[0]![0] as ModelRequest).messages
       .find((m) => m.role === 'user')!.content as string;
-    expect(userText).toContain('有图片附件：是');
+    expect(userText).toContain('有附件（图片或文件）：是');
     expect(userText).toContain('上一轮技能：user.demo');
   });
 

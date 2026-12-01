@@ -505,12 +505,12 @@
             </div>
         </div>
 
-        <!-- PDF 处理模式：默认端侧抽文字；要看版式/扫描件时选「送模型原文」 -->
+        <!-- PDF 处理模式：默认交给模型理解原文；仅在端点不支持 PDF 时切换为端侧抽文字 -->
         <div class="attach-mode" id="attachMode">
             <label for="pdfMode">PDF 读取方式</label>
             <select id="pdfMode">
-                <option value="text">端侧抽文字（默认，适用于有文字层的 PDF）</option>
-                <option value="native">送模型原文（扫描件 / 需要看版式，端点需支持原生 PDF）</option>
+                <option value="native" selected>模型读取原文（推荐，保留表格版式；端点需支持 PDF）</option>
+                <option value="text">端侧抽文字（兼容模式，可能丢失表格布局）</option>
             </select>
         </div>
         <div id="attachPreview"></div>
