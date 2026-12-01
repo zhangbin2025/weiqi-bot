@@ -268,6 +268,9 @@ export async function runToolLoop(
           detail: `${call.name}：正在执行…`, status: 'running',
         });
       } catch { /* 纯展示，不能影响工具执行 */ }
+      // 让出当前微任务链，给浏览器一次绘制机会。否则多个快速完成的 async
+      // 工具会在同一轮微任务检查点内连续执行，DOM 虽已更新却要等整轮结束才绘制。
+      await new Promise<void>((resolve) => setTimeout(resolve, 0));
       const outcome = await runOneTool(call, deps);
       push(decisionNo, 'observe', outcome.ok, `${call.name}：${outcome.detail}`, outcome.code);
       if (outcome.actionLink) actionLink = outcome.actionLink;
