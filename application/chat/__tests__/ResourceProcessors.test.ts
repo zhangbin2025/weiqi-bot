@@ -60,10 +60,14 @@ describe('processPdf', () => {
     const lib = (globalThis as unknown as { pdfjsLib: { GlobalWorkerOptions: { workerSrc: string } } }).pdfjsLib;
     expect(lib.GlobalWorkerOptions.workerSrc).toContain('pdf.worker.min.js');
     expect(r.observation).toContain('https://example.com/doc.pdf');
-    expect(r.observation).toContain('[第 1 页]');
-    expect(r.observation).toContain('黑1 星位');
-    expect(r.observation).toContain('[第 2 页]');
-    expect(r.parts).toBeUndefined(); // 文本观察不追加多模态 user 消息
+    expect(r.observation).toContain('完整文字已作为独立文本内容');
+    expect(r.observation).not.toContain('黑1 星位'); // 长正文不塞入受限的 tool observation
+    expect(r.parts?.[0]?.type).toBe('text');
+    if (r.parts?.[0]?.type === 'text') {
+      expect(r.parts[0].text).toContain('[第 1 页]');
+      expect(r.parts[0].text).toContain('黑1 星位');
+      expect(r.parts[0].text).toContain('[第 2 页]');
+    }
     expect(r.attachment?.kind).toBe('pdf-text');
     if (r.attachment?.kind === 'pdf-text') {
       expect(r.attachment.text).toContain('白2 小目');

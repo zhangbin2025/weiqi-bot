@@ -75,9 +75,13 @@ export async function processPdf(
         detail: `${resource.label} → 无文字层（${extracted.pages} 页）`,
       };
     }
-    const prefix = `已端侧提取 PDF《${resource.label}》${source} 的文字（共 ${extracted.pages} 页）：\n\n`;
+    const prefix = `已端侧提取 PDF《${resource.label}》${source} 的文字（共 ${extracted.pages} 页，${extracted.text.length} 字符），完整文字已作为独立文本内容附在后续消息中，请阅读全部内容，不要只依据本条摘要分析。`;
     return {
-      observation: prefix + extracted.text,
+      // 观察只承载状态摘要，避免被 ToolLoop 的单条观察预算截断；PDF 全文走独立
+      // user text part，与图片 / 原生 PDF 的多模态附件通道一致，不受 8000 字符观察预算影响。
+      observation: prefix,
+      parts: [{ type: 'text', text: `[PDF《${resource.label}》完整文字内容，共 ${extracted.pages} 页]
+${extracted.text}${source ? `\n来源：${resource.sourceUrl}` : ''}` }],
       ok: true,
       detail: `${resource.label} → 文字 ${extracted.text.length} 字符 / ${extracted.pages} 页`,
       attachment: {

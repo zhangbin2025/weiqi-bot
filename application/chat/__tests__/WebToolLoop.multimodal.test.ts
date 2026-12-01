@@ -96,7 +96,7 @@ describe('WebToolLoop 多模态观察', () => {
     expect(r.attachments[0]!.kind).toBe('pdf-native');
   });
 
-  it('PDF 端侧抽文字只走文本观察，不追加多模态消息（复用文本链路）', async () => {
+  it('PDF 端侧抽文字全文作为独立 user text part 传递，不受观察 8000 字符限制', async () => {
     (globalThis as unknown as { pdfjsLib?: unknown }).pdfjsLib = {
       GlobalWorkerOptions: { workerSrc: '' },
       getDocument: () => ({
@@ -122,9 +122,11 @@ describe('WebToolLoop 多模态观察', () => {
       { messages: base() },
     );
     const second = gw.calls[1] as { messages: Array<{ role: string; content: unknown }> };
-    // 只有 assistant + tool 两条，没有额外 user 消息
-    expect(second.messages.slice(-2).map((m) => m.role)).toEqual(['assistant', 'tool']);
-    expect(String(second.messages.at(-1)!.content)).toContain('黑1 星位');
+    expect(second.messages.slice(-3).map((m) => m.role)).toEqual(['assistant', 'tool', 'user']);
+    expect(String(second.messages.at(-2)!.content)).not.toContain('黑1 星位');
+    const fullText = second.messages.at(-1)!.content as Array<{ type: string; text?: string }>;
+    expect(fullText[0]!.type).toBe('text');
+    expect(fullText[1]!.text).toContain('黑1 星位');
     expect(r.attachments[0]!.kind).toBe('pdf-text');
   });
 
