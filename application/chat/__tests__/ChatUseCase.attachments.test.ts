@@ -108,15 +108,44 @@ describe('ChatUseCase 本地附件', () => {
     expect(parts.filter((part) => part.type === 'image')).toHaveLength(1);
   });
 
+  it('只有 CSV 附件而没有输入指令时，默认请求赛事导入草稿', async () => {
+    const h = history();
+    const gw = gateway([{ text: '已识别' }]);
+    const bytes = new TextEncoder().encode('台次,黑方,白方\n1,张三,李四');
+    const csv = { name: '对阵表.csv', type: 'text/csv', arrayBuffer: async () => bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) };
+    await make(gw, h, renderer()).send('', { files: [csv] });
+    expect(h.store[0]!.content).toContain('导入我附加的赛事对阵表');
+  });
+
   it('不支持的文件类型给可见提示，不编造内容、不阻断其它附件', async () => {
     const h = history();
     const gw = gateway([{ text: 'ok' }]);
     const r = renderer();
-    const bad = { name: 'x.txt', type: 'text/plain', arrayBuffer: async () => new ArrayBuffer(3) };
+    const bad = { name: 'x.bin', type: 'application/octet-stream', arrayBuffer: async () => new ArrayBuffer(3) };
     await make(gw, h, r).send('看看', { files: [bad, localPng()] });
     const bubble = (r.renderMessage as ReturnType<typeof vi.fn>).mock.calls[0]![0] as string;
     expect(bubble).toContain('不支持的文件类型');
     expect(h.store[0]!.attachments).toHaveLength(1); // 只有图片落历史
+  });
+
+  it('CSV 作为独立文本附件完整进入模型上下文，聊天历史只保存简短指令', async () => {
+    const h = history();
+    const gw = gateway([{ text: '已识别对阵表' }]);
+    const csvText = '台次,黑方,白方,黑方积分,白方积分\n1,张三,李四,2,1\n2,王五,赵六,1,2';
+    const bytes = new TextEncoder().encode(csvText);
+    const csv = {
+      name: '第一轮对阵.csv', type: 'text/csv',
+      arrayBuffer: async () => bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength),
+    };
+
+    await make(gw, h, renderer()).send('导入这份赛事对阵表', { files: [csv] });
+
+    const userMessage = gw.calls[0]!.at(-1)!;
+    expect(Array.isArray(userMessage.content)).toBe(true);
+    const parts = userMessage.content as Array<{ type: string; text?: string }>;
+    expect(parts.some((part) => part.type === 'text' && part.text?.includes(csvText))).toBe(true);
+    expect(h.store[0]!.content).toBe('导入这份赛事对阵表');
+    expect(h.store[0]!.attachments?.[0]).toMatchObject({ kind: 'text-file', label: '第一轮对阵.csv', text: csvText });
   });
 
   it('纯附件无文字时补明确问题，不对着图片猜意图', async () => {

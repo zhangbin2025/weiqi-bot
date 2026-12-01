@@ -126,6 +126,22 @@ async function prepareLocalFiles(
   const notes: string[] = [];
   for (const file of files) {
     try {
+      // CSV/TSV/TXT 是文本附件：保留完整 UTF-8 正文，直接作为独立 text part 交给模型，
+      // 不经过图片/PDF sniff，也不把正文塞进聊天消息 content。
+      const lowerName = file.name.toLowerCase();
+      const isTextFile = /\.(?:txt|csv|tsv)$/.test(lowerName)
+        || ['text/plain', 'text/csv', 'text/tab-separated-values'].includes(file.type.split(';')[0]!.toLowerCase());
+      if (isTextFile) {
+        const bytes = new Uint8Array(await file.arrayBuffer());
+        const text = new TextDecoder('utf-8').decode(bytes);
+        attachments.push({
+          kind: 'text-file',
+          mimeType: file.type || (lowerName.endsWith('.csv') ? 'text/csv' : lowerName.endsWith('.tsv') ? 'text/tab-separated-values' : 'text/plain'),
+          text,
+          label: file.name || '文本文件.txt',
+        });
+        continue;
+      }
       const resource = await resourceFromFile(file);
       // 种类在统一输入里一次判定，不拿规范化后的 MIME 二次猜
       if (resource.kind === 'pdf') {
@@ -237,8 +253,11 @@ export class ChatUseCase {
 
     // 纯附件没有文字时补一句明确问题：不让模型对着图片猜用户要什么。
     const hasFiles = Boolean(options?.files?.length);
+    const hasTournamentTable = options?.files?.some((file) => /\.(?:csv|tsv)$/i.test(file.name));
     const userText = (!text.trim() && hasFiles)
-      ? '请阅读我附加的文件并说明其内容。'
+      ? (hasTournamentTable
+        ? '请识别并导入我附加的赛事对阵表，整理成赛事导入草稿。'
+        : '请阅读我附加的文件并说明其内容。')
       : text;
 
     // 角色在发送这一刻确定，整条消息只走这一条路径。

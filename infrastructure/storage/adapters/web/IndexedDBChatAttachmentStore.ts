@@ -39,6 +39,9 @@ export class IndexedDBChatAttachmentStore implements IChatAttachmentStore {
         for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
         originalFile = new Blob([bytes], { type: 'application/pdf' });
       }
+    } else if (attachment.kind === 'text-file') {
+      mimeType = attachment.mimeType;
+      blob = new Blob([attachment.text], { type: mimeType });
     } else if (attachment.kind === 'file') {
       mimeType = attachment.mimeType;
       blob = attachment.blob;
@@ -88,6 +91,7 @@ export class IndexedDBChatAttachmentStore implements IChatAttachmentStore {
         ...(originalDataUri ? { originalDataUri } : {}),
       };
     }
+    if (ref.kind === 'text-file') return { kind: 'text-file', mimeType: ref.mimeType || blob.type || 'text/plain;charset=utf-8', text: await blob.text(), label: ref.label, ...(ref.sourceUrl ? { sourceUrl: ref.sourceUrl } : {}) };
     if (ref.kind === 'file') return { kind: 'file', mimeType: ref.mimeType || blob.type || 'application/octet-stream', blob, label: ref.label, ...(ref.outputTaskId ? { outputTaskId: ref.outputTaskId } : {}) };
     const bytes = new Uint8Array(await blob.arrayBuffer());
     let binary = '';

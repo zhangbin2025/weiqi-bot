@@ -31,6 +31,16 @@ describe('ChatAttachmentStore', () => {
     await store.delete(ref);
   });
 
+  it('CSV 文本附件独立保存，历史恢复后保留完整正文与 MIME', async () => {
+    const store = new IndexedDBChatAttachmentStore(`chat-attachment-csv-test-${Date.now()}`);
+    const text = '台次,黑方,白方\n1,张三,李四';
+    const ref = await store.save({ kind: 'text-file', mimeType: 'text/csv;charset=utf-8', text, label: '第一轮.csv' });
+    expect(ref).toMatchObject({ kind: 'text-file', label: '第一轮.csv', mimeType: 'text/csv;charset=utf-8' });
+    expect(ref).not.toHaveProperty('text');
+    expect(await store.load(ref)).toEqual({ kind: 'text-file', mimeType: 'text/csv;charset=utf-8', text, label: '第一轮.csv' });
+    await store.delete(ref);
+  });
+
   it('PDF 提取文本与原始 PDF 分开保存，历史可预览/下载原文件', async () => {
     const store = new IndexedDBChatAttachmentStore(`chat-attachment-text-test-${Date.now()}`);
     const text = '这是 PDF 的完整提取文本';

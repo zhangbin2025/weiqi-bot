@@ -152,6 +152,41 @@ export function skillCategory(id: string, explicit?: string): ExtensionCategory 
   return SKILL_NS_CATEGORY[ns] ?? '未分类';
 }
 
+/** 普通长文本的自动附件阈值；表格粘贴不受此阈值限制。 */
+export const LARGE_INPUT_TEXT_THRESHOLD = 1_000;
+
+export type PastedTableFormat = 'csv' | 'tsv';
+
+/**
+ * 识别剪贴板中的规则表格：列数一致且至少两列，并要求表头含常见字段名，
+ * 或至少三行数据。CSV 引号内的逗号不计作分隔符。
+ */
+export function detectPastedTableFormat(value: string): PastedTableFormat | null {
+  const lines = value.replace(/^\uFEFF/, '').split(/\r?\n/).filter((line) => line.trim().length > 0);
+  if (lines.length < 2) return null;
+  const headerPattern = /姓名|棋手|黑方|白方|执黑|执白|黑棋|白棋|对手|对阵|台次|桌号|轮次|组别|积分|大分|排名|编号|棋号|player|black|white|round|board|table|score|name/i;
+  const hasHeader = headerPattern.test(lines[0]!);
+  const countFields = (line: string, delimiter: string): number => {
+    let count = 1;
+    let quoted = false;
+    for (let i = 0; i < line.length; i++) {
+      const char = line[i]!;
+      if (char === '"') {
+        if (quoted && line[i + 1] === '"') i++;
+        else quoted = !quoted;
+      } else if (char === delimiter && !quoted) count++;
+    }
+    return count;
+  };
+  for (const [delimiter, format] of [[ '\t', 'tsv' ], [ ',', 'csv' ]] as const) {
+    const counts = lines.map((line) => countFields(line, delimiter));
+    if (counts[0]! >= 2 && counts.every((count) => count === counts[0]) && (hasHeader || lines.length >= 3)) {
+      return format;
+    }
+  }
+  return null;
+}
+
 /** 与功能助手 'chat-session' 隔离，导出/清空天然只覆盖对话页会话 */
 const CHAT_CATEGORY = 'chat-conversation';
 const LAST_SESSION_KEY = 'chat:lastSessionId';
@@ -558,7 +593,8 @@ export class ChatPage {
         void this.handleSend();
       }
     });
-    input?.addEventListener('input', () => this.autoResize(input));
+    input?.addEventListener('input', () => this.handleInput(input));
+    input?.addEventListener('paste', (event) => this.handlePaste(event as ClipboardEvent, input));
     sendBtn?.addEventListener('click', () => void this.handleSend());
 
     // 菜单七项 + 遮罩关闭
@@ -617,6 +653,34 @@ export class ChatPage {
     }
   }
 
+  /** 大段粘贴内容直接转附件；CSV/TSV 表格无论长度都转为表格附件。 */
+  private handlePaste(event: ClipboardEvent, input: HTMLTextAreaElement): void {
+    const pasted = event.clipboardData?.getData('text/plain');
+    if (!pasted) return;
+    const tableFormat = detectPastedTableFormat(pasted);
+    if (!tableFormat && Array.from(pasted).length <= LARGE_INPUT_TEXT_THRESHOLD) return;
+    event.preventDefault();
+    const extension = tableFormat ?? 'txt';
+    const mimeType = tableFormat === 'csv' ? 'text/csv;charset=utf-8'
+      : tableFormat === 'tsv' ? 'text/tab-separated-values;charset=utf-8'
+        : 'text/plain;charset=utf-8';
+    const filename = tableFormat ? `粘贴对阵表.${extension}` : '粘贴内容.txt';
+    this.pendingFiles.push(new File([pasted], filename, { type: mimeType }));
+    this.renderAttachPreview();
+    this.autoResize(input);
+  }
+
+  /** 手动输入的兜底：超过阈值后整段移入 TXT 附件，不截断、不丢字符。 */
+  private handleInput(input: HTMLTextAreaElement): void {
+    this.autoResize(input);
+    if (Array.from(input.value).length <= LARGE_INPUT_TEXT_THRESHOLD) return;
+    const content = input.value;
+    input.value = '';
+    this.pendingFiles.push(new File([content], '输入内容.txt', { type: 'text/plain;charset=utf-8' }));
+    this.renderAttachPreview();
+    this.autoResize(input);
+  }
+
   private autoResize(input: HTMLTextAreaElement): void {
     input.style.height = 'auto';
     input.style.height = Math.min(input.scrollHeight, 120) + 'px';
@@ -670,7 +734,10 @@ export class ChatPage {
       chip.className = 'attach-chip';
       const name = document.createElement('span');
       name.className = 'attach-chip__name';
-      const icon = this.isPdfFile(file) ? '📄' : '🖼️';
+      const lowerName = file.name.toLowerCase();
+      const icon = this.isPdfFile(file) || /\.(?:txt|csv|tsv)$/.test(lowerName)
+        ? (/\.csv$/.test(lowerName) || /\.tsv$/.test(lowerName) ? '📊' : '📄')
+        : '🖼️';
       name.textContent = `${icon} ${file.name}`;
       const remove = document.createElement('button');
       remove.type = 'button';
@@ -936,7 +1003,7 @@ export class ChatPage {
     if (targetBubble) this.renderMessageAttachments(targetBubble, resolved.attachments);
   }
 
-  /** 图片/PDF 以可预览缩略图或文件卡片展示，并提供独立下载入口。 */
+  /** 图片/PDF/文本文件以预览或文件卡片展示，并提供独立下载入口。 */
   private renderMessageAttachments(bubble: HTMLElement, entries: ChatAttachmentEntry[]): void {
     bubble.querySelector('.msg-attachments')?.remove();
     const holder = document.createElement('div');
@@ -964,7 +1031,9 @@ export class ChatPage {
           ? attachment.dataUri
           : attachment.kind === 'file'
             ? URL.createObjectURL(attachment.blob)
-            : attachment.originalDataUri;
+            : attachment.kind === 'text-file'
+              ? URL.createObjectURL(new Blob([attachment.text], { type: attachment.mimeType }))
+              : attachment.originalDataUri;
       const downloadUrl = previewUrl ?? (attachment.kind === 'pdf-text'
         ? URL.createObjectURL(new Blob([attachment.text], { type: 'text/plain;charset=utf-8' }))
         : '');

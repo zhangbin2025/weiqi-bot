@@ -18,6 +18,8 @@ export type ChatAttachment =
   | { kind: 'pdf-native'; mimeType: string; dataUri: string; label: string; sourceUrl?: string }
   /** 图片的 base64（送 vision 端点） */
   | { kind: 'image'; mimeType: string; dataUri: string; label: string; sourceUrl?: string }
+  /** 用户上传或粘贴生成的文本文件；正文独立持久化，按完整文本进入模型上下文。 */
+  | { kind: 'text-file'; mimeType: string; text: string; label: string; sourceUrl?: string }
   /** 宿主生成的可下载文件附件；Blob 仅存在运行时，历史只保存引用。 */
   | { kind: 'file'; mimeType: string; blob: Blob; label: string; sourceUrl?: string; outputTaskId?: string };
 
@@ -27,6 +29,7 @@ export function describeAttachment(a: { kind: ChatAttachment['kind']; label: str
     case 'pdf-text': return `📄 ${a.label}（已提取文字）`;
     case 'pdf-native': return `📄 ${a.label}（原文）`;
     case 'image': return `🖼️ ${a.label}`;
+    case 'text-file': return `${/\.(?:csv|tsv)$/i.test(a.label) ? '📊' : '📄'} ${a.label}`;
     case 'file': return `📎 ${a.label}${'outputTaskId' in a && a.outputTaskId ? `（输出任务 ID：${a.outputTaskId}）` : ''}`;
   }
 }
@@ -54,6 +57,14 @@ export function attachmentsToModelParts(attachments: ChatAttachment[]): ModelPar
         break;
       case 'image':
         parts.push({ type: 'image', uri: a.dataUri, mimeType: a.mimeType, label: a.label });
+        break;
+      case 'text-file':
+        parts.push({
+          type: 'text',
+          text: `${/\.csv$/i.test(a.label) || /\.tsv$/i.test(a.label)
+            ? `[用户附加的表格文件《${a.label}》，以下为完整原始表格内容]`
+            : `[用户附加的文本文件《${a.label}》，以下为完整原文]`}\n${a.text}`,
+        });
         break;
       case 'file':
         parts.push({ type: 'text', text: `[此前生成的文件附件：${a.label}${a.outputTaskId ? `；输出任务 ID：${a.outputTaskId}` : ''}。如需转换格式，可基于该任务 ID 调用 format_convert。]` });

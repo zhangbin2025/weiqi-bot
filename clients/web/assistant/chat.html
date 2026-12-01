@@ -518,8 +518,8 @@
         <div class="input-container">
             <!-- 选附件是纯本地行为，不依赖 LLM 配置；故意不带 disabled。
                  否则没配 /llm 时点它毫无反应，用户不知道是没配置还是按钮坏了。 -->
-            <button class="toolbar-btn attach-btn" id="attachBtn" title="附加 PDF / 图片" type="button">📎</button>
-            <input type="file" id="attachInput" accept="application/pdf,image/png,image/jpeg,image/gif,image/webp,image/bmp" multiple hidden>
+            <button class="toolbar-btn attach-btn" id="attachBtn" title="附加 PDF / 图片 / CSV / 文本" type="button">📎</button>
+            <input type="file" id="attachInput" accept="application/pdf,image/png,image/jpeg,image/gif,image/webp,image/bmp,.txt,.csv,.tsv,text/plain,text/csv,text/tab-separated-values" multiple hidden>
             <textarea class="input-textarea" id="userInput" placeholder="继续对话…" rows="1" disabled></textarea>
             <button class="toolbar-btn send-btn" id="sendBtn" title="发送" disabled>➤</button>
         </div>

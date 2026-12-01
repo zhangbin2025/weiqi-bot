@@ -68,9 +68,9 @@ function operatorRegistry(webDeps: WebFetchToolDeps) {
 }
 
 describe('event.import 混合配方（workflow 抽清单 + 散文读图）', () => {
-  it('配方解析：version=8 / workflow+非空 primitives 共存 / opt-in / returnToLLM', () => {
+  it('配方解析：version=9 / workflow+非空 primitives 共存 / opt-in / returnToLLM', () => {
     const s = loadRecipe();
-    expect(s.version).toBe(8);
+    expect(s.version).toBe(9);
     expect(s.workflow?.steps).toHaveLength(2);
     expect(s.workflow?.steps[0]?.call).toBe('web_fetch');
     expect(s.workflow?.steps[1]?.call).toBe('regex.extract');
@@ -84,6 +84,8 @@ describe('event.import 混合配方（workflow 抽清单 + 散文读图）', () 
     expect(s.prompt).toContain('用户直接上传 PDF');
     expect(s.prompt).toContain('不要调用旧的宿主赛事 PDF 解析器');
     expect(s.prompt).toContain('直接阅读当前对话中的图片附件');
+    expect(s.prompt).toContain('CSV / TSV 表格材料');
+    expect(s.routeHint?.some((hint) => hint.includes('CSV'))).toBe(true);
     // 正则固定写在声明里，不是让模型临场猜
     expect(s.workflow?.steps[1]?.args?.['pattern']).toContain('data-src=');
     expect(s.prompt).not.toContain('mode=match');
