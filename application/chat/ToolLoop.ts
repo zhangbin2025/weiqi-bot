@@ -268,16 +268,9 @@ export async function runToolLoop(
           detail: `${call.name}：正在执行…`, status: 'running',
         });
       } catch { /* 纯展示，不能影响工具执行 */ }
-      // 不能只 await setTimeout(0)：定时器回调后的 Promise continuation 仍会在
-      // 同一个 microtask checkpoint 里立即启动工具，浏览器可能还没来得及 paint。
-      // 先跨过一帧，再跨到下一任务，让 running 状态确实有机会绘制后才执行工具。
-      await new Promise<void>((resolve) => {
-        if (typeof requestAnimationFrame === 'function') {
-          requestAnimationFrame(() => setTimeout(resolve, 0));
-        } else {
-          setTimeout(resolve, 0);
-        }
-      });
+      // 让出当前微任务链，给浏览器一次绘制机会。否则多个快速完成的 async
+      // 工具会在同一轮微任务检查点内连续执行，DOM 虽已更新却要等整轮结束才绘制。
+      await new Promise<void>((resolve) => setTimeout(resolve, 0));
       const outcome = await runOneTool(call, deps);
       push(decisionNo, 'observe', outcome.ok, `${call.name}：${outcome.detail}`, outcome.code);
       if (outcome.actionLink) actionLink = outcome.actionLink;
