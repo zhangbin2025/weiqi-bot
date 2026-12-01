@@ -28,6 +28,7 @@ function makeService(): KvService {
       writableBy: 'model',
       physicalPrefix: 'h.',
       sessionScoped: true,
+      preparatoryWrites: true,
       structuredValue: true,
       limits: { maxEntries: 100 },
     },
@@ -64,8 +65,16 @@ describe('structuredValue 域的值规范化', () => {
     const s = makeService();
     const w = await s.execute('write', { domain: 'handoffs', key: 'd1', value: draft });
     expect(w.ok).toBe(true);
+    expect(w.preparatory).toBe(true); // handoff 分片写入不占自主决策预算
     const raw = await s.readRaw('handoffs', handoffRef(w.observation));
     expect(raw).toEqual(draft);
+  });
+
+  it('handoffs 写入失败也不占决策额度，供模型修正后重试', async () => {
+    const s = makeService();
+    const result = await s.execute('write', { domain: 'handoffs', key: '../bad', value: draft });
+    expect(result.ok).toBe(false);
+    expect(result.preparatory).toBe(true);
   });
 
   it('传 JSON 字符串（模型实际踩坑的输入）：规范化成对象', async () => {

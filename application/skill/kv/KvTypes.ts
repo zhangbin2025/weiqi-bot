@@ -150,6 +150,11 @@ export interface KvDomainDescriptor {
   /** 是否按当前聊天会话隔离物理键（仅宿主设置作用域，模型不能指定）。 */
   sessionScoped?: boolean;
   /**
+   * 模型写入该域属于长任务的数据分片准备步骤，不推进自主决策预算。
+   * 仅用于宿主接力域（如 handoffs）；普通偏好写入仍是实质动作。
+   */
+  preparatoryWrites?: true;
+  /**
    * 该域的值契约是结构化对象（而非字符串/数字/数组）。
    * 模型有时会把整个对象 JSON.stringify 成字符串塞进 value；带此标记的域在写入时
    * 会对字符串做一次 JSON.parse 规范化，解析不出对象则直接拒绝，不静默存字符串。

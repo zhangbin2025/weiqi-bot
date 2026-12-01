@@ -75,6 +75,43 @@ describe('runToolLoop 实时工具进度', () => {
   });
 });
 
+describe('runToolLoop KV 分片单调用约束', () => {
+  it('同一响应包含多个 kv_write 时整批拒绝；逐个写入不占决策额度', async () => {
+    const write = vi.fn(async () => ({
+      observation: '已保存分块', ok: true, detail: '保存 handoffs/chunk', preparatory: true,
+    }));
+    const gw = gatewayWith([
+      { text: '', truncated: false, toolCalls: [
+        { id: 'w1', name: 'kv_write', arguments: '{"key":"a"}' },
+        { id: 'w2', name: 'kv_write', arguments: '{"key":"b"}' },
+      ] },
+      { text: '', truncated: false, toolCalls: [
+        { id: 'w3', name: 'kv_write', arguments: '{"key":"a"}' },
+      ] },
+      { text: '分片写入完成', truncated: false },
+    ]);
+    const r = await runToolLoop({
+      gateway: gw,
+      source: 'plugin',
+      maxTurns: 2,
+      tools: [{ name: 'kv_write', description: '写', parameters: { type: 'object' } }],
+      executors: { kv_write: write },
+    }, { messages: baseMessages() });
+
+    expect(write).toHaveBeenCalledTimes(1);
+    expect(r.reply).toBe('分片写入完成');
+    expect(r.turns).toBe(1);
+    expect(r.trace.some((step) => step.detail.includes('多个 kv_write'))).toBe(true);
+    const second = gw.calls[1] as { messages: ModelMessage[] };
+    const rejectedAssistant = second.messages.findIndex((message) =>
+      message.role === 'assistant' && 'tool_calls' in message && message.tool_calls?.length === 2,
+    );
+    expect(rejectedAssistant).toBeGreaterThanOrEqual(0);
+    expect(second.messages.slice(rejectedAssistant + 1, rejectedAssistant + 3).map((message) => message.role))
+      .toEqual(['tool', 'tool']);
+  });
+});
+
 describe('runToolLoop 基本循环', () => {
   it('无 tool_calls：一次决策直接收敛', async () => {
     const gw = gatewayWith([{ text: '你好', truncated: false }]);

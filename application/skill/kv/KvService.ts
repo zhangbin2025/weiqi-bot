@@ -128,7 +128,11 @@ export class KvService implements KvServiceLike {
     }
     switch (capability) {
       case 'read':   return this.doRead(d, args);
-      case 'write':  return this.doWrite(d, args);
+      case 'write': {
+        const result = await this.doWrite(d, args);
+        // handoffs 的成功与失败回执都属于长任务分片准备，不占决策额度。
+        return d.preparatoryWrites ? { ...result, preparatory: true } : result;
+      }
       case 'remove': return this.doRemove(d, args);
       case 'list':   return this.doList(d, args);
       case 'slice':  return this.doSlice(d, args);

@@ -252,6 +252,24 @@ export async function runToolLoop(
       return done(result.text, decisionNo, false);
     }
 
+    // 防御不遵守 parallel_tool_calls=false 的兼容端点：同一模型响应若仍返回
+    // 多个 kv_write，整批拒绝并把原因回给模型，绝不批量执行到 UI 无法逐块反馈。
+    const kvWriteCount = calls.filter((call) => call.name === 'kv_write').length;
+    if (kvWriteCount > 1) {
+      messages.push({ role: 'assistant', content: result.text, tool_calls: calls });
+      for (const call of calls) {
+        messages.push({
+          role: 'tool',
+          content: call.name === 'kv_write'
+            ? '本次响应包含多个 kv_write，宿主已拒绝整批写入。请严格一次模型响应只调用一个 kv_write，等待该块回执后再写下一块。'
+            : '本次响应因包含多个 kv_write 已整体拒绝执行，请在下一次响应中只发出一个工具调用。',
+          tool_call_id: call.id,
+        });
+      }
+      push(decisionNo, 'observe', false, '检测到同一响应包含多个 kv_write，已拒绝整批执行；请逐块写入');
+      continue;
+    }
+
     // 把 assistant 的 tool_calls 原样放进消息，端点要求它后面跟逐条 tool 观察
     messages.push({
       role: 'assistant',

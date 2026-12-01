@@ -209,6 +209,11 @@ export class OpenAICompatibleClient {
       if (tools) {
         body['tools'] = tools;
         body['tool_choice'] = 'auto';
+        // KV handoff 长任务必须逐块取得回执，不能让模型在一个响应里并发发出
+        // 多个 kv_write；否则宿主只能在整批 tool_calls 返回后才开始展示进度。
+        if (tools.some((tool) => tool.function.name === 'kv_write')) {
+          body['parallel_tool_calls'] = false;
+        }
       } else if (withJsonMode) {
         body['response_format'] = { type: 'json_object' };
       }

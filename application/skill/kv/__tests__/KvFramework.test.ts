@@ -147,7 +147,9 @@ describe('偏好读写与大值分页', () => {
   it('自选股一次保存、之后直接读回，不需要用户每轮重列', async () => {
     const s = makeService();
     const stocks = [{ code: '000001', name: '平安银行' }, { code: '600519', name: '贵州茅台' }];
-    expect((await call(s, 'write', { domain: 'prefs', key: 'watchlist', value: stocks })).ok).toBe(true);
+    const write = await call(s, 'write', { domain: 'prefs', key: 'watchlist', value: stocks });
+    expect(write.ok).toBe(true);
+    expect(write.preparatory).toBeUndefined(); // 普通偏好写入仍计为实质动作
     const r = await call(s, 'read', { domain: 'prefs', key: 'watchlist' });
     expect(r.observation).toContain('600519');
     expect(r.preparatory).toBe(true); // 只读准备动作不占自主决策预算

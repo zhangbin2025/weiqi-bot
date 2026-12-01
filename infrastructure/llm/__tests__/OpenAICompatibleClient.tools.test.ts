@@ -41,8 +41,21 @@ describe('OpenAICompatibleClient.chatWithTools', () => {
     const body = JSON.parse((spy.mock.calls[0]![1] as RequestInit).body as string);
     expect(body.tools).toEqual([TOOL]);
     expect(body.tool_choice).toBe('auto');
+    expect(body.parallel_tool_calls).toBeUndefined();
     expect(body.response_format).toBeUndefined();
     expect(body.stream).toBe(false);
+  });
+
+
+  it('挂载 kv_write 时关闭并行工具调用，确保每个分块单独请求 / 回执', async () => {
+    const kvTool: ToolDefinition = {
+      ...TOOL,
+      function: { ...TOOL.function, name: 'kv_write' },
+    };
+    const spy = stubFetch({ choices: [{ message: { content: '完成' }, finish_reason: 'stop' }] });
+    await client().chatWithTools([{ role: 'user', content: '写入分块' }], [TOOL, kvTool]);
+    const body = JSON.parse((spy.mock.calls[0]![1] as RequestInit).body as string);
+    expect(body.parallel_tool_calls).toBe(false);
   });
 
   it('模型返回 tool_calls 且 content 为空 → 合法中间状态，不抛错', async () => {

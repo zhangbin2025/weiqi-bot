@@ -75,6 +75,8 @@ export function createDefaultKvDomains(): KvDomainDescriptor[] {
       writableBy: 'model',
       physicalPrefix: 'skill.kv.handoffs.',
       sessionScoped: true,
+      // 大型任务逐片交接：每片独立请求 / 回执，不占自主决策额度。
+      preparatoryWrites: true,
       structuredValue: true,
       limits: { maxEntries: 100 },
     },
