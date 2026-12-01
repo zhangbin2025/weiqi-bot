@@ -36,8 +36,9 @@ import {
 import type { ConversationSummary } from './ConversationPrompt';
 import type { ConversationCompactor } from './ConversationCompactor';
 import { clampTitle, generateSessionTitle } from './SessionTitle';
-import { resourceFromFile } from './ResourceInput';
+import { resourceFromFile, toDataUri } from './ResourceInput';
 import { processImage, processPdf } from './ResourceProcessors';
+import { convertPdfToImages, type PdfPageSelection } from './PdfImageConverter';
 import { getRole, type ChatRoleId } from './ChatRole';
 import type { PluginTraceStep } from '@domain/plugin/types';
 import type { OperatorRegistry } from '../plugin/OperatorRegistry';
@@ -109,8 +110,11 @@ export interface LocalFileInput {
 /** send() 的可选参数：用户直接附加的本地文件 */
 export interface SendOptions {
   files?: LocalFileInput[];
-  /** PDF 处理模式，默认 text（端侧抽文字）；用户可在 UI 选 native */
-  pdfMode?: 'text' | 'native';
+  /** PDF 处理方式：默认端侧提取文字，也可转换为页面图片。 */
+  pdfMode?: 'text' | 'images';
+  /** 图片模式下，PDF 超过自动页数上限时由页面询问用户选择页码范围。 */
+  selectPdfPages?: PdfPageSelection;
+  onPdfProgress?: (filename: string, completed: number, total: number) => void;
 }
 
 /**
@@ -120,7 +124,9 @@ export interface SendOptions {
  */
 async function prepareLocalFiles(
   files: LocalFileInput[],
-  pdfMode: 'text' | 'native',
+  pdfMode: 'text' | 'images' = 'text',
+  selectPdfPages?: PdfPageSelection,
+  onPdfProgress?: (filename: string, completed: number, total: number) => void,
 ): Promise<{ attachments: ChatAttachment[]; notes: string[] }> {
   const attachments: ChatAttachment[] = [];
   const notes: string[] = [];
@@ -145,9 +151,19 @@ async function prepareLocalFiles(
       const resource = await resourceFromFile(file);
       // 种类在统一输入里一次判定，不拿规范化后的 MIME 二次猜
       if (resource.kind === 'pdf') {
-        const r = await processPdf(resource, pdfMode);
-        if (r.attachment) attachments.push(r.attachment);
-        if (!r.ok) notes.push(`《${file.name}》：${r.detail}`);
+        if (pdfMode === 'images') {
+          const converted = await convertPdfToImages(resource.bytes, selectPdfPages, (completed, total) => onPdfProgress?.(file.name, completed, total));
+          attachments.push({
+            kind: 'pdf-images',
+            pages: converted.pages,
+            originalDataUri: toDataUri(resource.bytes, 'application/pdf'),
+            label: file.name,
+          });
+        } else {
+          const result = await processPdf(resource, 'text');
+          if (result.attachment) attachments.push(result.attachment);
+          if (!result.ok) notes.push(`《${file.name}》：${result.detail}`);
+        }
       } else if (resource.kind === 'image') {
         const r = processImage(resource);
         if (r.attachment) attachments.push(r.attachment);
@@ -276,7 +292,7 @@ export class ChatUseCase {
 
     // 本地附件：宿主在发送瞬间预处理，不劳模型「决定」读取。
     const local = options?.files?.length
-      ? await prepareLocalFiles(options.files, options.pdfMode ?? 'text')
+      ? await prepareLocalFiles(options.files, options.pdfMode ?? 'text', options.selectPdfPages, options.onPdfProgress)
       : { attachments: [] as ChatAttachment[], notes: [] as string[] };
 
     // 用户气泡 + 落盘（附件作为独立字段，不进 content）

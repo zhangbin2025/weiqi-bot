@@ -58,7 +58,7 @@ describe('processPdf', () => {
     const r = await processPdf(pdfResource(), 'text');
     expect(r.ok).toBe(true);
     const lib = (globalThis as unknown as { pdfjsLib: { GlobalWorkerOptions: { workerSrc: string } } }).pdfjsLib;
-    expect(lib.GlobalWorkerOptions.workerSrc).toContain('pdf.worker.min.js');
+    expect(lib.GlobalWorkerOptions.workerSrc).toContain('pdf.worker.mjs');
     expect(r.observation).toContain('https://example.com/doc.pdf');
     expect(r.observation).toContain('完整文字已作为独立文本内容');
     expect(r.observation).not.toContain('黑1 星位'); // 长正文不塞入受限的 tool observation
@@ -99,13 +99,13 @@ describe('processPdf', () => {
     expect(r.attachment?.kind).toBe('pdf-native');
   });
 
-  it('pdf.js 不可用（CDN 挂了）→ 明确失败观察，不假装读过', async () => {
+  it('没有注入全局变量时仍从本地依赖加载 PDF.js', async () => {
     const global = globalThis as unknown as { pdfjsLib?: unknown };
     delete global.pdfjsLib;
-    const r = await processPdf(pdfResource(), 'text');
-    expect(r.ok).toBe(false);
-    expect(r.observation).toContain('pdf.js 未加载');
-    expect(r.observation).toContain('native');
+    const { loadPdfJs } = await import('../PdfJsLoader');
+    const lib = await loadPdfJs();
+    expect(typeof lib.getDocument).toBe('function');
+    expect(lib.GlobalWorkerOptions.workerSrc).toContain('pdf.worker.mjs');
   });
 });
 

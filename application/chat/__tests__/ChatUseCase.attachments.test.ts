@@ -81,6 +81,79 @@ const localPng = (name = 'board.png') => ({
 });
 
 describe('ChatUseCase 本地附件', () => {
+  it('本地 PDF 转为页面图片注入模型，原件保留在同一个历史附件中', async () => {
+    const originalDocument = (globalThis as typeof globalThis & { pdfjsLib?: unknown }).pdfjsLib;
+    const rendered: number[] = [];
+    vi.stubGlobal('pdfjsLib', {
+      GlobalWorkerOptions: { workerSrc: '' },
+      getDocument: () => ({ promise: Promise.resolve({
+        numPages: 2,
+        getPage: async (pageNumber: number) => ({
+          getViewport: ({ scale }: { scale: number }) => ({ width: 600 * scale, height: 800 * scale }),
+          render: () => ({ promise: Promise.resolve().then(() => { rendered.push(pageNumber); }) }),
+        }),
+        destroy: async () => undefined,
+      }) }),
+    });
+    vi.stubGlobal('document', {
+      createElement: () => ({ width: 0, height: 0, getContext: () => ({}), toDataURL: () => 'data:image/png;base64,cGFnZQ==' }),
+    });
+    try {
+      const h = history();
+      const gw = gateway([{ text: '已读取 PDF' }]);
+      const progress = vi.fn();
+      const bytes = new TextEncoder().encode('%PDF-1.7 fake');
+      const pdf = { name: '对阵表.pdf', type: 'application/pdf', arrayBuffer: async () => bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) };
+      await make(gw, h, renderer()).send('识别对阵', { files: [pdf], pdfMode: 'images', onPdfProgress: progress });
+      const user = gw.calls[0]!.at(-1)!;
+      expect(Array.isArray(user.content)).toBe(true);
+      const parts = user.content as Array<{ type: string; label?: string; uri?: string }>;
+      expect(parts.filter((part) => part.type === 'image')).toHaveLength(2);
+      expect(parts.every((part) => part.type !== 'file')).toBe(true);
+      expect(rendered).toEqual([1, 2]);
+      expect(progress).toHaveBeenCalledWith('对阵表.pdf', 0, 2);
+      expect(progress).toHaveBeenCalledWith('对阵表.pdf', 2, 2);
+      expect(h.store[0]!.attachments?.[0]).toMatchObject({
+        kind: 'pdf-images', label: '对阵表.pdf', pages: [{ pageNumber: 1 }, { pageNumber: 2 }],
+      });
+      expect((h.store[0]!.attachments?.[0] as { originalDataUri?: string }).originalDataUri)
+        .toMatch(/^data:application\/pdf;base64,/);
+    } finally {
+      vi.unstubAllGlobals();
+      if (originalDocument) (globalThis as typeof globalThis & { pdfjsLib?: unknown }).pdfjsLib = originalDocument;
+    }
+  });
+
+
+  it('PDF 默认提取文字发送，不触发页面图片转换，并保留原始 PDF 下载数据', async () => {
+    const originalDocument = (globalThis as typeof globalThis & { pdfjsLib?: unknown }).pdfjsLib;
+    vi.stubGlobal('pdfjsLib', {
+      GlobalWorkerOptions: { workerSrc: '' },
+      getDocument: () => ({ promise: Promise.resolve({
+        numPages: 1,
+        getPage: async () => ({ getTextContent: async () => ({ items: [{ str: '第一轮：黑方 张三' }, { str: '白方 李四' }] }) }),
+        destroy: async () => undefined,
+      }) }),
+    });
+    try {
+      const h = history();
+      const gw = gateway([{ text: '已读取 PDF 文字' }]);
+      const bytes = new TextEncoder().encode('%PDF-1.7 fake');
+      const pdf = { name: '对阵表.pdf', type: 'application/pdf', arrayBuffer: async () => bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) };
+      await make(gw, h, renderer()).send('识别对阵', { files: [pdf] });
+      const user = gw.calls[0]!.at(-1)!;
+      expect(Array.isArray(user.content)).toBe(true);
+      const parts = user.content as Array<{ type: string; text?: string }>;
+      expect(parts.some((part) => part.type === 'text' && part.text?.includes('第一轮：黑方 张三'))).toBe(true);
+      expect(parts.some((part) => part.type === 'image')).toBe(false);
+      expect(h.store[0]!.attachments?.[0]).toMatchObject({ kind: 'pdf-text', label: '对阵表.pdf', text: expect.stringContaining('第一轮：黑方 张三') });
+      expect((h.store[0]!.attachments?.[0] as { originalDataUri?: string }).originalDataUri).toMatch(/^data:application\/pdf;base64,/);
+    } finally {
+      vi.unstubAllGlobals();
+      if (originalDocument) (globalThis as typeof globalThis & { pdfjsLib?: unknown }).pdfjsLib = originalDocument;
+    }
+  });
+
   it('本地图片注入当前轮消息的多模态 part，且作为独立附件落历史（不进 content）', async () => {
     const h = history();
     const gw = gateway([{ text: '这是星位开局' }]);

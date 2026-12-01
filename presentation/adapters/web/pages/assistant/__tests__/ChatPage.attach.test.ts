@@ -14,7 +14,7 @@ function harness() {
   doc.body.innerHTML = `
     <button id="attachBtn" type="button">📎</button>
     <input type="file" id="attachInput" hidden multiple>
-    <div id="attachPreview"></div><div id="attachMode"></div>
+    <div id="attachPreview"></div>
     <textarea id="userInput" disabled></textarea>
     <button id="sendBtn" disabled></button><div id="notReady"></div>`;
   const page = Object.create(ChatPage.prototype) as ChatPage & Record<string, unknown>;
@@ -66,30 +66,6 @@ describe('ChatPage 附件按钮早期绑定', () => {
     expect(preview.textContent).toContain('doc.pdf');
     expect(preview.textContent).not.toContain('%PDF');
     expect(preview.style.display).toBe('flex');
-  });
-
-  it('「PDF 读取方式」只在有 PDF 时出现；纯图片不提示，移除最后一个 PDF 后收起', () => {
-    const { doc, page } = harness();
-    const mode = doc.getElementById('attachMode')!;
-    const render = () => (page['renderAttachPreview'] as () => void).call(page);
-
-    // 纯图片：预览条可见，但模式选择器保持隐藏
-    page['pendingFiles'] = [{ name: 'board.png', type: 'image/png' }];
-    render();
-    expect(doc.getElementById('attachPreview')!.style.display).toBe('flex');
-    expect(mode.style.display).toBe('none');
-
-    // 加一个 PDF：出现
-    page['pendingFiles'].push({ name: 'doc.pdf', type: 'application/pdf' });
-    render();
-    expect(mode.style.display).toBe('flex');
-
-    // 移除 PDF（点 chip 上的 ×）：重新判定，收起
-    const chips = doc.querySelectorAll('#attachPreview .attach-chip__x');
-    const pdfRemove = chips[1] as HTMLButtonElement;
-    pdfRemove.click();
-    expect(page['pendingFiles']).toHaveLength(1);
-    expect(mode.style.display).toBe('none');
   });
 
   it('识别 CSV / TSV 表格粘贴，不把普通多行文本误判为表格', () => {

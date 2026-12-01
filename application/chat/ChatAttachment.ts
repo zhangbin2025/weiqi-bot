@@ -14,7 +14,9 @@ import type { ModelPart } from '../model/IModelGateway';
 export type ChatAttachment =
   /** 端侧抽出的 PDF 文字层（文本，可直接进上下文） */
   | { kind: 'pdf-text'; text: string; label: string; sourceUrl?: string; originalDataUri?: string }
-  /** 原生 PDF 的 base64（送模型原生 PDF 能力） */
+  /** PDF 页面图片作为模型输入；原始 PDF 仅用于用户下载，不发送给模型。 */
+  | { kind: 'pdf-images'; pages: Array<{ pageNumber: number; dataUri: string }>; originalDataUri: string; label: string; sourceUrl?: string }
+  /** 原生 PDF 的 base64（兼容历史记录） */
   | { kind: 'pdf-native'; mimeType: string; dataUri: string; label: string; sourceUrl?: string }
   /** 图片的 base64（送 vision 端点） */
   | { kind: 'image'; mimeType: string; dataUri: string; label: string; sourceUrl?: string }
@@ -28,6 +30,7 @@ export function describeAttachment(a: { kind: ChatAttachment['kind']; label: str
   switch (a.kind) {
     case 'pdf-text': return `📄 ${a.label}（已提取文字）`;
     case 'pdf-native': return `📄 ${a.label}（原文）`;
+    case 'pdf-images': return `📄 ${a.label}（页面图片）`;
     case 'image': return `🖼️ ${a.label}`;
     case 'text-file': return `${/\.(?:csv|tsv)$/i.test(a.label) ? '📊' : '📄'} ${a.label}`;
     case 'file': return `📎 ${a.label}${'outputTaskId' in a && a.outputTaskId ? `（输出任务 ID：${a.outputTaskId}）` : ''}`;
@@ -36,7 +39,7 @@ export function describeAttachment(a: { kind: ChatAttachment['kind']; label: str
 
 /**
  * 历史附件 → 模型多模态片段。
- * pdf-text 生成带来源标注的 text part；image/pdf-native 生成对应 part。
+ * pdf-text 生成带来源标注的 text part；image/pdf-images 生成对应 image part；pdf-native 仅兼容旧历史。
  * 文本附件原样给模型（不按 maxCharsPerMessage 裁剪）——见上方数值口径。
  * 调用方负责把结果合并进消息的 ModelPart[]。
  */
@@ -54,6 +57,11 @@ export function attachmentsToModelParts(attachments: ChatAttachment[]): ModelPar
       }
       case 'pdf-native':
         parts.push({ type: 'file', uri: a.dataUri, mimeType: a.mimeType, label: a.label });
+        break;
+      case 'pdf-images':
+        for (const page of a.pages) {
+          parts.push({ type: 'image', uri: page.dataUri, mimeType: 'image/png', label: `${a.label} 第 ${page.pageNumber} 页` });
+        }
         break;
       case 'image':
         parts.push({ type: 'image', uri: a.dataUri, mimeType: a.mimeType, label: a.label });

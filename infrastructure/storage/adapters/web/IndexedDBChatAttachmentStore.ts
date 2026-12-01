@@ -28,7 +28,16 @@ export class IndexedDBChatAttachmentStore implements IChatAttachmentStore {
     let blob: Blob;
     let mimeType: string;
     let originalFile: Blob | undefined;
-    if (attachment.kind === 'pdf-text') {
+    if (attachment.kind === 'pdf-images') {
+      mimeType = 'application/pdf';
+      blob = new Blob([JSON.stringify(attachment.pages)], { type: 'application/json' });
+      const comma = attachment.originalDataUri.indexOf(',');
+      if (comma < 0) throw new Error(`Invalid original PDF data URI: ${attachment.label}`);
+      const binary = atob(attachment.originalDataUri.slice(comma + 1));
+      const bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+      originalFile = new Blob([bytes], { type: 'application/pdf' });
+    } else if (attachment.kind === 'pdf-text') {
       mimeType = 'text/plain';
       blob = new Blob([attachment.text], { type: mimeType });
       if (attachment.originalDataUri) {
@@ -67,6 +76,7 @@ export class IndexedDBChatAttachmentStore implements IChatAttachmentStore {
       ...(attachment.sourceUrl ? { sourceUrl: attachment.sourceUrl } : {}),
       ...(attachment.kind === 'file' && attachment.outputTaskId ? { outputTaskId: attachment.outputTaskId } : {}),
       ...(originalFile ? { originalFileSize: originalFile.size } : {}),
+      ...(attachment.kind === 'pdf-images' ? { pageCount: attachment.pages.length } : {}),
       size: blob.size,
     };
   }
@@ -74,6 +84,17 @@ export class IndexedDBChatAttachmentStore implements IChatAttachmentStore {
   async load(ref: ChatAttachmentRef): Promise<ChatAttachment> {
     await this.initialize();
     const blob = await this.files.download(`attachments/${ref.id}`);
+    if (ref.kind === 'pdf-images') {
+      if (!ref.originalFileSize) throw new Error(`Original PDF missing: ${ref.label}`);
+      const original = await this.files.download(`attachments/${ref.id}.original`);
+      const bytes = new Uint8Array(await original.arrayBuffer());
+      let binary = '';
+      for (let offset = 0; offset < bytes.length; offset += 0x8000) {
+        binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000));
+      }
+      const pages = JSON.parse(await blob.text()) as Array<{ pageNumber: number; dataUri: string }>;
+      return { kind: 'pdf-images', pages, originalDataUri: `data:application/pdf;base64,${btoa(binary)}`, label: ref.label, ...(ref.sourceUrl ? { sourceUrl: ref.sourceUrl } : {}) };
+    }
     if (ref.kind === 'pdf-text') {
       let originalDataUri: string | undefined;
       if (ref.originalFileSize) {

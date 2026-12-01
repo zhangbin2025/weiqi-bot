@@ -7,8 +7,9 @@ export interface ChatAttachmentRef {
   label: string;
   mimeType?: string;
   sourceUrl?: string;
-  /** 文字模式 PDF 仍保留原始 PDF，供聊天记录预览/下载。 */
+  /** PDF 原件大小；页面图片模式将原件单独存储，模型只收到渲染图片。 */
   originalFileSize?: number;
+  pageCount?: number;
   /** 生成文件关联的 Output 任务，供后续格式转换继续引用。 */
   outputTaskId?: string;
   size: number;

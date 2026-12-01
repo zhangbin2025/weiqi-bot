@@ -5,13 +5,32 @@ export default defineConfig({
   test: {
     globals: true,
     environment: 'node',
-    environmentMatchGlobs: [
-      ['**/components/**/*.test.tsx', 'jsdom'],
-      ['**/pages/**/*.test.ts', 'jsdom'],
-      ['**/presentation/adapters/web/**/*.test.ts', 'jsdom'],
+    projects: [
+      {
+        test: {
+          name: 'node',
+          environment: 'node',
+          include: ['**/__tests__/**/*.test.ts', '**/__tests__/**/*.test.tsx', '**/*.test.ts', '**/*.test.tsx'],
+          exclude: [
+            '**/components/**/*.test.tsx',
+            '**/pages/**/*.test.ts',
+            '**/presentation/adapters/web/**/*.test.ts',
+          ],
+        },
+      },
+      {
+        test: {
+          name: 'dom',
+          environment: 'jsdom',
+          include: [
+            '**/components/**/*.test.tsx',
+            '**/pages/**/*.test.ts',
+            '**/presentation/adapters/web/**/*.test.ts',
+          ],
+        },
+      },
     ],
     setupFiles: ['./vitest.setup.ts'],
-    include: ['**/__tests__/**/*.test.ts', '**/__tests__/**/*.test.tsx', '**/*.test.ts', '**/*.test.tsx'],
     exclude: ['**/node_modules/**', 'dist', 'app/**'],
     coverage: {
       provider: 'v8',
@@ -29,15 +48,15 @@ export default defineConfig({
   },
   resolve: {
     alias: {
-      '@': resolve(__dirname, '.'),
-      '@infrastructure': resolve(__dirname, 'infrastructure'),
-      '@ui': resolve(__dirname, 'clients/web/shared/ui'),
-      '@services': resolve(__dirname, 'services'),
-      '@application': resolve(__dirname, 'application'),
-      '@domain': resolve(__dirname, 'domain'),
-      '@presentation': resolve(__dirname, 'presentation'),
+      '@': resolve(import.meta.dirname, '.'),
+      '@infrastructure': resolve(import.meta.dirname, 'infrastructure'),
+      '@ui': resolve(import.meta.dirname, 'clients/web/shared/ui'),
+      '@services': resolve(import.meta.dirname, 'services'),
+      '@application': resolve(import.meta.dirname, 'application'),
+      '@domain': resolve(import.meta.dirname, 'domain'),
+      '@presentation': resolve(import.meta.dirname, 'presentation'),
       // Mock @weiqi/worker for tests
-      '@weiqi/worker': resolve(__dirname, '__mocks__/@weiqi/worker.ts'),
+      '@weiqi/worker': resolve(import.meta.dirname, '__mocks__/@weiqi/worker.ts'),
     },
   },
 });

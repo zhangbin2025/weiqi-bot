@@ -711,7 +711,7 @@ export class ChatPage {
     if (banner) banner.style.display = ready ? 'none' : 'block';
   }
 
-  /** 是否 PDF：预览图标与「PDF 读取方式」选择器共用同一口径 */
+  /** 是否 PDF：用于附件预览图标与页数转换分流。 */
   private isPdfFile(file: { name: string; type: string }): boolean {
     return /\.pdf$/i.test(file.name) || file.type === 'application/pdf';
   }
@@ -724,7 +724,6 @@ export class ChatPage {
     if (!root) return;
     root.textContent = '';
     const has = this.pendingFiles.length > 0;
-    // 「PDF 读取方式」只在真的有 PDF 时出现：纯图片附件不该看到无关选项
     const hasPdf = this.pendingFiles.some((f) => this.isPdfFile(f));
     root.style.display = has ? 'flex' : 'none';
     if (mode) mode.style.display = hasPdf ? 'flex' : 'none';
@@ -765,10 +764,17 @@ export class ChatPage {
     }
     const text = input.value.trim();
     const files = this.pendingFiles;
+    const modeEl = document.getElementById('pdfMode') as HTMLSelectElement | null;
+    const pdfMode = modeEl?.value === 'images' ? 'images' : 'text';
     // 纯附件无文字时补一句明确的问题，不让模型对着一张图猜用户要什么
     if (!text && files.length === 0) return;
-    const modeEl = document.getElementById('pdfMode') as HTMLSelectElement | null;
-    const pdfMode = modeEl?.value === 'native' ? 'native' : 'text';
+    const selectPdfPages = async (pageCount: number, limit: number): Promise<string | null> => {
+      const value = window.prompt(
+        `PDF 共 ${pageCount} 页，默认自动转换上限为 ${limit} 页。\n请输入要转换的页码范围（例如：1-20,25,30-${pageCount}）；取消则跳过该 PDF。`,
+        `1-${limit}`,
+      );
+      return value;
+    };
     input.value = '';
     this.autoResize(input);
     this.pendingFiles = [];
@@ -780,10 +786,23 @@ export class ChatPage {
     const titleSessionId = this.history.getCurrentSession()?.sessionId;
     const titleSourceText = text || '请阅读我附加的文件并说明其内容。';
     const historyStartIndex = this.history.getMessages().length;
-    await this.useCase.send(titleSourceText, {
-      ...(files.length > 0 ? { files } : {}),
-      pdfMode,
-    });
+    try {
+      await this.useCase.send(titleSourceText, {
+        ...(files.length > 0 ? { files } : {}),
+        pdfMode,
+        selectPdfPages,
+        onPdfProgress: (filename, completed, total) => {
+          const progress = document.getElementById('attachProgress');
+          if (progress) {
+            progress.style.display = 'block';
+            progress.textContent = `正在转换 ${filename}：${completed}/${total} 页`;
+          }
+        },
+      });
+    } finally {
+      const progress = document.getElementById('attachProgress');
+      if (progress) { progress.style.display = 'none'; progress.textContent = ''; }
+    }
     await this.renderLatestUserAttachments(historyStartIndex);
     if (isFirstUserTurn && titleSessionId) {
       // 先立刻刷新一次：send() 已写入短兜底标题，短输入（无需精炼）也要能看到。
@@ -1029,6 +1048,8 @@ export class ChatPage {
         ? attachment.dataUri
         : attachment.kind === 'pdf-native'
           ? attachment.dataUri
+          : attachment.kind === 'pdf-images'
+            ? attachment.originalDataUri
           : attachment.kind === 'file'
             ? URL.createObjectURL(attachment.blob)
             : attachment.kind === 'text-file'
@@ -1063,10 +1084,12 @@ export class ChatPage {
 
       const actions = document.createElement('div');
       actions.className = 'msg-attachment-actions';
-      if (attachment.kind === 'image') {
+      if (attachment.kind === 'image' || attachment.kind === 'pdf-images') {
         const name = document.createElement('span');
         name.className = 'msg-attachment-name';
-        name.textContent = `${describeAttachment(attachment)} · 已提交给模型`;
+        name.textContent = attachment.kind === 'pdf-images'
+          ? `${describeAttachment(attachment)} · 已转换 ${attachment.pages.length} 页并提交模型`
+          : `${describeAttachment(attachment)} · 已提交给模型`;
         actions.append(name);
       }
       if (attachment.sourceUrl) {

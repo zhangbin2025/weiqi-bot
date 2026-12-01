@@ -85,12 +85,15 @@ const flush = () => new Promise((r) => setTimeout(r, 20));
 
 beforeEach(() => {
   document.body.innerHTML = '';
-  (globalThis as Record<string, unknown>).localStorage = {
-    values: {} as Record<string, string>,
-    getItem(k: string) { return (this as unknown as { values: Record<string, string> }).values[k] ?? null; },
-    setItem(k: string, v: string) { (this as unknown as { values: Record<string, string> }).values[k] = v; },
-    removeItem(k: string) { delete (this as unknown as { values: Record<string, string> }).values[k]; },
-  };
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true,
+    value: {
+      values: {} as Record<string, string>,
+      getItem(k: string) { return (this as unknown as { values: Record<string, string> }).values[k] ?? null; },
+      setItem(k: string, v: string) { (this as unknown as { values: Record<string, string> }).values[k] = v; },
+      removeItem(k: string) { delete (this as unknown as { values: Record<string, string> }).values[k]; },
+    },
+  });
 });
 
 describe('历史会话卡片：删除入口与二次确认', () => {

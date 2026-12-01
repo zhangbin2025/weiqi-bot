@@ -41,6 +41,23 @@ describe('ChatAttachmentStore', () => {
     await store.delete(ref);
   });
 
+
+  it('PDF 页面图片作为内部附件持久化，原始 PDF 可下载且恢复后模型只收到页面图片', async () => {
+    const store = new IndexedDBChatAttachmentStore(`chat-attachment-pages-test-${Date.now()}`);
+    const originalDataUri = 'data:application/pdf;base64,JVBERi0=';
+    const pages = [
+      { pageNumber: 1, dataUri: 'data:image/png;base64,cGFnZTE=' },
+      { pageNumber: 3, dataUri: 'data:image/png;base64,cGFnZTM=' },
+    ];
+    const ref = await store.save({ kind: 'pdf-images', pages, originalDataUri, label: 'pairings.pdf' });
+    expect(ref).toMatchObject({ kind: 'pdf-images', label: 'pairings.pdf', pageCount: 2 });
+    expect(ref.originalFileSize).toBeGreaterThan(0);
+    const restored = await store.load(ref);
+    expect(restored).toEqual({ kind: 'pdf-images', pages, originalDataUri, label: 'pairings.pdf' });
+    await store.delete(ref);
+    await expect(store.load(ref)).rejects.toThrow('File not found');
+  });
+
   it('PDF 提取文本与原始 PDF 分开保存，历史可预览/下载原文件', async () => {
     const store = new IndexedDBChatAttachmentStore(`chat-attachment-text-test-${Date.now()}`);
     const text = '这是 PDF 的完整提取文本';

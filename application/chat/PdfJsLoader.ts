@@ -1,0 +1,40 @@
+/** PDF.js 的懒加载入口；主库与 worker 均由 Vite 本地打包。 */
+import workerUrl from 'pdfjs-dist/build/pdf.worker.mjs?url';
+
+export interface PdfJsPageLike {
+  getViewport(options: { scale: number }): { width: number; height: number };
+  render(options: { canvasContext: CanvasRenderingContext2D; viewport: { width: number; height: number } }): { promise: Promise<void> };
+  getTextContent?(): Promise<{ items: Array<{ str?: string }> }>;
+}
+export interface PdfJsDocumentLike {
+  numPages: number;
+  getPage(page: number): Promise<PdfJsPageLike>;
+  destroy(): Promise<void>;
+}
+export interface PdfJsLibrary {
+  GlobalWorkerOptions: { workerSrc: string };
+  getDocument(options: { data: Uint8Array; isEvalSupported?: boolean }): { promise: Promise<PdfJsDocumentLike> };
+}
+
+let libraryPromise: Promise<PdfJsLibrary> | null = null;
+
+export async function loadPdfJs(): Promise<PdfJsLibrary> {
+  // 允许测试注入；生产环境不依赖 window 全局变量或 CDN。
+  const injected = (globalThis as typeof globalThis & { pdfjsLib?: PdfJsLibrary }).pdfjsLib;
+  if (injected) {
+    if (!injected.GlobalWorkerOptions.workerSrc) injected.GlobalWorkerOptions.workerSrc = workerUrl;
+    return injected;
+  }
+  if (!libraryPromise) {
+    libraryPromise = import('pdfjs-dist').then((module) => {
+      const imported = module as unknown as { default?: PdfJsLibrary } & PdfJsLibrary;
+      const library = imported.default ?? imported;
+      library.GlobalWorkerOptions.workerSrc = workerUrl;
+      return library;
+    }).catch((error) => {
+      libraryPromise = null;
+      throw error;
+    });
+  }
+  return libraryPromise;
+}

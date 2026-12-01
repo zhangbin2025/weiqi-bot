@@ -30,9 +30,9 @@ describe('PeerConnectionManager - SDP/ICE', () => {
       ondatachannel: null
     };
 
-    global.RTCPeerConnection = jest.fn().mockImplementation(() => mockPeerConnection) as any;
-    global.RTCSessionDescription = jest.fn().mockImplementation((desc) => desc) as any;
-    global.RTCIceCandidate = jest.fn().mockImplementation((cand) => cand) as any;
+    global.RTCPeerConnection = jest.fn().mockImplementation(function () { return mockPeerConnection; }) as any;
+    global.RTCSessionDescription = jest.fn().mockImplementation(function (desc: any) { return desc; }) as any;
+    global.RTCIceCandidate = jest.fn().mockImplementation(function (cand: any) { return cand; }) as any;
 
     manager = new PeerConnectionManager({
       iceServers: [{ urls: 'stun:stun.l.google.com:19302' }]

@@ -34,9 +34,9 @@ describe('PeerConnectionManager - Callbacks', () => {
       ondatachannel: null
     };
 
-    global.RTCPeerConnection = vi.fn().mockImplementation(() => mockPeerConnection) as any;
-    global.RTCSessionDescription = vi.fn().mockImplementation((desc) => desc) as any;
-    global.RTCIceCandidate = vi.fn().mockImplementation((cand) => cand) as any;
+    global.RTCPeerConnection = vi.fn().mockImplementation(function () { return mockPeerConnection; }) as any;
+    global.RTCSessionDescription = vi.fn().mockImplementation(function (desc: any) { return desc; }) as any;
+    global.RTCIceCandidate = vi.fn().mockImplementation(function (cand: any) { return cand; }) as any;
 
     manager = new PeerConnectionManager({
       iceServers: [{ urls: 'stun:stun.l.google.com:19302' }]

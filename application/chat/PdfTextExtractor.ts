@@ -1,10 +1,10 @@
+import { loadPdfJs } from './PdfJsLoader';
+
 /**
- * PDF 端侧抽文本（pdf.js 全局版）
+ * PDF 端侧抽文本（PDF.js 本地打包版）
  * @module application/chat/PdfTextExtractor
  *
- * 与 event 页同一份 cdnjs pdf.js（全局 pdfjsLib），但 chat.html 用 defer 加载，
- * 不阻塞页面初始化。workerSrc 在这里首次调用时设置（幂等），替代 event 页的
- * 内联脚本 —— 否则 defer 后那行内联脚本会在 pdf.min.js 之前执行。
+ * PDF.js 与 worker 均由 Vite 本地打包，首次调用时懒加载，不依赖全局变量或 CDN。
  * 不复用 services/pdf/PdfMatchParser.ts —— 那是对阵表业务解析器，带布局/正则规则。
  *
  * 边界（如实说明，不假装读过）：
@@ -13,32 +13,6 @@
  * - 页数与字符都不设新阈值：整份抽完，观察文本由 WebToolLoop 沿用
  *   CONTEXT_LIMITS 裁剪（同一套口径，不新增常数）。
  */
-
-/** 与 event 页一致的全局 pdf.js 形状（只用得到这三个成员） */
-interface PdfJsGlobal {
-  getDocument(params: { data: Uint8Array }): { promise: Promise<PdfDocumentLike> };
-  GlobalWorkerOptions: { workerSrc: string };
-}
-interface PdfDocumentLike {
-  numPages: number;
-  getPage(n: number): Promise<{ getTextContent(): Promise<{ items: Array<{ str?: string }> }> }>;
-  destroy(): Promise<void>;
-}
-
-/** 与 chat.html 的 defer 外链同版本；不引入 npm 依赖，也不另造常数 */
-const PDF_WORKER_SRC = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
-
-function pdfjs(): PdfJsGlobal {
-  const global = globalThis as unknown as { pdfjsLib?: PdfJsGlobal };
-  if (!global.pdfjsLib) {
-    throw new Error('pdf.js 未加载（请检查 cdnjs 脚本是否可用）');
-  }
-  // defer 后页面解析不等待它；首次真正读 PDF 时再确保 worker 路径已设。
-  if (!global.pdfjsLib.GlobalWorkerOptions.workerSrc) {
-    global.pdfjsLib.GlobalWorkerOptions.workerSrc = PDF_WORKER_SRC;
-  }
-  return global.pdfjsLib;
-}
 
 export interface PdfTextResult {
   text: string;
@@ -52,14 +26,16 @@ export interface PdfTextResult {
  * 不做坐标重建（那是 PdfMatchParser 的业务逻辑，通用抽取不假设版式）。
  */
 export async function extractPdfText(bytes: Uint8Array): Promise<PdfTextResult> {
-  const lib = pdfjs();
-  // pdf.js 3.x 接受 Uint8Array；传副本避免库内部 transfer/detach 影响调用方
+  const lib = await loadPdfJs();
+  // PDF.js 接受 Uint8Array；传副本避免库内部 transfer/detach 影响调用方
   const data = new Uint8Array(bytes);
-  const pdf = await lib.getDocument({ data }).promise;
+  // PDF 是不可信输入；与图片转换路径一样，始终关闭 PDF.js 动态 eval。
+  const pdf = await lib.getDocument({ data, isEvalSupported: false }).promise;
   try {
     const pages: string[] = [];
     for (let p = 1; p <= pdf.numPages; p++) {
       const page = await pdf.getPage(p);
+      if (!page.getTextContent) throw new Error('PDF.js 页面不支持文字层提取');
       const content = await page.getTextContent();
       const line = content.items
         .map((it) => (typeof it.str === 'string' ? it.str : ''))

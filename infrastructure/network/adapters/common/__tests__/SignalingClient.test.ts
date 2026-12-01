@@ -26,7 +26,7 @@ describe('SignalingClient', () => {
       onmessage: null as ((event: any) => void) | null
     };
 
-    global.WebSocket = vi.fn().mockImplementation(() => {
+    global.WebSocket = vi.fn().mockImplementation(function () {
       // 返回 mock 对象，不自动触发 onopen
       return mockWebSocket;
     }) as any;

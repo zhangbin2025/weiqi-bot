@@ -85,10 +85,11 @@ function makeHarness(
 }
 
 beforeEach(() => {
-  // switchRole / writeSessionRole 会碰 localStorage；jsdom 环境未必全局可用
-  (globalThis as Record<string, unknown>).localStorage = {
-    setItem() {}, getItem() { return null; }, removeItem() {},
-  };
+  // switchRole / writeSessionRole 会碰 localStorage；用可配置属性替换 jsdom 的 getter
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true,
+    value: { setItem() {}, getItem() { return null; }, removeItem() {} },
+  });
 });
 
 describe('角色锁定：已有聊天记录不能切换', () => {
