@@ -158,11 +158,14 @@ describe('routeSkills', () => {
     await routeSkills(gw, RECIPES, {
       recentUserTexts: ['好的，确认'],
       hasAttachments: true,
+      attachmentHints: ['文件(初中男子组第一轮.pdf, application/pdf)'],
       previousSkillIds: ['user.demo'],
     });
     const userText = (execute.mock.calls[0]![0] as ModelRequest).messages
       .find((m) => m.role === 'user')!.content as string;
     expect(userText).toContain('有附件（图片或文件）：是');
+    expect(userText).toContain('初中男子组第一轮.pdf');
+    expect(userText).toContain('application/pdf');
     expect(userText).toContain('上一轮技能：user.demo');
   });
 

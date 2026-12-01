@@ -582,9 +582,21 @@ export class ChatUseCase {
       .map((m) => (typeof m.content === 'string'
         ? m.content
         : m.content.filter((p) => p.type === 'text').map((p) => p.text).join('\n')));
+    // 路由器看不到文件二进制内容；把安全的文件名 / MIME 元数据一并提供，
+    // 否则它只知道「有附件」，无法判断用户说「导入赛事」时附带的是 PDF 还是图片。
+    const attachmentHints = messages.flatMap((message) => {
+      if (!Array.isArray(message.content)) return [];
+      return message.content.flatMap((part) => {
+        if (part.type !== 'file' && part.type !== 'image') return [];
+        const kind = part.type === 'file' ? '文件' : '图片';
+        const details = [part.label, part.mimeType].filter(Boolean).join(', ');
+        return [details ? `${kind}(${details})` : kind];
+      });
+    });
     const routeInput = {
       recentUserTexts,
       hasAttachments: contextHasAttachment,
+      attachmentHints,
       previousSkillIds: this.previousSkillIds,
     };
     let routedIds: string[] = [];
