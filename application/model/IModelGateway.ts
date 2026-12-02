@@ -66,6 +66,8 @@ export interface ModelRequest {
   messages: ModelMessage[];
   /** 声明本轮可用工具；带值时网关走 chatWithTools 链路 */
   tools?: ModelToolDefinition[];
+  /** 可选的增量文本回调；仅 chat.reply 前台对话传入，不进入请求 payload。 */
+  onText?: (delta: string) => void;
   /** 可选覆盖：某能力想用不同模型/预算时传入，不传则用已保存的全局配置 */
   options?: {
     model?: string;

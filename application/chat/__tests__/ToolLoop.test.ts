@@ -136,6 +136,30 @@ describe('runToolLoop KV 分片单调用约束', () => {
 });
 
 describe('runToolLoop 基本循环', () => {
+  it('工具调用轮次撤销临时文本，只保留最终回答的流式输出', async () => {
+    let call = 0;
+    const gw = {
+      isReady: () => true,
+      execute: vi.fn(async (req: { onText?: (delta: string) => void }) => {
+        call++;
+        if (call === 1) {
+          req.onText?.('临时内容');
+          return { text: '', truncated: false, toolCalls: [{ id: 'c1', name: 'echo', arguments: '{}' }] };
+        }
+        req.onText?.('最终内容');
+        return { text: '最终内容', truncated: false };
+      }),
+    } as unknown as IModelGateway;
+    const onText = vi.fn();
+    const onTextReset = vi.fn();
+    const result = await runToolLoop({ gateway: gw, ...echoKit(), source: 'web' }, {
+      messages: baseMessages(), onText, onTextReset,
+    });
+    expect(result.reply).toBe('最终内容');
+    expect(onText.mock.calls).toEqual([['临时内容'], ['最终内容']]);
+    expect(onTextReset).toHaveBeenCalledTimes(1);
+  });
+
   it('无 tool_calls：一次决策直接收敛', async () => {
     const gw = gatewayWith([{ text: '你好', truncated: false }]);
     const r = await runToolLoop(

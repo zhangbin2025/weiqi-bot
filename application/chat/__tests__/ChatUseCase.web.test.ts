@@ -17,6 +17,10 @@ function renderer() {
     clearMessages: vi.fn(), showTyping: vi.fn(), hideTyping: vi.fn(),
     showCountdownJump: vi.fn(),
     renderPluginTrace: vi.fn().mockResolvedValue(undefined),
+    beginStreamingMessage: vi.fn().mockReturnValue(true),
+    appendStreamingMessage: vi.fn(),
+    resetStreamingMessage: vi.fn(),
+    finishStreamingMessage: vi.fn().mockResolvedValue(undefined),
     beginPluginTrace: vi.fn().mockReturnValue(true),
     appendPluginTraceStep: vi.fn(),
     finishPluginTrace: vi.fn(),
@@ -63,6 +67,25 @@ describe('ChatUseCase: chat 角色的网络智能体接线', () => {
     // webTools.fetchImpl 是模块级共享 spy，用例间必须清空调用记录
     webTools.fetchImpl.mockClear();
   });
+  it('模型文本通过流式回调逐段显示，结束后定稿同一消息块', async () => {
+    const r = renderer();
+    const gw = {
+      isReady: () => true,
+      execute: vi.fn(async (req: { onText?: (delta: string) => void }) => {
+        req.onText?.('第一部分');
+        req.onText?.('第二部分');
+        return { text: '第一部分第二部分', truncated: false };
+      }),
+    } as unknown as IModelGateway;
+    await make(gw, r).send('生成语文试题');
+    expect(r.beginStreamingMessage).toHaveBeenCalledTimes(1);
+    expect(r.appendStreamingMessage.mock.calls).toEqual([['第一部分'], ['第二部分']]);
+    expect(r.finishStreamingMessage).toHaveBeenCalledWith(
+      '第一部分第二部分', undefined, undefined, undefined, [],
+    );
+    expect(r.renderMessage.mock.calls.some((call) => call[1] === false)).toBe(false);
+  });
+
   it('纯闲聊（无 tool_calls）→ 不挂任何「访问过程」块', async () => {
     const r = renderer();
     await make(gateway([{ text: '你好呀' }]), r).send('你好');

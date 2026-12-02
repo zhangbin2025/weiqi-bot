@@ -104,6 +104,18 @@ export interface OpenAICompatibleConfig {
 }
 
 /** request() 的公共返回，两条链路各自投影成自己的结果类型 */
+interface CompletionPayload {
+  usage?: { prompt_tokens?: number; completion_tokens?: number; total_tokens?: number };
+  choices?: Array<{
+    message?: {
+      content?: string | null | WireContentPart[];
+      reasoning_content?: string;
+      tool_calls?: Array<{ id?: string; type?: string; function?: { name?: string; arguments?: string } }>;
+    };
+    finish_reason?: string;
+  }>;
+}
+
 interface RawCompletion {
   content: string;
   toolCalls?: ToolCall[];
@@ -146,8 +158,12 @@ export class OpenAICompatibleClient {
    * @param jsonMode 是否要求严格 JSON 输出。意图解析需要（默认 true）；
    *   对话模式传 false，否则模型会被逼着吐 JSON。
    */
-  async chat(messages: ChatMessage[], options?: { jsonMode?: boolean }): Promise<ChatResult> {
-    const raw = await this.request(messages, options?.jsonMode ?? true, this.disableThinking, undefined);
+  async chat(
+    messages: ChatMessage[],
+    options?: { jsonMode?: boolean },
+    onText?: (delta: string) => void,
+  ): Promise<ChatResult> {
+    const raw = await this.request(messages, options?.jsonMode ?? true, this.disableThinking, undefined, onText);
     const content = raw.content;
     if (!content.trim()) {
       if (raw.truncated) {
@@ -173,12 +189,141 @@ export class OpenAICompatibleClient {
    * jsonMode 固定不启用 —— response_format=json_object 与 tool_calls 冲突，
    * 这是 OpenAI 协议约束，不是兼容性兜底。
    */
-  async chatWithTools(messages: ChatMessage[], tools: ToolDefinition[]): Promise<ToolChatResult> {
-    const raw = await this.request(messages, false, this.disableThinking, tools);
+  async chatWithTools(
+    messages: ChatMessage[],
+    tools: ToolDefinition[],
+    onText?: (delta: string) => void,
+  ): Promise<ToolChatResult> {
+    const raw = await this.request(messages, false, this.disableThinking, tools, onText);
     return {
       content: raw.content,
       ...(raw.toolCalls ? { toolCalls: raw.toolCalls } : {}),
       truncated: raw.truncated,
+    };
+  }
+
+  /**
+   * 读取 OpenAI-compatible SSE。兼容端点若忽略 stream 并返回普通 JSON，
+   * 则回退解析完整响应并一次性发出文本，避免破坏旧端点兼容性。
+   */
+  private async readStreamingResponse(
+    response: Response,
+    onText: (delta: string) => void,
+  ): Promise<CompletionPayload> {
+    const contentType = response.headers?.get('content-type')?.toLowerCase() ?? '';
+    if (!contentType.includes('text/event-stream') || !response.body) {
+      const payload = await response.json() as CompletionPayload;
+      const content = payload.choices?.[0]?.message?.content;
+      const text = typeof content === 'string'
+        ? content
+        : Array.isArray(content)
+          ? content.filter((part): part is { type: 'text'; text: string } => part.type === 'text')
+            .map((part) => part.text).join('')
+          : '';
+      if (text) {
+        try { onText(text); } catch { /* UI 回调不能影响模型响应 */ }
+      }
+      return payload;
+    }
+
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+    let content = '';
+    let reasoningContent = '';
+    let finishReason: string | undefined;
+    let usage: CompletionPayload['usage'];
+    const toolCalls = new Map<number, {
+      id?: string;
+      type?: string;
+      function: { name: string; arguments: string };
+    }>();
+
+    const consumeEvent = (event: string): void => {
+      const data = event.split(/\r?\n/)
+        .filter((line) => line.startsWith('data:'))
+        .map((line) => line.slice(5).trimStart())
+        .join('\n');
+      if (!data || data === '[DONE]') return;
+      let chunk: {
+        usage?: CompletionPayload['usage'];
+        choices?: Array<{
+          delta?: {
+            content?: string | Array<{ type?: string; text?: string }> | null;
+            reasoning_content?: string;
+            tool_calls?: Array<{
+              index?: number;
+              id?: string;
+              type?: string;
+              function?: { name?: string; arguments?: string };
+            }>;
+          };
+          finish_reason?: string | null;
+        }>;
+      };
+      try { chunk = JSON.parse(data) as typeof chunk; } catch { return; }
+      if (chunk.usage) usage = chunk.usage;
+      const choice = chunk.choices?.[0];
+      if (!choice) return;
+      const delta = choice.delta;
+      const deltaContent = delta?.content;
+      const text = typeof deltaContent === 'string'
+        ? deltaContent
+        : Array.isArray(deltaContent)
+          ? deltaContent.filter((part) => part.type === 'text' && typeof part.text === 'string')
+            .map((part) => part.text as string).join('')
+          : '';
+      if (text) {
+        content += text;
+        try { onText(text); } catch { /* UI 回调不能影响模型响应 */ }
+      }
+      if (delta?.reasoning_content) reasoningContent += delta.reasoning_content;
+      for (const part of delta?.tool_calls ?? []) {
+        const index = part.index ?? toolCalls.size;
+        const current = toolCalls.get(index) ?? { function: { name: '', arguments: '' } };
+        if (part.id) current.id = part.id;
+        if (part.type) current.type = part.type;
+        if (part.function?.name) current.function.name += part.function.name;
+        if (part.function?.arguments) current.function.arguments += part.function.arguments;
+        toolCalls.set(index, current);
+      }
+      if (choice.finish_reason) finishReason = choice.finish_reason;
+    };
+
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        buffer += decoder.decode(value, { stream: !done });
+        const events = buffer.split(/\r?\n\r?\n/);
+        buffer = events.pop() ?? '';
+        for (const event of events) consumeEvent(event);
+        if (done) break;
+      }
+      if (buffer.trim()) consumeEvent(buffer);
+    } finally {
+      reader.releaseLock();
+    }
+
+    const calls = [...toolCalls.entries()]
+      .sort(([a], [b]) => a - b)
+      .map(([, call]) => call)
+      .filter((call): call is typeof call & { id: string } =>
+        typeof call.id === 'string' && call.id.length > 0 && call.function.name.length > 0)
+      .map((call) => ({
+        id: call.id,
+        type: call.type ?? 'function',
+        function: call.function,
+      }));
+    return {
+      ...(usage ? { usage } : {}),
+      choices: [{
+        message: {
+          content,
+          ...(reasoningContent ? { reasoning_content: reasoningContent } : {}),
+          ...(calls.length ? { tool_calls: calls } : {}),
+        },
+        ...(finishReason ? { finish_reason: finishReason } : {}),
+      }],
     };
   }
 
@@ -195,6 +340,7 @@ export class OpenAICompatibleClient {
     withJsonMode: boolean,
     withNoThinking: boolean,
     tools?: ToolDefinition[],
+    onText?: (delta: string) => void,
   ): Promise<RawCompletion> {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), this.timeoutMs);
@@ -203,7 +349,7 @@ export class OpenAICompatibleClient {
         model: this.model,
         messages,
         temperature: 0.1,
-        stream: false,
+        stream: Boolean(onText),
         max_tokens: this.maxTokens,
       };
       if (tools) {
@@ -226,6 +372,7 @@ export class OpenAICompatibleClient {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
+          ...(onText ? { Accept: 'text/event-stream' } : {}),
           Authorization: `Bearer ${this.apiKey}`,
           // Android 本地代理据此调整本次上游读取超时；代理端会强制限制在 300 秒。
           ...(requestUrl.includes('/?url=')
@@ -242,37 +389,20 @@ export class OpenAICompatibleClient {
         // 端点不认 reasoning_effort → 去掉重试一次（优先于 json mode 降级）
         if (badRequest && withNoThinking && /reasoning_effort|thinking|effort/i.test(detail)) {
           clearTimeout(timer);
-          return this.request(messages, withJsonMode, false, tools);
+          return this.request(messages, withJsonMode, false, tools, onText);
         }
         // 400/422 且带了 json mode → 大概率是该字段不被支持，去掉重试一次
         if (badRequest && withJsonMode && !tools) {
           clearTimeout(timer);
-          return this.request(messages, false, withNoThinking, tools);
+          return this.request(messages, false, withNoThinking, tools, onText);
         }
         const brief = detail.slice(0, 160).replace(/\s+/g, ' ');
         throw new Error(`LLM 请求失败 (HTTP ${response.status})${brief ? `：${brief}` : ''}`);
       }
 
-      const data = await response.json() as {
-        usage?: {
-          prompt_tokens?: number;
-          completion_tokens?: number;
-          total_tokens?: number;
-        };
-        choices?: Array<{
-          message?: {
-            /** 部分端点在多模态响应里也返回 content part 数组，这里统一拍平为文本 */
-            content?: string | null | WireContentPart[];
-            reasoning_content?: string;
-            tool_calls?: Array<{
-              id?: string;
-              type?: string;
-              function?: { name?: string; arguments?: string };
-            }>;
-          };
-          finish_reason?: string;
-        }>;
-      };
+      const data: CompletionPayload = onText
+        ? await this.readStreamingResponse(response, onText)
+        : await response.json() as CompletionPayload;
       const choice = data.choices?.[0];
       const message = choice?.message;
       const content = Array.isArray(message?.content)

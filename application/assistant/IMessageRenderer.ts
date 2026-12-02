@@ -44,6 +44,20 @@ export interface IMessageRenderer {
   ): Promise<void>;
   /** 将附件卡片追加到刚刚渲染的助手消息（兼容旧调用方）。 */
   renderAttachments?(attachments: ChatAttachment[]): void;
+  /** 创建一个临时助手消息块，用于显示模型流式输出；不写入会话历史。 */
+  beginStreamingMessage?(): boolean;
+  /** 向当前流式助手消息追加文本片段。 */
+  appendStreamingMessage?(delta: string): void;
+  /** 当前模型响应转为工具调用时，撤销尚未完成的临时文本消息。 */
+  resetStreamingMessage?(): void;
+  /** 将流式消息定稿为正常 Markdown 消息，并追加宿主链接/展示块/附件。 */
+  finishStreamingMessage?(
+    text: string,
+    actionUrl?: string,
+    actionText?: string,
+    displayMarkdown?: string,
+    attachments?: ChatAttachment[],
+  ): Promise<void>;
   /**
    * 清空所有消息
    */

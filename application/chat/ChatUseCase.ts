@@ -365,6 +365,35 @@ export class ChatUseCase {
       : undefined;
 
     this.renderer.showTyping();
+    let streamStarted = false;
+    let streamedText = '';
+    const canStream = Boolean(
+      this.renderer.beginStreamingMessage
+      && this.renderer.appendStreamingMessage
+      && this.renderer.finishStreamingMessage,
+    );
+    const onText = canStream
+      ? (delta: string): void => {
+          if (!delta) return;
+          if (!streamStarted) {
+            this.renderer.hideTyping();
+            try { streamStarted = this.renderer.beginStreamingMessage?.() === true; } catch { streamStarted = false; }
+            if (!streamStarted) {
+              this.renderer.showTyping();
+              return;
+            }
+          }
+          streamedText += delta;
+          try { this.renderer.appendStreamingMessage?.(delta); } catch { /* 纯展示回调不能中断模型 */ }
+        }
+      : undefined;
+    const onTextReset = (): void => {
+      if (!streamStarted) return;
+      try { this.renderer.resetStreamingMessage?.(); } catch { /* ignore */ }
+      streamStarted = false;
+      streamedText = '';
+      this.renderer.showTyping();
+    };
     try {
       // 同步 compact（用户 2026-11-19 决策①）：本轮就摘要、落 checkpoint、
       // 把摘要注入本轮上下文，不做 fire-and-forget。失败由 compactor 静默降级。
@@ -377,14 +406,21 @@ export class ChatUseCase {
         : undefined;
       let result: ToolLoopResult;
       try {
-        result = await this.runTurn(usePlugin, devMode, local.attachments.length > 0, onTrace, summary);
+        result = await this.runTurn(
+          usePlugin, devMode, local.attachments.length > 0,
+          onTrace, summary, false, onText, onTextReset,
+        );
       } catch (error) {
         // 溢出恢复：同一 turn 只重试一次（封顶 1 次），且只在 compactor 认出是
         // 上下文溢出时触发。重试把窗口收到最小（主 system + 摘要 + 当前句），
         // 不改任何 CONTEXT_LIMITS 常量；其它错误照旧走下面的失败提示。
         const isOverflow = this.compactor?.isOverflowError(error) === true;
         if (!isOverflow) throw error;
-        result = await this.runTurn(usePlugin, devMode, local.attachments.length > 0, onTrace, summary, true);
+        onTextReset();
+        result = await this.runTurn(
+          usePlugin, devMode, local.attachments.length > 0,
+          onTrace, summary, true, onText, onTextReset,
+        );
       }
 
       // 工具这一轮读到的资源落进用户消息，下一轮追问能重放。
@@ -410,6 +446,10 @@ export class ChatUseCase {
       // 那个缺口在这里堵上）。
       const safe = safeReply(result.reply);
       if (!safe.trim()) {
+        if (streamStarted) {
+          try { this.renderer.resetStreamingMessage?.(); } catch { /* ignore */ }
+          streamStarted = false;
+        }
         await this.renderHint('模型没有返回内容，请稍后重试或更换模型。');
         return;
       }
@@ -421,7 +461,12 @@ export class ChatUseCase {
       // 只在真的有展示块时才补第 11 参；普通回复逐字保持旧版 7 参调用形状，
       // 既有 toHaveBeenLastCalledWith 断言与无技能装配路径零变化。
       const display = result.displayMarkdown;
-      if (display) {
+      if (streamStarted && this.renderer.finishStreamingMessage) {
+        await this.renderer.finishStreamingMessage(
+          safe, link?.url, link?.label, display, result.assistantAttachments,
+        );
+        streamStarted = false;
+      } else if (display) {
         await this.renderer.renderMessage(
           safe, false, null, null,
           link?.url, link?.label,
@@ -444,6 +489,10 @@ export class ChatUseCase {
       });
     } catch (error) {
       this.renderer.hideTyping();
+      if (streamStarted && streamedText.trim() && this.renderer.finishStreamingMessage) {
+        try { await this.renderer.finishStreamingMessage(safeReply(streamedText)); } catch { /* preserve original error */ }
+        streamStarted = false;
+      }
       traceFailed = true;
       const message = error instanceof Error ? error.message : String(error);
       await this.renderHint(`❌ 对话失败：${message}`);
@@ -467,6 +516,8 @@ export class ChatUseCase {
     onTrace?: (step: PluginTraceStep) => void,
     summary?: ConversationSummary,
     overflowFallback = false,
+    onText?: (delta: string) => void,
+    onTextReset?: () => void,
   ): Promise<ToolLoopResult> {
     const currentHistory = this.history.getMessages();
     const window = planConversationWindow(currentHistory as Parameters<typeof planConversationWindow>[0]);
@@ -491,6 +542,7 @@ export class ChatUseCase {
         task: 'chat.reply',
         messages,
         options: { jsonMode: false },
+        ...(onText ? { onText } : {}),
       });
       return {
         reply: result.text, trace: [], attachments: [], assistantAttachments: [], turns: 1, exhausted: false,
@@ -543,6 +595,8 @@ export class ChatUseCase {
       {
         messages,
         ...(onTrace ? { onTrace } : {}),
+        ...(onText ? { onText } : {}),
+        ...(onTextReset ? { onTextReset } : {}),
       },
     );
   }

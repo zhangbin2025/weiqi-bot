@@ -121,7 +121,9 @@ export class OpenAIModelGateway implements IModelGateway {
     const chatMessages = toChatMessages(req.messages);
 
     if (req.tools && req.tools.length > 0) {
-      const result = await client.chatWithTools(chatMessages, req.tools.map(toWireToolDefinition));
+      const result = await client.chatWithTools(
+        chatMessages, req.tools.map(toWireToolDefinition), req.onText,
+      );
       return {
         text: result.content,
         ...(result.toolCalls ? { toolCalls: result.toolCalls.map(fromWireToolCall) } : {}),
@@ -131,7 +133,7 @@ export class OpenAIModelGateway implements IModelGateway {
 
     // 对话不需要严格 JSON；意图解析路径仍走 OpenAICompatibleClient 默认 true。
     const jsonMode = req.options?.jsonMode ?? false;
-    const result = await client.chat(chatMessages, { jsonMode });
+    const result = await client.chat(chatMessages, { jsonMode }, req.onText);
     return { text: result.content, truncated: result.truncated };
   }
 }

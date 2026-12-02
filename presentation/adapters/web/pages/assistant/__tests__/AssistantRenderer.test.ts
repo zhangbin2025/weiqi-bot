@@ -61,6 +61,25 @@ describe('AssistantRenderer 聊天意图标识', () => {
     expect(firstMessage().querySelectorAll('.intent-badge').length).toBe(0);
   });
 
+  it('流式消息逐段追加，完成后在同一消息块内转成 Markdown', async () => {
+    expect(renderer.beginStreamingMessage()).toBe(true);
+    renderer.appendStreamingMessage('第一段');
+    renderer.appendStreamingMessage('第二段');
+    const message = firstMessage();
+    expect(message.querySelector('.markdown-content')?.textContent).toBe('第一段第二段');
+    await renderer.finishStreamingMessage('第一段第二段');
+    expect(document.querySelectorAll('#chatContainer .message')).toHaveLength(1);
+    expect(message.querySelector('.markdown-content')?.innerHTML).toBe('<p>第一段第二段</p>');
+    expect(message.querySelector('.message-actions')).not.toBeNull();
+  });
+
+  it('工具调用轮次撤销临时流式消息', () => {
+    renderer.beginStreamingMessage();
+    renderer.appendStreamingMessage('这不是最终回答');
+    renderer.resetStreamingMessage();
+    expect(document.querySelectorAll('#chatContainer .message')).toHaveLength(0);
+  });
+
   it('新消息的复制/删除按钮挂载在时间栏内', async () => {
     await renderer.renderMessage('消息正文', false, null, null, undefined, undefined, false);
     const timeRow = firstMessage().querySelector('.message-time');

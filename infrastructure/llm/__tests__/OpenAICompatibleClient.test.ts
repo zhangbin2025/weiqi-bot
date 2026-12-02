@@ -325,3 +325,83 @@ describe('OpenAICompatibleClient 代理读取超时', () => {
     expect((spy.mock.calls[0] as any)[1].headers['X-Proxy-Timeout-Ms']).toBe('300000');
   });
 });
+
+describe('OpenAICompatibleClient SSE 流式响应', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  function sseResponse(parts: string[]): Response {
+    const encoder = new TextEncoder();
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        for (const part of parts) controller.enqueue(encoder.encode(part));
+        controller.close();
+      },
+    });
+    return new Response(stream, {
+      status: 200,
+      headers: { 'Content-Type': 'text/event-stream; charset=utf-8' },
+    });
+  }
+
+  const event = (payload: unknown): string => `data: ${JSON.stringify(payload)}\n\n`;
+  const client = () => new OpenAICompatibleClient({
+    baseUrl: 'https://api.example.com/v1', apiKey: 'k', model: 'm',
+  });
+
+  it('请求启用 stream=true，并按 SSE 到达顺序逐段回调文本', async () => {
+    const firstEvent = event({ choices: [{ delta: { content: '第一' }, finish_reason: null }] });
+    const spy = vi.fn(async () => sseResponse([
+      firstEvent.slice(0, 12),
+      firstEvent.slice(12),
+      event({ choices: [{ delta: { content: '段\n第二段' }, finish_reason: null }] }),
+      event({ choices: [{ delta: {}, finish_reason: 'stop' }], usage: { prompt_tokens: 12, completion_tokens: 8, total_tokens: 20 } }),
+      'data: [DONE]\n\n',
+    ]));
+    vi.stubGlobal('fetch', spy);
+    const chunks: string[] = [];
+    const result = await client().chat(
+      [{ role: 'user', content: '生成一份试题' }],
+      { jsonMode: false },
+      (delta) => chunks.push(delta),
+    );
+    const body = JSON.parse((spy.mock.calls[0]![1] as RequestInit).body as string);
+    expect(body.stream).toBe(true);
+    expect((spy.mock.calls[0]![1] as RequestInit).headers).toMatchObject({ Accept: 'text/event-stream' });
+    expect(chunks).toEqual(['第一', '段\n第二段']);
+    expect(result.content).toBe('第一段\n第二段');
+    expect(result.truncated).toBe(false);
+  });
+
+  it('正确拼接分片返回的 tool_calls arguments', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => sseResponse([
+      event({ choices: [{ delta: { tool_calls: [{
+        index: 0, id: 'call_1', type: 'function', function: { name: 'web_', arguments: '{"url":' },
+      }] }, finish_reason: null }] }),
+      event({ choices: [{ delta: { tool_calls: [{
+        index: 0, function: { name: 'fetch', arguments: '"https://example.com"}' },
+      }] }, finish_reason: null }] }),
+      event({ choices: [{ delta: {}, finish_reason: 'tool_calls' }] }),
+      'data: [DONE]\n\n',
+    ])));
+    const result = await client().chatWithTools(
+      [{ role: 'user', content: '读取网页' }],
+      [{ type: 'function', function: { name: 'web_fetch', description: '读取', parameters: { type: 'object' } } }],
+      () => {},
+    );
+    expect(result.toolCalls).toEqual([{
+      id: 'call_1', type: 'function',
+      function: { name: 'web_fetch', arguments: '{"url":"https://example.com"}' },
+    }]);
+  });
+
+  it('端点忽略 stream 并返回 JSON 时兼容回退', async () => {
+    const spy = vi.fn(async () => new Response(JSON.stringify({
+      choices: [{ message: { content: '一次性返回' }, finish_reason: 'stop' }],
+    }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+    vi.stubGlobal('fetch', spy);
+    const chunks: string[] = [];
+    const result = await client().chat([{ role: 'user', content: 'hi' }], { jsonMode: false }, (d) => chunks.push(d));
+    expect(result.content).toBe('一次性返回');
+    expect(chunks).toEqual(['一次性返回']);
+  });
+});

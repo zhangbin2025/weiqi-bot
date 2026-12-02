@@ -74,6 +74,12 @@ function splitMessageByUrls(text: string): UrlTextPart[] {
 export class AssistantRenderer implements IMessageRenderer {
   /** 最近一次由 renderMessage 创建的消息节点；不依赖 chatContainer 的 :last-child。 */
   private lastRenderedMessage: HTMLElement | null = null;
+  private activeStreamingMessage: {
+    messageDiv: HTMLElement;
+    contentDiv: HTMLElement;
+    textDiv: HTMLElement;
+    text: string;
+  } | null = null;
 
   private messageActions?: {
     onDelete: (role: 'user' | 'assistant', content: string, timestamp?: number) => Promise<boolean>;
@@ -123,7 +129,8 @@ export class AssistantRenderer implements IMessageRenderer {
       event.stopPropagation();
       deleteButton.disabled = true;
       try {
-        const deleted = await this.messageActions?.onDelete(isUser ? 'user' : 'assistant', content, timestamp);
+        const currentContent = messageDiv.querySelector<HTMLElement>('.message-content')?.innerText ?? content;
+        const deleted = await this.messageActions?.onDelete(isUser ? 'user' : 'assistant', currentContent, timestamp);
         if (deleted) messageDiv.remove();
       } catch (error) {
         console.error('[AssistantRenderer] 删除消息失败:', error);
@@ -204,6 +211,89 @@ export class AssistantRenderer implements IMessageRenderer {
 
   renderAttachments(attachments: ChatAttachment[]): void {
     this.appendAttachments(this.lastRenderedMessage, attachments);
+  }
+
+  beginStreamingMessage(): boolean {
+    const chatContainer = document.getElementById('chatContainer');
+    if (!chatContainer) return false;
+    this.resetStreamingMessage();
+
+    const messageDiv = document.createElement('div');
+    messageDiv.className = 'message assistant';
+    this.lastRenderedMessage = messageDiv;
+    const messageActions = this.attachMessageActions(messageDiv, '', false);
+    const contentDiv = document.createElement('div');
+    contentDiv.className = 'message-content';
+    const messageBody = document.createElement('div');
+    messageBody.className = 'message-body';
+    const textDiv = document.createElement('div');
+    textDiv.className = 'markdown-content';
+    textDiv.style.whiteSpace = 'pre-wrap';
+    contentDiv.appendChild(textDiv);
+    messageBody.appendChild(contentDiv);
+
+    const timeDiv = document.createElement('div');
+    timeDiv.className = 'message-time';
+    const timeLabel = document.createElement('span');
+    timeLabel.textContent = this.formatTime(Date.now());
+    timeDiv.append(timeLabel, messageActions);
+    messageBody.appendChild(timeDiv);
+    messageDiv.appendChild(messageBody);
+    chatContainer.appendChild(messageDiv);
+    messageDiv.scrollIntoView({ behavior: 'smooth', block: 'end' });
+    this.activeStreamingMessage = { messageDiv, contentDiv, textDiv, text: '' };
+    return true;
+  }
+
+  appendStreamingMessage(delta: string): void {
+    const active = this.activeStreamingMessage;
+    if (!active || !delta) return;
+    active.text += delta;
+    active.textDiv.appendChild(document.createTextNode(delta));
+    if (delta.includes('\n')) active.contentDiv.classList.add('multi-line');
+    active.messageDiv.scrollIntoView({ behavior: 'auto', block: 'end' });
+  }
+
+  resetStreamingMessage(): void {
+    const active = this.activeStreamingMessage;
+    if (!active) return;
+    active.messageDiv.remove();
+    if (this.lastRenderedMessage === active.messageDiv) this.lastRenderedMessage = null;
+    this.activeStreamingMessage = null;
+  }
+
+  async finishStreamingMessage(
+    text: string,
+    actionUrl?: string,
+    actionText?: string,
+    displayMarkdown?: string,
+    attachments?: ChatAttachment[],
+  ): Promise<void> {
+    const active = this.activeStreamingMessage;
+    if (!active) return;
+    this.activeStreamingMessage = null;
+    active.textDiv.style.whiteSpace = '';
+    if (text.includes('\n')) active.contentDiv.classList.add('multi-line');
+    try {
+      const { marked } = await import('marked');
+      marked.setOptions({ breaks: true, gfm: true });
+      active.textDiv.innerHTML = await marked.parse(text);
+    } catch {
+      active.textDiv.textContent = text;
+    }
+    this.beautifyContent(active.contentDiv);
+    this.processTaskIdLinks(active.contentDiv);
+    this.processScheduleDeleteLinks(active.contentDiv);
+
+    if (actionUrl && actionText) {
+      const actionBtn = document.createElement('a');
+      actionBtn.className = 'action-btn';
+      actionBtn.href = this.resolvePath(actionUrl);
+      actionBtn.textContent = actionText;
+      active.contentDiv.appendChild(actionBtn);
+    }
+    if (displayMarkdown) await this.renderDisplayBlock(active.contentDiv, displayMarkdown);
+    if (attachments?.length) this.appendAttachments(active.messageDiv, attachments);
   }
 
   /** 附件直接绑定到所属消息节点，避免依赖可变的「最近一条消息」引用。 */
@@ -1155,6 +1245,7 @@ export class AssistantRenderer implements IMessageRenderer {
     typingDiv.className = 'typing-indicator';
     typingDiv.innerHTML = `
       <div class="message-avatar">🤖</div>
+      <div class="typing-label">正在准备回复</div>
       <div class="typing-dots">
         <div class="typing-dot"></div>
         <div class="typing-dot"></div>
@@ -1173,6 +1264,7 @@ export class AssistantRenderer implements IMessageRenderer {
   }
   clearMessages(): void {
     this.lastRenderedMessage = null;
+    this.activeStreamingMessage = null;
     const chatContainer = document.getElementById('chatContainer');
     if (chatContainer) {
       // 保留状态提示

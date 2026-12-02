@@ -123,6 +123,10 @@ export interface ToolLoopRequest {
   /** 已含 system + 历史 + 当前句的完整消息数组 */
   messages: ModelMessage[];
   onTrace?: (step: PluginTraceStep) => void;
+  /** 模型流式文本增量；只用于前台聊天回复。 */
+  onText?: (delta: string) => void;
+  /** 当前模型响应最终转为工具调用时，撤销该轮可能已输出的临时文本。 */
+  onTextReset?: () => void;
 }
 
 export interface ToolLoopResult {
@@ -228,6 +232,7 @@ export async function runToolLoop(
         task: 'chat.reply',
         messages,
         tools: deps.tools,
+        ...(req.onText ? { onText: req.onText } : {}),
       });
     } catch (error) {
       // 只有显式注入了 rethrow 且它认这个错误才冒泡（供外层溢出重试）；
@@ -239,6 +244,10 @@ export async function runToolLoop(
     }
 
     const calls = result.toolCalls ?? [];
+    if (calls.length > 0) {
+      // 工具调用轮次不是面向用户的最终回答；若兼容端点同时发出了文本，撤销临时展示。
+      try { req.onTextReset?.(); } catch { /* 纯展示回调不能影响 agent loop */ }
+    }
     // finish_reason=length 表示本轮输出不完整；tool arguments 可能只是 JSON 前缀。
     // 绝不能执行，也不能把残缺 assistant(tool_calls) 写回上下文再请求下一轮，
     // 否则既可能产生半份业务数据，也会让 OpenAI 兼容端点因 tool_call 未闭合而 400。
