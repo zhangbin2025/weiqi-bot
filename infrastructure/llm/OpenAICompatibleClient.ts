@@ -227,6 +227,10 @@ export class OpenAICompatibleClient {
         headers: {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${this.apiKey}`,
+          // Android 本地代理据此调整本次上游读取超时；代理端会强制限制在 300 秒。
+          ...(requestUrl.includes('/?url=')
+            ? { 'X-Proxy-Timeout-Ms': String(Math.min(this.timeoutMs, 300_000)) }
+            : {}),
         },
         body: JSON.stringify(body),
         signal: controller.signal,

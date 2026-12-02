@@ -283,3 +283,45 @@ describe('reasoning_effort 关闭思考', () => {
     expect(retryBody.reasoning_effort).toBe('none');
   });
 });
+
+
+describe('OpenAICompatibleClient 代理读取超时', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    resetLLMProxyUrl();
+  });
+
+  it('经代理发送请求超时头，默认值为 300 秒', async () => {
+    const spy = vi.fn(async () => ({
+      ok: true, status: 200,
+      text: async () => '',
+      json: async () => completion('{}', 'stop'),
+    }));
+    vi.stubGlobal('fetch', spy);
+    installLLMProxy('http://localhost:8088/proxy');
+    const client = new OpenAICompatibleClient({
+      baseUrl: 'https://api.example.com/v1', apiKey: 'k', model: 'm',
+    });
+
+    await client.chat([{ role: 'user', content: 'hello' }]);
+
+    expect((spy.mock.calls[0] as any)[1].headers['X-Proxy-Timeout-Ms']).toBe('300000');
+  });
+
+  it('请求超时超过 300 秒时，代理请求头仍限制为 300 秒', async () => {
+    const spy = vi.fn(async () => ({
+      ok: true, status: 200,
+      text: async () => '',
+      json: async () => completion('{}', 'stop'),
+    }));
+    vi.stubGlobal('fetch', spy);
+    installLLMProxy('http://localhost:8088/proxy');
+    const client = new OpenAICompatibleClient({
+      baseUrl: 'https://api.example.com/v1', apiKey: 'k', model: 'm', timeoutMs: 600_000,
+    });
+
+    await client.chat([{ role: 'user', content: 'hello' }]);
+
+    expect((spy.mock.calls[0] as any)[1].headers['X-Proxy-Timeout-Ms']).toBe('300000');
+  });
+});

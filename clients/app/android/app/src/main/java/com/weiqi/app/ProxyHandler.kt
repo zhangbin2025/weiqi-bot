@@ -9,6 +9,7 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.ByteArrayOutputStream
 import java.io.InputStream
 import java.net.URLEncoder
+import java.util.concurrent.TimeUnit
 
 /**
  * 反向代理处理器
@@ -41,6 +42,9 @@ class ProxyHandler(
     
     companion object {
         private const val TAG = "ProxyHandler"
+        private const val DEFAULT_READ_TIMEOUT_MS = 60_000L
+        private const val MAX_READ_TIMEOUT_MS = 300_000L
+        private const val READ_TIMEOUT_HEADER = "x-proxy-timeout-ms"
     }
 
     /** 按需下载回调（用于显示进度） */
@@ -170,8 +174,22 @@ class ProxyHandler(
                 requestBuilder.post(body)
             }
 
+            // 代理读取超时按请求头单独配置，不改变 AssetServer 共享客户端的默认 60 秒。
+            // 缺省/非法值仍为 60 秒；最大限制 300 秒，避免请求无限占用连接。
+            val requestedReadTimeoutMs = session.headers?.get(READ_TIMEOUT_HEADER)
+                ?.toLongOrNull()
+                ?.takeIf { it > 0L }
+                ?: DEFAULT_READ_TIMEOUT_MS
+            val readTimeoutMs = requestedReadTimeoutMs.coerceAtMost(MAX_READ_TIMEOUT_MS)
+            val requestClient = if (readTimeoutMs == DEFAULT_READ_TIMEOUT_MS) {
+                client
+            } else {
+                client.newBuilder().readTimeout(readTimeoutMs, TimeUnit.MILLISECONDS).build()
+            }
+            Logger.d(TAG, "Proxy: read timeout = ${readTimeoutMs}ms")
+
             // 执行请求（不使用 use，由 ProxyResponse 在关闭时释放资源）
-            val response = client.newCall(requestBuilder.build()).execute()
+            val response = requestClient.newCall(requestBuilder.build()).execute()
             val elapsed = System.currentTimeMillis() - startTime
             val responseContentType = response.header("Content-Type", "application/json") ?: "application/json"
             val contentLength = response.body?.contentLength() ?: -1L
