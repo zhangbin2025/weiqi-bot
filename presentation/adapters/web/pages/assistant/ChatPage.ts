@@ -1085,10 +1085,26 @@ export class ChatPage {
         filename.className = 'msg-attachment-file-name';
         filename.textContent = attachment.label;
         card.append(filename);
+        if (attachment.kind === 'file' && attachment.characters !== undefined) {
+          const metadata = document.createElement('div');
+          metadata.className = 'msg-attachment-meta';
+          metadata.textContent = `${attachment.characters.toLocaleString('zh-CN')} 字`;
+          card.append(metadata);
+        }
       }
 
       const actions = document.createElement('div');
       actions.className = 'msg-attachment-actions';
+      if (attachment.kind === 'file'
+        && (attachment.mimeType === 'text/markdown' || /\.md$/i.test(attachment.label))) {
+        const preview = document.createElement('button');
+        preview.type = 'button';
+        preview.className = 'msg-attachment-download';
+        preview.textContent = '预览';
+        preview.setAttribute('aria-label', `预览 ${attachment.label}`);
+        preview.addEventListener('click', () => this.renderer.previewFile?.(attachment.blob, attachment.label));
+        actions.append(preview);
+      }
       if (attachment.kind === 'image' || attachment.kind === 'pdf-images') {
         const name = document.createElement('span');
         name.className = 'msg-attachment-name';

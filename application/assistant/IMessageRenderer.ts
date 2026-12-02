@@ -44,6 +44,8 @@ export interface IMessageRenderer {
   ): Promise<void>;
   /** 将附件卡片追加到刚刚渲染的助手消息（兼容旧调用方）。 */
   renderAttachments?(attachments: ChatAttachment[]): void;
+  /** 在独立预览层打开生成的文本文件。 */
+  previewFile?(blob: Blob, filename: string): void;
   /** 创建一个临时助手消息块，用于显示模型流式输出；不写入会话历史。 */
   beginStreamingMessage?(): boolean;
   /** 向当前流式助手消息追加文本片段。 */
@@ -70,6 +72,10 @@ export interface IMessageRenderer {
    * 隐藏打字状态
    */
   hideTyping(): void;
+  /** 显示/更新独立的文件生成进度；生命周期不受普通打字提示和正文流式输出影响。 */
+  showOutputProgress?(label: string): void;
+  /** 隐藏文件生成进度。 */
+  hideOutputProgress?(): void;
   /**
    * 显示倒计时跳转
    * @param jumpUrl 跳转 URL

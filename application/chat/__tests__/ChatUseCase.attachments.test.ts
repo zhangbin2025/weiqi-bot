@@ -19,7 +19,7 @@ function renderer() {
     clearMessages: vi.fn(), showTyping: vi.fn(), hideTyping: vi.fn(),
     showCountdownJump: vi.fn(),
     renderPluginTrace: vi.fn().mockResolvedValue(undefined),
-    renderAttachments: vi.fn(),
+    renderAttachments: vi.fn(), showOutputProgress: vi.fn(), hideOutputProgress: vi.fn(),
     beginPluginTrace: vi.fn().mockReturnValue(true),
     appendPluginTraceStep: vi.fn(),
     finishPluginTrace: vi.fn(),
@@ -256,24 +256,55 @@ describe('ChatUseCase 输出文件附件交付', () => {
     const h = history();
     const r = renderer();
     const file = { kind: 'file' as const, blob: new Blob(['# 模拟试卷']), mimeType: 'text/markdown', label: '模拟试卷.md', outputTaskId: 'task-1' };
+    let progressListener: ((progress: {
+      taskId: string; filename: string; format: 'markdown'; characters: number; status: 'writing' | 'completed';
+    }) => void) | undefined;
     const primitive: SkillPrimitive = {
       name: 'output_finalize',
       definition: { name: 'output_finalize', description: 'finalize', parameters: { type: 'object', properties: {}, required: [] } },
       idempotent: true, outputSchema: {}, kind: 'io',
-      execute: async () => ({ ok: true, observation: 'file ready', detail: '生成文件', preparatory: true, assistantAttachment: file }),
+      execute: async () => {
+        progressListener?.({ taskId: 'task-1', filename: '模拟试卷.md', format: 'markdown', characters: 1286, status: 'writing' });
+        return { ok: true, observation: 'file ready', detail: '生成文件', preparatory: true, assistantAttachment: file };
+      },
     };
-    const kvKit = { primitives: [primitive], systemSuffix: '', service: {}, outputService: {}, outputWorkflowOperators: [] } as unknown as KvKit;
-    const gw = gateway([
-      { text: '', toolCalls: [{ id: 'out-1', name: 'output_finalize', arguments: '{}' }] },
-      { text: '试卷已生成。' },
-    ]);
+    const setProgressListener = vi.fn((listener?: typeof progressListener) => {
+      progressListener = listener;
+    });
+    const kvKit = {
+      primitives: [primitive], systemSuffix: '', service: {},
+      outputService: { setProgressListener }, outputWorkflowOperators: [],
+    } as unknown as KvKit;
+    let modelCall = 0;
+    const gw = {
+      isReady: () => true,
+      execute: vi.fn(async (request: { onText?: (delta: string) => void; onToolCallProgress?: (name: string, args: string) => void }) => {
+        if (modelCall++ === 0) {
+          progressListener?.({ taskId: 'task-1', filename: '模拟试卷.md', format: 'markdown', characters: 0, status: 'writing' });
+          request.onToolCallProgress?.('output_append', '{"taskId":"task-1","content":"# 深圳中考英语');
+          request.onText?.('正在准备文件');
+          return { text: '', truncated: false, toolCalls: [{ id: 'out-1', name: 'output_finalize', arguments: '{}' }] };
+        }
+        request.onText?.('试卷已生成。');
+        return { text: '试卷已生成。', truncated: false };
+      }),
+    } as unknown as IModelGateway;
+    r.beginStreamingMessage = vi.fn().mockReturnValue(true);
+    r.appendStreamingMessage = vi.fn();
+    r.finishStreamingMessage = vi.fn();
     const useCase = new ChatUseCase(gw, h, r, undefined, () => 'chat', webTools, undefined, kvKit);
     await useCase.send('生成一份试卷');
 
     expect(h.store.at(-1)?.attachments).toEqual([file]);
-    const assistantRender = (r.renderMessage as ReturnType<typeof vi.fn>).mock.calls.at(-1)!;
+    const assistantRender = (r.finishStreamingMessage as ReturnType<typeof vi.fn>).mock.calls.at(-1)!;
     expect(assistantRender[0]).toBe('试卷已生成。');
-    expect(assistantRender[11]).toEqual([file]);
+    expect(assistantRender[4]).toEqual([file]);
     expect((r.renderAttachments as ReturnType<typeof vi.fn>)).not.toHaveBeenCalled();
+    expect((r.showOutputProgress as ReturnType<typeof vi.fn>)).toHaveBeenCalledWith('正在生成 模拟试卷.md · 1,286 字');
+    expect((r.showOutputProgress as ReturnType<typeof vi.fn>).mock.calls).toContainEqual(['正在生成 模拟试卷.md · 8 字']);
+    expect((r.hideOutputProgress as ReturnType<typeof vi.fn>)).toHaveBeenCalledTimes(1);
+    // 普通打字提示可以随流式正文隐藏；文件进度由独立节点持续展示。
+    expect((r.hideTyping as ReturnType<typeof vi.fn>)).toHaveBeenCalledTimes(3);
+    expect(setProgressListener).toHaveBeenLastCalledWith(undefined);
   });
 });

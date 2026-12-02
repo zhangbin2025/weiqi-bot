@@ -23,7 +23,7 @@ export type ChatAttachment =
   /** 用户上传或粘贴生成的文本文件；正文独立持久化，按完整文本进入模型上下文。 */
   | { kind: 'text-file'; mimeType: string; text: string; label: string; sourceUrl?: string }
   /** 宿主生成的可下载文件附件；Blob 仅存在运行时，历史只保存引用。 */
-  | { kind: 'file'; mimeType: string; blob: Blob; label: string; sourceUrl?: string; outputTaskId?: string };
+  | { kind: 'file'; mimeType: string; blob: Blob; label: string; sourceUrl?: string; outputTaskId?: string; characters?: number };
 
 /** 展示用摘要：历史气泡 / 会话列表只显示这个，绝不打印 base64 正文 */
 export function describeAttachment(a: { kind: ChatAttachment['kind']; label: string }): string {

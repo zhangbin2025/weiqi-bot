@@ -122,7 +122,7 @@ export class OpenAIModelGateway implements IModelGateway {
 
     if (req.tools && req.tools.length > 0) {
       const result = await client.chatWithTools(
-        chatMessages, req.tools.map(toWireToolDefinition), req.onText,
+        chatMessages, req.tools.map(toWireToolDefinition), req.onText, req.onToolCallProgress,
       );
       return {
         text: result.content,

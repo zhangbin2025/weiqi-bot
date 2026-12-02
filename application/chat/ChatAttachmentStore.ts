@@ -12,6 +12,8 @@ export interface ChatAttachmentRef {
   pageCount?: number;
   /** 生成文件关联的 Output 任务，供后续格式转换继续引用。 */
   outputTaskId?: string;
+  /** 生成文件的 Unicode 字符数，供历史附件卡片展示。 */
+  characters?: number;
   size: number;
 }
 

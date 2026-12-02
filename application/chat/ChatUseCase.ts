@@ -190,6 +190,35 @@ function hasAttachmentPart(messages: readonly ModelMessage[]): boolean {
 const WEB_TRACE_TITLE = '🌐 访问过程';
 const PLUGIN_TRACE_TITLE = '🔧 开发过程';
 
+/** 从尚未闭合的工具参数 JSON 中读取 content 字符串前缀，正确解码 JSON 转义。 */
+function readPartialJsonStringField(json: string, field: string): string | null {
+  const key = `"${field}"`;
+  const keyAt = json.indexOf(key);
+  if (keyAt < 0) return null;
+  let i = keyAt + key.length;
+  while (i < json.length && /\s/.test(json[i]!)) i++;
+  if (json[i++] !== ':') return null;
+  while (i < json.length && /\s/.test(json[i]!)) i++;
+  if (json[i++] !== '"') return null;
+  let value = '';
+  while (i < json.length) {
+    const ch = json[i++]!;
+    if (ch === '"') return value;
+    if (ch !== '\\') { value += ch; continue; }
+    if (i >= json.length) break;
+    const escaped = json[i++]!;
+    const simple: Record<string, string> = { '"': '"', '\\': '\\', '/': '/', b: '\b', f: '\f', n: '\n', r: '\r', t: '\t' };
+    if (escaped in simple) value += simple[escaped]!;
+    else if (escaped === 'u') {
+      const hex = json.slice(i, i + 4);
+      if (!/^[0-9a-fA-F]{4}$/.test(hex)) break;
+      value += String.fromCharCode(parseInt(hex, 16));
+      i += 4;
+    } else break;
+  }
+  return value;
+}
+
 export class ChatUseCase {
   /** 上一轮激活的技能 id：供「好的 / 确认」这类承接语的路由信号，纯内存不落盘 */
   private previousSkillIds: string[] = [];
@@ -365,6 +394,17 @@ export class ChatUseCase {
       : undefined;
 
     this.renderer.showTyping();
+    const outputService = this.kvKit?.outputService;
+    const supportsOutputProgress = typeof outputService?.setProgressListener === 'function';
+    let latestOutputProgress: { taskId: string; filename: string; characters: number; status: 'writing' | 'completed' } | undefined;
+    if (supportsOutputProgress) outputService.setProgressListener((progress) => {
+      latestOutputProgress = progress;
+      const count = progress.characters.toLocaleString('zh-CN');
+      const label = progress.status === 'completed'
+        ? `文件已生成 · ${progress.filename} · ${count} 字`
+        : `正在生成 ${progress.filename} · ${count} 字`;
+      this.renderer.showOutputProgress?.(label);
+    });
     let streamStarted = false;
     let streamedText = '';
     const canStream = Boolean(
@@ -387,6 +427,16 @@ export class ChatUseCase {
           try { this.renderer.appendStreamingMessage?.(delta); } catch { /* 纯展示回调不能中断模型 */ }
         }
       : undefined;
+    const onToolCallProgress = (name: string, argumentsSoFar: string): void => {
+      if (name !== 'output_append' || !latestOutputProgress || latestOutputProgress.status !== 'writing') return;
+      const taskId = readPartialJsonStringField(argumentsSoFar, 'taskId');
+      if (taskId !== latestOutputProgress.taskId) return;
+      const content = readPartialJsonStringField(argumentsSoFar, 'content');
+      if (content === null) return;
+      const characters = latestOutputProgress.characters + Array.from(content).length;
+      const count = characters.toLocaleString('zh-CN');
+      this.renderer.showOutputProgress?.(`正在生成 ${latestOutputProgress.filename} · ${count} 字`);
+    };
     const onTextReset = (): void => {
       if (!streamStarted) return;
       try { this.renderer.resetStreamingMessage?.(); } catch { /* ignore */ }
@@ -408,7 +458,7 @@ export class ChatUseCase {
       try {
         result = await this.runTurn(
           usePlugin, devMode, local.attachments.length > 0,
-          onTrace, summary, false, onText, onTextReset,
+          onTrace, summary, false, onText, onTextReset, onToolCallProgress,
         );
       } catch (error) {
         // 溢出恢复：同一 turn 只重试一次（封顶 1 次），且只在 compactor 认出是
@@ -419,7 +469,7 @@ export class ChatUseCase {
         onTextReset();
         result = await this.runTurn(
           usePlugin, devMode, local.attachments.length > 0,
-          onTrace, summary, true, onText, onTextReset,
+          onTrace, summary, true, onText, onTextReset, onToolCallProgress,
         );
       }
 
@@ -497,6 +547,8 @@ export class ChatUseCase {
       const message = error instanceof Error ? error.message : String(error);
       await this.renderHint(`❌ 对话失败：${message}`);
     } finally {
+      if (supportsOutputProgress) outputService.setProgressListener(undefined);
+      this.renderer.hideOutputProgress?.();
       // 实时块统一收尾：标题定稿、折叠回去；异常路径也不会一直挂「进行中…」
       if (realtime && started && this.renderer.finishPluginTrace) {
         try { this.renderer.finishPluginTrace(!traceFailed); } catch { /* ignore */ }
@@ -518,6 +570,7 @@ export class ChatUseCase {
     overflowFallback = false,
     onText?: (delta: string) => void,
     onTextReset?: () => void,
+    onToolCallProgress?: (name: string, argumentsSoFar: string) => void,
   ): Promise<ToolLoopResult> {
     const currentHistory = this.history.getMessages();
     const window = planConversationWindow(currentHistory as Parameters<typeof planConversationWindow>[0]);
@@ -596,6 +649,7 @@ export class ChatUseCase {
         messages,
         ...(onTrace ? { onTrace } : {}),
         ...(onText ? { onText } : {}),
+        ...(onToolCallProgress ? { onToolCallProgress } : {}),
         ...(onTextReset ? { onTextReset } : {}),
       },
     );

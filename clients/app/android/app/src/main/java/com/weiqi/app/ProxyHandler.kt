@@ -7,7 +7,9 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.ByteArrayOutputStream
+import java.io.FilterOutputStream
 import java.io.InputStream
+import java.io.OutputStream
 import java.net.URLEncoder
 import java.util.concurrent.TimeUnit
 
@@ -32,7 +34,23 @@ class ProxyHandler(
         contentLength: Long,
         private val okHttpResponse: okhttp3.Response
     ) : NanoHTTPD.Response(status, contentType, inputStream, contentLength) {
-        
+
+        private val isEventStream = contentType.substringBefore(';').trim()
+            .equals("text/event-stream", ignoreCase = true)
+
+        /**
+         * NanoHTTPD 2.3.1 的 sendBody() 会把数据写入上层 BufferedOutputStream，
+         * 但只在整个响应结束时 flush。SSE 是长连接响应，导致所有增量都被缓冲到结束。
+         * 仅对 SSE 在每次 chunk 写入后刷新底层连接；普通代理响应保持原行为。
+         */
+        override fun send(outputStream: OutputStream) {
+            if (isEventStream) {
+                super.send(FlushOnWriteOutputStream(outputStream))
+            } else {
+                super.send(outputStream)
+            }
+        }
+
         override fun close() {
             super.close()  // 关闭 InputStream
             okHttpResponse.close()  // 关闭 OkHttp Response
@@ -40,6 +58,19 @@ class ProxyHandler(
         }
     }
     
+    /** 将每个 SSE chunk 立即送入 socket，避免 NanoHTTPD 的缓冲输出延迟到响应结束。 */
+    private class FlushOnWriteOutputStream(output: OutputStream) : FilterOutputStream(output) {
+        override fun write(bytes: ByteArray, offset: Int, length: Int) {
+            out.write(bytes, offset, length)
+            out.flush()
+        }
+
+        override fun write(value: Int) {
+            out.write(value)
+            out.flush()
+        }
+    }
+
     companion object {
         private const val TAG = "ProxyHandler"
         private const val DEFAULT_READ_TIMEOUT_MS = 60_000L

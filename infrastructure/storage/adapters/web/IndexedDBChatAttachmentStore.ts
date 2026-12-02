@@ -75,6 +75,7 @@ export class IndexedDBChatAttachmentStore implements IChatAttachmentStore {
       id, kind: attachment.kind, label: attachment.label, mimeType,
       ...(attachment.sourceUrl ? { sourceUrl: attachment.sourceUrl } : {}),
       ...(attachment.kind === 'file' && attachment.outputTaskId ? { outputTaskId: attachment.outputTaskId } : {}),
+      ...(attachment.kind === 'file' && attachment.characters !== undefined ? { characters: attachment.characters } : {}),
       ...(originalFile ? { originalFileSize: originalFile.size } : {}),
       ...(attachment.kind === 'pdf-images' ? { pageCount: attachment.pages.length } : {}),
       size: blob.size,
@@ -113,7 +114,7 @@ export class IndexedDBChatAttachmentStore implements IChatAttachmentStore {
       };
     }
     if (ref.kind === 'text-file') return { kind: 'text-file', mimeType: ref.mimeType || blob.type || 'text/plain;charset=utf-8', text: await blob.text(), label: ref.label, ...(ref.sourceUrl ? { sourceUrl: ref.sourceUrl } : {}) };
-    if (ref.kind === 'file') return { kind: 'file', mimeType: ref.mimeType || blob.type || 'application/octet-stream', blob, label: ref.label, ...(ref.outputTaskId ? { outputTaskId: ref.outputTaskId } : {}) };
+    if (ref.kind === 'file') return { kind: 'file', mimeType: ref.mimeType || blob.type || 'application/octet-stream', blob, label: ref.label, ...(ref.outputTaskId ? { outputTaskId: ref.outputTaskId } : {}), ...(ref.characters !== undefined ? { characters: ref.characters } : {}) };
     const bytes = new Uint8Array(await blob.arrayBuffer());
     let binary = '';
     for (let offset = 0; offset < bytes.length; offset += 0x8000) {

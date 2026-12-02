@@ -44,6 +44,25 @@ describe('OutputService', () => {
     expect(values.get(task.id)).toMatchObject({ status: 'completed', filePath: `outputs/${task.id}/report.md` });
   });
 
+  it('实时报告文件生成状态和 Unicode 字符数，不把展示回调耦合到持久化', async () => {
+    const service = new OutputService(new MemoryFiles());
+    const updates: Array<{ filename: string; characters: number; status: string }> = [];
+    service.setProgressListener((progress) => updates.push({
+      filename: progress.filename, characters: progress.characters, status: progress.status,
+    }));
+    const task = await service.create({ filename: '试题', format: 'markdown' });
+    await service.append(task.id, '# 标题\n');
+    await service.append(task.id, '围棋😀');
+    const done = await service.finalize(task.id);
+    expect(done.characters).toBe(Array.from('# 标题\n围棋😀').length);
+    expect(updates).toEqual([
+      { filename: '试题.md', characters: 0, status: 'writing' },
+      { filename: '试题.md', characters: Array.from('# 标题\n').length, status: 'writing' },
+      { filename: '试题.md', characters: Array.from('# 标题\n围棋😀').length, status: 'writing' },
+      { filename: '试题.md', characters: Array.from('# 标题\n围棋😀').length, status: 'completed' },
+    ]);
+  });
+
   it('拒绝空分片、过大分片以及完成后追加', async () => {
     const service = new OutputService(new MemoryFiles());
     const task = await service.create({ filename: 'a', format: 'csv' });

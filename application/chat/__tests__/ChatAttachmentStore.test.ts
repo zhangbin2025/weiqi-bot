@@ -19,13 +19,14 @@ describe('ChatAttachmentStore', () => {
   it('生成文件作为普通聊天附件独立保存并可恢复下载内容', async () => {
     const store = new IndexedDBChatAttachmentStore(`chat-attachment-file-test-${Date.now()}`);
     const blob = new Blob(['<h1>报告</h1>'], { type: 'text/html;charset=utf-8' });
-    const ref = await store.save({ kind: 'file', mimeType: blob.type, blob, label: 'report.html', outputTaskId: 'output-task-123' });
+    const ref = await store.save({ kind: 'file', mimeType: blob.type, blob, label: 'report.html', outputTaskId: 'output-task-123', characters: 8 });
     expect(ref).not.toHaveProperty('blob');
     const restored = await store.load(ref);
     expect(restored.kind).toBe('file');
     if (restored.kind === 'file') {
       expect(restored.label).toBe('report.html');
       expect(restored.outputTaskId).toBe('output-task-123');
+      expect(restored.characters).toBe(8);
       expect(await restored.blob.text()).toBe('<h1>报告</h1>');
     }
     await store.delete(ref);

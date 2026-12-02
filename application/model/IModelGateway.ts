@@ -68,6 +68,8 @@ export interface ModelRequest {
   tools?: ModelToolDefinition[];
   /** 可选的增量文本回调；仅 chat.reply 前台对话传入，不进入请求 payload。 */
   onText?: (delta: string) => void;
+  /** 工具调用参数的流式增量（name + 当前累计 JSON arguments），仅供进度展示。 */
+  onToolCallProgress?: (name: string, argumentsSoFar: string) => void;
   /** 可选覆盖：某能力想用不同模型/预算时传入，不传则用已保存的全局配置 */
   options?: {
     model?: string;

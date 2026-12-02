@@ -125,6 +125,7 @@ export interface ToolLoopRequest {
   onTrace?: (step: PluginTraceStep) => void;
   /** 模型流式文本增量；只用于前台聊天回复。 */
   onText?: (delta: string) => void;
+  onToolCallProgress?: (name: string, argumentsSoFar: string) => void;
   /** 当前模型响应最终转为工具调用时，撤销该轮可能已输出的临时文本。 */
   onTextReset?: () => void;
 }
@@ -233,6 +234,7 @@ export async function runToolLoop(
         messages,
         tools: deps.tools,
         ...(req.onText ? { onText: req.onText } : {}),
+        ...(req.onToolCallProgress ? { onToolCallProgress: req.onToolCallProgress } : {}),
       });
     } catch (error) {
       // 只有显式注入了 rethrow 且它认这个错误才冒泡（供外层溢出重试）；

@@ -10,6 +10,8 @@ export interface OutputTask {
   status: 'writing' | 'completed';
   chunks: number;
   bytes: number;
+  /** Unicode code point count of the generated file content. */
+  characters: number;
   createdAt: string;
   filePath?: string;
   structured?: boolean;
@@ -28,8 +30,35 @@ function safeFilename(value: string, format: OutputFormat): string {
 
 export { createPrintableHtml } from './MarkdownToHtml';
 
+export interface OutputProgress {
+  taskId: string;
+  filename: string;
+  format: OutputFormat;
+  characters: number;
+  status: 'writing' | 'completed';
+}
+
 export class OutputService {
+  private progressListener: ((progress: OutputProgress) => void) | undefined;
+
   constructor(private readonly files: IFileStorage, private readonly kv?: KvService) {}
+
+  /** 临时 UI 观察者；不持久化，也不参与输出任务或模型上下文。 */
+  setProgressListener(listener?: (progress: OutputProgress) => void): void {
+    this.progressListener = listener;
+  }
+
+  private emitProgress(task: OutputTask): void {
+    try {
+      this.progressListener?.({
+        taskId: task.id,
+        filename: task.filename,
+        format: task.format,
+        characters: task.characters ?? 0,
+        status: task.status,
+      });
+    } catch { /* 纯展示回调不能影响文件生成 */ }
+  }
 
   async initialize(): Promise<void> { await this.files.initialize(); }
 
@@ -39,9 +68,10 @@ export class OutputService {
     const task: OutputTask = {
       id, filename: safeFilename(input.filename, input.format), format: input.format,
       title: (input.title?.trim() || input.filename).slice(0, 200), status: 'writing',
-      chunks: 0, bytes: 0, createdAt: new Date().toISOString(),
+      chunks: 0, bytes: 0, characters: 0, createdAt: new Date().toISOString(),
     };
     await this.saveTask(task);
+    this.emitProgress(task);
     return task;
   }
 
@@ -84,13 +114,18 @@ export class OutputService {
     await this.files.upload(chunkPath, new Blob([content], { type: 'text/plain;charset=utf-8' }));
     task.chunks += 1;
     task.bytes += bytes;
+    task.characters = (task.characters ?? 0) + Array.from(content).length;
     await this.saveTask(task);
+    this.emitProgress(task);
     return { chunks: task.chunks, bytes: task.bytes };
   }
 
   async finalize(id: string): Promise<OutputTask> {
     const task = await this.getTask(id);
-    if (task.status === 'completed' && task.filePath) return task;
+    if (task.status === 'completed' && task.filePath) {
+      this.emitProgress(task);
+      return task;
+    }
     if (task.chunks === 0) throw new Error('没有内容，不能完成输出');
     const parts: BlobPart[] = [];
     for (let i = 0; i < task.chunks; i++) parts.push(await this.files.download(this.chunkPath(id, i)));
@@ -110,6 +145,7 @@ export class OutputService {
     task.status = 'completed';
     task.filePath = filePath;
     await this.saveTask(task);
+    this.emitProgress(task);
     for (let i = 0; i < task.chunks; i++) await this.files.delete(this.chunkPath(id, i));
     return task;
   }

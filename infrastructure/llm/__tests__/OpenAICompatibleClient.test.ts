@@ -394,6 +394,24 @@ describe('OpenAICompatibleClient SSE 流式响应', () => {
     }]);
   });
 
+  it('流式转发 output_append 工具参数增量，供文件生成进度使用', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => sseResponse([
+      event({ choices: [{ delta: { tool_calls: [{ index: 0, id: 'call_out', type: 'function', function: { name: 'output_append', arguments: '{"taskId":"task-1","content":"# 深圳' } }] }, finish_reason: null }] }),
+      event({ choices: [{ delta: { tool_calls: [{ index: 0, function: { arguments: '中考\\n英语"}' } }] }, finish_reason: null }] }),
+      event({ choices: [{ delta: {}, finish_reason: 'tool_calls' }] }),
+      'data: [DONE]\n\n',
+    ])));
+    const progress: Array<[string, string]> = [];
+    await client().chatWithTools(
+      [{ role: 'user', content: '生成文件' }],
+      [{ type: 'function', function: { name: 'output_append', description: '写入', parameters: { type: 'object' } } }],
+      () => {},
+      (name, args) => progress.push([name, args]),
+    );
+    expect(progress.length).toBeGreaterThan(1);
+    expect(progress.at(-1)).toEqual(['output_append', '{"taskId":"task-1","content":"# 深圳中考\\n英语"}']);
+  });
+
   it('端点忽略 stream 并返回 JSON 时兼容回退', async () => {
     const spy = vi.fn(async () => new Response(JSON.stringify({
       choices: [{ message: { content: '一次性返回' }, finish_reason: 'stop' }],

@@ -94,6 +94,19 @@ class AssetServer(
         private const val LIBRARY_MANIFEST = "library-files.json"
     }
 
+    /**
+     * SSE 必须逐块送达客户端。NanoHTTPD 默认会对文本类响应启用 GZIP，
+     * 而 GZIPOutputStream 在 finish() 前可能缓存小块数据，导致流式响应直到结束才可见。
+     * 仅对 text/event-stream 关闭自动压缩，其余响应保持 NanoHTTPD 默认行为。
+     */
+    override fun useGzipWhenAccepted(response: Response): Boolean {
+        val mimeType = response.mimeType?.substringBefore(';')?.trim()
+        if (mimeType.equals("text/event-stream", ignoreCase = true)) {
+            return false
+        }
+        return super.useGzipWhenAccepted(response)
+    }
+
     override fun serve(session: IHTTPSession): Response {
         var uri = session.uri
 

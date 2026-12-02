@@ -193,8 +193,9 @@ export class OpenAICompatibleClient {
     messages: ChatMessage[],
     tools: ToolDefinition[],
     onText?: (delta: string) => void,
+    onToolCallProgress?: (name: string, argumentsSoFar: string) => void,
   ): Promise<ToolChatResult> {
-    const raw = await this.request(messages, false, this.disableThinking, tools, onText);
+    const raw = await this.request(messages, false, this.disableThinking, tools, onText, onToolCallProgress);
     return {
       content: raw.content,
       ...(raw.toolCalls ? { toolCalls: raw.toolCalls } : {}),
@@ -209,6 +210,7 @@ export class OpenAICompatibleClient {
   private async readStreamingResponse(
     response: Response,
     onText: (delta: string) => void,
+    onToolCallProgress?: (name: string, argumentsSoFar: string) => void,
   ): Promise<CompletionPayload> {
     const contentType = response.headers?.get('content-type')?.toLowerCase() ?? '';
     if (!contentType.includes('text/event-stream') || !response.body) {
@@ -286,6 +288,9 @@ export class OpenAICompatibleClient {
         if (part.function?.name) current.function.name += part.function.name;
         if (part.function?.arguments) current.function.arguments += part.function.arguments;
         toolCalls.set(index, current);
+        if (current.function.name && current.function.arguments) {
+          try { onToolCallProgress?.(current.function.name, current.function.arguments); } catch { /* 纯展示回调不能影响模型响应 */ }
+        }
       }
       if (choice.finish_reason) finishReason = choice.finish_reason;
     };
@@ -341,6 +346,7 @@ export class OpenAICompatibleClient {
     withNoThinking: boolean,
     tools?: ToolDefinition[],
     onText?: (delta: string) => void,
+    onToolCallProgress?: (name: string, argumentsSoFar: string) => void,
   ): Promise<RawCompletion> {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), this.timeoutMs);
@@ -349,7 +355,7 @@ export class OpenAICompatibleClient {
         model: this.model,
         messages,
         temperature: 0.1,
-        stream: Boolean(onText),
+        stream: Boolean(onText || onToolCallProgress),
         max_tokens: this.maxTokens,
       };
       if (tools) {
@@ -372,7 +378,7 @@ export class OpenAICompatibleClient {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          ...(onText ? { Accept: 'text/event-stream' } : {}),
+          ...(onText || onToolCallProgress ? { Accept: 'text/event-stream' } : {}),
           Authorization: `Bearer ${this.apiKey}`,
           // Android 本地代理据此调整本次上游读取超时；代理端会强制限制在 300 秒。
           ...(requestUrl.includes('/?url=')
@@ -389,7 +395,7 @@ export class OpenAICompatibleClient {
         // 端点不认 reasoning_effort → 去掉重试一次（优先于 json mode 降级）
         if (badRequest && withNoThinking && /reasoning_effort|thinking|effort/i.test(detail)) {
           clearTimeout(timer);
-          return this.request(messages, withJsonMode, false, tools, onText);
+          return this.request(messages, withJsonMode, false, tools, onText, onToolCallProgress);
         }
         // 400/422 且带了 json mode → 大概率是该字段不被支持，去掉重试一次
         if (badRequest && withJsonMode && !tools) {
@@ -400,8 +406,8 @@ export class OpenAICompatibleClient {
         throw new Error(`LLM 请求失败 (HTTP ${response.status})${brief ? `：${brief}` : ''}`);
       }
 
-      const data: CompletionPayload = onText
-        ? await this.readStreamingResponse(response, onText)
+      const data: CompletionPayload = onText || onToolCallProgress
+        ? await this.readStreamingResponse(response, onText ?? (() => {}), onToolCallProgress)
         : await response.json() as CompletionPayload;
       const choice = data.choices?.[0];
       const message = choice?.message;
