@@ -1201,12 +1201,27 @@ export class ChatPage {
     stage.append(image);
     overlay.append(toolbar, stage);
 
+    document.body.append(overlay);
+
     let zoom = 1;
     let panX = 0;
     let panY = 0;
     let dragging = false;
     let dragX = 0;
     let dragY = 0;
+    const pointers = new Map<number, { x: number; y: number }>();
+    let pinchStartDistance = 0;
+    let pinchStartZoom = 1;
+    let pinchStartMidpoint = { x: 0, y: 0 };
+    let pinchStartPan = { x: 0, y: 0 };
+    const fitImage = () => {
+      if (!image.naturalWidth || !image.naturalHeight) return;
+      const availableWidth = Math.max(1, stage.clientWidth);
+      const availableHeight = Math.max(1, stage.clientHeight);
+      const fit = Math.min(availableWidth / image.naturalWidth, availableHeight / image.naturalHeight, 1);
+      image.style.width = `${image.naturalWidth * fit}px`;
+      image.style.height = `${image.naturalHeight * fit}px`;
+    };
     const renderZoom = () => {
       image.style.transform = `translate(${panX}px, ${panY}px) scale(${zoom})`;
       image.style.cursor = zoom > 1 ? (dragging ? 'grabbing' : 'grab') : 'default';
@@ -1219,6 +1234,8 @@ export class ChatPage {
       if (zoom === 1) panX = panY = 0;
       renderZoom();
     };
+    image.addEventListener('load', () => { fitImage(); renderZoom(); });
+    if (image.complete) fitImage();
     zoomOut.addEventListener('click', () => changeZoom(zoom - 0.25));
     zoomIn.addEventListener('click', () => changeZoom(zoom + 0.25));
     resetZoom.addEventListener('click', () => changeZoom(1));
@@ -1229,21 +1246,57 @@ export class ChatPage {
       event.preventDefault();
       changeZoom(zoom + (event.deltaY < 0 ? 0.2 : -0.2));
     }, { passive: false });
+    const pointerDistance = () => {
+      const points = [...pointers.values()];
+      return Math.hypot(points[0]!.x - points[1]!.x, points[0]!.y - points[1]!.y);
+    };
+    const pointerMidpoint = () => {
+      const points = [...pointers.values()];
+      return { x: (points[0]!.x + points[1]!.x) / 2, y: (points[0]!.y + points[1]!.y) / 2 };
+    };
     stage.addEventListener('pointerdown', (event) => {
-      if (zoom <= 1 || event.button !== 0) return;
-      dragging = true;
-      dragX = event.clientX - panX;
-      dragY = event.clientY - panY;
+      if (event.pointerType === 'mouse' && event.button !== 0) return;
+      pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
       stage.setPointerCapture(event.pointerId);
+      if (pointers.size === 2) {
+        dragging = false;
+        pinchStartDistance = Math.max(1, pointerDistance());
+        pinchStartZoom = zoom;
+        pinchStartMidpoint = pointerMidpoint();
+        pinchStartPan = { x: panX, y: panY };
+      } else if (pointers.size === 1 && zoom > 1) {
+        dragging = true;
+        dragX = event.clientX - panX;
+        dragY = event.clientY - panY;
+      }
       renderZoom();
     });
     stage.addEventListener('pointermove', (event) => {
-      if (!dragging) return;
-      panX = event.clientX - dragX;
-      panY = event.clientY - dragY;
+      if (!pointers.has(event.pointerId)) return;
+      pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+      if (pointers.size >= 2) {
+        const midpoint = pointerMidpoint();
+        zoom = Math.max(1, Math.min(5, pinchStartZoom * pointerDistance() / pinchStartDistance));
+        panX = pinchStartPan.x + midpoint.x - pinchStartMidpoint.x;
+        panY = pinchStartPan.y + midpoint.y - pinchStartMidpoint.y;
+        if (zoom === 1) panX = panY = 0;
+      } else if (dragging) {
+        panX = event.clientX - dragX;
+        panY = event.clientY - dragY;
+      }
       renderZoom();
     });
-    const stopDragging = () => { dragging = false; renderZoom(); };
+    const stopDragging = (event: PointerEvent) => {
+      pointers.delete(event.pointerId);
+      dragging = false;
+      if (pointers.size === 1 && zoom > 1) {
+        const remaining = [...pointers.values()][0]!;
+        dragX = remaining.x - panX;
+        dragY = remaining.y - panY;
+        dragging = true;
+      }
+      renderZoom();
+    };
     stage.addEventListener('pointerup', stopDragging);
     stage.addEventListener('pointercancel', stopDragging);
     renderZoom();
@@ -1263,7 +1316,6 @@ export class ChatPage {
       if (event.target === overlay) closePreview();
     });
     document.addEventListener('keydown', onKeyDown);
-    document.body.append(overlay);
     close.focus();
   }
 

@@ -85,6 +85,37 @@ describe('ChatPage 附件按钮早期绑定', () => {
     await vi.waitFor(() => expect(exportBlob).toHaveBeenCalledWith(blob, 'result.txt'));
   });
 
+  it('图片预览按可视区域适配，并支持双指捏合放大', () => {
+    const { page } = harness();
+    (page['openImagePreview'] as (src: string, label: string) => void).call(page, 'data:image/png;base64,AA==', 'table.png');
+    const overlay = document.querySelector<HTMLElement>('.chat-image-lightbox')!;
+    const stage = overlay.querySelector<HTMLElement>('.chat-image-lightbox-stage')!;
+    const image = overlay.querySelector<HTMLImageElement>('.chat-image-lightbox-image')!;
+    Object.defineProperty(stage, 'clientWidth', { value: 360, configurable: true });
+    Object.defineProperty(stage, 'clientHeight', { value: 640, configurable: true });
+    Object.defineProperty(image, 'naturalWidth', { value: 1200, configurable: true });
+    Object.defineProperty(image, 'naturalHeight', { value: 800, configurable: true });
+    image.dispatchEvent(new Event('load'));
+    expect(image.style.width).toBe('360px');
+    expect(image.style.height).toBe('240px');
+
+    const pointer = (type: string, id: number, x: number, y: number) => {
+      const event = new Event(type, { bubbles: true });
+      Object.defineProperties(event, {
+        pointerId: { value: id }, pointerType: { value: 'touch' },
+        button: { value: 0 }, clientX: { value: x }, clientY: { value: y },
+      });
+      stage.dispatchEvent(event);
+    };
+    stage.setPointerCapture = vi.fn();
+    pointer('pointerdown', 1, 100, 100);
+    pointer('pointerdown', 2, 200, 100);
+    pointer('pointermove', 2, 300, 100);
+    expect(image.style.transform).toContain('scale(2)');
+    expect(overlay.querySelector('.chat-image-lightbox-zoom')?.textContent).toBe('200%');
+    overlay.remove();
+  });
+
   it('识别 CSV / TSV 表格粘贴，不把普通多行文本误判为表格', () => {
     expect(detectPastedTableFormat('台次,黑方,白方\n1,张三,李四')).toBe('csv');
     expect(detectPastedTableFormat('台次\t黑方\t白方\n1\t张三\t李四')).toBe('tsv');
