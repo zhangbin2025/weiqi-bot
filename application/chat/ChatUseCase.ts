@@ -186,9 +186,10 @@ function hasAttachmentPart(messages: readonly ModelMessage[]): boolean {
   });
 }
 
-/** 过程块标题：两个角色各一个，展示层按 source 再区分步骤标签 */
+/** 过程块标题：按角色区分，展示层按 source 再区分步骤标签 */
 const WEB_TRACE_TITLE = '🌐 访问过程';
 const PLUGIN_TRACE_TITLE = '🔧 开发过程';
+const REMOTE_TRACE_TITLE = '🌐 远程过程';
 
 /** 从尚未闭合的工具参数 JSON 中读取 content 字符串前缀，正确解码 JSON 转义。 */
 function readPartialJsonStringField(json: string, field: string): string | null {
@@ -257,6 +258,8 @@ export class ChatUseCase {
      * 不传则 browser_capture* 工具与 system 说明整条不挂，既有装配 / 测试零变化。
      */
     private readonly captureDeps?: BrowserCaptureDeps,
+    /** 可选：远程角色使用的通用 MCP 工具集。 */
+    private readonly remoteToolKitProvider?: () => Promise<ToolKit>,
   ) {}
 
   isReady(): boolean {
@@ -310,9 +313,10 @@ export class ChatUseCase {
     // 装配失败由 buildDevToolKit 降级为 chat 超集，不在 send() 这里整轮拦死。
     const role = getRole(this.roleProvider?.() ?? 'chat');
     const usePlugin = role.agent;
+    const remoteMode = role.remote === true;
     const devMode = role.skillDev;
     console.info('[wf-diag] send()', {
-      role: role.id, usePlugin, devMode,
+      role: role.id, usePlugin, remoteMode, devMode,
       pluginToolKit: this.pluginToolKit !== undefined,
       webTools: this.webTools !== undefined,
       skills: this.skills !== undefined,
@@ -354,7 +358,7 @@ export class ChatUseCase {
 
     // 统一过程块：懒建（只有真的执行了工具、出现 observe 步骤才点亮）。
     // 纯闲聊、plugin 角色纯问答都不会挂空壳。
-    const traceTitle = usePlugin ? PLUGIN_TRACE_TITLE : WEB_TRACE_TITLE;
+    const traceTitle = remoteMode ? REMOTE_TRACE_TITLE : usePlugin ? PLUGIN_TRACE_TITLE : WEB_TRACE_TITLE;
     let realtime = false;
     let started = false;
     let beginAttempted = false;
@@ -457,7 +461,7 @@ export class ChatUseCase {
       let result: ToolLoopResult;
       try {
         result = await this.runTurn(
-          usePlugin, devMode, local.attachments.length > 0,
+          usePlugin, devMode, remoteMode, local.attachments.length > 0,
           onTrace, summary, false, onText, onTextReset, onToolCallProgress,
         );
       } catch (error) {
@@ -468,7 +472,7 @@ export class ChatUseCase {
         if (!isOverflow) throw error;
         onTextReset();
         result = await this.runTurn(
-          usePlugin, devMode, local.attachments.length > 0,
+          usePlugin, devMode, remoteMode, local.attachments.length > 0,
           onTrace, summary, true, onText, onTextReset, onToolCallProgress,
         );
       }
@@ -564,6 +568,7 @@ export class ChatUseCase {
   private async runTurn(
     usePlugin: boolean,
     devMode: boolean,
+    remoteMode: boolean,
     hasLocalAttachments: boolean,
     onTrace?: (step: PluginTraceStep) => void,
     summary?: ConversationSummary,
@@ -588,7 +593,7 @@ export class ChatUseCase {
 
     // chat 角色没装网络工具依赖时退回单次纯文本调用（精简装配场景）。
     // 保留 options.jsonMode=false，与既有配置口径一致。
-    if (!usePlugin && !this.webTools) {
+    if (!usePlugin && !remoteMode && !this.webTools) {
       // 纯文本降级分支：错误本来就冒泡到 send() 的失败提示 / 溢出重试逻辑，
       // 不需要 ToolLoop 那层 rethrow 开关。
       const result = await this.gateway.execute({
@@ -612,6 +617,8 @@ export class ChatUseCase {
     let kit: ToolKit;
     if (usePlugin && devMode) {
       kit = await this.buildDevToolKit(messages, hasLocalAttachments, onTrace);
+    } else if (remoteMode) {
+      kit = await this.buildRemoteToolKit(messages, hasLocalAttachments, onTrace);
     } else if (usePlugin) {
       kit = this.pluginToolKit!;
     } else if (this.skills || this.kvKit || this.captureDeps) {
@@ -621,9 +628,9 @@ export class ChatUseCase {
     } else {
       kit = createWebToolKit(this.webTools!);
     }
-    const source: PluginTraceStep['source'] = usePlugin ? 'plugin' : 'web';
+    const source: PluginTraceStep['source'] = (usePlugin || remoteMode) ? 'plugin' : 'web';
     console.info('[wf-diag] runTurn() final kit -> ToolLoop', {
-      source, usePlugin, devMode,
+      source, usePlugin, remoteMode, devMode,
       toolCount: kit.tools.length,
       tools: kit.tools.map((t) => t.name),
       hasRunWorkflow: kit.tools.some((t) => t.name === 'run_workflow'),
@@ -869,6 +876,45 @@ export class ChatUseCase {
     return { tools, executors, systemPrompt };
   }
 
+  /** 「远程」角色：闲聊工具集 + 已连接 MCP 服务动态提供的工具；不加载技能开发工具。 */
+  private async buildRemoteToolKit(
+    messages: ModelMessage[],
+    hasNewParts: boolean,
+    onTrace?: (step: PluginTraceStep) => void,
+  ): Promise<ToolKit> {
+    const chat = await this.buildChatToolKit(messages, hasNewParts, false, onTrace);
+    if (!this.remoteToolKitProvider) return chat;
+    try {
+      const remote = await this.remoteToolKitProvider();
+      const tools = [...chat.tools];
+      const executors: Record<string, ToolExecutor> = { ...chat.executors };
+      for (const tool of remote.tools) {
+        const execute = remote.executors[tool.name];
+        if (execute && !executors[tool.name]) {
+          tools.push(tool);
+          executors[tool.name] = execute;
+        }
+      }
+      const basePrompt = chat.systemPrompt;
+      const remotePrompt = remote.systemPrompt;
+      const systemPrompt = async (): Promise<string> => {
+        const base = basePrompt === undefined ? '' : (typeof basePrompt === 'function' ? await basePrompt() : basePrompt);
+        const extra = remotePrompt === undefined ? '' : (typeof remotePrompt === 'function' ? await remotePrompt() : remotePrompt);
+        return [base, extra].filter(Boolean).join('\n\n');
+      };
+      return { tools, executors, systemPrompt };
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      console.warn('[remote-mcp] 工具装配失败：', message);
+      const basePrompt = chat.systemPrompt;
+      const systemPrompt = async (): Promise<string> => {
+        const base = basePrompt === undefined ? '' : (typeof basePrompt === 'function' ? await basePrompt() : basePrompt);
+        return [base, `远程服务当前不可用：${message}。本轮不要声称已执行远程操作。`].filter(Boolean).join('\n\n');
+      };
+      return { ...chat, systemPrompt };
+    }
+  }
+
   /**
    * 「开发」角色的合并工具集：chat 超集（web + kv + 命中技能原语 +
    * skill_list/skill_write + 开发说明 + run_workflow）与插件工具集取并集。
@@ -890,26 +936,23 @@ export class ChatUseCase {
       chatTools: chat.tools.map((t) => t.name),
       chatHasRunWorkflow: chat.tools.some((t) => t.name === 'run_workflow'),
     });
-    if (!plugin) return chat; // 插件系统装配失败：降级为 chat 超集，开发能力不整条塌掉
+    if (!plugin) return chat; // 插件系统未装配：降级为 chat 超集
     const tools = [...chat.tools];
     const executors: Record<string, ToolExecutor> = { ...chat.executors };
-    for (const t of plugin.tools) {
-      const exec = plugin.executors[t.name];
+    for (const t of plugin?.tools ?? []) {
+      const exec = plugin?.executors[t.name];
       if (exec && !executors[t.name]) {
         tools.push(t);
         executors[t.name] = exec;
       }
     }
-    const pluginSystem = plugin.systemPrompt;
+    const pluginSystem = plugin?.systemPrompt;
     const chatSystem = chat.systemPrompt;
+    const resolveSystem = async (value: ToolKit['systemPrompt']): Promise<string> =>
+      value === undefined ? '' : (typeof value === 'function' ? await value() : value);
     const systemPrompt = async (): Promise<string> => {
-      const base = pluginSystem === undefined
-        ? ''
-        : (typeof pluginSystem === 'function' ? await pluginSystem() : pluginSystem);
-      const extra = chatSystem === undefined
-        ? ''
-        : (typeof chatSystem === 'function' ? await chatSystem() : chatSystem);
-      return extra ? `${base}\n\n${extra}` : base;
+      const sections = await Promise.all([pluginSystem, chatSystem].map(resolveSystem));
+      return sections.filter((section) => section.length > 0).join('\n\n');
     };
     console.info('[wf-diag] buildDevToolKit() after merge', {
       finalTools: tools.map((t) => t.name),
@@ -920,7 +963,7 @@ export class ChatUseCase {
     });
     return {
       tools, executors, systemPrompt,
-      ...(plugin.maxTurns !== undefined ? { maxTurns: plugin.maxTurns } : {}),
+      ...(plugin?.maxTurns !== undefined ? { maxTurns: plugin.maxTurns } : {}),
     };
   }
 

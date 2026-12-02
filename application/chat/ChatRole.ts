@@ -9,13 +9,14 @@
  *
  * 2026-11-24 合并：原 plugin（插件开发）与 skill-dev（技能开发）两个角色合并为
  * 「开发」——技能要引用插件算子，两条开发链本就该在同一会话里完成。历史会话里
- * 持久化的旧 id 由 parseRoleId 统一映射到 dev，不新增第三套对话角色。
+ * 持久化的旧 id 由 parseRoleId 统一映射到 dev。
  *
+ * - remote「远程」：chat 超集 + 已连接的远程 MCP 工具，不包含技能开发工具。
  * 扩展性：新增角色只需在 CHAT_ROLES 里加一项（id / 展示 / 能力开关）。
  */
 
 /** 角色 id。字符串枚举便于持久化到 localStorage / 会话元数据。 */
-export type ChatRoleId = 'chat' | 'dev';
+export type ChatRoleId = 'chat' | 'dev' | 'remote';
 
 export interface ChatRoleConfig {
   id: ChatRoleId;
@@ -33,6 +34,8 @@ export interface ChatRoleConfig {
   skillDev: boolean;
   /** 是否展示过程日志（各角色都按「真的执行过工具」懒建） */
   trace: boolean;
+  /** 是否挂载远程 MCP 能力；仅在内置插件启用且连接成功时显示该角色。 */
+  remote?: boolean;
 }
 
 /**
@@ -59,6 +62,17 @@ export const CHAT_ROLES: readonly ChatRoleConfig[] = [
     agent: true,
     skillDev: true,
     trace: true,
+  },
+  {
+    id: 'remote',
+    label: '远程',
+    description: '闲聊能力 + 已连接的远程服务工具',
+    icon: '🌐',
+    placeholder: '描述需要远程处理的事项…',
+    agent: false,
+    skillDev: false,
+    trace: true,
+    remote: true,
   },
 ] as const;
 

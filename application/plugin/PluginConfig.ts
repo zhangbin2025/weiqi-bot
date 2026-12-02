@@ -11,11 +11,11 @@
 
 /**
  * 自主决策次数 = 内部修复/延续预算 + 1。
- * 业务约束：单次对话最多允许 50 次自主决策；默认给 10 次，最少 1 次。
+ * 开发任务通常跨多个文件并需要反复检查、测试和修复：默认 100 次，最多 500 次，最少 1 次。
  */
-export const DEFAULT_PLUGIN_MAX_ATTEMPTS = 9;
+export const DEFAULT_PLUGIN_MAX_ATTEMPTS = 99;
 export const MIN_PLUGIN_MAX_ATTEMPTS = 0;
-export const MAX_PLUGIN_MAX_ATTEMPTS = 49;
+export const MAX_PLUGIN_MAX_ATTEMPTS = 499;
 const STORAGE_KEY = 'weiqi.plugin.maxAttempts';
 
 /** 无 localStorage 时的内存兜底 */

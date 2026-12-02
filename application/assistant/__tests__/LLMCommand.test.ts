@@ -107,11 +107,11 @@ describe('/llm 帮助信息', () => {
 });
 
 describe('/llm repairs（插件自主决策次数可配置）', () => {
-  it('无参数显示当前值，默认 10 次决策', async () => {
+  it('无参数显示当前值，默认 100 次决策', async () => {
     resetPluginMaxAttemptsForTest();
     let shown = '';
     await handleLLMCommand('/llm repairs', { renderMessage: async (c) => { shown = c; } });
-    expect(shown).toContain('当前插件自主决策次数 10');
+    expect(shown).toContain('当前插件自主决策次数 100');
     expect(shown).toContain('/llm repairs');
     resetPluginMaxAttemptsForTest();
   });
@@ -125,18 +125,18 @@ describe('/llm repairs（插件自主决策次数可配置）', () => {
     resetPluginMaxAttemptsForTest();
   });
 
-  it('越界收敛到 1~50', async () => {
+  it('越界收敛到 1~500', async () => {
     resetPluginMaxAttemptsForTest();
-    await handleLLMCommand('/llm repairs 99', { renderMessage: async () => {} });
-    expect(loadPluginMaxAttempts()).toBe(49);
+    await handleLLMCommand('/llm repairs 999', { renderMessage: async () => {} });
+    expect(loadPluginMaxAttempts()).toBe(499);
     await handleLLMCommand('/llm repairs 1', { renderMessage: async () => {} });
     expect(loadPluginMaxAttempts()).toBe(0);
     // 0 / 负数由命令层直接拒绝，不覆盖已有值
     await handleLLMCommand('/llm repairs 0', { renderMessage: async () => {} });
     expect(loadPluginMaxAttempts()).toBe(0);
     await handleLLMCommand('/llm repairs 3', { renderMessage: async () => {} });
-    await handleLLMCommand('/llm repairs 50', { renderMessage: async () => {} });
-    expect(loadPluginMaxAttempts()).toBe(49);
+    await handleLLMCommand('/llm repairs 500', { renderMessage: async () => {} });
+    expect(loadPluginMaxAttempts()).toBe(499);
     resetPluginMaxAttemptsForTest();
   });
 

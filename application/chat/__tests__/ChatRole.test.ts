@@ -26,8 +26,17 @@ describe('CHAT_ROLES 角色表', () => {
     expect(dev.label).toBe('开发');
   });
 
-  it('只有两个角色：闲聊 + 开发', () => {
-    expect(CHAT_ROLES.map((r) => r.id)).toEqual(['chat', 'dev']);
+  it('远程角色是闲聊超集，但不加载技能开发工具', () => {
+    const remote = getRole('remote');
+    expect(remote.agent).toBe(false);
+    expect(remote.skillDev).toBe(false);
+    expect(remote.remote).toBe(true);
+    expect(remote.trace).toBe(true);
+    expect(remote.label).toBe('远程');
+  });
+
+  it('角色表包含闲聊、技能开发和远程三个独立角色', () => {
+    expect(CHAT_ROLES.map((r) => r.id)).toEqual(['chat', 'dev', 'remote']);
   });
 
   it('每个角色都有完整的展示信息（选择器直接用，不散落硬编码）', () => {
@@ -54,6 +63,7 @@ describe('getRole / parseRoleId', () => {
   it('parseRoleId 只接受当前合法 id，并把历史角色映射到 dev', () => {
     expect(parseRoleId('chat')).toBe('chat');
     expect(parseRoleId('dev')).toBe('dev');
+    expect(parseRoleId('remote')).toBe('remote');
     expect(parseRoleId('plugin')).toBe('dev');     // 历史：插件开发
     expect(parseRoleId('skill-dev')).toBe('dev');  // 历史：技能开发
     expect(parseRoleId('CHAT')).toBeUndefined();

@@ -5,19 +5,18 @@
  * 独立页面 assistant/chat.html 的控制器：
  * 复用功能助手的渲染器、会话存储、凭据与共享 CSS，不引入旧意图/命令体系。
  *
- * 页面由「模型角色」驱动（见 ChatRole）：默认闲聊，可切到「开发」。
- * 两个角色共用同一个标准 tool-calling agent loop：闲聊挂网页/PDF/图片工具，
- * 「开发」是闲聊超集，叠加插件工具集 + 技能开发工具集（skill_list / skill_write），
- * 既能写算子，也能写引用算子的 workflow 配方。
+ * 页面由「模型角色」驱动（见 ChatRole）：闲聊、技能开发，以及按需出现的「远程」。
+ * 三个角色共用同一个标准 tool-calling loop；「远程」是闲聊超集，只叠加已启用 MCP 服务的工具，
+ * 不加载技能开发专用工具集。
  * 角色只决定挂哪套工具与 system，不再按每句话猜意图，也没有两套循环。
  *
  * 角色固化在会话数据里（ChatSessionData.role），历史会话列表显示角色标识，
  * 打开历史会话会恢复它自己的角色。**已有聊天记录的会话角色锁定，不能切换**
  * —— 中途换角色会让同一段历史被两套知识体系解释，上下文会乱套。
  * 插件数据来自独立工件存储，不来自会话历史 —— 新会话、老会话、会话清空后
- * LLM 都能看到并修改插件。装配失败时降级为「闲聊可用、开发角色给提示」。
+ * LLM 都能看到并修改插件。装配失败时降级为闲聊能力。
  *
- * 右上角菜单七项：新建会话 / 历史会话 / 导出会话 / 清空会话 / 插件 / 技能 /
+ * 右上角菜单八项：新建会话 / 历史会话 / 导出会话 / 清空会话 / 插件 / 技能 /
  * Token 消耗。Token 面板读本地压缩统计，与会话数据完全独立。
  * 「插件」是人工确认闸门：查看完整源码、复制、启停、删除都由用户显式操作。
  * 「技能」是安装制：在线源只浏览/安装，装进本地库（与自建技能一起列在「我的技能」）
@@ -72,6 +71,8 @@ import { describeAttachment, type ChatAttachment } from '../../../../../applicat
 import { isChatAttachmentRef, type ChatAttachmentEntry } from '../../../../../application/chat/ChatAttachmentStore';
 import { OpenAIModelGateway } from '../../../../../infrastructure/llm/OpenAIModelGateway';
 import { loadLLMConfig, DEFAULT_LLM_TIMEOUT_MS } from '../../../../../infrastructure/llm/LLMCredentialStore';
+import { RemoteMcpToolKitProvider, REMOTE_MCP_TOKEN_KEY } from '../../../../../infrastructure/mcp/RemoteMcpToolKitProvider';
+import { loadRemoteMcpConfig, saveRemoteMcpConfig } from '../../../../../application/plugin/RemoteMcpConfig';
 import { createPluginSystem, type PluginSystem } from '../../../../../application/plugin/PluginSystem';
 import type { PluginArtifactService } from '../../../../../application/plugin/PluginArtifactService';
 import { createOperatorRegistry, type OperatorRegistry, type OperatorRegistryDeps } from '../../../../../application/plugin/OperatorRegistry';
@@ -212,7 +213,7 @@ export class ChatPage {
   /** 在线插件平台：复用同一套工件服务与沙箱运行时，装配失败时降级为不可用 */
   private catalog: PluginCatalogService | undefined;
   /** 插件面板当前标签页；默认本地插件。安装/更新操作后强制切回 local */
-  private pluginPanelTab: 'local' | 'online' = 'local';
+  private pluginPanelTab: 'local' | 'online' | 'builtin' = 'local';
   /** 插件面板分类筛选（本地/在线标签共用）；默认「全部」不筛选 */
   private pluginCategoryFilter: CategoryFilter = CATEGORY_ALL;
   /** 一次性操作反馈，随下一次面板渲染出现后清空 */
@@ -229,6 +230,10 @@ export class ChatPage {
   private skillPrimitives: ReadonlyMap<string, SkillPrimitive> | undefined;
   /** 本地数据层：凭据弹框与 http_fetch_auth 共用同一 service 实例 */
   private kvKit: KvKit | undefined;
+  /** 通用远程 MCP 连接；只在「远程」角色中提供工具。 */
+  private remoteToolKitProvider: RemoteMcpToolKitProvider | undefined;
+  /** 只有插件已启用且远程服务连接验证成功时，才向角色列表公开「远程」。 */
+  private remoteAvailable = false;
   /**
    * 阶段二：宿主统一算子表（ChatUseCase 第 10 参）。
    * createOperatorRegistry 是 async，且插件启停/安装会改变「已启用工件」集合，
@@ -276,6 +281,8 @@ export class ChatPage {
     await storage.initialize();
     const kvKit = getKvKit();
     this.kvKit = kvKit;
+    this.remoteToolKitProvider = new RemoteMcpToolKitProvider(kvKit.service);
+    await this.refreshRemoteAvailability(false);
     const attachmentStore = new IndexedDBChatAttachmentStore();
     await attachmentStore.initialize();
     this.history = new ChatHistoryManager(
@@ -480,6 +487,10 @@ export class ChatPage {
       this.operatorRegistry,
       // 第 11 参：通用内容采集依赖（仅非纯 Web）。纯 Web 传 undefined，工具/说明整条不挂。
       captureDeps,
+      // 第 12 参：通用远程 MCP 适配；协议细节只在宿主内处理。
+      this.remoteToolKitProvider
+        ? () => this.remoteToolKitProvider!.getToolKit()
+        : undefined,
     );
 
     this.bindUI();
@@ -583,6 +594,7 @@ export class ChatPage {
       if (event.persisted) return;
       // dispose() 是异步的；卸载阶段无法 await，显式吞掉 rejection 避免 floating promise。
       void this.plugin?.dispose().catch(() => { /* 卸载阶段不抛 */ });
+      void this.remoteToolKitProvider?.dispose().catch(() => { /* 卸载阶段不抛 */ });
     });
   }
 
@@ -603,7 +615,7 @@ export class ChatPage {
     input?.addEventListener('paste', (event) => this.handlePaste(event as ClipboardEvent, input));
     sendBtn?.addEventListener('click', () => void this.handleSend());
 
-    // 菜单七项 + 遮罩关闭
+    // 菜单八项 + 遮罩关闭
     document.getElementById('menuBtn')?.addEventListener('click', () => this.toggleMenu());
     document.getElementById('menuOverlay')?.addEventListener('click', () => this.toggleMenu(false));
     document.getElementById('miNew')?.addEventListener('click', () => void this.newSession());
@@ -768,6 +780,13 @@ export class ChatPage {
       if (banner) banner.style.display = 'block';
       return;
     }
+    if (this.currentRole === 'remote') {
+      await this.refreshRemoteAvailability(true);
+      if (!this.remoteAvailable) {
+        await this.renderer.renderMessage('远程服务当前不可用，已切换到闲聊。请在插件管理的「内置插件」中检查远程配置。', false, null, null, undefined, undefined, false);
+        return;
+      }
+    }
     const text = input.value.trim();
     const files = this.pendingFiles;
     const modeEl = document.getElementById('pdfMode') as HTMLSelectElement | null;
@@ -826,6 +845,35 @@ export class ChatPage {
     if (this.plugin && document.getElementById('pluginPanelRoot')) {
       await this.refreshPluginPanel();
     }
+  }
+
+  /** 插件启用、凭据齐全且连接验证成功，才允许选择远程角色。 */
+  private async refreshRemoteAvailability(updateRoleUi = true): Promise<void> {
+    const previous = this.remoteAvailable;
+    this.remoteAvailable = false;
+    const config = loadRemoteMcpConfig();
+    const provider = this.remoteToolKitProvider;
+    const kv = this.kvKit?.service;
+    if (config.enabled && config.endpoint && provider && kv) {
+      try {
+        const stored = await kv.readRaw('secrets', REMOTE_MCP_TOKEN_KEY);
+        const token = typeof stored === 'string' ? stored.trim() : '';
+        if (token) {
+          const tools = await provider.testConnection(config.endpoint, token);
+          this.remoteAvailable = tools.length > 0;
+        }
+      } catch (error) {
+        console.warn('[remote-mcp] 连接验证失败：', error instanceof Error ? error.message : String(error));
+      } finally {
+        // 验证连接使用的是短连接；释放旧会话，实际调用时重新建立有效 MCP 会话。
+        await provider.dispose().catch(() => { /* 连接验证结果优先 */ });
+      }
+    }
+    if (!this.remoteAvailable && this.currentRole === 'remote') {
+      this.currentRole = 'chat';
+      await this.writeSessionRole('chat');
+    }
+    if (updateRoleUi && previous !== this.remoteAvailable) this.syncRoleUI();
   }
 
   // ---------- 模型角色 ----------
@@ -916,7 +964,7 @@ export class ChatPage {
         hint.textContent = '本会话已有聊天记录，角色已固定。新建会话后可重新选择。';
         menu.append(hint);
       }
-      for (const item of CHAT_ROLES) {
+      for (const item of CHAT_ROLES.filter((candidate) => candidate.id !== 'remote' || this.remoteAvailable)) {
         const row = document.createElement('button');
         row.type = 'button';
         const isCurrent = item.id === this.currentRole;
@@ -957,6 +1005,7 @@ export class ChatPage {
         // 角色从会话数据本身恢复，不靠页面侧映射
         this.kvKit?.service.setSessionScope(lastId);
         this.currentRole = await this.readSessionRole(lastId);
+        if (this.currentRole === 'remote' && !this.remoteAvailable) { this.currentRole = 'chat'; await this.writeSessionRole('chat'); }
         await this.renderSession(messages);
         return;
       }
@@ -971,12 +1020,15 @@ export class ChatPage {
         localStorage.setItem(LAST_SESSION_KEY, recent.sessionId);
         this.kvKit?.service.setSessionScope(recent.sessionId);
         this.currentRole = await this.readSessionRole(recent.sessionId);
+        if (this.currentRole === 'remote' && !this.remoteAvailable) { this.currentRole = 'chat'; await this.writeSessionRole('chat'); }
         await this.renderSession(messages);
         return;
       }
     }
-    // 全新用户：沿用上次选的角色（默认闲聊）
-    this.currentRole = parseRoleId(localStorage.getItem(ROLE_STORAGE_KEY)) ?? DEFAULT_ROLE_ID;
+    // 全新会话沿用上次角色；远程插件未启用或连接不可用时，不能恢复远程角色。
+    const rememberedRole = parseRoleId(localStorage.getItem(ROLE_STORAGE_KEY)) ?? DEFAULT_ROLE_ID;
+    this.currentRole = rememberedRole === 'remote' && !this.remoteAvailable ? DEFAULT_ROLE_ID : rememberedRole;
+    if (rememberedRole !== this.currentRole) localStorage.setItem(ROLE_STORAGE_KEY, this.currentRole);
     await this.newSession(false);
   }
 
@@ -1645,6 +1697,7 @@ export class ChatPage {
         + '<div class="plugin-panel__tabs" id="pluginPanelTabs">'
         + '<button type="button" class="plugin-panel__tab" data-tab="local">本地插件</button>'
         + '<button type="button" class="plugin-panel__tab" data-tab="online">在线插件</button>'
+        + '<button type="button" class="plugin-panel__tab" data-tab="builtin">内置插件</button>'
         + '</div>'
         + '<div class="plugin-panel__categories" id="pluginPanelCategories"></div>'
         + '<div class="plugin-panel__body" id="pluginPanelBody"></div>'
@@ -1657,7 +1710,7 @@ export class ChatPage {
       .forEach((btn) => {
         btn.addEventListener('click', () => {
           const tab = btn.dataset['tab'];
-          if (tab === 'local' || tab === 'online') {
+          if (tab === 'local' || tab === 'online' || tab === 'builtin') {
             this.pluginPanelTab = tab;
             void this.refreshPluginPanel();
           }
@@ -1673,6 +1726,7 @@ export class ChatPage {
     const bar = document.getElementById('pluginPanelCategories');
     if (!root || !body) return;
     if (bar) {
+      bar.hidden = this.pluginPanelTab === 'builtin';
       this.buildCategoryBar(bar, [], this.pluginCategoryFilter, (next) => {
         this.pluginCategoryFilter = next;
         this.selectPluginCategory(next);
@@ -1685,6 +1739,10 @@ export class ChatPage {
     });
     if (this.pluginPanelTab === 'online') {
       await this.refreshOnlinePanel(body, seq, noStore);
+      return;
+    }
+    if (this.pluginPanelTab === 'builtin') {
+      await this.refreshBuiltinPanel(body, seq);
       return;
     }
 
@@ -1735,6 +1793,153 @@ export class ChatPage {
     }
     this.applyCategoryFilter(body, this.pluginCategoryFilter);
     this.applyFlash(body);
+  }
+
+  /** 内置插件由宿主提供，不从在线源安装；连接配置与凭据由宿主管理。 */
+  private async refreshBuiltinPanel(body: HTMLElement, seq: number): Promise<void> {
+    body.replaceChildren();
+    const config = loadRemoteMcpConfig();
+    const kv = this.kvKit?.service;
+    const provider = this.remoteToolKitProvider;
+    const card = document.createElement('section');
+    card.className = 'plugin-card';
+    card.style.cssText = 'padding:14px;border:1px solid #e5e3ef;border-radius:10px;background:#fff;';
+    const heading = document.createElement('div');
+    heading.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:12px;';
+    const title = document.createElement('strong');
+    title.textContent = '🌐 远程';
+    const state = document.createElement('span');
+    state.style.cssText = 'font-size:12px;color:#777;';
+    state.textContent = config.enabled ? '已启用' : '已禁用';
+    heading.append(title, state);
+    card.appendChild(heading);
+    const description = document.createElement('p');
+    description.textContent = '连接用户配置的 MCP 服务，将远程服务提供的工具接入对话。';
+    description.style.cssText = 'margin:8px 0 12px;color:#777;font-size:12px;line-height:1.6;';
+    card.appendChild(description);
+
+    const field = (labelText: string, type: string, value: string, placeholder: string): HTMLInputElement => {
+      const label = document.createElement('label');
+      label.textContent = labelText;
+      label.style.cssText = 'display:block;margin:10px 0 5px;font-size:12px;color:#555;';
+      card.appendChild(label);
+      const input = document.createElement('input');
+      input.type = type;
+      input.value = value;
+      input.placeholder = placeholder;
+      input.autocomplete = 'off';
+      input.spellcheck = false;
+      input.style.cssText = 'width:100%;box-sizing:border-box;padding:9px 10px;border:1px solid #d9d6f5;border-radius:8px;font:13px monospace;color:#333;background:#fff;';
+      card.appendChild(input);
+      return input;
+    };
+    const endpoint = field('MCP 服务地址', 'url', config.endpoint, 'https://example.com/mcp');
+    const token = field('Access Token', 'password', '', '留空则沿用已保存的 Token');
+    const tokenStatus = document.createElement('p');
+    tokenStatus.style.cssText = 'margin:6px 0;color:#888;font-size:11px;';
+    tokenStatus.textContent = '正在读取凭据状态…';
+    card.appendChild(tokenStatus);
+    if (kv) {
+      void kv.readRaw('secrets', REMOTE_MCP_TOKEN_KEY).then((value) => {
+        if (!tokenStatus.isConnected || seq !== this.pluginPanelSeq) return;
+        tokenStatus.textContent = typeof value === 'string' && value.trim() ? 'Access Token 已保存（不会回显）。' : '尚未配置 Access Token。';
+      }).catch(() => { tokenStatus.textContent = '读取凭据状态失败。'; });
+    }
+    const security = document.createElement('p');
+    security.textContent = '服务地址保存在本地配置；Access Token 保存在 secrets 域，不回显，也不会进入模型上下文或聊天记录。';
+    security.style.cssText = 'margin:8px 0;color:#8a6d00;font-size:11px;line-height:1.5;';
+    card.appendChild(security);
+    const feedback = document.createElement('p');
+    feedback.style.cssText = 'min-height:18px;margin:8px 0 0;font-size:12px;line-height:1.5;color:#555;overflow-wrap:anywhere;';
+    card.appendChild(feedback);
+
+    const actions = document.createElement('div');
+    actions.style.cssText = 'display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:12px;';
+    card.appendChild(actions);
+    const makeButton = (label: string, primary = false): HTMLButtonElement => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = label;
+      button.style.cssText = primary
+        ? 'padding:8px 12px;border:0;border-radius:7px;background:#5b4b9e;color:#fff;font-size:12px;cursor:pointer;'
+        : 'padding:8px 12px;border:1px solid #ddd;border-radius:7px;background:#fff;color:#555;font-size:12px;cursor:pointer;';
+      actions.appendChild(button);
+      return button;
+    };
+    const saveButton = makeButton('测试连接并保存', true);
+    const toggleButton = makeButton(config.enabled ? '禁用' : '启用');
+    const clearButton = makeButton('清除凭据');
+    clearButton.hidden = true;
+    if (kv) void kv.readRaw('secrets', REMOTE_MCP_TOKEN_KEY).then((value) => {
+      clearButton.hidden = !(typeof value === 'string' && value.trim());
+    });
+
+    const saveConnection = async (enable: boolean): Promise<void> => {
+      if (!kv || !provider) throw new Error('宿主存储或 MCP 客户端尚未就绪');
+      const url = endpoint.value.trim();
+      const entered = token.value.trim();
+      const saved = await kv.readRaw('secrets', REMOTE_MCP_TOKEN_KEY);
+      const accessToken = entered || (typeof saved === 'string' ? saved.trim() : '');
+      if (!url) throw new Error('请填写 MCP 服务地址');
+      if (!accessToken) throw new Error('请填写 Access Token');
+      feedback.textContent = '正在测试 MCP 连接…';
+      const tools = await provider.testConnection(url, accessToken);
+      if (tools.length === 0) throw new Error('连接成功，但服务端没有提供工具');
+      if (entered) {
+        const stored = await kv.put('secrets', REMOTE_MCP_TOKEN_KEY, entered);
+        if (!stored.ok) throw new Error(stored.reason ?? 'Token 保存失败');
+      }
+      saveRemoteMcpConfig({ endpoint: url, enabled: enable });
+      token.value = '';
+      feedback.textContent = `连接成功，发现 ${tools.length} 个工具：${tools.slice(0, 8).join('、')}${tools.length > 8 ? '…' : ''}`;
+      await this.refreshRemoteAvailability(true);
+      if (this.remoteAvailable) state.textContent = '已启用 · 已连接';
+      else state.textContent = enable ? '连接未就绪' : '已禁用';
+      toggleButton.textContent = enable ? '禁用' : '启用';
+    };
+    saveButton.addEventListener('click', () => {
+      saveButton.disabled = true;
+      void saveConnection(config.enabled).catch((error: unknown) => {
+        feedback.textContent = error instanceof Error ? error.message : String(error);
+      }).finally(() => { saveButton.disabled = false; });
+    });
+    toggleButton.addEventListener('click', () => {
+      toggleButton.disabled = true;
+      if (config.enabled) {
+        try {
+          saveRemoteMcpConfig({ endpoint: endpoint.value.trim() || config.endpoint, enabled: false });
+          void provider?.dispose();
+          void this.refreshRemoteAvailability(true).then(() => {
+            state.textContent = '已禁用';
+            toggleButton.textContent = '启用';
+            feedback.textContent = '远程插件已禁用，LLM 不再接收远程工具。';
+          });
+        } catch (error) { feedback.textContent = error instanceof Error ? error.message : String(error); }
+        finally { toggleButton.disabled = false; }
+      } else {
+        void saveConnection(true).catch((error: unknown) => {
+          feedback.textContent = error instanceof Error ? error.message : String(error);
+        }).finally(() => { toggleButton.disabled = false; });
+      }
+    });
+    clearButton.addEventListener('click', () => {
+      if (!kv) return;
+      clearButton.disabled = true;
+      void kv.remove('secrets', REMOTE_MCP_TOKEN_KEY).then(() => {
+        saveRemoteMcpConfig({ endpoint: endpoint.value.trim(), enabled: false });
+        void provider?.dispose();
+        token.value = '';
+        tokenStatus.textContent = '尚未配置 Access Token。';
+        clearButton.hidden = true;
+        state.textContent = '已禁用';
+        toggleButton.textContent = '启用';
+        feedback.textContent = '已清除凭据并禁用远程插件。';
+        return this.refreshRemoteAvailability(true);
+      }).catch((error: unknown) => {
+        feedback.textContent = error instanceof Error ? error.message : String(error);
+      }).finally(() => { clearButton.disabled = false; });
+    });
+    body.appendChild(card);
   }
 
   /** 在线插件标签：当前源 + 插件列表。browse 走网络，用 seq 防竞态 */

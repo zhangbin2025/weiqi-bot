@@ -173,6 +173,7 @@ describe('角色 UI：锁定态与历史列表徽标', () => {
   it('有记录时按钮带 🔒、下拉有说明、非当前角色禁用', () => {
     const { page, doc } = makeHarness([{ role: 'user', content: '启用', timestamp: 1 }], { realRoleUI: true });
     page['currentRole'] = DEV;
+    page['remoteAvailable'] = true;
     (ChatPage.prototype as unknown as { syncRoleUI: () => void }).syncRoleUI.call(page);
 
     const btn = doc.getElementById('roleBtn')!;
@@ -186,7 +187,14 @@ describe('角色 UI：锁定态与历史列表徽标', () => {
     expect(opts.filter((o) => (o as HTMLButtonElement).disabled)).toHaveLength(CHAT_ROLES.length - 1);
   });
 
-  it('空会话按钮是 ▾、无锁定提示、所有角色可选', () => {
+  it('空会话默认隐藏未启用的远程角色', () => {
+    const { page, doc } = makeHarness([], { realRoleUI: true });
+    (ChatPage.prototype as unknown as { syncRoleUI: () => void }).syncRoleUI.call(page);
+    expect([...doc.querySelectorAll('.role-option')].map((o) => o.textContent)).toHaveLength(2);
+    expect(doc.querySelector('.role-option')?.textContent).not.toContain('远程');
+  });
+
+  it('空会话按钮是 ▾、无锁定提示、当前可用角色可选', () => {
     const { page, doc } = makeHarness([], { realRoleUI: true });
     (ChatPage.prototype as unknown as { syncRoleUI: () => void }).syncRoleUI.call(page);
     const btn = doc.getElementById('roleBtn')!;

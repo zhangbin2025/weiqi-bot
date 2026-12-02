@@ -214,10 +214,10 @@ describe('createPluginSystem', () => {
 describe('可配置轮数持久化', () => {
   it('默认值、保存读取与上下界收敛', () => {
     resetPluginMaxAttemptsForTest();
-    expect(DEFAULT_PLUGIN_MAX_ATTEMPTS).toBe(9);
+    expect(DEFAULT_PLUGIN_MAX_ATTEMPTS).toBe(99);
     savePluginMaxAttempts(5);
     expect(loadPluginMaxAttempts()).toBe(5);
-    savePluginMaxAttempts(99);
+    savePluginMaxAttempts(999);
     expect(loadPluginMaxAttempts()).toBe(MAX_PLUGIN_MAX_ATTEMPTS);
     savePluginMaxAttempts(0);
     expect(loadPluginMaxAttempts()).toBe(MIN_PLUGIN_MAX_ATTEMPTS);
@@ -250,7 +250,7 @@ describe('可配置轮数持久化', () => {
       resetPluginMaxAttemptsForTest();
       stub.setItem('weiqi.plugin.maxAttempts', 'abc');
       expect(loadPluginMaxAttempts()).toBe(DEFAULT_PLUGIN_MAX_ATTEMPTS);
-      stub.setItem('weiqi.plugin.maxAttempts', '99');
+      stub.setItem('weiqi.plugin.maxAttempts', '999');
       expect(loadPluginMaxAttempts()).toBe(MAX_PLUGIN_MAX_ATTEMPTS);
       stub.setItem('weiqi.plugin.maxAttempts', '0');
       expect(loadPluginMaxAttempts()).toBe(MIN_PLUGIN_MAX_ATTEMPTS);
