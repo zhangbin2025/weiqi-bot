@@ -131,7 +131,7 @@ describe('ChatUseCase.send — 基础设施（两个角色共通）', () => {
     const h = make({});
     await h.useCase.send('/llm status');
     expect(h.renderer.renderMessage).toHaveBeenCalledWith(
-      SLASH_COMMAND_HINT, false, null, null, undefined, undefined, false,
+      SLASH_COMMAND_HINT, false, null, null, undefined, undefined, false, undefined, undefined, undefined, undefined, undefined, false,
     );
     expect(h.history.addMessage).not.toHaveBeenCalled();
     expect(h.gateway.execute).not.toHaveBeenCalled();
@@ -141,7 +141,7 @@ describe('ChatUseCase.send — 基础设施（两个角色共通）', () => {
     const h = make({ gateway: makeGateway(false) });
     await h.useCase.send('你好');
     expect(h.renderer.renderMessage).toHaveBeenCalledWith(
-      NOT_READY_HINT, false, null, null, undefined, undefined, false,
+      NOT_READY_HINT, false, null, null, undefined, undefined, false, undefined, undefined, undefined, undefined, undefined, false,
     );
     expect(h.history.addMessage).not.toHaveBeenCalled();
   });
@@ -183,7 +183,7 @@ describe('ChatUseCase.send — 基础设施（两个角色共通）', () => {
     expect(h.history.addMessage).toHaveBeenCalledTimes(1); // 只有 user
     expect(h.renderer.hideTyping).toHaveBeenCalled();
     expect(h.renderer.renderMessage).toHaveBeenLastCalledWith(
-      '❌ 对话失败：超时', false, null, null, undefined, undefined, false,
+      '❌ 对话失败：超时', false, null, null, undefined, undefined, false, undefined, undefined, undefined, undefined, undefined, false,
     );
   });
 });
@@ -267,7 +267,7 @@ describe('ChatUseCase.send — 角色决定工具集（核心回归）', () => {
     await h.useCase.send('验收刚写的 workflow 技能');
     expect(h.gateway.execute).toHaveBeenCalled(); // 关键回归：网关零调用曾是真 bug
     expect(h.renderer.renderMessage).not.toHaveBeenCalledWith(
-      AGENT_UNAVAILABLE_HINT, false, null, null, undefined, undefined, false,
+      AGENT_UNAVAILABLE_HINT, false, null, null, undefined, undefined, false, undefined, undefined, undefined, undefined, undefined, false,
     );
     expect(h.history.addMessage).toHaveBeenCalled(); // 用户消息 + 助手回复都落盘
   });
@@ -734,7 +734,7 @@ describe('ChatUseCase.send — compact 集成', () => {
     await h.uc.send('继续');
     expect(h.gateway.execute).toHaveBeenCalledTimes(1);
     expect(h.renderer.renderMessage).toHaveBeenLastCalledWith(
-      '❌ 对话失败：请求超时', false, null, null, undefined, undefined, false,
+      '❌ 对话失败：请求超时', false, null, null, undefined, undefined, false, undefined, undefined, undefined, undefined, undefined, false,
     );
   });
 });

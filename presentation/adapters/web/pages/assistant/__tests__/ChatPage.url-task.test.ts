@@ -45,7 +45,7 @@ describe('ChatPage URL task deep link', () => {
     expect(page['handleSend']).not.toHaveBeenCalled();
     expect(page['renderer'].renderMessage).toHaveBeenCalledWith(
       '目前只支持读取 http / https 网页链接。',
-      false, null, null, undefined, undefined, false,
+      false, null, null, undefined, undefined, false, undefined, undefined, undefined, undefined, undefined, false,
     );
   });
 });

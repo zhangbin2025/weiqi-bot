@@ -40,10 +40,13 @@ export interface IMessageRenderer {
     timestamp?: number,
     variant?: 'chat',
     displayMarkdown?: string,
-    attachments?: ChatAttachment[]
+    attachments?: ChatAttachment[],
+    showDeleteAction?: boolean
   ): Promise<void>;
   /** 将附件卡片追加到刚刚渲染的助手消息（兼容旧调用方）。 */
   renderAttachments?(attachments: ChatAttachment[]): void;
+  /** 统一实时生成与历史回放附件的下载入口（App 使用原生 SAF 桥接）。 */
+  setAttachmentDownloadHandler?(handler: (blob: Blob, filename: string) => Promise<void> | void): void;
   /** 在独立预览层打开生成的文本文件。 */
   previewFile?(blob: Blob, filename: string): void;
   /** 创建一个临时助手消息块，用于显示模型流式输出；不写入会话历史。 */

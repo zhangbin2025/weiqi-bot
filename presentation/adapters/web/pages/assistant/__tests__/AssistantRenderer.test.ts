@@ -87,6 +87,42 @@ describe('AssistantRenderer 聊天意图标识', () => {
     expect(timeRow?.querySelectorAll('.message-action-btn')).toHaveLength(2);
   });
 
+  it('复制成功后图标切换为勾号，并在短暂反馈后恢复', async () => {
+    vi.useFakeTimers();
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+    try {
+      await renderer.renderMessage('复制反馈测试', false, null, null, undefined, undefined, false);
+      const button = firstMessage().querySelector<HTMLButtonElement>('.message-actions .message-action-btn')!;
+      button.click();
+      await vi.waitFor(() => expect(writeText).toHaveBeenCalled());
+      await vi.waitFor(() => expect(button.classList.contains('is-copied')).toBe(true));
+      expect(button.querySelector('path')?.getAttribute('d')).toContain('M5 12.5');
+      vi.advanceTimersByTime(1200);
+      expect(button.classList.contains('is-copied')).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('临时消息可以隐藏删除按钮', async () => {
+    await renderer.renderMessage('附件下载失败：用户取消', false, null, null,
+      undefined, undefined, false, undefined, undefined, undefined, undefined, undefined, false);
+    expect(firstMessage().querySelector('.message-action-delete')).toBeNull();
+    expect(firstMessage().querySelector('.message-actions .message-action-btn')).not.toBeNull();
+  });
+
+  it('首次渲染的生成附件使用已注册的下载处理器', async () => {
+    const blob = new Blob(['hello'], { type: 'text/plain' });
+    const download = vi.fn();
+    renderer.setAttachmentDownloadHandler(download);
+    await renderer.renderMessage('已生成文件', false, null, null, undefined, undefined, false,
+      undefined, undefined, undefined, undefined, [{ kind: 'file', label: 'hello.txt', mimeType: 'text/plain', blob }]);
+    const link = firstMessage().querySelector<HTMLAnchorElement>('.msg-attachment-download[download]')!;
+    link.click();
+    expect(download).toHaveBeenCalledWith(blob, 'hello.txt');
+  });
+
   it('向上懒加载的历史消息同样挂载操作栏到时间栏', async () => {
     await renderer.prependMessage('较早的消息', true);
     const timeRow = firstMessage().querySelector('.message-time');

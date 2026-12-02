@@ -84,12 +84,17 @@ export class AssistantRenderer implements IMessageRenderer {
   private messageActions?: {
     onDelete: (role: 'user' | 'assistant', content: string, timestamp?: number) => Promise<boolean>;
   };
+  private attachmentDownloadHandler?: (blob: Blob, filename: string) => Promise<void> | void;
 
   setMessageActions(actions: { onDelete: (role: 'user' | 'assistant', content: string, timestamp?: number) => Promise<boolean> }): void {
     this.messageActions = actions;
   }
 
-  private attachMessageActions(messageDiv: HTMLElement, content: string, isUser: boolean, timestamp?: number): HTMLElement {
+  setAttachmentDownloadHandler(handler: (blob: Blob, filename: string) => Promise<void> | void): void {
+    this.attachmentDownloadHandler = handler;
+  }
+
+  private attachMessageActions(messageDiv: HTMLElement, content: string, isUser: boolean, timestamp?: number, showDeleteAction = true): HTMLElement {
     const toolbar = document.createElement('div');
     toolbar.className = 'message-actions';
     toolbar.setAttribute('role', 'toolbar');
@@ -100,7 +105,9 @@ export class AssistantRenderer implements IMessageRenderer {
     copyButton.className = 'message-action-btn';
     copyButton.title = '复制消息';
     copyButton.setAttribute('aria-label', '复制消息');
-    copyButton.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"></rect><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"></path></svg>';
+    const copyIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"></rect><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"></path></svg>';
+    copyButton.innerHTML = copyIcon;
+    let copiedResetTimer: number | undefined;
     copyButton.addEventListener('click', async (event) => {
       event.stopPropagation();
       try {
@@ -109,37 +116,44 @@ export class AssistantRenderer implements IMessageRenderer {
         copyButton.title = '已复制';
         copyButton.setAttribute('aria-label', '已复制');
         copyButton.classList.add('is-copied');
-        window.setTimeout(() => {
+        copyButton.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5 9.5 17 19 7"></path></svg>';
+        if (copiedResetTimer !== undefined) window.clearTimeout(copiedResetTimer);
+        copiedResetTimer = window.setTimeout(() => {
           copyButton.title = '复制消息';
           copyButton.setAttribute('aria-label', '复制消息');
           copyButton.classList.remove('is-copied');
+          copyButton.innerHTML = copyIcon;
+          copiedResetTimer = undefined;
         }, 1200);
       } catch (error) {
         console.warn('[AssistantRenderer] 复制消息失败:', error);
       }
     });
 
-    const deleteButton = document.createElement('button');
-    deleteButton.type = 'button';
-    deleteButton.className = 'message-action-btn message-action-delete';
-    deleteButton.title = '删除消息';
-    deleteButton.setAttribute('aria-label', '删除消息');
-    deleteButton.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6m4-6v6M6 7l1 14h10l1-14M9 7V4h6v3"></path></svg>';
-    deleteButton.addEventListener('click', async (event) => {
-      event.stopPropagation();
-      deleteButton.disabled = true;
-      try {
-        const currentContent = messageDiv.querySelector<HTMLElement>('.message-content')?.innerText ?? content;
-        const deleted = await this.messageActions?.onDelete(isUser ? 'user' : 'assistant', currentContent, timestamp);
-        if (deleted) messageDiv.remove();
-      } catch (error) {
-        console.error('[AssistantRenderer] 删除消息失败:', error);
-      } finally {
-        deleteButton.disabled = false;
-        messageDiv.classList.remove('message-actions-visible');
-      }
-    });
-    toolbar.append(copyButton, deleteButton);
+    toolbar.append(copyButton);
+    if (showDeleteAction) {
+      const deleteButton = document.createElement('button');
+      deleteButton.type = 'button';
+      deleteButton.className = 'message-action-btn message-action-delete';
+      deleteButton.title = '删除消息';
+      deleteButton.setAttribute('aria-label', '删除消息');
+      deleteButton.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6m4-6v6M6 7l1 14h10l1-14M9 7V4h6v3"></path></svg>';
+      deleteButton.addEventListener('click', async (event) => {
+        event.stopPropagation();
+        deleteButton.disabled = true;
+        try {
+          const currentContent = messageDiv.querySelector<HTMLElement>('.message-content')?.innerText ?? content;
+          const deleted = await this.messageActions?.onDelete(isUser ? 'user' : 'assistant', currentContent, timestamp);
+          if (deleted) messageDiv.remove();
+        } catch (error) {
+          console.error('[AssistantRenderer] 删除消息失败:', error);
+        } finally {
+          deleteButton.disabled = false;
+          messageDiv.classList.remove('message-actions-visible');
+        }
+      });
+      toolbar.append(deleteButton);
+    }
 
     let pressTimer: number | undefined;
     let longPressTriggered = false;
@@ -374,6 +388,12 @@ export class AssistantRenderer implements IMessageRenderer {
       download.download = attachment.label;
       download.textContent = '下载';
       download.setAttribute('aria-label', `下载 ${attachment.label}`);
+      if (this.attachmentDownloadHandler) {
+        download.addEventListener('click', (event) => {
+          event.preventDefault();
+          void this.attachmentDownloadHandler?.(attachment.blob, attachment.label);
+        });
+      }
       actions.append(download);
       card.append(actions);
       holder.append(card);
@@ -393,7 +413,8 @@ export class AssistantRenderer implements IMessageRenderer {
     timestamp?: number,
     variant?: 'chat',
     displayMarkdown?: string,
-    attachments?: ChatAttachment[]
+    attachments?: ChatAttachment[],
+    showDeleteAction = true,
   ): Promise<void> {
     const chatContainer = document.getElementById('chatContainer');
     if (!chatContainer) return;
@@ -402,7 +423,7 @@ export class AssistantRenderer implements IMessageRenderer {
     // variant 仅为兼容旧历史数据保留：chat 不再有专属样式，统一按普通消息块渲染
     messageDiv.className = `message ${isUser ? 'user' : 'assistant'}`;
     this.lastRenderedMessage = messageDiv;
-    const messageActions = this.attachMessageActions(messageDiv, text, isUser, timestamp);
+    const messageActions = this.attachMessageActions(messageDiv, text, isUser, timestamp, showDeleteAction);
     
     // 如果提供了 taskId，设置 data-task-id 属性
     if (taskId) {

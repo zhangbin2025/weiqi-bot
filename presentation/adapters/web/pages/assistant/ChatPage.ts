@@ -255,6 +255,12 @@ export class ChatPage {
   /** 待发送的本地附件（发送瞬间清空；不进 DOM 的 base64） */
   private pendingFiles: LocalFileInput[] = [];
 
+  constructor() {
+    // 在任何消息可能被渲染前注册附件下载处理器；首次生成附件与历史回放
+    // 必须使用同一条导出路径（尤其是 Android 的 file:save / SAF 桥接）。
+    this.renderer.setAttachmentDownloadHandler((blob, filename) => this.downloadAttachment('', blob, filename));
+  }
+
   /** 入口注入：proxyUrl 由 vite 域的 chat.ts 算好（三端分流），此处只接收 */
   async init(options?: { proxyUrl?: string }): Promise<void> {
     // 附件按钮是纯 DOM 行为，必须第一时间可用：后面 IndexedDB / 插件系统 /
@@ -500,7 +506,7 @@ export class ChatPage {
         console.error('[ChatPage] URL 读取任务启动失败:', error);
         await this.renderer.renderMessage(
           `无法启动 URL 读取任务：${error instanceof Error ? error.message : String(error)}`,
-          false, null, null, undefined, undefined, false,
+          false, null, null, undefined, undefined, false, undefined, undefined, undefined, undefined, undefined, false,
         );
       });
     }
@@ -861,7 +867,7 @@ export class ChatPage {
       await this.renderer.renderMessage(
         `当前会话已有聊天记录，角色已固定为「${getRole(this.currentRole).label}」，不能切换。`
         + '请点右上角「新建会话」后再选择角色。',
-        false, null, null, undefined, undefined, false,
+        false, null, null, undefined, undefined, false, undefined, undefined, undefined, undefined, undefined, false,
       );
       return;
     }
@@ -1159,11 +1165,11 @@ export class ChatPage {
       })();
       const result = await this.exporter.exportBlob(data, filename);
       if (!result.success) {
-        await this.renderer.renderMessage(`附件下载失败：${result.error ?? '未知错误'}`, false, null, null, undefined, undefined, false);
+        await this.renderer.renderMessage(`附件下载失败：${result.error ?? '未知错误'}`, false, null, null, undefined, undefined, false, undefined, undefined, undefined, undefined, undefined, false);
       }
     } catch (error) {
       const message = error instanceof Error ? error.message : '未知错误';
-      await this.renderer.renderMessage(`附件下载失败：${message}`, false, null, null, undefined, undefined, false);
+      await this.renderer.renderMessage(`附件下载失败：${message}`, false, null, null, undefined, undefined, false, undefined, undefined, undefined, undefined, undefined, false);
     }
   }
 
@@ -1344,11 +1350,11 @@ export class ChatPage {
     try {
       parsed = new URL(rawUrl);
     } catch {
-      await this.renderer.renderMessage('收到的链接格式无效，无法交给 LLM 读取。', false, null, null, undefined, undefined, false);
+      await this.renderer.renderMessage('收到的链接格式无效，无法交给 LLM 读取。', false, null, null, undefined, undefined, false, undefined, undefined, undefined, undefined, undefined, false);
       return;
     }
     if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
-      await this.renderer.renderMessage('目前只支持读取 http / https 网页链接。', false, null, null, undefined, undefined, false);
+      await this.renderer.renderMessage('目前只支持读取 http / https 网页链接。', false, null, null, undefined, undefined, false, undefined, undefined, undefined, undefined, undefined, false);
       return;
     }
 
@@ -1576,7 +1582,7 @@ export class ChatPage {
     this.toggleMenu(false);
     const meta = this.history.getCurrentSession();
     if (!meta || meta.messages.length === 0) {
-      await this.renderer.renderMessage('当前会话暂无消息可导出。', false, null, null, undefined, undefined, false);
+      await this.renderer.renderMessage('当前会话暂无消息可导出。', false, null, null, undefined, undefined, false, undefined, undefined, undefined, undefined, undefined, false);
       return;
     }
     const stored = await this.history.getCurrentSessionWithTitle();
@@ -1613,7 +1619,7 @@ export class ChatPage {
     // 清空后没有聊天记录了，角色解锁（按钮由 🔒 变回 ▾）
     this.syncRoleUI();
     this.syncReadyState();
-    await this.renderer.renderMessage('当前会话已清空。', false, null, null, undefined, undefined, false);
+    await this.renderer.renderMessage('当前会话已清空。', false, null, null, undefined, undefined, false, undefined, undefined, undefined, undefined, undefined, false);
   }
 
   // ---------- 插件管理面板（人工确认闸门） ----------

@@ -927,7 +927,7 @@ export class ChatUseCase {
   /** 提示类消息：只渲染，绝不写历史 */
   private async renderHint(text: string): Promise<void> {
     await this.renderer.renderMessage(
-      text, false, null, null, undefined, undefined, false,
+      text, false, null, null, undefined, undefined, false, undefined, undefined, undefined, undefined, undefined, false,
     );
   }
 }
