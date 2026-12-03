@@ -330,7 +330,7 @@ export async function runToolLoop(
   // 每次只记录自上次模型请求以来新增的消息；按顺序拼接即可还原完整上下文，避免重复存储整段历史。
   let traceMessageCursor = 0;
   // 只熔断同一轮内连续、成功且结果完全相同的重复调用。
-  let lastSuccessfulTool: { signature: string; observationSignature: string; repeats: number } | undefined;
+  let lastSuccessfulTool: { signature: string; observationSignature: string; observation: string; repeats: number } | undefined;
   let repeatGuardPending: string | undefined;
 
   while (decisions < maxTurns) {
@@ -435,6 +435,7 @@ export async function runToolLoop(
     });
 
     let allContinuation = true;
+    let duplicateReplanRequired = false;
     for (const call of calls) {
       // 先把执行中状态推给 UI；它是临时展示事件，不写入最终 trace / 模型上下文。
       try {
@@ -454,15 +455,23 @@ export async function runToolLoop(
         && lastSuccessfulTool.repeats >= 2;
       const repeatedAgainAfterWarning = repeatedUnchanged && repeatGuardPending === signature;
       let outcome: ToolOutcome;
+      const duplicateBlocked = repeatedUnchanged;
       if (blockedByPendingPlan) {
         outcome = { observation: '任务计划刚刚提交，当前处于待用户确认状态。所有实际操作均已阻止；等待用户明确确认后再执行。', ok: false, detail: '待确认计划闸门阻止执行' };
-      } else if (repeatedUnchanged) {
+      } else if (duplicateBlocked) {
+        // 用此前有效观察补齐 tool_call 协议；重复拦截本身是循环控制事件，不是工具执行错误。
         outcome = {
-          observation: '宿主重复调用保护已拦截本次操作：相同工具、相同参数已连续成功执行两次，且两次结果完全一致。不要再次执行该调用；请根据已有观察重新分析，改用更精确的参数/读取方式，或直接向用户说明结果。',
-          ok: false,
-          detail: '检测到连续重复调用，已拦截',
+          observation: lastSuccessfulTool!.observation,
+          ok: true,
+          detail: '重复调用未执行，已复用此前有效结果',
+          preparatory: true,
         };
         repeatGuardPending = signature;
+        appendLLMTrace(traceId, {
+          type: 'duplicate_call_blocked', modelCall: modelCalls, decision: decisionNo,
+          tool: call.name, arguments: call.arguments,
+          replanOpportunity: !repeatedAgainAfterWarning,
+        });
       } else {
         if (repeatGuardPending && repeatGuardPending !== signature) repeatGuardPending = undefined;
         outcome = await runOneTool(call, deps);
@@ -470,15 +479,18 @@ export async function runToolLoop(
           const observationSignature = toolObservationSignature(call.name, outcome.observation);
           if (lastSuccessfulTool?.signature === signature && lastSuccessfulTool.observationSignature === observationSignature) {
             lastSuccessfulTool.repeats++;
+            lastSuccessfulTool.observation = outcome.observation;
           } else {
-            lastSuccessfulTool = { signature, observationSignature, repeats: 1 };
+            lastSuccessfulTool = { signature, observationSignature, observation: outcome.observation, repeats: 1 };
           }
         } else {
           lastSuccessfulTool = undefined;
         }
       }
-      try { await req.onToolResult?.(call.name, call.arguments, outcome); } catch { /* 执行日志失败不能影响工具结果 */ }
-      appendLLMTrace(traceId, { type: 'tool_result', modelCall: modelCalls, decision: decisionNo, tool: call.name, arguments: call.arguments, ok: outcome.ok, detail: outcome.detail, observation: outcome.observation, continuation: outcome.repairable ? 'repairable' : outcome.preparatory ? 'preparatory' : 'substantive' });
+      if (!duplicateBlocked) {
+        try { await req.onToolResult?.(call.name, call.arguments, outcome); } catch { /* 执行日志失败不能影响工具结果 */ }
+        appendLLMTrace(traceId, { type: 'tool_result', modelCall: modelCalls, decision: decisionNo, tool: call.name, arguments: call.arguments, ok: outcome.ok, detail: outcome.detail, observation: outcome.observation, continuation: outcome.repairable ? 'repairable' : outcome.preparatory ? 'preparatory' : 'substantive' });
+      }
       push(decisionNo, 'observe', outcome.ok, `${call.name}：${outcome.detail}`, outcome.code);
       if (outcome.actionLink) actionLink = outcome.actionLink;
       if (outcome.displayMarkdown) displayMarkdown = outcome.displayMarkdown;
@@ -488,12 +500,13 @@ export async function runToolLoop(
         tool_call_id: call.id,
       });
       if (repeatedAgainAfterWarning) {
-        const reason = '模型在收到重复调用拦截提示后仍再次发起相同调用，本轮已停止，避免继续空转。请重新发起任务或调整请求。';
-        appendLLMTrace(traceId, { type: 'stop', reason: 'repeated_tool_call', modelCalls, decisions: decisionNo, tool: call.name });
+        const reason = '模型在获得一次重新规划机会后，仍再次发起相同的远程命令。宿主已停止本轮，未执行这次重复命令；此前有效命令结果已保留在上下文中。请重新发起任务或调整请求。';
+        appendLLMTrace(traceId, { type: 'stop', reason: 'repeated_tool_call', modelCalls, decisions, tool: call.name });
         finishLLMTrace(traceId, { modelCalls, decisions, exhausted: true, reason: 'repeated_tool_call' });
         push(decisionNo, 'final', false, reason);
         return done(reason, decisionNo, true);
       }
+      if (duplicateBlocked) duplicateReplanRequired = true;
       if (outcome.parts && outcome.parts.length > 0) {
         const intro = `[工具 ${call.name} 返回的资源，请结合上面的观察阅读]`;
         messages.push({ role: 'user', content: [{ type: 'text', text: intro }, ...outcome.parts] });
@@ -504,6 +517,13 @@ export async function runToolLoop(
       if (!outcome.repairable && !outcome.preparatory) allContinuation = false;
     }
 
+    // 等本批次所有 tool_call 都收到对应 tool 观察后，再追加控制消息，保持协议消息顺序合法。
+    if (duplicateReplanRequired) {
+      messages.push({
+        role: 'user',
+        content: '【宿主控制：重复调用已拦截】这次远程命令没有再次执行。上面的 tool 结果是此前两次执行得到的有效结果。你现在只有这一次重新规划机会：不要再发起相同工具和相同参数；请基于已有结果继续分析，必要时改用不同参数或不同读取方式，或者直接给用户结论。',
+      });
+    }
     if (!allContinuation) decisions++;
     appendLLMTrace(traceId, { type: 'decision_accounting', modelCall: modelCalls, decision: decisionNo, counted: !allContinuation, decisionsAfter: decisions, continuationReason: allContinuation ? 'all_tools_are_repair_or_preparatory' : 'at_least_one_substantive_tool' });
     // 延续轮：decisions 不动，观察已回填，下一轮模型可继续调工具或给最终答复。

@@ -322,7 +322,7 @@ describe('runToolLoop 远程命令重复调用保护', () => {
     toolCalls: [{ id, name: 'remote_command_start', arguments: args }],
   });
 
-  it('相同命令连续成功两次且结果相同后拦截第三次，并允许模型重新分析收敛', async () => {
+  it('相同命令连续成功两次后复用有效观察，并给模型一次重新规划机会', async () => {
     const execute = vi.fn(async () => ({
       observation: '{"status":"completed","exitCode":0,"output":"same result"}',
       ok: true,
@@ -334,21 +334,24 @@ describe('runToolLoop 远程命令重复调用保护', () => {
       repeatedCall('c3'),
       { text: '已有结果足够，不再重复执行', truncated: false },
     ]);
+    const onToolResult = vi.fn();
     const r = await runToolLoop({
       gateway: gw,
       source: 'web',
       maxTurns: 8,
       tools: [{ name: 'remote_command_start', description: '启动远程命令', parameters: { type: 'object' } }],
       executors: { remote_command_start: execute },
-    }, { messages: baseMessages() });
+    }, { messages: baseMessages(), onToolResult });
 
     expect(execute).toHaveBeenCalledTimes(2);
+    expect(onToolResult).toHaveBeenCalledTimes(2);
     expect(r.reply).toBe('已有结果足够，不再重复执行');
-    const thirdRequest = gw.calls[2] as { messages: ModelMessage[] };
-    expect(String(thirdRequest.messages.at(-1)?.content)).toContain('重复调用保护已拦截');
+    const replanRequest = gw.calls[3] as { messages: ModelMessage[] };
+    expect(String(replanRequest.messages.at(-1)?.content)).toContain('宿主控制：重复调用已拦截');
+    expect(String(replanRequest.messages.at(-2)?.content)).toContain('same result');
   });
 
-  it('忽略远程任务 ID 和时间戳变化，但保留实际命令输出作为比较依据', async () => {
+  it('忽略远程任务 ID 和时间戳变化；拦截时仍复用此前有效观察', async () => {
     let run = 0;
     const execute = vi.fn(async () => {
       run++;
@@ -386,8 +389,9 @@ describe('runToolLoop 远程命令重复调用保护', () => {
 
     expect(execute).toHaveBeenCalledTimes(2);
     expect(r.reply).toBe('根据已有输出继续分析');
-    const thirdRequest = gw.calls[2] as { messages: ModelMessage[] };
-    expect(String(thirdRequest.messages.at(-1)?.content)).toContain('重复调用保护已拦截');
+    const replanRequest = gw.calls[3] as { messages: ModelMessage[] };
+    expect(String(replanRequest.messages.at(-1)?.content)).toContain('宿主控制：重复调用已拦截');
+    expect(String(replanRequest.messages.at(-2)?.content)).toContain('same output');
   });
 
   it('远程命令的实际输出变化时不误判为相同结果', async () => {
@@ -420,7 +424,7 @@ describe('runToolLoop 远程命令重复调用保护', () => {
     expect(execute).toHaveBeenCalledTimes(3);
   });
 
-  it('模型收到一次拦截提示后仍重复相同命令，则立即停止本轮', async () => {
+  it('模型用完一次重新规划机会后仍重复相同命令，则立即停止本轮', async () => {
     const execute = vi.fn(async () => ({
       observation: 'same result',
       ok: true,
@@ -443,7 +447,33 @@ describe('runToolLoop 远程命令重复调用保护', () => {
     expect(execute).toHaveBeenCalledTimes(2);
     expect(gw.calls).toHaveLength(4);
     expect(r.exhausted).toBe(true);
-    expect(r.reply).toContain('仍再次发起相同调用');
+    expect(r.reply).toContain('仍再次发起相同的远程命令');
+  });
+
+  it('收到重新规划提示后改用不同参数，允许执行并继续完成任务', async () => {
+    const execute = vi.fn(async (args: string) => ({
+      observation: '结果：' + args,
+      ok: true,
+      detail: '命令完成',
+    }));
+    const gw = gatewayWith([
+      repeatedCall('c1'),
+      repeatedCall('c2'),
+      repeatedCall('c3'),
+      repeatedCall('c4', '{"command":"grep narrower"}'),
+      { text: '已根据更精确的查询完成分析', truncated: false },
+    ]);
+    const r = await runToolLoop({
+      gateway: gw,
+      source: 'web',
+      maxTurns: 8,
+      tools: [{ name: 'remote_command_start', description: '启动远程命令', parameters: { type: 'object' } }],
+      executors: { remote_command_start: execute },
+    }, { messages: baseMessages() });
+
+    expect(execute).toHaveBeenCalledTimes(3);
+    expect(r.reply).toBe('已根据更精确的查询完成分析');
+    expect(r.exhausted).toBe(false);
   });
 
   it('参数发生变化后允许再次执行；新一轮 loop 不继承旧轮熔断状态', async () => {
