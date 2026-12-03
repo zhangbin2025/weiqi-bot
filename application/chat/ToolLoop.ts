@@ -131,6 +131,8 @@ export interface ToolLoopRequest {
   onToolResult?: (name: string, argumentsJson: string, outcome: ToolOutcome) => Promise<void> | void;
   /** 当前模型响应最终转为工具调用时，撤销该轮可能已输出的临时文本。 */
   onTextReset?: () => void;
+  /** 用户结束当前消息响应；正在执行的工具完成后不再启动后续工具/模型请求。 */
+  signal?: AbortSignal;
 }
 
 export interface ToolLoopResult {
@@ -291,6 +293,9 @@ export async function runToolLoop(
   const attachments: ChatAttachment[] = [];
   const assistantAttachments: ChatAttachment[] = [];
   const source = deps.source ?? 'web';
+  const throwIfAborted = (): void => {
+    if (req.signal?.aborted) throw new DOMException('当前响应已结束', 'AbortError');
+  };
   const maxTurns = deps.maxTurns ?? Math.max(1, DEFAULT_PLUGIN_MAX_ATTEMPTS) + 1;
 
   // 角色 system：动态生成一次即可，后续轮次靠工具观察带新状态（标准 loop 语义）
@@ -305,8 +310,8 @@ export async function runToolLoop(
     }
   }
 
-  const push = (attempt: number, phase: string, ok: boolean, detail: string, code?: string): void => {
-    const step: PluginTraceStep = { source, attempt, phase, ok, detail };
+  const push = (attempt: number, phase: string, ok: boolean, detail: string, code?: string, extra?: Pick<PluginTraceStep, 'toolName' | 'arguments' | 'observation' | 'durationMs'>): void => {
+    const step: PluginTraceStep = { source, attempt, phase, ok, detail, ...extra };
     if (code) step.code = code;
     trace.push(step);
     try { req.onTrace?.(step); } catch { /* 纯展示，单步失败不影响主流程 */ }
@@ -334,6 +339,7 @@ export async function runToolLoop(
   let repeatGuardPending: string | undefined;
 
   while (decisions < maxTurns) {
+    throwIfAborted();
     modelCalls++;
     if (modelCalls > maxModelCalls) {
       push(decisions + 1, 'final', false,
@@ -362,8 +368,11 @@ export async function runToolLoop(
         tools: deps.tools,
         ...(req.onText ? { onText: req.onText } : {}),
         ...(req.onToolCallProgress ? { onToolCallProgress: req.onToolCallProgress } : {}),
+        ...(req.signal ? { signal: req.signal } : {}),
       });
+      throwIfAborted();
     } catch (error) {
+      if (req.signal?.aborted) throw error;
       // 只有显式注入了 rethrow 且它认这个错误才冒泡（供外层转换为新建会话提示）；
       // 缺省 / 其它错误仍转成一条失败回复，与旧版逐字一致。
       if (deps.rethrow?.(error)) {
@@ -437,11 +446,13 @@ export async function runToolLoop(
     let allContinuation = true;
     let duplicateReplanRequired = false;
     for (const call of calls) {
+      throwIfAborted();
       // 先把执行中状态推给 UI；它是临时展示事件，不写入最终 trace / 模型上下文。
       try {
         req.onTrace?.({
           source, attempt: decisionNo, phase: 'observe', ok: true,
           detail: `${call.name}：正在执行…`, status: 'running',
+          toolName: call.name, arguments: call.arguments,
         });
       } catch { /* 纯展示，不能影响工具执行 */ }
       // 创建新任务的同一批次中，其他工具一律不执行；下一轮基于新任务继续。
@@ -455,6 +466,7 @@ export async function runToolLoop(
         && lastSuccessfulTool.repeats >= 2;
       const repeatedAgainAfterWarning = repeatedUnchanged && repeatGuardPending === signature;
       let outcome: ToolOutcome;
+      const toolStartedAt = Date.now();
       const duplicateBlocked = repeatedUnchanged;
       if (blockedByPendingPlan) {
         outcome = { observation: '新任务已创建。为避免同一批次越过任务边界，本批次其他工具调用已停止；请在下一轮继续执行新任务。', ok: false, detail: '新任务创建后批次停止' };
@@ -491,7 +503,9 @@ export async function runToolLoop(
         try { await req.onToolResult?.(call.name, call.arguments, outcome); } catch { /* 执行日志失败不能影响工具结果 */ }
         appendLLMTrace(traceId, { type: 'tool_result', modelCall: modelCalls, decision: decisionNo, tool: call.name, arguments: call.arguments, ok: outcome.ok, detail: outcome.detail, observation: outcome.observation, continuation: outcome.repairable ? 'repairable' : outcome.preparatory ? 'preparatory' : 'substantive' });
       }
-      push(decisionNo, 'observe', outcome.ok, `${call.name}：${outcome.detail}`, outcome.code);
+      push(decisionNo, 'observe', outcome.ok, `${call.name}：${outcome.detail}`, outcome.code, {
+        toolName: call.name, arguments: call.arguments, observation: outcome.observation, durationMs: Date.now() - toolStartedAt,
+      });
       if (outcome.actionLink) actionLink = outcome.actionLink;
       if (outcome.displayMarkdown) displayMarkdown = outcome.displayMarkdown;
       messages.push({

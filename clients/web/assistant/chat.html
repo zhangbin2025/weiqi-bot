@@ -184,6 +184,7 @@
             background: #faf9ff; overflow: hidden;
         }
         .plugin-trace--failed .plugin-trace__details { border-color: #f0d4d4; background: #fffafa; }
+        .plugin-trace--cancelled .plugin-trace__details { border-color: #d9d7e2; background: #f8f8fa; }
         /* 进行中：左侧呼吸条，用户不点开也能看出过程还在跑 */
         .plugin-trace__details[open] .plugin-trace__summary::before {
             content: ''; display: inline-block; width: 6px; height: 6px;
@@ -203,6 +204,9 @@
             padding: 6px 0; border-bottom: 0.5px dashed #e8e6f5; font-size: 12px;
         }
         .plugin-trace__step:last-child { border-bottom: none; }
+        .plugin-trace__step[role=button] { cursor: pointer; border-radius: 6px; padding-left: 6px; padding-right: 6px; }
+        .plugin-trace__step[role=button]:hover { background: rgba(102,126,234,.08); }
+        .plugin-trace__step[role=button]:focus-visible { outline: 2px solid #667eea; outline-offset: 1px; }
         .plugin-trace__head { display: flex; align-items: center; gap: 8px; }
         .plugin-trace__tag { color: #8a86a8; font-family: monospace; }
         .plugin-trace__flag { margin-left: auto; color: #07a35a; font-weight: 700; }
@@ -222,6 +226,24 @@
             font-size: 11px; line-height: 1.45; color: #3a3550; white-space: pre-wrap;
             word-break: break-all;
         }
+
+        .plugin-trace-modal { display: none; position: fixed; inset: 0; z-index: 3000; align-items: center; justify-content: center; padding: 18px; background: rgba(0,0,0,.68); }
+        .plugin-trace-modal.is-open { display: flex; }
+        .plugin-trace-modal__panel { width: min(860px, 100%); max-height: min(86vh, 900px); display: flex; flex-direction: column; overflow: hidden; border-radius: 12px; background: #fff; color: #242235; box-shadow: 0 18px 60px rgba(0,0,0,.28); }
+        .plugin-trace-modal__header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 16px; border-bottom: 1px solid #e7e5ef; font-weight: 700; }
+        .plugin-trace-modal__subtitle { margin-top: 3px; color: #77738b; font: 12px monospace; font-weight: 400; overflow-wrap: anywhere; }
+        .plugin-trace-modal__header-right { display: flex; align-items: center; gap: 12px; }
+        .plugin-trace-modal__status { font-size: 12px; color: #777; white-space: nowrap; }
+        .plugin-trace-modal__status.is-running { color: #667eea; }
+        .plugin-trace-modal__status.is-ok { color: #079455; }
+        .plugin-trace-modal__status.is-fail { color: #d34a4a; }
+        .plugin-trace-modal__close { width: 30px; height: 30px; border: 0; border-radius: 6px; background: #f0eff5; color: #555; font-size: 22px; cursor: pointer; }
+        .plugin-trace-modal__body { overflow: auto; padding: 14px 16px 18px; }
+        .plugin-trace-modal__body section { margin-bottom: 14px; }
+        .plugin-trace-modal__body section:last-child { margin-bottom: 0; }
+        .plugin-trace-modal__body h4 { margin: 0 0 6px; font-size: 12px; color: #716b87; }
+        .plugin-trace-modal__body pre { margin: 0; padding: 10px 12px; max-height: 34vh; overflow: auto; border-radius: 7px; background: #f5f4f8; color: #302d3d; font: 12px/1.55 ui-monospace, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+        .plugin-trace-modal__body [hidden] { display: none !important; }
 
         /* 插件/技能管理面板（WebDialog 内容，两个弹框共用这套 class）。
            整体用 flex 定高、不滚动；滚动只发生在「条目列表」__body 上，

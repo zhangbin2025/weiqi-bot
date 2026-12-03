@@ -120,6 +120,7 @@ export async function routeSkills(
   gateway: IModelGateway,
   recipes: readonly SkillRecipe[],
   input: SkillRouteInput,
+  signal?: AbortSignal,
 ): Promise<SkillRouteResult> {
   if (recipes.length === 0) return { skillIds: [] };
 
@@ -143,6 +144,7 @@ export async function routeSkills(
       task: 'skill.route',
       messages,
       options: { jsonMode: true },
+      ...(signal ? { signal } : {}),
     });
     const skillIds = parseRouteReply(result.text, knownIds);
     return skillIds.length > 0

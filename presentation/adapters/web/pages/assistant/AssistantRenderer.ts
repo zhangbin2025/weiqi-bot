@@ -1211,10 +1211,91 @@ export class AssistantRenderer implements IMessageRenderer {
     title: string;
   } | null = null;
 
+  /** 当前弹层正在查看的步骤；同一工具步骤完成时原位刷新详情。 */
+  private activeTraceDetailKey: string | null = null;
+
+  private traceDetailKey(step: PluginTraceStep): string {
+    return `${step.source}:${step.attempt}:${step.phase}:${step.toolName ?? ''}`;
+  }
+
+  private renderTraceDetail(step: PluginTraceStep): void {
+    const modal = document.getElementById('pluginTraceDetailModal');
+    const title = modal?.querySelector<HTMLElement>('[data-trace-detail-title]');
+    const status = modal?.querySelector<HTMLElement>('[data-trace-detail-status]');
+    const args = modal?.querySelector<HTMLElement>('[data-trace-detail-arguments]');
+    const result = modal?.querySelector<HTMLElement>('[data-trace-detail-result]');
+    const detail = modal?.querySelector<HTMLElement>('[data-trace-detail-description]');
+    const code = modal?.querySelector<HTMLElement>('[data-trace-detail-code]');
+    const argsSection = modal?.querySelector<HTMLElement>('[data-trace-detail-arguments-section]');
+    const resultSection = modal?.querySelector<HTMLElement>('[data-trace-detail-result-section]');
+    const codeSection = modal?.querySelector<HTMLElement>('[data-trace-detail-code-section]');
+    if (!modal || !title || !status || !args || !result || !detail || !code || !argsSection || !resultSection || !codeSection) return;
+    const sourceLabel = step.source === 'plugin' ? '插件' : '网络';
+    title.textContent = `${sourceLabel} · 第 ${step.attempt} 轮 · ${step.phase}`;
+    const toolLabel = modal.querySelector<HTMLElement>('[data-trace-detail-tool]');
+    if (toolLabel) toolLabel.textContent = step.toolName ?? '';
+    const duration = step.durationMs === undefined ? '' : ` · ${(step.durationMs / 1000).toFixed(2)} 秒`;
+    status.textContent = (step.status === 'running' ? '执行中' : (step.ok ? '执行完成' : '执行失败')) + duration;
+    status.className = `plugin-trace-modal__status${step.status === 'running' ? ' is-running' : step.ok ? ' is-ok' : ' is-fail'}`;
+    args.textContent = step.arguments ?? '';
+    result.textContent = step.observation ?? '';
+    detail.textContent = step.detail;
+    code.textContent = step.code ?? '';
+    argsSection.hidden = !step.arguments;
+    resultSection.hidden = !step.observation;
+    codeSection.hidden = !step.code;
+  }
+
+  private openTraceDetail(step: PluginTraceStep): void {
+    let modal = document.getElementById('pluginTraceDetailModal');
+    if (!modal) {
+      modal = document.createElement('div');
+      modal.id = 'pluginTraceDetailModal';
+      modal.className = 'plugin-trace-modal';
+      modal.innerHTML = `
+        <section class="plugin-trace-modal__panel" role="dialog" aria-modal="true" aria-labelledby="pluginTraceDetailHeading">
+          <header class="plugin-trace-modal__header">
+            <div><div id="pluginTraceDetailHeading">访问详情</div><div class="plugin-trace-modal__subtitle" data-trace-detail-title></div><div class="plugin-trace-modal__subtitle" data-trace-detail-tool></div></div>
+            <div class="plugin-trace-modal__header-right"><span data-trace-detail-status></span><button type="button" class="plugin-trace-modal__close" aria-label="关闭详情">×</button></div>
+          </header>
+          <div class="plugin-trace-modal__body">
+            <section><h4>执行说明</h4><pre data-trace-detail-description></pre></section>
+            <section data-trace-detail-arguments-section><h4>调用参数</h4><pre data-trace-detail-arguments></pre></section>
+            <section data-trace-detail-result-section><h4>执行结果 / 返回内容</h4><pre data-trace-detail-result></pre></section>
+            <section data-trace-detail-code-section><h4>代码</h4><pre data-trace-detail-code></pre></section>
+          </div>
+        </section>`;
+      document.body.appendChild(modal);
+      const close = (): void => {
+        modal!.classList.remove('is-open');
+        this.activeTraceDetailKey = null;
+      };
+      modal.addEventListener('click', (event) => { if (event.target === modal) close(); });
+      modal.querySelector('.plugin-trace-modal__close')?.addEventListener('click', close);
+      document.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape' && modal?.classList.contains('is-open')) close();
+      });
+    }
+    this.activeTraceDetailKey = this.traceDetailKey(step);
+    this.renderTraceDetail(step);
+    modal.classList.add('is-open');
+  }
+
   /** 生成一行步骤 DOM（实时与全量两种模式共用） */
   private buildTraceStepRow(step: PluginTraceStep): HTMLElement {
     const row = document.createElement('div');
     row.className = `plugin-trace__step${step.ok ? '' : ' plugin-trace__step--fail'}${step.status === 'running' ? ' plugin-trace__step--running' : ''}`;
+    row.tabIndex = 0;
+    row.setAttribute('role', 'button');
+    row.setAttribute('aria-label', `查看 ${step.toolName ?? step.phase} 详情`);
+    row.addEventListener('click', (event) => {
+      if ((event.target as HTMLElement).closest('button, .plugin-trace__code')) return;
+      this.openTraceDetail(step);
+    });
+    row.addEventListener('keydown', (event) => {
+      if (event.target !== row) return;
+      if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); this.openTraceDetail(step); }
+    });
 
     const head = document.createElement('div');
     head.className = 'plugin-trace__head';
@@ -1264,9 +1345,10 @@ export class AssistantRenderer implements IMessageRenderer {
   private setTraceSummary(
     view: { summary: HTMLElement; count: number; failed: number; title: string },
     running: boolean,
+    canceled = false,
   ): void {
     const failedPart = view.failed ? `，${view.failed} 步失败` : '';
-    const state = running ? ' · 进行中…' : (view.failed ? '' : ' · 完成');
+    const state = running ? ' · 进行中…' : canceled ? ' · 已结束' : (view.failed ? '' : ' · 完成');
     view.summary.textContent = `${view.title}（${view.count} 步${failedPart}${state}）`;
   }
 
@@ -1337,6 +1419,7 @@ export class AssistantRenderer implements IMessageRenderer {
     const row = this.buildTraceStepRow({ ...step, status: 'complete' });
     previous.replaceWith(row);
     this.bindCopyButtons(row);
+    if (this.activeTraceDetailKey === this.traceDetailKey(step)) this.renderTraceDetail({ ...step, status: 'complete' });
     if (!step.ok) view.failed++;
     this.setTraceSummary(view, true);
     const details = view.wrapper.querySelector('details');
@@ -1344,15 +1427,14 @@ export class AssistantRenderer implements IMessageRenderer {
   }
 
   /** 收尾：标题定稿、默认折叠回去（保留可展开）、进行中标记清除 */
-  finishPluginTrace(ok: boolean): void {
+  finishPluginTrace(ok: boolean, canceled = false): void {
     const view = this.pluginTraceView;
     if (!view) return;
     const details = view.wrapper.querySelector('details');
     if (details) details.open = false;
-    this.setTraceSummary(view, false);
-    if (!ok) {
-      view.wrapper.classList.add('plugin-trace--failed');
-    }
+    this.setTraceSummary(view, false, canceled);
+    if (canceled) view.wrapper.classList.add('plugin-trace--cancelled');
+    else if (!ok) view.wrapper.classList.add('plugin-trace--failed');
     this.pluginTraceView = null;
   }
 

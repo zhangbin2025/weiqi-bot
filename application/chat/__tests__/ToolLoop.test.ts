@@ -75,6 +75,31 @@ describe('runToolLoop 实时工具进度', () => {
   });
 });
 
+describe('runToolLoop 用户结束响应', () => {
+  it('当前工具完成后不再发起下一次模型决策', async () => {
+    const controller = new AbortController();
+    let release!: () => void;
+    const pending = new Promise<void>((resolve) => { release = resolve; });
+    const executor = vi.fn(async () => {
+      await pending;
+      return { observation: '当前工具已完成', ok: true, detail: '工具完成' };
+    });
+    const gw = gatewayWith([
+      { text: '', truncated: false, toolCalls: [{ id: 'a', name: 'echo', arguments: '{"text":"x"}' }] },
+      { text: '不应再请求', truncated: false },
+    ]);
+    const running = runToolLoop({ gateway: gw, ...echoKit({ executors: { echo: executor } }) }, {
+      messages: baseMessages(), signal: controller.signal,
+    });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    controller.abort();
+    release();
+    await expect(running).rejects.toMatchObject({ name: 'AbortError' });
+    expect(executor).toHaveBeenCalledTimes(1);
+    expect(gw.execute).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('runToolLoop task plan batch boundary', () => {
   it('同一批次提交计划时拒绝执行其他工具', async () => {
     const savePlan = vi.fn(async () => ({ observation: '新任务已创建，可以开始执行', ok: true, detail: '保存计划' }));

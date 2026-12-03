@@ -258,6 +258,8 @@ export class ChatPage {
   private currentRole: ChatRoleId = DEFAULT_ROLE_ID;
   /** 待发送的本地附件（发送瞬间清空；不进 DOM 的 base64） */
   private pendingFiles: LocalFileInput[] = [];
+  /** 当前消息响应控制器；存在时发送按钮切换为「结束」。 */
+  private activeResponseController: AbortController | null = null;
 
   constructor() {
     // 在任何消息可能被渲染前注册附件下载处理器；首次生成附件与历史回放
@@ -610,7 +612,14 @@ export class ChatPage {
     });
     input?.addEventListener('input', () => this.handleInput(input));
     input?.addEventListener('paste', (event) => this.handlePaste(event as ClipboardEvent, input));
-    sendBtn?.addEventListener('click', () => void this.handleSend());
+    sendBtn?.addEventListener('click', () => {
+      if (this.activeResponseController) {
+        this.activeResponseController.abort();
+        sendBtn.disabled = true;
+        sendBtn.textContent = '…';
+        sendBtn.title = '正在结束本次响应';
+      } else void this.handleSend();
+    });
 
     // 菜单八项 + 遮罩关闭
     document.getElementById('menuBtn')?.addEventListener('click', () => this.toggleMenu());
@@ -716,11 +725,18 @@ export class ChatPage {
     const sendBtn = document.getElementById('sendBtn') as HTMLButtonElement | null;
     const banner = document.getElementById('notReady');
     if (input) {
-      input.disabled = !ready;
+      input.disabled = !ready || Boolean(this.activeResponseController);
       // placeholder 跟着角色走（不能用写死的「继续对话…」把角色专属提示冲掉）
       input.placeholder = ready ? getRole(this.currentRole).placeholder : '请先到功能助手配置 LLM';
     }
-    if (sendBtn) sendBtn.disabled = !ready;
+    if (sendBtn) {
+      const running = Boolean(this.activeResponseController);
+      sendBtn.disabled = running ? false : !ready;
+      sendBtn.textContent = running ? '■' : '➤';
+      sendBtn.title = running ? '结束本次响应' : '发送';
+      sendBtn.setAttribute('aria-label', running ? '结束本次响应' : '发送');
+      sendBtn.classList.toggle('send-btn--stop', running);
+    }
     // 📎 故意不管 ready：选文件是纯本地行为，不该被 LLM 配置挡住。
     // 未就绪时仍可选，发送时再给明确提示（见 handleSend）。
     if (banner) banner.style.display = ready ? 'none' : 'block';
@@ -769,6 +785,12 @@ export class ChatPage {
   }
 
   private async handleSend(): Promise<void> {
+    if (this.activeResponseController) {
+      this.activeResponseController.abort();
+      const sendBtn = document.getElementById('sendBtn') as HTMLButtonElement | null;
+      if (sendBtn) { sendBtn.disabled = true; sendBtn.textContent = '…'; sendBtn.title = '正在结束本次响应'; }
+      return;
+    }
     const input = document.getElementById('userInput') as HTMLTextAreaElement | null;
     if (!input) return;
     if (input.disabled) {
@@ -808,11 +830,15 @@ export class ChatPage {
     const titleSessionId = this.history.getCurrentSession()?.sessionId;
     const titleSourceText = text || '请阅读我附加的文件并说明其内容。';
     const historyStartIndex = this.history.getMessages().length;
+    const responseController = new AbortController();
+    this.activeResponseController = responseController;
+    this.syncReadyState();
     try {
       await this.useCase.send(titleSourceText, {
         ...(files.length > 0 ? { files } : {}),
         pdfMode,
         selectPdfPages,
+        signal: responseController.signal,
         onPdfProgress: (filename, completed, total) => {
           const progress = document.getElementById('attachProgress');
           if (progress) {
@@ -822,6 +848,10 @@ export class ChatPage {
         },
       });
     } finally {
+      if (this.activeResponseController === responseController) {
+        this.activeResponseController = null;
+        this.syncReadyState();
+      }
       const progress = document.getElementById('attachProgress');
       if (progress) { progress.style.display = 'none'; progress.textContent = ''; }
     }
@@ -829,7 +859,7 @@ export class ChatPage {
     if (!titleSessionId || this.history.getCurrentSession()?.sessionId === titleSessionId) {
       await this.renderTaskPlanActions();
     }
-    if (isFirstUserTurn && titleSessionId) {
+    if (isFirstUserTurn && titleSessionId && !responseController.signal.aborted) {
       // 先立刻刷新一次：send() 已写入短兜底标题，短输入（无需精炼）也要能看到。
       void this.updateTitle();
       // 刻意 fire-and-forget：标题只是展示增强，不该拖慢主流程，更不能让一个

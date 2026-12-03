@@ -68,6 +68,8 @@ export interface ModelRequest {
   onText?: (delta: string) => void;
   /** 工具调用参数的流式增量（name + 当前累计 JSON arguments），仅供进度展示。 */
   onToolCallProgress?: (name: string, argumentsSoFar: string) => void;
+  /** 结束当前前台消息响应时中止正在进行的模型 HTTP 请求。 */
+  signal?: AbortSignal;
   /** 可选覆盖：某能力想用不同模型/预算时传入，不传则用已保存的全局配置 */
   options?: {
     model?: string;

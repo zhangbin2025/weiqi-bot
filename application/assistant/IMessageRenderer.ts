@@ -113,5 +113,5 @@ export interface IMessageRenderer {
   /** 更新当前最后一条实时步骤（用于将执行中状态替换为执行结果）。 */
   updateLastPluginTraceStep?(step: PluginTraceStep): void;
   /** 收尾：更新标题为最终状态、停止进行中动画 */
-  finishPluginTrace?(ok: boolean): void;
+  finishPluginTrace?(ok: boolean, canceled?: boolean): void;
 }

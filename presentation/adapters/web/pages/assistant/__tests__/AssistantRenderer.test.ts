@@ -340,6 +340,25 @@ describe('AssistantRenderer 实时过程日志（逐步输出）', () => {
     expect(document.querySelector('.plugin-trace__summary')?.textContent).toContain('1 步');
   });
 
+  it('点击访问步骤打开详情弹层，工具完成后弹层内容同步更新', () => {
+    renderer.beginPluginTrace('访问过程');
+    renderer.appendPluginTraceStep(step({
+      phase: 'observe', detail: 'web_fetch：正在执行…', status: 'running',
+      toolName: 'web_fetch', arguments: '{"url":"https://example.com"}',
+    }));
+    (document.querySelector('.plugin-trace__step') as HTMLElement).click();
+    const modal = document.getElementById('pluginTraceDetailModal')!;
+    expect(modal.classList.contains('is-open')).toBe(true);
+    expect(modal.querySelector('[data-trace-detail-arguments]')?.textContent).toContain('https://example.com');
+    renderer.updateLastPluginTraceStep(step({
+      phase: 'observe', detail: 'web_fetch：读取完成',
+      toolName: 'web_fetch', arguments: '{"url":"https://example.com"}',
+      observation: '页面标题：Example Domain', durationMs: 1250,
+    }));
+    expect(modal.querySelector('[data-trace-detail-status]')?.textContent).toContain('1.25 秒');
+    expect(modal.querySelector('[data-trace-detail-result]')?.textContent).toContain('Example Domain');
+  });
+
   it('实时追加的代码步骤也带完整源码与复制按钮', () => {
     renderer.beginPluginTrace();
     renderer.appendPluginTraceStep(step({ phase: 'llm', code: 'function rank(p){return p}' }));
@@ -359,6 +378,15 @@ describe('AssistantRenderer 实时过程日志（逐步输出）', () => {
     const title = document.querySelector('.plugin-trace__summary')?.textContent ?? '';
     expect(title).toContain('完成');
     expect(title).not.toContain('进行中');
+    expect(document.querySelector('.plugin-trace')?.className).not.toContain('plugin-trace--failed');
+  });
+
+  it('用户结束响应时标记「已结束」，不误标为失败', () => {
+    renderer.beginPluginTrace('访问过程');
+    renderer.appendPluginTraceStep(step());
+    renderer.finishPluginTrace(true, true);
+    expect(document.querySelector('.plugin-trace__summary')?.textContent).toContain('已结束');
+    expect(document.querySelector('.plugin-trace')?.className).toContain('plugin-trace--cancelled');
     expect(document.querySelector('.plugin-trace')?.className).not.toContain('plugin-trace--failed');
   });
 

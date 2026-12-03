@@ -162,8 +162,9 @@ export class OpenAICompatibleClient {
     messages: ChatMessage[],
     options?: { jsonMode?: boolean },
     onText?: (delta: string) => void,
+    signal?: AbortSignal,
   ): Promise<ChatResult> {
-    const raw = await this.request(messages, options?.jsonMode ?? true, this.disableThinking, undefined, onText);
+    const raw = await this.request(messages, options?.jsonMode ?? true, this.disableThinking, undefined, onText, undefined, signal);
     const content = raw.content;
     if (!content.trim()) {
       if (raw.truncated) {
@@ -194,8 +195,9 @@ export class OpenAICompatibleClient {
     tools: ToolDefinition[],
     onText?: (delta: string) => void,
     onToolCallProgress?: (name: string, argumentsSoFar: string) => void,
+    signal?: AbortSignal,
   ): Promise<ToolChatResult> {
-    const raw = await this.request(messages, false, this.disableThinking, tools, onText, onToolCallProgress);
+    const raw = await this.request(messages, false, this.disableThinking, tools, onText, onToolCallProgress, signal);
     return {
       content: raw.content,
       ...(raw.toolCalls ? { toolCalls: raw.toolCalls } : {}),
@@ -347,8 +349,12 @@ export class OpenAICompatibleClient {
     tools?: ToolDefinition[],
     onText?: (delta: string) => void,
     onToolCallProgress?: (name: string, argumentsSoFar: string) => void,
+    signal?: AbortSignal,
   ): Promise<RawCompletion> {
     const controller = new AbortController();
+    const abortFromCaller = (): void => controller.abort();
+    if (signal?.aborted) controller.abort();
+    else signal?.addEventListener('abort', abortFromCaller, { once: true });
     const timer = setTimeout(() => controller.abort(), this.timeoutMs);
     try {
       const body: Record<string, unknown> = {
@@ -395,12 +401,12 @@ export class OpenAICompatibleClient {
         // 端点不认 reasoning_effort → 去掉重试一次（优先于 json mode 降级）
         if (badRequest && withNoThinking && /reasoning_effort|thinking|effort/i.test(detail)) {
           clearTimeout(timer);
-          return this.request(messages, withJsonMode, false, tools, onText, onToolCallProgress);
+          return this.request(messages, withJsonMode, false, tools, onText, onToolCallProgress, signal);
         }
         // 400/422 且带了 json mode → 大概率是该字段不被支持，去掉重试一次
         if (badRequest && withJsonMode && !tools) {
           clearTimeout(timer);
-          return this.request(messages, false, withNoThinking, tools, onText);
+          return this.request(messages, false, withNoThinking, tools, onText, undefined, signal);
         }
         const brief = detail.slice(0, 160).replace(/\s+/g, ' ');
         throw new Error(`LLM 请求失败 (HTTP ${response.status})${brief ? `：${brief}` : ''}`);
@@ -476,6 +482,7 @@ export class OpenAICompatibleClient {
       return result;
     } catch (error) {
       if (error instanceof Error && error.name === 'AbortError') {
+        if (signal?.aborted) throw error; // 用户主动结束，不伪装成超时
         throw new Error(
           `LLM 请求超时（${this.timeoutMs / 1000}s）。推理模型闲聊较慢，` +
           `可用 /llm timeout <秒> 调大，或 /llm model 换非推理模型`,
@@ -484,6 +491,7 @@ export class OpenAICompatibleClient {
       throw error;
     } finally {
       clearTimeout(timer);
+      signal?.removeEventListener('abort', abortFromCaller);
     }
   }
 }

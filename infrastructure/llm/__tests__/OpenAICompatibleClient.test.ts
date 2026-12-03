@@ -72,6 +72,22 @@ describe('OpenAICompatibleClient 截断标记', () => {
       .rejects.toThrow(/只返回了思考过程/);
   });
 
+  it('外部 AbortSignal 可立即中止正在等待的 HTTP 请求', async () => {
+    let requestSignal: AbortSignal | undefined;
+    vi.stubGlobal('fetch', vi.fn((_input: RequestInfo | URL, init?: RequestInit) => {
+      requestSignal = init?.signal as AbortSignal | undefined;
+      return new Promise((_resolve, reject) => {
+        requestSignal?.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')), { once: true });
+      });
+    }));
+    const controller = new AbortController();
+    const pending = client().chat([{ role: 'user', content: 'x' }], undefined, undefined, controller.signal);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(requestSignal).toBeDefined();
+    controller.abort();
+    await expect(pending).rejects.toMatchObject({ name: 'AbortError' });
+  });
+
   it('请求体带 max_tokens 与 response_format', async () => {
     const spy = vi.fn(async () => ({
       ok: true, status: 200,

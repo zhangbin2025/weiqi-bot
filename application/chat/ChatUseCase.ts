@@ -94,6 +94,7 @@ export interface SkillDeps {
   routeSkills?: (
     recipes: readonly SkillRecipe[],
     input: SkillRouteInput,
+    signal?: AbortSignal,
   ) => Promise<string[]>;
   /** 宿主原语注册表：name → 声明 + 执行器 */
   primitives: ReadonlyMap<string, SkillPrimitive>;
@@ -119,6 +120,8 @@ export interface SendOptions {
   /** 图片模式下，PDF 超过自动页数上限时由页面询问用户选择页码范围。 */
   selectPdfPages?: PdfPageSelection;
   onPdfProgress?: (filename: string, completed: number, total: number) => void;
+  /** 用户结束当前消息响应。 */
+  signal?: AbortSignal;
 }
 
 /**
@@ -382,6 +385,7 @@ export class ChatUseCase {
     // 工具失败后通常还会追加一条成功的 final 步，用最后一步会把失败状态洗掉。
     // 与 AssistantRenderer.renderPluginTrace 的 failed === 0 口径保持一致。
     let traceFailed = false;
+    let responseCancelled = false;
     const hasRealtimeRenderer = Boolean(
       this.renderer.beginPluginTrace && this.renderer.appendPluginTraceStep,
     );
@@ -469,7 +473,7 @@ export class ChatUseCase {
       // 端点报告超限时不做缩窗重试，直接提示用户新建会话。
       const result = await this.runTurn(
         usePlugin, devMode, remoteMode, local.attachments.length > 0,
-        onTrace, onText, onTextReset, onToolCallProgress, turnSessionId,
+        onTrace, onText, onTextReset, onToolCallProgress, turnSessionId, options?.signal,
       );
       // 工具这一轮读到的资源落进用户消息，下一轮追问能重放。
       // 用 duck typing 兼容旧实现 / 测试替身：没有该方法就跳过，不抛错。
@@ -550,6 +554,23 @@ export class ChatUseCase {
       }
     } catch (error) {
       this.renderer.hideTyping();
+      if (options?.signal?.aborted || (error instanceof DOMException && error.name === 'AbortError')) {
+        responseCancelled = true;
+        if (streamStarted && streamedText.trim() && this.renderer.finishStreamingMessage) {
+          const stoppedReply = `${safeReply(streamedText)}\n\n*（本次响应已结束）*`;
+          const assistantMessageId = `msg:${Date.now()}:${Math.random().toString(36).slice(2, 8)}`;
+          try {
+            const saved = turnSessionId && this.history.getCurrentSession()?.sessionId !== turnSessionId
+              ? await this.history.addMessage({ messageId: assistantMessageId, role: 'assistant', content: stoppedReply }, turnSessionId)
+              : await this.history.addMessage({ messageId: assistantMessageId, role: 'assistant', content: stoppedReply });
+            await this.renderer.finishStreamingMessage(stoppedReply, undefined, undefined, undefined, undefined, saved?.timestamp, assistantMessageId);
+          } catch { /* preserve the visible partial reply even if history persistence fails */
+            try { await this.renderer.finishStreamingMessage(stoppedReply, undefined, undefined, undefined, undefined, undefined, assistantMessageId); } catch { /* preserve stop state */ }
+          }
+          streamStarted = false;
+        }
+        return;
+      }
       if (streamStarted && streamedText.trim() && this.renderer.finishStreamingMessage) {
         try { await this.renderer.finishStreamingMessage(safeReply(streamedText)); } catch { /* preserve original error */ }
         streamStarted = false;
@@ -564,7 +585,10 @@ export class ChatUseCase {
       this.renderer.hideOutputProgress?.();
       // 实时块统一收尾：标题定稿、折叠回去；异常路径也不会一直挂「进行中…」
       if (realtime && started && this.renderer.finishPluginTrace) {
-        try { this.renderer.finishPluginTrace(!traceFailed); } catch { /* ignore */ }
+        try {
+          if (responseCancelled) this.renderer.finishPluginTrace(!traceFailed, true);
+          else this.renderer.finishPluginTrace(!traceFailed);
+        } catch { /* ignore */ }
       }
     }
   }
@@ -584,6 +608,7 @@ export class ChatUseCase {
     onTextReset?: () => void,
     onToolCallProgress?: (name: string, argumentsSoFar: string) => void,
     turnSessionId?: string,
+    signal?: AbortSignal,
   ): Promise<ToolLoopResult> {
     const getSessionMessages = (this.history as ChatHistoryManager & {
       getSessionMessages?: (sessionId?: string) => Promise<ReturnType<ChatHistoryManager['getMessages']>>;
@@ -625,7 +650,9 @@ export class ChatUseCase {
         messages,
         options: { jsonMode: false },
         ...(onText ? { onText } : {}),
+        ...(signal ? { signal } : {}),
       });
+      if (signal?.aborted) throw new DOMException('当前响应已结束', 'AbortError');
       return {
         reply: result.text, trace: [], attachments: [], assistantAttachments: [], turns: 1, exhausted: false,
       };
@@ -640,14 +667,14 @@ export class ChatUseCase {
     // 其余分支沿用旧行为（chat 走 chat 超集，精简装配走基础 web kit）。
     let kit: ToolKit;
     if (usePlugin && devMode) {
-      kit = await this.buildDevToolKit(messages, hasLocalAttachments, onTrace, turnSessionId);
+      kit = await this.buildDevToolKit(messages, hasLocalAttachments, onTrace, turnSessionId, signal);
     } else if (remoteMode) {
-      kit = await this.buildRemoteToolKit(messages, hasLocalAttachments, onTrace, turnSessionId);
+      kit = await this.buildRemoteToolKit(messages, hasLocalAttachments, onTrace, turnSessionId, signal);
     } else if (usePlugin) {
       kit = this.pluginToolKit!;
     } else if (this.skills || this.kvKit || this.captureDeps || this.webTools) {
       // chat 工具统一由 buildChatToolKit 拼装：基础网络、任务计划、技能、kv 与采集工具。
-      kit = await this.buildChatToolKit(messages, hasLocalAttachments, devMode, onTrace, turnSessionId);
+      kit = await this.buildChatToolKit(messages, hasLocalAttachments, devMode, onTrace, turnSessionId, signal);
     } else {
       kit = createWebToolKit(this.webTools!);
     }
@@ -692,6 +719,7 @@ export class ChatUseCase {
       };
     }
 
+    if (signal?.aborted) throw new DOMException('当前响应已结束', 'AbortError');
     const result = await runToolLoop(
       {
         gateway: this.gateway,
@@ -719,6 +747,7 @@ export class ChatUseCase {
           }
         },
         ...(onTextReset ? { onTextReset } : {}),
+        ...(signal ? { signal } : {}),
       },
     );
     const latestTask = await readCurrentTaskPlan();
@@ -749,6 +778,7 @@ export class ChatUseCase {
     devMode: boolean,
     onTrace?: (step: PluginTraceStep) => void,
     sessionId?: string,
+    signal?: AbortSignal,
   ): Promise<ToolKit> {
     let base = createWebToolKit(this.webTools!);
     const taskPlans = createTaskPlanToolKit(this.history, sessionId);
@@ -840,10 +870,14 @@ export class ChatUseCase {
     if (recipes.length > 0) {
       try {
         routedIds = this.skills?.routeSkills
-          ? await this.skills.routeSkills(recipes, routeInput)
-          : (await routeSkills(this.gateway, recipes, routeInput)).skillIds;
+          ? await this.skills.routeSkills(recipes, routeInput, signal)
+          : (await routeSkills(this.gateway, recipes, routeInput, signal)).skillIds;
+        if (signal?.aborted) throw new DOMException('当前响应已结束', 'AbortError');
         // 默认路由的 reason 供未来可观测性使用，当前静默降级不消费。
-      } catch { routedIds = []; }
+      } catch (error) {
+        if (signal?.aborted) throw error;
+        routedIds = [];
+      }
     }
     // 激活前硬检查：只认路由 id + 原语全部存在（见 SkillSelector）。
     const active = this.skills
@@ -959,8 +993,9 @@ export class ChatUseCase {
     hasNewParts: boolean,
     onTrace?: (step: PluginTraceStep) => void,
     sessionId?: string,
+    signal?: AbortSignal,
   ): Promise<ToolKit> {
-    const chat = await this.buildChatToolKit(messages, hasNewParts, false, onTrace, sessionId);
+    const chat = await this.buildChatToolKit(messages, hasNewParts, false, onTrace, sessionId, signal);
     if (!this.remoteToolKitProvider) return chat;
     try {
       const remote = await this.remoteToolKitProvider();
@@ -1006,9 +1041,10 @@ export class ChatUseCase {
     hasNewParts: boolean,
     onTrace?: (step: PluginTraceStep) => void,
     sessionId?: string,
+    signal?: AbortSignal,
   ): Promise<ToolKit> {
     const plugin = this.pluginToolKit;
-    const chat = await this.buildChatToolKit(messages, hasNewParts, true, onTrace, sessionId);
+    const chat = await this.buildChatToolKit(messages, hasNewParts, true, onTrace, sessionId, signal);
     console.info('[wf-diag] buildDevToolKit() before merge', {
       pluginPresent: plugin !== undefined,
       pluginTools: plugin?.tools.map((t) => t.name) ?? [],

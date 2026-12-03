@@ -268,6 +268,11 @@ export interface PluginTraceStep {
   code?: string;
   /** 实时工具步骤状态；running 仅用于 UI 占位，不进入最终 trace。 */
   status?: 'running' | 'complete';
+  /** 工具调用详情，仅供访问详情弹层展示。 */
+  toolName?: string;
+  arguments?: string;
+  observation?: string;
+  durationMs?: number;
 }
 
 export type PluginTraceSink = (step: PluginTraceStep) => void;

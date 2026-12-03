@@ -363,6 +363,9 @@
             font-size: 16px;
         }
         
+        .send-btn.send-btn--stop { background: #e5484d; color: #fff; font-size: 14px; }
+        .input-textarea:disabled { background: #eee; color: #888; cursor: not-allowed; }
+
         .send-btn:disabled {
             background: #E8E8E8;
             color: #B2B2B2;
