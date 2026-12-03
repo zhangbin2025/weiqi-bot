@@ -237,6 +237,8 @@ export async function handleLLMCommand(raw: string, deps: LLMCommandDeps): Promi
       `- 控制块嵌套深度：${formatWorkflowLimit(workflowLimits.maxNestingDepth)}（/llm workflow-depth <正整数|off>）`,
       `- apiKey：\`${config.keyHint || '****'}\`（已加密缓存）`,
       `- 更新时间：${new Date(config.updatedAt).toLocaleString()}`,
+      '',
+      '现已接入 LLM，需要和我自由聊天吗？[进入模型对话](./chat.html)',
     ].join('\n');
     await deps.renderMessage(text);
     return true;
