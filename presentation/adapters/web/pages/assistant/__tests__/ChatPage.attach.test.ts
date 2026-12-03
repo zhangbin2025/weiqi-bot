@@ -135,9 +135,9 @@ describe('ChatPage 附件按钮早期绑定', () => {
     expect(input.value).toBe('请导入这份对阵表');
     const files = page['pendingFiles'] as File[];
     expect(files).toHaveLength(1);
-    expect(files[0]!.name).toBe('粘贴对阵表.csv');
+    expect(files[0]!.name).toBe('粘贴表格.csv');
     expect(files[0]!.type).toContain('text/csv');
-    expect(doc.getElementById('attachPreview')!.textContent).toContain('粘贴对阵表.csv');
+    expect(doc.getElementById('attachPreview')!.textContent).toContain('粘贴表格.csv');
   });
 
   it('普通长文本超过 1000 字符后转为 TXT 附件且不截断', async () => {

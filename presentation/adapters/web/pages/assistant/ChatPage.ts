@@ -688,7 +688,7 @@ export class ChatPage {
     const mimeType = tableFormat === 'csv' ? 'text/csv;charset=utf-8'
       : tableFormat === 'tsv' ? 'text/tab-separated-values;charset=utf-8'
         : 'text/plain;charset=utf-8';
-    const filename = tableFormat ? `粘贴对阵表.${extension}` : '粘贴内容.txt';
+    const filename = tableFormat ? `粘贴表格.${extension}` : '粘贴内容.txt';
     this.pendingFiles.push(new File([pasted], filename, { type: mimeType }));
     this.renderAttachPreview();
     this.autoResize(input);
