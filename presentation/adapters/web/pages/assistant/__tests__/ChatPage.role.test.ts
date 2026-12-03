@@ -214,6 +214,8 @@ describe('角色 UI：锁定态与历史列表徽标', () => {
     await (page.showHistory as () => Promise<void>)();
     expect(calls.dialogContent).toContain(DEV_BADGE);
     expect(calls.dialogContent).toContain('💬 闲聊（旧）');
+    expect(calls.dialogContent).toContain('session-history-panel');
+    expect(calls.dialogContent).toContain('class="session-history-panel"');
     expect(calls.dialogContent).toContain('session-card__role');
   });
 });

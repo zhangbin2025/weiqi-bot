@@ -102,6 +102,8 @@ describe('历史会话卡片：删除入口与二次确认', () => {
       { sessionId: 'a', data: { updatedAt: 2, messages: [], title: '会话 a' } },
     ]);
     await (page.showHistory as () => Promise<void>)();
+    expect(calls.dialogContent).toContain('session-history-panel');
+    expect(calls.dialogContent).toContain('class="session-history-panel"');
     expect(calls.dialogContent).toContain('session-card__delete');
     expect(calls.dialogContent).toContain('🗑');
     expect(calls.dialogContent).toContain('data-session-id="a"');

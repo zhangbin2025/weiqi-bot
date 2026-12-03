@@ -1558,7 +1558,7 @@ export class ChatPage {
       // alert 类型不渲染任何按钮，用户只能点遮罩关闭；用 custom 给一个明确的关闭入口。
       type: 'custom',
       title: '历史会话',
-      content: `<div class="session-list">${cards}</div>`,
+      content: `<div class="session-history-panel"><div class="session-list">${cards}</div></div>`,
       buttons: [{ id: 'close', text: '关闭' }],
     });
     this.bindSessionCards();
