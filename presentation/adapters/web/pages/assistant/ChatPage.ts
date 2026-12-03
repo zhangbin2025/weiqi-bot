@@ -738,7 +738,7 @@ export class ChatPage {
       sendBtn.classList.toggle('send-btn--stop', running);
     }
     // 📎 故意不管 ready：选文件是纯本地行为，不该被 LLM 配置挡住。
-    // 未就绪时仍可选，发送时再给明确提示（见 handleSend）。
+    // 未就绪时仍可选；发送链路不再做实时连通性探测，由远程工具装配自行降级。
     if (banner) banner.style.display = ready ? 'none' : 'block';
   }
 
@@ -798,13 +798,6 @@ export class ChatPage {
       const banner = document.getElementById('notReady');
       if (banner) banner.style.display = 'block';
       return;
-    }
-    if (this.currentRole === 'remote') {
-      await this.refreshRemoteAvailability(true);
-      if (!this.remoteAvailable) {
-        await this.renderer.renderMessage('远程服务当前不可用，请检查远程配置或稍后重试。本次消息未发送，当前会话仍保持远程角色。', false, null, null, undefined, undefined, false, undefined, undefined, undefined, undefined, undefined, false);
-        return;
-      }
     }
     const text = input.value.trim();
     const files = this.pendingFiles;
@@ -1005,7 +998,7 @@ export class ChatPage {
         title.textContent = `${item.icon} ${item.label}`;
         const desc = document.createElement('span');
         desc.className = 'role-option__desc';
-        desc.textContent = disabled ? '当前会话已锁定，新建会话后可切换' : item.id === 'remote' && !this.remoteAvailable ? '当前远程服务不可用，发送消息时会提示错误' : item.description;
+        desc.textContent = disabled ? '当前会话已锁定，新建会话后可切换' : item.id === 'remote' && !this.remoteAvailable ? '当前远程服务不可用，发送时由远程工具装配降级处理' : item.description;
         row.append(title, desc);
         if (!disabled) row.addEventListener('click', () => void this.switchRole(item.id));
         menu.append(row);

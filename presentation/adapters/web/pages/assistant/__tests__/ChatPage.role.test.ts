@@ -245,24 +245,37 @@ describe('远程角色不可用：保持会话角色，不降级为闲聊', () =
     expect(calls.setRole).toHaveLength(0);
   });
 
-  it('发送前检测到远程服务不可用时提示错误，不调用闲聊模型且保留输入', async () => {
+  it('远程角色发送时不再做实时连通性探测，直接交给发送链路降级处理', async () => {
     const { page, calls, doc } = makeHarness([]);
-    const input = doc.createElement('textarea');
-    input.id = 'userInput';
+    const input = doc.getElementById('userInput') as HTMLTextAreaElement;
     input.value = '查看远程服务器状态';
-    doc.body.append(input);
     page['currentRole'] = 'remote';
     page['remoteAvailable'] = false;
     page['pendingFiles'] = [];
+    page['activeResponseController'] = null;
+    page['autoResize'] = () => {};
+    page['renderAttachPreview'] = () => {};
+    page['syncReadyState'] = () => {};
+    page['renderLatestUserAttachments'] = async () => {};
+    page['renderTaskPlanActions'] = async () => {};
+    page['history'] = {
+      ...(page['history'] as Record<string, unknown>),
+      getMessages: () => [],
+    };
     let sendCalls = 0;
-    page['useCase'] = { send: async () => { sendCalls++; } };
-    page['refreshRemoteAvailability'] = async () => { page['remoteAvailable'] = false; };
+    let availabilityChecks = 0;
+    page['useCase'] = {
+      send: async () => { sendCalls++; },
+      refineSessionTitle: async () => null,
+    };
+    page['refreshRemoteAvailability'] = async () => { availabilityChecks++; };
 
     await (page.handleSend as () => Promise<void>)();
 
-    expect(sendCalls).toBe(0);
-    expect(input.value).toBe('查看远程服务器状态');
-    expect(calls.render.some((message) => message.includes('远程服务当前不可用'))).toBe(true);
+    expect(availabilityChecks).toBe(0);
+    expect(sendCalls).toBe(1);
+    expect(input.value).toBe('');
+    expect(calls.render.some((message) => message.includes('远程服务当前不可用'))).toBe(false);
     expect(calls.render.some((message) => message.includes('已切换到闲聊'))).toBe(false);
   });
 });
