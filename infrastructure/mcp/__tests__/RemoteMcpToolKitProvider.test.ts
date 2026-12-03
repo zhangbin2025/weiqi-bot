@@ -46,6 +46,7 @@ describe('RemoteMcpToolKitProvider', () => {
     const kit = await provider.getToolKit();
     expect(kit.tools.map((tool) => tool.name)).toEqual(['remote_list_files']);
     expect(kit.systemPrompt).toContain('远程 MCP 服务');
+    expect(kit.systemPrompt).toContain('合并到一次 grep/rg 查询');
     const result = await kit.executors['remote_list_files']!('{}');
     expect(result.ok).toBe(true);
     expect(result.observation).toBe('file-a.txt');
@@ -77,6 +78,7 @@ describe('RemoteMcpToolKitProvider', () => {
     expect(fetchMock).toHaveBeenCalledTimes(4);
     const result = await refreshed.executors['remote_task_wait']!('{}');
     expect(result.observation).toBe('completed');
+    expect(result.preparatory).toBe(true);
     await provider.dispose();
   });
 
