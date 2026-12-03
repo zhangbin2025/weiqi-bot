@@ -1,7 +1,7 @@
 /**
  * 历史重放契约（决策 5A / 第 6 点）：
  * - 附件不计入文本字符预算（否则 base64 图片必被裁成半张）
- * - 附件随所在消息受 maxMessages 窗口约束
+ * - 不因历史条数窗口而静默丢弃附件
  * - PDF 文字附件原样给模型，不被 maxCharsPerMessage 截断
  * - 标题不碰附件（不会截到一串 base64），见 SessionTitle.test.ts
  */
@@ -75,16 +75,17 @@ describe('buildConversationMessages 附件重放', () => {
     if (reference?.type === 'text') expect(reference.text).toContain('format_convert');
   });
 
-  it('附件随所在消息受 maxMessages 窗口约束（滚出窗口即不再重放）', () => {
-    const history = Array.from({ length: CONTEXT_LIMITS.maxMessages + 1 }, (_, i) => ({
+  it('完整历史重放时保留早期消息中的附件', () => {
+    const history = Array.from({ length: 21 }, (_, i) => ({
       role: 'user' as const,
       content: `msg-${i}`,
       ...(i === 0 ? { attachments: [imageAttachment('old.png')] as ChatAttachment[] } : {}),
     }));
     const msgs = buildConversationMessages(history);
-    expect(msgs).toHaveLength(CONTEXT_LIMITS.maxMessages + 1); // + system
-    expect(msgs.slice(1).every((m) => typeof m.content === 'string')).toBe(true);
-    expect(msgs.slice(1)[0]!.content).toBe('msg-1');
+    expect(msgs).toHaveLength(history.length + 1); // + system
+    const firstUserParts = msgs[1]!.content as ModelPart[];
+    expect(firstUserParts.some((part) => part.type === 'image')).toBe(true);
+    expect(msgs[msgs.length - 1]!.content).toBe('msg-20');
   });
 });
 

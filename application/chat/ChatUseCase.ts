@@ -30,11 +30,9 @@ import type { IMessageRenderer } from '../assistant/IMessageRenderer';
 import type { ChatAttachment } from './ChatAttachment';
 import { describeAttachment } from './ChatAttachment';
 import {
-  buildConversationMessages, buildOverflowFallbackMessages, planConversationWindow,
-  CONVERSATION_SYSTEM_PROMPT, CONTEXT_LIMITS,
+  buildConversationMessages, isContextOverflowError,
+  CONTEXT_CAPACITY_NOTICE, CONTEXT_LIMITS, CONVERSATION_SYSTEM_PROMPT,
 } from './ConversationPrompt';
-import type { ConversationSummary } from './ConversationPrompt';
-import type { ConversationCompactor } from './ConversationCompactor';
 import { clampTitle, generateSessionTitle } from './SessionTitle';
 import { resourceFromFile, toDataUri } from './ResourceInput';
 import { processImage, processPdf } from './ResourceProcessors';
@@ -67,6 +65,8 @@ export const NOT_READY_HINT = '尚未配置 LLM，请回到功能助手执行 /l
 /** 非 dev 的 agent 角色缺插件工具集时的提示（页面始终可用，不抛错） */
 export const AGENT_UNAVAILABLE_HINT =
   '插件系统未能加载，当前无法使用「开发」角色的插件能力。请刷新重试，或切回「闲聊」角色继续对话。';
+
+const SKILL_ROUTE_RECENT_USER_MESSAGES = 20;
 
 export function isSlashCommand(text: string): boolean {
   return text.trim().startsWith('/');
@@ -241,11 +241,6 @@ export class ChatUseCase {
      * 不传则完全不挂，既有测试与精简装配逐字沿用旧行为。plugin 开发角色不接触。
      */
     private readonly kvKit?: KvKit,
-    /**
-     * 可选：会话上下文压缩器（宿主内部行为）。不传则逐字沿用旧窗口裁剪，
-     * 既有测试与精简装配零变化；传入时在每轮构造上下文前同步 compact。
-     */
-    private readonly compactor?: ConversationCompactor,
     /**
      * 阶段二第 10 参（放最后，不动前 9 参顺序）：宿主统一算子表。
      * 只在 chat 角色且本轮有带 workflow 的配方时挂 run_workflow 工具；
@@ -449,33 +444,12 @@ export class ChatUseCase {
       this.renderer.showTyping();
     };
     try {
-      // 同步 compact（用户 2026-11-19 决策①）：本轮就摘要、落 checkpoint、
-      // 把摘要注入本轮上下文，不做 fire-and-forget。失败由 compactor 静默降级。
-      const sessionId = this.history.getCurrentSession()?.sessionId ?? '';
-      const checkpoint = this.compactor && sessionId
-        ? await this.compactor.maybeCompact(this.history.getMessages() as Parameters<ConversationCompactor['maybeCompact']>[0], sessionId)
-        : null;
-      const summary: ConversationSummary | undefined = checkpoint
-        ? { seq: checkpoint.seq, summary: checkpoint.summary, firstKeptIndex: checkpoint.firstKeptIndex }
-        : undefined;
-      let result: ToolLoopResult;
-      try {
-        result = await this.runTurn(
-          usePlugin, devMode, remoteMode, local.attachments.length > 0,
-          onTrace, summary, false, onText, onTextReset, onToolCallProgress,
-        );
-      } catch (error) {
-        // 溢出恢复：同一 turn 只重试一次（封顶 1 次），且只在 compactor 认出是
-        // 上下文溢出时触发。重试把窗口收到最小（主 system + 摘要 + 当前句），
-        // 不改任何 CONTEXT_LIMITS 常量；其它错误照旧走下面的失败提示。
-        const isOverflow = this.compactor?.isOverflowError(error) === true;
-        if (!isOverflow) throw error;
-        onTextReset();
-        result = await this.runTurn(
-          usePlugin, devMode, remoteMode, local.attachments.length > 0,
-          onTrace, summary, true, onText, onTextReset, onToolCallProgress,
-        );
-      }
+      // 不再自动压缩或裁剪历史。真实上下文容量由模型端点判断；
+      // 端点报告超限时不做缩窗重试，直接提示用户新建会话。
+      const result = await this.runTurn(
+        usePlugin, devMode, remoteMode, local.attachments.length > 0,
+        onTrace, onText, onTextReset, onToolCallProgress,
+      );
 
       // 工具这一轮读到的资源落进用户消息，下一轮追问能重放。
       // 用 duck typing 兼容旧实现 / 测试替身：没有该方法就跳过，不抛错。
@@ -549,7 +523,9 @@ export class ChatUseCase {
       }
       traceFailed = true;
       const message = error instanceof Error ? error.message : String(error);
-      await this.renderHint(`❌ 对话失败：${message}`);
+      await this.renderHint(message === CONTEXT_CAPACITY_NOTICE || isContextOverflowError(error)
+        ? CONTEXT_CAPACITY_NOTICE
+        : `❌ 对话失败：${message}`);
     } finally {
       if (supportsOutputProgress) outputService.setProgressListener(undefined);
       this.renderer.hideOutputProgress?.();
@@ -562,7 +538,7 @@ export class ChatUseCase {
 
   /**
    * 按角色选一套工具集，跑同一个 runToolLoop。
-   * buildConversationMessages 已完成上下文裁剪；loop 内部追加的 tool_calls /
+   * buildConversationMessages 已保留完整历史；loop 内部追加的 tool_calls /
    * tool 观察只在内存里，不落会话历史。
    */
   private async runTurn(
@@ -571,31 +547,26 @@ export class ChatUseCase {
     remoteMode: boolean,
     hasLocalAttachments: boolean,
     onTrace?: (step: PluginTraceStep) => void,
-    summary?: ConversationSummary,
-    overflowFallback = false,
     onText?: (delta: string) => void,
     onTextReset?: () => void,
     onToolCallProgress?: (name: string, argumentsSoFar: string) => void,
   ): Promise<ToolLoopResult> {
     const currentHistory = this.history.getMessages();
-    const window = planConversationWindow(currentHistory as Parameters<typeof planConversationWindow>[0]);
-    const selectedIndexes = overflowFallback
-      ? window.kept.slice(-1).map((message) => message.historyIndex)
-      : window.kept.map((message) => message.historyIndex);
     const resolveHistory = (this.history as ChatHistoryManager & {
-      resolveAttachmentsForModel?: (indexes?: readonly number[]) => Promise<ReturnType<ChatHistoryManager['getMessages']>>;
+      resolveAttachmentsForModel?: () => Promise<ReturnType<ChatHistoryManager['getMessages']>>;
     }).resolveAttachmentsForModel;
     const history = typeof resolveHistory === 'function'
-      ? await resolveHistory.call(this.history, selectedIndexes)
+      ? await resolveHistory.call(this.history)
       : currentHistory;
-    const build = overflowFallback ? buildOverflowFallbackMessages : buildConversationMessages;
-    const messages: ModelMessage[] = build(history as Parameters<typeof buildConversationMessages>[0], summary);
+    const messages: ModelMessage[] = buildConversationMessages(
+      history as Parameters<typeof buildConversationMessages>[0],
+    );
 
     // chat 角色没装网络工具依赖时退回单次纯文本调用（精简装配场景）。
     // 保留 options.jsonMode=false，与既有配置口径一致。
     if (!usePlugin && !remoteMode && !this.webTools) {
-      // 纯文本降级分支：错误本来就冒泡到 send() 的失败提示 / 溢出重试逻辑，
-      // 不需要 ToolLoop 那层 rethrow 开关。
+      // 纯文本降级分支：错误本来就冒泡到 send() 的失败提示 / 上下文超限提示，
+      // 上下文超限错误由 send() 统一转换为新建会话提示。
       const result = await this.gateway.execute({
         task: 'chat.reply',
         messages,
@@ -645,11 +616,8 @@ export class ChatUseCase {
         // 只有插件工具集带动态 system；chat 沿用 messages[0] 的 CONVERSATION_SYSTEM_PROMPT
         ...(kit.systemPrompt ? { systemPrompt: kit.systemPrompt } : {}),
         ...(kit.maxTurns !== undefined ? { maxTurns: kit.maxTurns } : {}),
-        // 只在装了 compactor 且不是溢出重试那一轮时挂：让上下文超限错误冒泡，
-        // 供 send() 缩小上下文重试一次；其它所有错误仍由 ToolLoop 转成失败回复。
-        ...(this.compactor && !overflowFallback
-          ? { rethrow: (e: unknown) => this.compactor!.isOverflowError(e) }
-          : {}),
+        // 上下文超限必须冒泡到 send()，统一提示新建会话；绝不缩窗重试。
+        rethrow: isContextOverflowError,
         source,
       },
       {
@@ -728,15 +696,15 @@ export class ChatUseCase {
       recipes = [];
     }
     // 附件导入是「预览 → 用户确认 → 写库」两阶段：确认那一轮没有新附件，
-    // 但历史里的图片 / PDF 附件仍随上下文重放。用它保持导入技能挂载，直到附件滑出
-    // 20 条消息窗口（沿用既有 maxMessages，不另设过期时间/阈值）。
+    // 但历史里的图片 / PDF 附件仍随完整会话上下文重放。用它保持导入技能挂载；
+    // 上下文容量由模型端点判断，超限时提示新建会话。
     const contextHasAttachment = hasNewParts || hasAttachmentPart(messages);
-    // LLM 技能路由：目录只用 id / name / summary；输入是最近的用户消息（沿用
-    // 既有 maxMessages 窗口）+ 宿主给出的结构化上下文信号。失败 → 空激活，
+    // LLM 技能路由：目录只用 id / name / summary；输入只取最近 20 条用户消息
+    // 作为路由信号（不影响下方发送给模型的完整会话历史）+ 宿主结构化上下文。失败 → 空激活，
     // 不回落关键词、不重试、不打断对话。
     const recentUserTexts = messages
       .filter((m) => m.role === 'user')
-      .slice(-CONTEXT_LIMITS.maxMessages)
+      .slice(-SKILL_ROUTE_RECENT_USER_MESSAGES)
       .map((m) => (typeof m.content === 'string'
         ? m.content
         : m.content.filter((p) => p.type === 'text').map((p) => p.text).join('\n')));

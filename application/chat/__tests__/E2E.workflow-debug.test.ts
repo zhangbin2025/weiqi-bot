@@ -198,7 +198,7 @@ async function make(
   const r = renderer() as unknown as { renderMessage: ReturnType<typeof vi.fn> };
   const uc = new ChatUseCase(
     gw, history(), r as never, pluginKit, () => roleId, webDeps, skills,
-    undefined, undefined, registry,
+    undefined, registry,
   );
   return {
     uc, users,

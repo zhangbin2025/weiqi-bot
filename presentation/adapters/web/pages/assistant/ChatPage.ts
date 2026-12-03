@@ -44,7 +44,6 @@ import {
 import { AppSnifferProvider } from '../../../../../infrastructure/network/adapters/app/AppSnifferProvider';
 import { loadWebProxyOverride } from '../../../../../infrastructure/config/WebProxyOverride';
 import { getKvKit } from '../../../../../application/skill/kv/KvKit';
-import { ConversationCompactor } from '../../../../../application/chat/ConversationCompactor';
 import type { KvKit } from '../../../../../application/skill/kv/KvKit';
 import { collectSecretSpecs } from '../../../../../application/skill/SecretSpec';
 import {
@@ -480,9 +479,6 @@ export class ChatPage {
       skillDeps,
       // Skill 本地数据层：域 / 驱动 / 能力均在 createKvKit() 内注册，装配方只传这一句
       kvKit,
-      // 会话上下文 compact：host-only 写 checkpoints 域（kvKit.service 的宿主专用接口），
-      // 摘要走同一个 gateway 的 chat.compact 旁路任务。不挂任何模型工具。
-      new ConversationCompactor({ gateway, store: kvKit.service }),
       // 阶段二第 10 参：宿主统一算子表（稳定代理）；不传则 workflow 能力整条不挂。
       this.operatorRegistry,
       // 第 11 参：通用内容采集依赖（仅非纯 Web）。纯 Web 传 undefined，工具/说明整条不挂。

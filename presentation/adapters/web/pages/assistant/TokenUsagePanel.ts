@@ -32,7 +32,6 @@ const RANGE_ORDER: readonly TokenRangeId[] = ['today', 'yesterday', 'last7', 'la
 const TASK_LABELS: Readonly<Record<string, string>> = {
   'chat.reply': '对话',
   'chat.title': '会话标题',
-  'chat.compact': '上下文压缩',
   'skill.route': '技能路由',
   'plugin.generate': '插件生成',
   intent: '意图识别',

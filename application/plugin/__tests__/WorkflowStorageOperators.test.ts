@@ -26,7 +26,7 @@ function makeKv(): KvService {
       visibility: 'opaque', writableBy: 'host', physicalPrefix: 's.',
     },
     {
-      name: 'checkpoints', summary: '宿主内部检查点', driver: new MemoryKvDriver({ id: 'mem-cp' }),
+      name: 'internal_data', summary: '宿主内部内部数据', driver: new MemoryKvDriver({ id: 'mem-internal' }),
       visibility: 'readable', writableBy: 'host', physicalPrefix: 'c.',
     },
   ] as KvDomainDescriptor[]));
@@ -108,17 +108,17 @@ describe('storage.* — 域策略与参数校验（不绕过 KvService）', () =
     expect(await kv.readRaw('secrets', 'token')).toBe('super-secret');
   });
 
-  it('host-only 域 checkpoints 可读，但模型写入 / 删除被 KvService 拒绝', async () => {
+  it('host-only 域 internal_data 可读，但模型写入 / 删除被 KvService 拒绝', async () => {
     const kv = makeKv();
     const ops = operatorMap(kv);
-    await kv.put('checkpoints', 'session-1', { summary: '宿主内部' });
-    expect(await run(ops.get('storage.get')!, { domain: 'checkpoints', key: 'session-1' }))
+    await kv.put('internal_data', 'session-1', { summary: '宿主内部' });
+    expect(await run(ops.get('storage.get')!, { domain: 'internal_data', key: 'session-1' }))
       .toEqual({ summary: '宿主内部' });
-    await expect(run(ops.get('storage.set')!, { domain: 'checkpoints', key: 'session-1', value: 'x' }))
+    await expect(run(ops.get('storage.set')!, { domain: 'internal_data', key: 'session-1', value: 'x' }))
       .rejects.toThrow(/模型不可写/);
-    await expect(run(ops.get('storage.delete')!, { domain: 'checkpoints', key: 'session-1' }))
+    await expect(run(ops.get('storage.delete')!, { domain: 'internal_data', key: 'session-1' }))
       .rejects.toThrow(/模型不能删除|模型不可删/);
-    expect(await kv.readRaw('checkpoints', 'session-1')).toEqual({ summary: '宿主内部' });
+    expect(await kv.readRaw('internal_data', 'session-1')).toEqual({ summary: '宿主内部' });
   });
 
   it('未知域、非法 key、缺参都给出明确报错', async () => {

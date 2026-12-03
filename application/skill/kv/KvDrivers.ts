@@ -5,7 +5,7 @@
  * 本文件**不实现任何存储机制**，只把 infrastructure/storage 里已验收的适配器
  * 适配成 KvDriver 契约：
  * - LocalStorageKvDriver  → LocalStorageAdapter（IKeyValueStorage，命名空间隔离）
- * - IndexedDbKvDriver     → IndexedDBAdapter（文档存储，大对象 / checkpoint / 未来检索）
+ * - IndexedDbKvDriver     → IndexedDBAdapter（文档存储，大对象 / 未来检索）
  * - MemoryKvDriver        → 纯内存 Map，仅供单测与无浏览器环境降级
  *
  * 未来加「大文件」：写一个包 IndexedDBFileAdapter（IFileStorage，已有 Blob / readChunk /

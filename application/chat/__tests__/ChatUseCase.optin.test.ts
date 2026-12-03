@@ -79,7 +79,7 @@ function make(roleId: ChatRoleId, gw: ReturnType<typeof gateway>, recipe: SkillR
   };
   return new ChatUseCase(
     gw, history(), renderer(), undefined, () => roleId, webDeps, skills,
-    undefined, undefined, operatorRegistry(),
+    undefined, operatorRegistry(),
   );
 }
 

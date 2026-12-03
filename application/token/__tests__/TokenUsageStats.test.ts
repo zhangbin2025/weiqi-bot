@@ -83,9 +83,9 @@ describe('computeTokenStats', () => {
   });
 
   it('byTask 分组保留用途标签，且 Σ 分用途 === 总消耗（consistent）', () => {
-    const withTask = [...records, rec(at(25, 13), { task: 'chat.compact', totalTokens: 7, promptTokens: 5, completionTokens: 2 })];
+    const withTask = [...records, rec(at(25, 13), { task: 'skill.route', totalTokens: 7, promptTokens: 5, completionTokens: 2 })];
     const s = computeTokenStats(withTask, 'today', NOW);
-    expect(s.byTask.map((r) => r.key)).toContain('chat.compact');
+    expect(s.byTask.map((r) => r.key)).toContain('skill.route');
     expect(s.consistent).toBe(true);
     const sum = s.byTask.reduce((n, r) => n + r.totalTokens, 0);
     expect(sum).toBe(s.total.totalTokens);

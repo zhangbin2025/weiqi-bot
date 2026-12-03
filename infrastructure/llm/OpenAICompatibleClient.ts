@@ -97,7 +97,7 @@ export interface OpenAICompatibleConfig {
   disableThinking?: boolean;
   /**
    * 调用用途标签（仅用于 token 统计分组，不发给端点）。
-   * 网关传 req.task（chat.reply / chat.title / chat.compact / skill.route …），
+   * 网关传 req.task（chat.reply / chat.title / skill.route …），
    * 意图识别传 'intent'。缺省 'unspecified'。
    */
   task?: string;

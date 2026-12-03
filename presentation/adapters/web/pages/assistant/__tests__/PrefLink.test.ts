@@ -16,7 +16,6 @@ describe('parsePrefAddHref —— 通用 scheme', () => {
       ['prefs', 'weather.watchlist', '%E5%8C%97%E4%BA%AC', '北京'],
       ['prefs', 'stock.watchlist', 'sh600519', 'sh600519'],
       ['prefs', 'my.new.skill.favorites', '%E5%B7%B4%E9%BB%8E', '巴黎'],
-      ['checkpoints', 'session.marker', 'abc-123', 'abc-123'],
     ] as const;
     for (const [domain, key, raw, value] of cases) {
       expect(parsePrefAddHref(`${PREF_ADD_SCHEME}${domain}:${key}:${raw}`))

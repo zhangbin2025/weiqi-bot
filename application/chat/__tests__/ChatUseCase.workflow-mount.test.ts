@@ -103,7 +103,7 @@ function make(
   };
   return new ChatUseCase(
     gw, history(), renderer(), undefined, () => roleId, webDeps, skills,
-    undefined, undefined, operatorRegistry(),
+    undefined, operatorRegistry(),
   );
 }
 

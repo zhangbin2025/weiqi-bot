@@ -3,7 +3,7 @@
  * @module application/chat/ChatAttachment
  *
  * 附件本体不再写入会话历史：IChatAttachmentStore 负责抽象，IndexedDB 适配器负责独立持久化，
- * ChatMessage 只保存 ChatAttachmentRef；请求边界按上下文窗口解析引用。
+ * ChatMessage 只保存 ChatAttachmentRef；请求边界按当前会话完整消息解析引用。
  * 本文件的 ChatAttachment 仅代表已解析、可交给模型的运行时附件。
  *
  * 附件不计入 CONTEXT_LIMITS 的文本字符预算，避免裁断图片/PDF数据。

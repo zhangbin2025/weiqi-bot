@@ -5,7 +5,7 @@
  * 1. 域隔离：模型只能给逻辑域名，物理键由宿主写死；畸形 key 一律拒绝。
  * 2. 敏感数据（不止密钥）：opaque 域任何模型可见操作都不回显值，且模型不能写 / 删；
  *    宿主专用 readRaw / put 仍可用（供面板 / P2 直连消费）。
- * 3. 大值分页：checkpoint 这类大对象按 kv_slice 分页读，观察不超宿主具名常量，
+ * 3. 大值分页：内部数据 这类大对象按 kv_slice 分页读，观察不超宿主具名常量，
  *    尾部明确提示未到末尾 —— 不凭预览编造。
  * 4. **扩展不改内核**：新加一个声明 'query' 能力的驱动 + 一条域，工具集自动多出
  *    kv_query、且能正确执行；KvService / 装配 / 既有工具签名一行未动。
@@ -35,7 +35,7 @@ function makeRegistry(domains?: KvDomainDescriptor[]): KvDomainRegistry {
       visibility: 'opaque', writableBy: 'host', physicalPrefix: 's.',
     },
     {
-      name: 'checkpoints', summary: '宿主内部检查点', driver: new MemoryKvDriver({ id: 'mem-cp' }),
+      name: 'internal_data', summary: '宿主内部内部数据', driver: new MemoryKvDriver({ id: 'mem-internal' }),
       visibility: 'readable', writableBy: 'host', physicalPrefix: 'c.',
     },
   ]);
@@ -63,7 +63,7 @@ describe('域隔离与参数校验', () => {
   it('两个域同键互不可见（物理前缀隔离）', async () => {
     const s = makeService();
     await call(s, 'write', { domain: 'prefs', key: 'watchlist', value: ['000001'] });
-    const r = await call(s, 'read', { domain: 'checkpoints', key: 'watchlist' });
+    const r = await call(s, 'read', { domain: 'internal_data', key: 'watchlist' });
     expect(r.ok).toBe(true);
     expect(r.observation).toContain('不存在');
   });
@@ -115,15 +115,15 @@ describe('敏感数据域（通用策略，不限密钥）', () => {
   });
 });
 
-describe('checkpoints 是宿主内部域（用户 2026-11-19 决策②）', () => {
-  it('模型不能写 / 删 checkpoint，宿主 put 仍可写且模型可读', async () => {
+describe('internal_data 是宿主内部域（用户 2026-11-19 决策②）', () => {
+  it('模型不能写 / 删 内部数据，宿主 put 仍可写且模型可读', async () => {
     const s = makeService();
-    const w = await call(s, 'write', { domain: 'checkpoints', key: 's1', value: { summary: '伪造摘要' } });
+    const w = await call(s, 'write', { domain: 'internal_data', key: 's1', value: { summary: '伪造摘要' } });
     expect(w.ok).toBe(false);
     expect(w.observation).toContain('设置面板');
-    expect((await call(s, 'remove', { domain: 'checkpoints', key: 's1' })).ok).toBe(false);
-    expect((await s.put('checkpoints', 's1', { summary: '宿主生成的摘要' })).ok).toBe(true);
-    const r = await call(s, 'read', { domain: 'checkpoints', key: 's1' });
+    expect((await call(s, 'remove', { domain: 'internal_data', key: 's1' })).ok).toBe(false);
+    expect((await s.put('internal_data', 's1', { summary: '宿主生成的摘要' })).ok).toBe(true);
+    const r = await call(s, 'read', { domain: 'internal_data', key: 's1' });
     expect(r.ok).toBe(true);
     expect(r.observation).toContain('宿主生成的摘要');
   });
@@ -132,14 +132,10 @@ describe('checkpoints 是宿主内部域（用户 2026-11-19 决策②）', () =
     const s = makeService();
     const domainsText = renderDomains(s.domains());
     const suffix = buildKvSystemSuffix(s);
-    expect(domainsText).toContain('checkpoints');
+    expect(domainsText).toContain('internal_data');
     expect(domainsText).toContain('仅宿主可写，模型只读');
     expect(domainsText).not.toContain('模型可分页读写');
-    expect(suffix).toContain('checkpoints');
-    expect(suffix).toContain('该域模型只读');
-    expect(suffix).toContain('不要写入或删除');
-    expect(suffix).toContain('宿主内部');
-    expect(suffix).not.toContain('模型可分页读写');
+    expect(suffix).not.toContain('compact');
   });
 });
 
@@ -164,19 +160,19 @@ describe('偏好读写与大值分页', () => {
     expect(await s.readRaw('prefs', 'tooBig')).toBeNull();
   });
 
-  it('checkpoint 大对象用 slice 分页读，观察不超宿主上限且提示继续翻页', async () => {
+  it('内部数据 大对象用 slice 分页读，观察不超宿主上限且提示继续翻页', async () => {
     const s = makeService();
     // 正文长度取「单条上限 × 3」，保证任何常量取值下都必然跨片（不写死旧值）。
     const longText = '摘要'.repeat(CONTEXT_LIMITS.maxCharsPerMessage * 3 / 2);
-    await s.put('checkpoints', 'session-1', { summary: longText });
-    const first = await call(s, 'slice', { domain: 'checkpoints', key: 'session-1', offset: 0 });
+    await s.put('internal_data', 'session-1', { summary: longText });
+    const first = await call(s, 'slice', { domain: 'internal_data', key: 'session-1', offset: 0 });
     expect(first.observation.length).toBeLessThanOrEqual(CONTEXT_LIMITS.maxCharsPerMessage);
     expect(first.observation).toContain('未到末尾');
     expect(first.observation).toContain('摘要');
     // 第二片起点由第一片 detail 里的 [start,end) 推导，不写死数值
     const end = Number(/\[\d+,(\d+)\)/.exec(first.detail)![1]);
     expect(end).toBeGreaterThan(0);
-    const second = await call(s, 'slice', { domain: 'checkpoints', key: 'session-1', offset: end });
+    const second = await call(s, 'slice', { domain: 'internal_data', key: 'session-1', offset: end });
     expect(second.detail).toContain(`[${end},`);
   });
 });

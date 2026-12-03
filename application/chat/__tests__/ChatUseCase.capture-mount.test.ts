@@ -80,13 +80,13 @@ function captureDeps(): BrowserCaptureDeps {
   return { sniffer: provider, timeoutMs: webTools.timeoutMs };
 }
 
-/** 第 11 参：仅原生注入 captureDeps；skills / kvKit / compactor / operatorRegistry 全不传 */
+/** 第 11 参：仅原生注入 captureDeps；skills / kvKit / operatorRegistry 全不传 */
 function make(withCapture: boolean) {
   lastReq = {};
   return new ChatUseCase(
     gateway(), history(), renderer(),
     undefined, () => 'chat', webTools,
-    undefined, undefined, undefined, undefined,
+    undefined, undefined, undefined,
     withCapture ? captureDeps() : undefined,
   );
 }

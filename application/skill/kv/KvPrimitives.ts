@@ -65,7 +65,7 @@ export const KV_FACTORS: Readonly<Record<KvCapability, KvToolFactor>> = {
       name: KV_TOOL_NAMES.write,
       description:
         '把一条可 JSON 序列化的值保存到本地数据层（覆盖同键）。domain 只给逻辑名。'
-        + '仅「模型可读写」的域可写；宿主独占域（如 secrets 凭据、checkpoints 摘要）由宿主/用户面板维护，'
+        + '仅「模型可读写」的域可写；宿主独占域（如 secrets 凭据）由宿主/用户面板维护，'
         + '模型写入一律被拒绝，不要试图写到别的域绕过。'
         + '每次模型响应只允许调用一次 kv_write；需要写多个分块时，必须一次写一个，等待工具回执后再请求下一块，禁止在同一响应中并发/批量发出多个 kv_write。'
         + '大数组可分批写入多个键（每块 value 使用 {items:[...]}），最后写入清单对象：{$kvChunked:1,value:{普通字段...},arrays:{数组字段名:[分块key,...]}}。'
@@ -117,7 +117,7 @@ export const KV_FACTORS: Readonly<Record<KvCapability, KvToolFactor>> = {
     definition: (domains) => ({
       name: KV_TOOL_NAMES.slice,
       description:
-        '大值分页读：把一条值按字符区间读出，用于 checkpoint / 长文本。'
+        '大值分页读：把一条值按字符区间读出，用于长文本。'
         + '不给 length 时按宿主单条观察上限自动推导；观察尾部会提示是否到末尾，'
         + '未到末尾就用 offset 继续翻页，绝不凭预览编造后面的内容。'
         + '敏感域不回显内容，只给元信息。'
@@ -225,9 +225,6 @@ export function buildKvSystemSuffix(service: KvServiceLike): string {
     + '用户明确说「记住 / 加入自选 / 以后默认」时用 kv_write 保存并回执。',
     '敏感域（API key / token / 任何凭据）由用户在设置面板录入，模型既读不到值也不能写入；'
     + '需要带鉴权访问时由宿主直连消费，不要向用户索要明文、也不要把凭据写进任何消息。',
-    '长会话 / 长期任务的状态与 compact 摘要由**宿主内部**生成并放进 checkpoints 域，'
-    + '该域模型只读：可用 kv_read / kv_slice 分页查看，不要写入或删除、也不要自己编造一份摘要；'
-    + '大值未读完就继续翻页，绝不凭预览编造。',
     '写入失败（受限 / 超上限 / 后端不可用）如实说明，不要谎报已保存。',
   ].join('\n');
 }

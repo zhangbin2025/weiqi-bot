@@ -16,7 +16,7 @@ export interface ChatMessage {
   content: string;
   /**
    * 随消息保存的附件引用；旧会话可能仍含内嵌附件，加载时惰性迁移。
-   * 附件本体独立存储，请求时按上下文窗口解析引用。
+   * 附件本体独立存储，请求时按当前会话消息解析引用。
    */
   attachments?: ChatAttachmentEntry[];
   /** 识别的意图 */
@@ -35,7 +35,7 @@ export interface ChatMessage {
   variant?: 'chat';
   /**
    * 宿主生成的结构化 markdown 展示块，只给用户看、不进模型上下文。
-   * 刻意与 content 分栏：buildConversationMessages / ConversationCompactor 只消费
+   * 刻意与 content 分栏：buildConversationMessages 只消费
    * content，所以刷新后由 ChatPage.renderSession 回放展示，但绝不会被重新喂给模型。
    * 安全前提同 IMessageRenderer：外部数据已由宿主在生成侧逐项转义。
    */

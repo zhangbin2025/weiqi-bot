@@ -31,8 +31,8 @@
  *   不是扫验证集挑的经验值。到顶如实报「总调用轮数上限」，不谎报「未推进到实质操作」。
  *   ⚠️ 不要再加「连续 N 次延续就封顶」：合理的多步只读迭代次数不可预知，
  *   任何固定 N 都会误杀（2026-11-15 实测 debug×3 全成功却被判打转、报最终失败）。
- * - 观察文本裁剪：CONTEXT_LIMITS.maxCharsPerMessage（与历史构造一致）
- * - 附件 base64 不计入字符预算，随所在消息受 maxMessages 窗口约束
+ * - 工具观察文本裁剪：CONTEXT_LIMITS.maxCharsPerMessage（防止单次工具回灌过大）
+ * - 历史消息与附件不按消息数量/字符预算裁剪；真实上下文容量由模型端点判定
  */
 
 import type {
@@ -113,7 +113,7 @@ export interface ToolLoopDeps {
   /**
    * 可选：模型调用抛错时，是否把它**原样抛给调用方**而不是转成一条失败回复。
    * 默认不传 → 逐字沿用旧行为（所有错误都变 observation 文本，loop 不抛）。
-   * 宿主在做「上下文溢出 → 缩小上下文重试一次」时注入，只对该类错误返回 true；
+   * 宿主需要将上下文超限转换为新建会话提示时注入，只对该类错误返回 true；
    * 其它错误仍照旧吞掉，不影响闲聊 / 插件开发的既有行为。
    */
   rethrow?: (error: unknown) => boolean;
@@ -162,7 +162,7 @@ function unknownToolObservation(name: string, tools: ModelToolDefinition[]): str
 /**
  * 跑一次完整的 agent turn。
  *
- * 历史消息由调用方用 buildConversationMessages 构造（含裁剪），本函数只在
+ * 历史消息由调用方用 buildConversationMessages 构造（完整历史），本函数只在
  * 内存里往后追加 assistant(tool_calls) / tool 观察 / 多模态 user 消息；
  * 这些中间消息**不落会话历史**。工具读到的资源通过 attachments 返回。
  */
@@ -237,7 +237,7 @@ export async function runToolLoop(
         ...(req.onToolCallProgress ? { onToolCallProgress: req.onToolCallProgress } : {}),
       });
     } catch (error) {
-      // 只有显式注入了 rethrow 且它认这个错误才冒泡（供外层溢出重试）；
+      // 只有显式注入了 rethrow 且它认这个错误才冒泡（供外层转换为新建会话提示）；
       // 缺省 / 其它错误仍转成一条失败回复，与旧版逐字一致。
       if (deps.rethrow?.(error)) throw error;
       const reason = error instanceof Error ? error.message : String(error);
