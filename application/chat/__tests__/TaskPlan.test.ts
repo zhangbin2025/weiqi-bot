@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { buildTaskExecutionContext, isContinueTaskRequest, isExplicitTaskCancellation, isExplicitTaskConfirmation, isResumableTaskPlan } from '../TaskPlan';
+import { buildTaskExecutionContext, isContinueTaskRequest, isExplicitTaskCancellation, isExplicitTaskConfirmation, isResumableTaskPlan, requiresTaskPlanApproval } from '../TaskPlan';
 import type { TaskPlan } from '../TaskPlan';
 
 const plan: TaskPlan = {
@@ -42,5 +42,20 @@ describe('task plan intent and handoff', () => {
     expect(isResumableTaskPlan({ ...plan, status: 'failed' })).toBe(true);
     expect(isResumableTaskPlan({ ...plan, status: 'proposed' })).toBe(false);
     expect(isResumableTaskPlan({ ...plan, status: 'completed' })).toBe(false);
+  });
+  it('宿主识别需要任务计划授权的远程副作用操作', () => {
+    expect(requiresTaskPlanApproval('remote_command_start', JSON.stringify({ command: 'npm run dev:restart' }))).toBe(true);
+    expect(requiresTaskPlanApproval('remote_command_start', JSON.stringify({ command: 'systemctl restart weiqi-dev' }))).toBe(true);
+    expect(requiresTaskPlanApproval('remote_write_file', '{}')).toBe(true);
+    expect(requiresTaskPlanApproval('remote_file_write', '{}')).toBe(true);
+    expect(requiresTaskPlanApproval('remote_plugin_write', '{}')).toBe(true);
+    expect(requiresTaskPlanApproval('file_write', '{}')).toBe(true);
+    expect(requiresTaskPlanApproval('plugin_write', '{}')).toBe(true);
+    // 技能配方有独立的 debug 验收闸门，直接用户请求创建/修订技能不额外要求任务计划。
+    expect(requiresTaskPlanApproval('skill_write', '{}')).toBe(false);
+    expect(requiresTaskPlanApproval('remote_kill_process', '{"pid":123}')).toBe(true);
+    expect(requiresTaskPlanApproval('remote_command_start', JSON.stringify({ command: 'git log -1 --oneline' }))).toBe(false);
+    expect(requiresTaskPlanApproval('remote_command_start', JSON.stringify({ command: 'grep -RIn taskPlan application' }))).toBe(false);
+    expect(requiresTaskPlanApproval('remote_command_start', JSON.stringify({ command: 'sed -i s/old/new file.ts' }))).toBe(true);
   });
 });

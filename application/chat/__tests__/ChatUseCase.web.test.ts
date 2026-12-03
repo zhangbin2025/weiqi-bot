@@ -32,7 +32,7 @@ function renderer() {
   };
 }
 
-function history(initialPlan: TaskPlan | null = null) {
+function history(initialPlan: TaskPlan | null = null, previousPlan: TaskPlan | null = null) {
   const store: Array<{ role: 'user' | 'assistant'; content: string }> = [];
   let taskPlan = initialPlan;
   const manager = {
@@ -61,7 +61,8 @@ function history(initialPlan: TaskPlan | null = null) {
     getCurrentTaskExecutionTrace: vi.fn(async () => []),
     appendTaskExecutionEvent: vi.fn(async () => undefined),
     continueLatestTaskFromPreviousSession: vi.fn(async () => {
-      if (taskPlan) taskPlan = { ...taskPlan, status: 'in_progress' };
+      if (previousPlan) taskPlan = { ...previousPlan, status: 'in_progress' };
+      else if (taskPlan) taskPlan = { ...taskPlan, status: 'in_progress' };
       return taskPlan;
     }),
   };
@@ -188,9 +189,41 @@ describe('ChatUseCase: chat 角色的网络智能体接线', () => {
     expect(h.getTaskPlan()?.status).toBe('proposed');
   });
 
-  it('新会话明确请求继续上次任务时，接入已保存计划', async () => {
+  it('新消息不会自动继承同会话旧任务的执行授权', async () => {
     const r = renderer();
     const h = history({ ...pendingPlan, status: 'in_progress' });
+    const gw = gateway([{ text: '最近一次提交主要修改了任务计划授权逻辑。' }]);
+    await make(gw, r, h).send('查看 git 最后一次提交，说说改了什么');
+    expect(h.manager.setCurrentTaskPlanStatus).not.toHaveBeenCalled();
+    const request = (gw.execute as ReturnType<typeof vi.fn>).mock.calls[0]![0] as { messages: Array<{ content: string }> };
+    expect(request.messages.some((message) => message.content.includes('已确认任务计划'))).toBe(false);
+    expect(request.messages.some((message) => message.content.includes('【任务隔离】'))).toBe(true);
+  });
+
+  it('旧的待确认计划不会阻止新消息执行只读查询', async () => {
+    const r = renderer();
+    const h = history(pendingPlan);
+    const gw = gateway([
+      { text: '', toolCalls: [{ id: 'fetch', name: WEB_FETCH_TOOL_NAME, arguments: '{"url":"https://example.com/"}' }] },
+      { text: '网页查询完成。' },
+    ]);
+    await make(gw, r, h).send('读取这个网页 https://example.com/');
+    expect(webTools.fetchImpl).toHaveBeenCalledTimes(1);
+    expect(h.manager.setCurrentTaskPlanStatus).not.toHaveBeenCalled();
+  });
+
+  it('同会话只有明确请求继续时才恢复未完成计划', async () => {
+    const r = renderer();
+    const h = history({ ...pendingPlan, status: 'in_progress' });
+    const gw = gateway([{ text: '我会从未完成步骤继续。' }]);
+    await make(gw, r, h).send('继续上次任务');
+    const request = (gw.execute as ReturnType<typeof vi.fn>).mock.calls[0]![0] as { messages: Array<{ content: string }> };
+    expect(request.messages.some((message) => message.content.includes('已确认任务计划'))).toBe(true);
+  });
+
+  it('新会话明确请求继续上次任务时，接入已保存计划', async () => {
+    const r = renderer();
+    const h = history(null, { ...pendingPlan, status: 'in_progress' });
     const gw = gateway([{ text: '我会从未完成步骤继续。' }]);
     await make(gw, r, h).send('继续上次任务');
     expect(h.manager.continueLatestTaskFromPreviousSession).toHaveBeenCalledTimes(1);
@@ -198,6 +231,42 @@ describe('ChatUseCase: chat 角色的网络智能体接线', () => {
     expect(request.messages[1]!.content).toContain('已确认任务计划');
   });
 
+
+  it('远程重启命令没有本轮任务计划授权时由宿主拦截', async () => {
+    const r = renderer();
+    const h = history({ ...pendingPlan, status: 'in_progress' });
+    const execute = vi.fn(async () => ({ observation: '已重启', ok: true, detail: '重启服务' }));
+    const remoteKit: ToolKit = {
+      tools: [{ name: 'remote_command_start', description: '启动远程命令', parameters: { type: 'object' } }],
+      executors: { remote_command_start: execute },
+    };
+    const gw = gateway([
+      { text: '', toolCalls: [{ id: 'restart', name: 'remote_command_start', arguments: JSON.stringify({ command: 'npm run dev:restart' }) }] },
+      { text: '这项操作需要先确认任务计划。' },
+    ]);
+    const uc = new ChatUseCase(gw, h.manager, r, undefined, () => 'remote', webTools,
+      undefined, undefined, undefined, undefined, async () => remoteKit);
+    await uc.send('查看最近一次提交');
+    expect(execute).not.toHaveBeenCalled();
+  });
+
+  it('用户本轮确认任务计划后允许计划内的远程重启命令', async () => {
+    const r = renderer();
+    const h = history(pendingPlan);
+    const execute = vi.fn(async () => ({ observation: '已重启', ok: true, detail: '重启服务' }));
+    const remoteKit: ToolKit = {
+      tools: [{ name: 'remote_command_start', description: '启动远程命令', parameters: { type: 'object' } }],
+      executors: { remote_command_start: execute },
+    };
+    const gw = gateway([
+      { text: '', toolCalls: [{ id: 'restart', name: 'remote_command_start', arguments: JSON.stringify({ command: 'npm run dev:restart' }) }] },
+      { text: '服务已重启。' },
+    ]);
+    const uc = new ChatUseCase(gw, h.manager, r, undefined, () => 'remote', webTools,
+      undefined, undefined, undefined, undefined, async () => remoteKit);
+    await uc.send('确认执行');
+    expect(execute).toHaveBeenCalledTimes(1);
+  });
 
   it('模型保存计划后，下一轮工具调用仍被待确认闸门阻止', async () => {
     const r = renderer();

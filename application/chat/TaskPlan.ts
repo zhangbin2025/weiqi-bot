@@ -50,6 +50,35 @@ export function isResumableTaskPlan(plan: TaskPlan | null | undefined): plan is 
   return Boolean(plan && (plan.status === 'approved' || plan.status === 'in_progress' || plan.status === 'failed'));
 }
 
+/**
+ * 宿主侧的副作用操作分类。模型是否主动创建任务计划不构成安全边界；
+ * 对明确的远程写入/进程控制工具，以及远程 shell 中的高影响命令，必须有本轮任务计划授权。
+ */
+export function requiresTaskPlanApproval(toolName: string, argsJson: string): boolean {
+  const name = toolName.toLowerCase();
+  if (/(?:^|_)(?:file_(?:write|edit|delete|move)|plugin_(?:write|apply|rollback|delete)|skill_rename|commit|write_file|edit_block|delete_file|move_file|kill_process|force_terminate|write_pdf|create_directory|restart_service|deploy|install_package|uninstall_package)(?:_|$)/.test(name)) {
+    return true;
+  }
+  if (!/(?:^|_)command_start$/.test(name)) return false;
+
+  let args: Record<string, unknown>;
+  try {
+    const parsed: unknown = JSON.parse(argsJson);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return false;
+    args = parsed as Record<string, unknown>;
+  } catch {
+    return false;
+  }
+  const command = [args['command'], args['cmd'], args['script']]
+    .filter((value): value is string => typeof value === 'string')
+    .join(' ');
+  if (!command) return false;
+
+  return /\b(?:systemctl\s+(?:restart|stop|start|disable|enable)|service\s+\S+\s+(?:restart|stop|start)|pm2\s+(?:restart|stop|delete|reload)|docker\s+(?:restart|stop|rm|compose\s+(?:up|down))|kill(?:all)?\b|pkill\b|shutdown\b|reboot\b|(?:npm|pnpm|yarn)\s+(?:install|uninstall|add|remove|update)\b|git\s+(?:commit|reset|clean|push|merge|rebase)\b|(?:rm|rmdir|mv|chmod|chown|mkdir|touch)\s|sed\s+-i\b|perl\s+-i\b)/i.test(command)
+    || /(?:dev:restart|restart-dev\.sh|restart[-_ ]?(?:dev|server|service))/i.test(command)
+    || /(?:^|\s)(?:>|>>|tee\s)/.test(command);
+}
+
 export function isExplicitTaskConfirmation(text: string): boolean {
   const value = text.trim().replace(/[\s\u3000]+/g, ' ');
   if (!value || value.length > 80) return false;
