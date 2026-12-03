@@ -219,3 +219,50 @@ describe('角色 UI：锁定态与历史列表徽标', () => {
     expect(calls.dialogContent).toContain('session-card__role');
   });
 });
+
+
+describe('远程角色不可用：保持会话角色，不降级为闲聊', () => {
+  it('连接检测失败只更新可用状态，不改写当前会话角色', async () => {
+    const { page, calls } = makeHarness([]);
+    page['currentRole'] = 'remote';
+    page['remoteAvailable'] = true;
+    await (page.refreshRemoteAvailability as (updateRoleUi?: boolean) => Promise<void>)(false);
+    expect(page['remoteAvailable']).toBe(false);
+    expect(page['currentRole']).toBe('remote');
+    expect(calls.setRole).toHaveLength(0);
+  });
+
+  it('恢复最近的远程会话时，即使服务不可用也保留远程角色', async () => {
+    const { page, calls } = makeHarness([]);
+    page['remoteAvailable'] = false;
+    page['_sessions'] = [{
+      sessionId: 'remote-session',
+      data: { role: 'remote', updatedAt: 10, messages: [{ role: 'user', content: '检查服务器', timestamp: 1 }] },
+    }];
+    page['renderSession'] = async () => {};
+    await (page.restoreLastSession as () => Promise<void>)();
+    expect(page['currentRole']).toBe('remote');
+    expect(calls.setRole).toHaveLength(0);
+  });
+
+  it('发送前检测到远程服务不可用时提示错误，不调用闲聊模型且保留输入', async () => {
+    const { page, calls, doc } = makeHarness([]);
+    const input = doc.createElement('textarea');
+    input.id = 'userInput';
+    input.value = '查看远程服务器状态';
+    doc.body.append(input);
+    page['currentRole'] = 'remote';
+    page['remoteAvailable'] = false;
+    page['pendingFiles'] = [];
+    let sendCalls = 0;
+    page['useCase'] = { send: async () => { sendCalls++; } };
+    page['refreshRemoteAvailability'] = async () => { page['remoteAvailable'] = false; };
+
+    await (page.handleSend as () => Promise<void>)();
+
+    expect(sendCalls).toBe(0);
+    expect(input.value).toBe('查看远程服务器状态');
+    expect(calls.render.some((message) => message.includes('远程服务当前不可用'))).toBe(true);
+    expect(calls.render.some((message) => message.includes('已切换到闲聊'))).toBe(false);
+  });
+});

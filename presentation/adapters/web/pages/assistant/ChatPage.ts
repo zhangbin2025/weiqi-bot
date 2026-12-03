@@ -780,7 +780,7 @@ export class ChatPage {
     if (this.currentRole === 'remote') {
       await this.refreshRemoteAvailability(true);
       if (!this.remoteAvailable) {
-        await this.renderer.renderMessage('远程服务当前不可用，已切换到闲聊。请在插件管理的「内置插件」中检查远程配置。', false, null, null, undefined, undefined, false, undefined, undefined, undefined, undefined, undefined, false);
+        await this.renderer.renderMessage('远程服务当前不可用，请检查远程配置或稍后重试。本次消息未发送，当前会话仍保持远程角色。', false, null, null, undefined, undefined, false, undefined, undefined, undefined, undefined, undefined, false);
         return;
       }
     }
@@ -868,10 +868,6 @@ export class ChatPage {
         // 验证连接使用的是短连接；释放旧会话，实际调用时重新建立有效 MCP 会话。
         await provider.dispose().catch(() => { /* 连接验证结果优先 */ });
       }
-    }
-    if (!this.remoteAvailable && this.currentRole === 'remote') {
-      this.currentRole = 'chat';
-      await this.writeSessionRole('chat');
     }
     if (updateRoleUi && previous !== this.remoteAvailable) this.syncRoleUI();
   }
@@ -965,7 +961,7 @@ export class ChatPage {
         hint.textContent = '本会话已有聊天记录，角色已固定。新建会话后可重新选择。';
         menu.append(hint);
       }
-      for (const item of CHAT_ROLES.filter((candidate) => candidate.id !== 'remote' || this.remoteAvailable)) {
+      for (const item of CHAT_ROLES.filter((candidate) => candidate.id !== 'remote' || this.remoteAvailable || candidate.id === this.currentRole)) {
         const row = document.createElement('button');
         row.type = 'button';
         const isCurrent = item.id === this.currentRole;
@@ -979,7 +975,7 @@ export class ChatPage {
         title.textContent = `${item.icon} ${item.label}`;
         const desc = document.createElement('span');
         desc.className = 'role-option__desc';
-        desc.textContent = disabled ? '当前会话已锁定，新建会话后可切换' : item.description;
+        desc.textContent = disabled ? '当前会话已锁定，新建会话后可切换' : item.id === 'remote' && !this.remoteAvailable ? '当前远程服务不可用，发送消息时会提示错误' : item.description;
         row.append(title, desc);
         if (!disabled) row.addEventListener('click', () => void this.switchRole(item.id));
         menu.append(row);
@@ -1006,7 +1002,6 @@ export class ChatPage {
         // 角色从会话数据本身恢复，不靠页面侧映射
         this.kvKit?.service.setSessionScope(lastId);
         this.currentRole = await this.readSessionRole(lastId);
-        if (this.currentRole === 'remote' && !this.remoteAvailable) { this.currentRole = 'chat'; await this.writeSessionRole('chat'); }
         await this.renderSession(messages);
         return;
       }
@@ -1021,15 +1016,13 @@ export class ChatPage {
         localStorage.setItem(LAST_SESSION_KEY, recent.sessionId);
         this.kvKit?.service.setSessionScope(recent.sessionId);
         this.currentRole = await this.readSessionRole(recent.sessionId);
-        if (this.currentRole === 'remote' && !this.remoteAvailable) { this.currentRole = 'chat'; await this.writeSessionRole('chat'); }
         await this.renderSession(messages);
         return;
       }
     }
-    // 全新会话沿用上次角色；远程插件未启用或连接不可用时，不能恢复远程角色。
+    // 全新会话沿用上次角色偏好。远程服务不可用不改变角色；发送时明确提示错误。
     const rememberedRole = parseRoleId(localStorage.getItem(ROLE_STORAGE_KEY)) ?? DEFAULT_ROLE_ID;
-    this.currentRole = rememberedRole === 'remote' && !this.remoteAvailable ? DEFAULT_ROLE_ID : rememberedRole;
-    if (rememberedRole !== this.currentRole) localStorage.setItem(ROLE_STORAGE_KEY, this.currentRole);
+    this.currentRole = rememberedRole;
     await this.newSession(false);
   }
 
