@@ -107,6 +107,9 @@ export default defineConfig({
   publicDir: 'public',
   plugins: [disablePageZoom(), inlineStyleAfterLinkedCss()],
   server: {
+    // 关闭文件监听：避免开发期间修改自身代码触发 HMR 或整页刷新，
+    // 任务执行中的浏览器会话因此保持不变；代码更新后需手动刷新页面。
+    watch: null,
     host: '0.0.0.0',
     port: 3000,
     fs: {
