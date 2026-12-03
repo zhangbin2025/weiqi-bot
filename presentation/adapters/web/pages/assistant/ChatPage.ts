@@ -71,6 +71,9 @@ import { isChatAttachmentRef, type ChatAttachmentEntry } from '../../../../../ap
 import { OpenAIModelGateway } from '../../../../../infrastructure/llm/OpenAIModelGateway';
 import { loadLLMConfig, DEFAULT_LLM_TIMEOUT_MS } from '../../../../../infrastructure/llm/LLMCredentialStore';
 import { RemoteMcpToolKitProvider, REMOTE_MCP_TOKEN_KEY } from '../../../../../infrastructure/mcp/RemoteMcpToolKitProvider';
+import { IndexedDBMemoryPlugin } from '../../../../../infrastructure/memory/IndexedDBMemoryPlugin';
+import { createMemoryToolKit } from '../../../../../application/memory/MemoryTools';
+import type { MemoryPlugin } from '../../../../../application/memory/MemoryPlugin';
 import { loadRemoteMcpConfig, saveRemoteMcpConfig } from '../../../../../application/plugin/RemoteMcpConfig';
 import { createPluginSystem, type PluginSystem } from '../../../../../application/plugin/PluginSystem';
 import type { PluginArtifactService } from '../../../../../application/plugin/PluginArtifactService';
@@ -231,6 +234,9 @@ export class ChatPage {
   private kvKit: KvKit | undefined;
   /** 通用远程 MCP 连接；只在「远程」角色中提供工具。 */
   private remoteToolKitProvider: RemoteMcpToolKitProvider | undefined;
+  /** 默认纯前端记忆插件；内容仅按用户指令读写。 */
+  private memoryPlugin: MemoryPlugin | undefined;
+  private memoryToolKit: ReturnType<typeof createMemoryToolKit> | undefined;
   /** 只有插件已启用且远程服务连接验证成功时，才向角色列表公开「远程」。 */
   private remoteAvailable = false;
   /**
@@ -291,6 +297,17 @@ export class ChatPage {
       (sessionId) => kvKit.service.clearSession(sessionId),
       attachmentStore,
     );
+    // 默认记忆插件只初始化本地 IndexedDB，不读取记忆内容；内容读取仍由用户指令触发。
+    try {
+      const memory = new IndexedDBMemoryPlugin();
+      await memory.initialize();
+      this.memoryPlugin = memory;
+      this.memoryToolKit = createMemoryToolKit(memory);
+    } catch (error) {
+      console.warn('[memory] 本地记忆插件初始化失败：', error);
+      this.memoryPlugin = undefined;
+      this.memoryToolKit = undefined;
+    }
     this.renderer.setMessageActions({
       onDelete: (role, content, timestamp, messageId) =>
         this.history.deleteMessage(role, content, timestamp, messageId),
@@ -490,6 +507,7 @@ export class ChatPage {
       this.remoteToolKitProvider
         ? () => this.remoteToolKitProvider!.getToolKit()
         : undefined,
+      this.memoryToolKit,
     );
 
     this.bindUI();
@@ -593,6 +611,7 @@ export class ChatPage {
       if (event.persisted) return;
       // dispose() 是异步的；卸载阶段无法 await，显式吞掉 rejection 避免 floating promise。
       void this.plugin?.dispose().catch(() => { /* 卸载阶段不抛 */ });
+      void this.memoryPlugin?.dispose().catch(() => { /* 卸载阶段不抛 */ });
       void this.remoteToolKitProvider?.dispose().catch(() => { /* 卸载阶段不抛 */ });
     });
   }
@@ -1965,6 +1984,92 @@ export class ChatPage {
       }).finally(() => { clearButton.disabled = false; });
     });
     body.appendChild(card);
+    body.appendChild(this.buildMemoryBuiltinCard());
+  }
+
+  /** 默认前端记忆插件：只提供数据导入/导出，不提供浏览管理界面。 */
+  private buildMemoryBuiltinCard(): HTMLElement {
+    const card = document.createElement('section');
+    card.className = 'plugin-card';
+    card.style.cssText = 'padding:14px;margin-top:12px;border:1px solid #e5e3ef;border-radius:10px;background:#fff;';
+    const heading = document.createElement('div');
+    heading.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:12px;';
+    const title = document.createElement('strong');
+    title.textContent = '🧠 记忆';
+    const state = document.createElement('span');
+    state.style.cssText = 'font-size:12px;color:#777;';
+    state.textContent = this.memoryPlugin ? '已启用 · 本地存储' : '不可用';
+    heading.append(title, state);
+    card.appendChild(heading);
+
+    const description = document.createElement('p');
+    description.textContent = '由用户指令控制读取与保存。记忆保存在当前浏览器，不会自动加载；可导出备份或从 JSON 文件导入。';
+    description.style.cssText = 'margin:8px 0 12px;color:#777;font-size:12px;line-height:1.6;';
+    card.appendChild(description);
+
+    const feedback = document.createElement('p');
+    feedback.style.cssText = 'min-height:18px;margin:8px 0 0;font-size:12px;line-height:1.5;color:#555;overflow-wrap:anywhere;';
+    card.appendChild(feedback);
+
+    const actions = document.createElement('div');
+    actions.style.cssText = 'display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:12px;';
+    card.appendChild(actions);
+    const makeButton = (label: string): HTMLButtonElement => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = label;
+      button.disabled = !this.memoryPlugin;
+      button.style.cssText = 'padding:8px 12px;border:1px solid #ddd;border-radius:7px;background:#fff;color:#555;font-size:12px;cursor:pointer;';
+      actions.appendChild(button);
+      return button;
+    };
+    const exportButton = makeButton('导出记忆');
+    const importButton = makeButton('导入记忆');
+    const fileInput = document.createElement('input');
+    fileInput.type = 'file';
+    fileInput.accept = '.json,application/json';
+    fileInput.hidden = true;
+    card.appendChild(fileInput);
+
+    exportButton.addEventListener('click', () => {
+      const memory = this.memoryPlugin;
+      if (!memory) return;
+      exportButton.disabled = true;
+      feedback.textContent = '正在导出记忆…';
+      void memory.exportData().then(async (data) => {
+        const result = await this.exporter.exportJSON(data, 'weiqi-memory.json');
+        if (!result.success) throw new Error(result.error ?? '导出失败');
+        feedback.textContent = '记忆已导出。请妥善保管备份文件。';
+      }).catch((error: unknown) => {
+        feedback.textContent = error instanceof Error ? error.message : String(error);
+      }).finally(() => { exportButton.disabled = false; });
+    });
+
+    importButton.addEventListener('click', () => fileInput.click());
+    fileInput.addEventListener('change', () => {
+      const file = fileInput.files?.[0];
+      const memory = this.memoryPlugin;
+      if (!file || !memory) return;
+      importButton.disabled = true;
+      void file.text().then(async (raw) => {
+        let data: unknown;
+        try { data = JSON.parse(raw) as unknown; }
+        catch { throw new Error('文件不是有效的 JSON'); }
+        const confirmed = window.confirm('导入记忆将替换当前浏览器中的全部记忆，建议先导出备份。确定继续吗？');
+        if (!confirmed) {
+          feedback.textContent = '已取消导入。';
+          return;
+        }
+        await memory.importData(data);
+        feedback.textContent = '记忆导入成功。';
+      }).catch((error: unknown) => {
+        feedback.textContent = error instanceof Error ? error.message : String(error);
+      }).finally(() => {
+        fileInput.value = '';
+        importButton.disabled = false;
+      });
+    });
+    return card;
   }
 
   /** 在线插件标签：当前源 + 插件列表。browse 走网络，用 seq 防竞态 */

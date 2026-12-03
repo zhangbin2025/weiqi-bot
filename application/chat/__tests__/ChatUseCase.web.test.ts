@@ -86,7 +86,43 @@ function make(gw: IModelGateway, r: ReturnType<typeof renderer>, h = history()) 
   return new ChatUseCase(gw, h.manager, r, undefined, () => 'chat', webTools);
 }
 
+const memoryKit: ToolKit = {
+  tools: [{ name: 'memory_read', description: '按用户指令读取记忆', parameters: { type: 'object' } }],
+  executors: { memory_read: async () => ({ observation: '记忆内容', ok: true, detail: '读取记忆' }) },
+};
+
 describe('ChatUseCase: chat 角色的网络智能体接线', () => {
+
+  it('普通对话不挂载记忆工具，避免额外工具定义 token', async () => {
+    const r = renderer();
+    const gw = gateway([{ text: '你好' }]);
+    const h = history();
+    const uc = new ChatUseCase(
+      gw, h.manager, r, undefined, () => 'chat', webTools,
+      undefined, undefined, undefined, undefined, undefined, memoryKit,
+    );
+    await uc.send('你好');
+    const request = (gw.execute as ReturnType<typeof vi.fn>).mock.calls[0]![0] as {
+      tools: Array<{ name: string }>;
+    };
+    expect(request.tools.map((tool) => tool.name)).not.toContain('memory_read');
+  });
+
+  it('用户明确要求加载记忆时才挂载记忆工具', async () => {
+    const r = renderer();
+    const gw = gateway([{ text: '我先读取指定记忆。' }]);
+    const h = history();
+    const uc = new ChatUseCase(
+      gw, h.manager, r, undefined, () => 'chat', webTools,
+      undefined, undefined, undefined, undefined, undefined, memoryKit,
+    );
+    await uc.send('加载 weiqi-bot 的记忆');
+    const request = (gw.execute as ReturnType<typeof vi.fn>).mock.calls[0]![0] as {
+      tools: Array<{ name: string }>;
+    };
+    expect(request.tools.map((tool) => tool.name)).toContain('memory_read');
+  });
+
   beforeEach(() => {
     // webTools.fetchImpl 是模块级共享 spy，用例间必须清空调用记录
     webTools.fetchImpl.mockClear();

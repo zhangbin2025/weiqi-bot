@@ -45,6 +45,7 @@ import { createWebToolKit } from './WebToolLoop';
 import type { WebFetchToolDeps } from './WebFetchTool';
 import { safeReply } from './safeReply';
 import { createTaskPlanToolKit } from './TaskPlanTools';
+import { shouldMountMemoryTools } from '../memory/MemoryTools';
 import { buildTaskExecutionContext, isResumableTaskPlan } from './TaskPlan';
 import type { TaskPlan, TaskExecutionEvent } from './TaskPlan';
 import { ensureTaskPlanSystemPrompt } from './ConversationPrompt';
@@ -262,6 +263,8 @@ export class ChatUseCase {
     private readonly captureDeps?: BrowserCaptureDeps,
     /** 可选：远程角色使用的通用 MCP 工具集。 */
     private readonly remoteToolKitProvider?: () => Promise<ToolKit>,
+    /** 用户明确提出记忆操作时才动态挂载的记忆工具集。 */
+    private readonly memoryToolKit?: ToolKit,
   ) {}
 
   isReady(): boolean {
@@ -781,6 +784,14 @@ export class ChatUseCase {
     signal?: AbortSignal,
   ): Promise<ToolKit> {
     let base = createWebToolKit(this.webTools!);
+    // 记忆工具只在用户明确提到记忆操作时挂载，普通对话连工具定义都不携带。
+    if (this.memoryToolKit && shouldMountMemoryTools(messages)) {
+      base = {
+        ...base,
+        tools: [...base.tools, ...this.memoryToolKit.tools.filter((tool) => !base.tools.some((item) => item.name === tool.name))],
+        executors: { ...base.executors, ...this.memoryToolKit.executors },
+      };
+    }
     const taskPlans = createTaskPlanToolKit(this.history, sessionId);
     base = {
       ...base,

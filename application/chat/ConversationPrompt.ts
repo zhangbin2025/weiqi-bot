@@ -13,7 +13,7 @@
 import type { ModelPart } from '../model/IModelGateway';
 import { attachmentsToModelParts, type ChatAttachment } from './ChatAttachment';
 
-export const TASK_PLAN_SYSTEM_PROMPT = [
+const TASK_PLAN_CORE_SYSTEM_PROMPT = [
   '系统只有一个全局当前任务，任务不属于任何会话。用户可能用多条消息补充、修正或继续同一任务；结合上下文判断，不要把每条消息都当成新任务。',
   '当用户明确开始一件新工作时，如果系统已有 running/failed 任务，即使新工作只是单步，也先调用 task_plan_save 创建新任务；该操作会立即替换旧任务，旧任务不得继续执行，不需要用户确认。若用户只是补充或继续当前任务，不要再次调用 task_plan_save。若没有当前任务，单步只读查询直接处理，不必创建计划。',
   '任务计划保存后立即进入 running 状态，可以直接执行。每完成一个步骤调用 task_plan_step_update 记录状态和结果，stepId 使用计划中原始 ID。全部步骤和验收完成后任务自动标记 completed。',
@@ -21,11 +21,17 @@ export const TASK_PLAN_SYSTEM_PROMPT = [
   '单步只读查询直接处理，不必为了普通查询创建多步骤任务。',
 ].join('\n');
 
-/** 动态插件 / MCP systemPrompt 会替换默认对话 prompt，确保任务计划规则仍然存在。 */
+export const MEMORY_SYSTEM_PROMPT =
+  '记忆由用户完全控制：普通对话不得自动读取、加载或注入记忆；只有用户明确要求时才读取。不得擅自保存。遇到重要长期决策、项目契约或耗时且可复用的完整研究成果，可以询问用户是否保存，得到明确同意后才能保存。不要主动提醒用户加载记忆。';
+
+export const TASK_PLAN_SYSTEM_PROMPT = [TASK_PLAN_CORE_SYSTEM_PROMPT, MEMORY_SYSTEM_PROMPT].join('\n');
+
+/** 动态插件 / MCP systemPrompt 会替换默认对话 prompt，确保任务计划与记忆规则仍然存在。 */
 export function ensureTaskPlanSystemPrompt(systemPrompt: string): string {
-  return systemPrompt.includes('系统只有一个全局当前任务')
-    ? systemPrompt
-    : [systemPrompt, TASK_PLAN_SYSTEM_PROMPT].filter(Boolean).join('\n\n');
+  const additions: string[] = [];
+  if (!systemPrompt.includes('系统只有一个全局当前任务')) additions.push(TASK_PLAN_CORE_SYSTEM_PROMPT);
+  if (!systemPrompt.includes('记忆由用户完全控制')) additions.push(MEMORY_SYSTEM_PROMPT);
+  return [systemPrompt, ...additions].filter(Boolean).join('\n\n');
 }
 
 export const CONVERSATION_SYSTEM_PROMPT = [
