@@ -151,11 +151,96 @@ export interface ToolLoopResult {
   exhausted: boolean;
 }
 
-/** 观察文本沿用 CONTEXT_LIMITS.maxCharsPerMessage 裁剪；截断点给模型可见提示 */
+/** JSON 观察先解析再裁剪，避免破坏结构或丢失分页元数据。 */
 function clipObservation(text: string): string {
-  if (text.length <= CONTEXT_LIMITS.maxCharsPerMessage) return text;
-  const tail = '\n\n[观察内容超过单条消息字符上限，后段已截断；如需其余部分请换更精确的资源或分页读取]';
-  return text.slice(0, Math.max(0, CONTEXT_LIMITS.maxCharsPerMessage - tail.length)) + tail;
+  const limit = CONTEXT_LIMITS.maxCharsPerMessage;
+  if (text.length <= limit) return text;
+  let parsed: unknown;
+  try { parsed = JSON.parse(text) as unknown; }
+  catch {
+    const tail = '\n\n[观察内容超过单条消息字符上限，后段已截断；如需其余部分请换更精确的资源或分页读取]';
+    return text.slice(0, Math.max(0, limit - tail.length)) + tail;
+  }
+  const root: Record<string, unknown> = Array.isArray(parsed)
+    ? { data: parsed }
+    : parsed && typeof parsed === 'object'
+      ? parsed as Record<string, unknown>
+      : { value: parsed };
+  root['_observationTruncated'] = true;
+  root['_observationOriginalLength'] = text.length;
+  const metadataKey = /^(?:nextOffset|totalBytes|outputBytes|offset|limit|hasMore|truncated|exitCode|status|ok|success|taskId|commandId|total|count|page|pages)$/i;
+  type Leaf = { parent: Record<string, unknown> | unknown[]; key: string | number; original: string };
+  const leaves: Leaf[] = [];
+  const visit = (value: unknown, parent: Record<string, unknown> | unknown[], key: string | number, keyName: string): void => {
+    if (typeof value === 'string') {
+      if (value.length && !metadataKey.test(keyName)) leaves.push({ parent, key, original: value });
+      return;
+    }
+    if (!value || typeof value !== 'object') return;
+    if (Array.isArray(value)) {
+      value.forEach((item, index) => visit(item, value, index, String(index)));
+    } else {
+      for (const [childKey, child] of Object.entries(value as Record<string, unknown>)) {
+        if (!metadataKey.test(childKey)) visit(child, value as Record<string, unknown>, childKey, childKey);
+      }
+    }
+  };
+  for (const [key, value] of Object.entries(root)) {
+    if (key !== '_observationTruncated' && key !== '_observationOriginalLength' && !metadataKey.test(key)) {
+      visit(value, root, key, key);
+    }
+  }
+
+  const readLeaf = (leaf: Leaf): string => Array.isArray(leaf.parent)
+    ? String(leaf.parent[Number(leaf.key)] ?? '')
+    : String((leaf.parent as Record<string, unknown>)[String(leaf.key)] ?? '');
+  const writeLeaf = (leaf: Leaf, value: string): void => {
+    if (Array.isArray(leaf.parent)) leaf.parent[Number(leaf.key)] = value;
+    else (leaf.parent as Record<string, unknown>)[String(leaf.key)] = value;
+  };
+  let output = JSON.stringify(root);
+  while (output.length > limit && leaves.length) {
+    leaves.sort((a, b) => readLeaf(b).length - readLeaf(a).length);
+    const leaf = leaves.shift()!;
+    const current = readLeaf(leaf);
+    const marker = '…[正文截断，原长 ' + leaf.original.length + ' 字符]';
+    const keep = Math.max(0, current.length - (output.length - limit) - marker.length - 8);
+    writeLeaf(leaf, current.slice(0, keep) + marker);
+    output = JSON.stringify(root);
+  }
+  if (output.length <= limit) return output;
+
+  // 极端情况下元数据本身也超限：逐个保留能放入预算的根级状态/分页字段，
+  // 最后始终返回合法 JSON（不能再对 JSON 做字符串 slice）。
+  const compact: Record<string, unknown> = {
+    _observationTruncated: true,
+    _observationOriginalLength: text.length,
+  };
+  for (const [key, value] of Object.entries(root)) {
+    if (!metadataKey.test(key) || key === 'truncated') continue;
+    const candidate = { ...compact, [key]: value };
+    if (JSON.stringify(candidate).length <= limit - 100) compact[key] = value;
+  }
+  compact['notice'] = '观察 JSON 元数据超过单条消息上限，已仅保留可识别的状态与分页字段';
+  return JSON.stringify(compact);
+}
+
+/** 规范化 JSON 参数，避免空格或对象键顺序不同导致漏判重复调用。 */
+function toolCallSignature(name: string, argumentsJson: string): string {
+  try {
+    const normalize = (value: unknown): unknown => {
+      if (Array.isArray(value)) return value.map(normalize);
+      if (value && typeof value === 'object') {
+        return Object.fromEntries(Object.entries(value as Record<string, unknown>)
+          .sort(([a], [b]) => a.localeCompare(b))
+          .map(([key, item]) => [key, normalize(item)]));
+      }
+      return value;
+    };
+    return name + ': ' + JSON.stringify(normalize(JSON.parse(argumentsJson) as unknown));
+  } catch {
+    return name + ': ' + argumentsJson.trim();
+  }
 }
 
 function unknownToolObservation(name: string, tools: ModelToolDefinition[]): string {
@@ -216,6 +301,9 @@ export async function runToolLoop(
   const traceId = beginLLMTrace({ source, maxTurns, maxModelCalls: maxTurns * maxTurns, startedAt: new Date().toISOString(), tools: deps.tools.map((tool) => tool.name) });
   // 每次只记录自上次模型请求以来新增的消息；按顺序拼接即可还原完整上下文，避免重复存储整段历史。
   let traceMessageCursor = 0;
+  // 只熔断同一轮内连续、成功且结果完全相同的重复调用。
+  let lastSuccessfulTool: { signature: string; observation: string; repeats: number } | undefined;
+  let repeatGuardPending: string | undefined;
 
   while (decisions < maxTurns) {
     modelCalls++;
@@ -330,9 +418,36 @@ export async function runToolLoop(
       // 保存待确认计划的同一批次中，其他工具一律不执行，避免并行调用越过人工确认闸门。
       const blockedByPendingPlan = calls.some((item) => item.name === 'task_plan_save')
         && call.name !== 'task_plan_save';
-      const outcome = blockedByPendingPlan
-        ? { observation: '任务计划刚刚提交，当前处于待用户确认状态。所有实际操作均已阻止；等待用户明确确认后再执行。', ok: false, detail: '待确认计划闸门阻止执行' }
-        : await runOneTool(call, deps);
+      const signature = toolCallSignature(call.name, call.arguments);
+      // 目前仅对远程命令启动类工具启用：普通查询/插件只读步骤可能合理地重复。
+      const repeatGuardEligible = /(?:^|_)command_start$/.test(call.name);
+      const repeatedUnchanged = repeatGuardEligible && !blockedByPendingPlan
+        && lastSuccessfulTool?.signature === signature
+        && lastSuccessfulTool.repeats >= 2;
+      const repeatedAgainAfterWarning = repeatedUnchanged && repeatGuardPending === signature;
+      let outcome: ToolOutcome;
+      if (blockedByPendingPlan) {
+        outcome = { observation: '任务计划刚刚提交，当前处于待用户确认状态。所有实际操作均已阻止；等待用户明确确认后再执行。', ok: false, detail: '待确认计划闸门阻止执行' };
+      } else if (repeatedUnchanged) {
+        outcome = {
+          observation: '宿主重复调用保护已拦截本次操作：相同工具、相同参数已连续成功执行两次，且两次结果完全一致。不要再次执行该调用；请根据已有观察重新分析，改用更精确的参数/读取方式，或直接向用户说明结果。',
+          ok: false,
+          detail: '检测到连续重复调用，已拦截',
+        };
+        repeatGuardPending = signature;
+      } else {
+        if (repeatGuardPending && repeatGuardPending !== signature) repeatGuardPending = undefined;
+        outcome = await runOneTool(call, deps);
+        if (outcome.ok) {
+          if (lastSuccessfulTool?.signature === signature && lastSuccessfulTool.observation === outcome.observation) {
+            lastSuccessfulTool.repeats++;
+          } else {
+            lastSuccessfulTool = { signature, observation: outcome.observation, repeats: 1 };
+          }
+        } else {
+          lastSuccessfulTool = undefined;
+        }
+      }
       try { await req.onToolResult?.(call.name, call.arguments, outcome); } catch { /* 执行日志失败不能影响工具结果 */ }
       appendLLMTrace(traceId, { type: 'tool_result', modelCall: modelCalls, decision: decisionNo, tool: call.name, arguments: call.arguments, ok: outcome.ok, detail: outcome.detail, observation: outcome.observation, continuation: outcome.repairable ? 'repairable' : outcome.preparatory ? 'preparatory' : 'substantive' });
       push(decisionNo, 'observe', outcome.ok, `${call.name}：${outcome.detail}`, outcome.code);
@@ -343,6 +458,13 @@ export async function runToolLoop(
         content: clipObservation(outcome.observation),
         tool_call_id: call.id,
       });
+      if (repeatedAgainAfterWarning) {
+        const reason = '模型在收到重复调用拦截提示后仍再次发起相同调用，本轮已停止，避免继续空转。请重新发起任务或调整请求。';
+        appendLLMTrace(traceId, { type: 'stop', reason: 'repeated_tool_call', modelCalls, decisions: decisionNo, tool: call.name });
+        finishLLMTrace(traceId, { modelCalls, decisions, exhausted: true, reason: 'repeated_tool_call' });
+        push(decisionNo, 'final', false, reason);
+        return done(reason, decisionNo, true);
+      }
       if (outcome.parts && outcome.parts.length > 0) {
         const intro = `[工具 ${call.name} 返回的资源，请结合上面的观察阅读]`;
         messages.push({ role: 'user', content: [{ type: 'text', text: intro }, ...outcome.parts] });

@@ -316,6 +316,102 @@ describe('runToolLoop 基本循环', () => {
   });
 });
 
+describe('runToolLoop 远程命令重复调用保护', () => {
+  const repeatedCall = (id: string, args = '{"command":"grep same"}'): ModelResult => ({
+    text: '', truncated: false,
+    toolCalls: [{ id, name: 'remote_command_start', arguments: args }],
+  });
+
+  it('相同命令连续成功两次且结果相同后拦截第三次，并允许模型重新分析收敛', async () => {
+    const execute = vi.fn(async () => ({
+      observation: '{"status":"completed","exitCode":0,"output":"same result"}',
+      ok: true,
+      detail: '命令完成',
+    }));
+    const gw = gatewayWith([
+      repeatedCall('c1'),
+      repeatedCall('c2', '{ "command": "grep same" }'),
+      repeatedCall('c3'),
+      { text: '已有结果足够，不再重复执行', truncated: false },
+    ]);
+    const r = await runToolLoop({
+      gateway: gw,
+      source: 'web',
+      maxTurns: 8,
+      tools: [{ name: 'remote_command_start', description: '启动远程命令', parameters: { type: 'object' } }],
+      executors: { remote_command_start: execute },
+    }, { messages: baseMessages() });
+
+    expect(execute).toHaveBeenCalledTimes(2);
+    expect(r.reply).toBe('已有结果足够，不再重复执行');
+    const thirdRequest = gw.calls[2] as { messages: ModelMessage[] };
+    expect(String(thirdRequest.messages.at(-1)?.content)).toContain('重复调用保护已拦截');
+  });
+
+  it('模型收到一次拦截提示后仍重复相同命令，则立即停止本轮', async () => {
+    const execute = vi.fn(async () => ({
+      observation: 'same result',
+      ok: true,
+      detail: '命令完成',
+    }));
+    const gw = gatewayWith([
+      repeatedCall('c1'),
+      repeatedCall('c2'),
+      repeatedCall('c3'),
+      repeatedCall('c4'),
+    ]);
+    const r = await runToolLoop({
+      gateway: gw,
+      source: 'web',
+      maxTurns: 8,
+      tools: [{ name: 'remote_command_start', description: '启动远程命令', parameters: { type: 'object' } }],
+      executors: { remote_command_start: execute },
+    }, { messages: baseMessages() });
+
+    expect(execute).toHaveBeenCalledTimes(2);
+    expect(gw.calls).toHaveLength(4);
+    expect(r.exhausted).toBe(true);
+    expect(r.reply).toContain('仍再次发起相同调用');
+  });
+
+  it('参数发生变化后允许再次执行；新一轮 loop 不继承旧轮熔断状态', async () => {
+    const execute = vi.fn(async (args: string) => ({
+      observation: '{"status":"completed","output":' + JSON.stringify(args) + '}',
+      ok: true,
+      detail: '命令完成',
+    }));
+    const gw = gatewayWith([
+      repeatedCall('c1'),
+      repeatedCall('c2'),
+      repeatedCall('c3', '{"command":"grep changed"}'),
+      { text: '完成', truncated: false },
+    ]);
+    await runToolLoop({
+      gateway: gw,
+      source: 'web',
+      maxTurns: 8,
+      tools: [{ name: 'remote_command_start', description: '启动远程命令', parameters: { type: 'object' } }],
+      executors: { remote_command_start: execute },
+    }, { messages: baseMessages() });
+    expect(execute).toHaveBeenCalledTimes(3);
+
+    const nextRun = gatewayWith([
+      repeatedCall('new1'),
+      { text: '新一轮完成', truncated: false },
+    ]);
+    const nextExecute = vi.fn(async () => ({ observation: 'new result', ok: true, detail: '完成' }));
+    const next = await runToolLoop({
+      gateway: nextRun,
+      source: 'web',
+      maxTurns: 3,
+      tools: [{ name: 'remote_command_start', description: '启动远程命令', parameters: { type: 'object' } }],
+      executors: { remote_command_start: nextExecute },
+    }, { messages: baseMessages() });
+    expect(nextExecute).toHaveBeenCalledTimes(1);
+    expect(next.reply).toBe('新一轮完成');
+  });
+});
+
 describe('runToolLoop system / 多模态 / 裁剪', () => {
   it('动态 systemPrompt 替换 messages[0]，每次 turn 都能拿最新值', async () => {
     const gw = gatewayWith([{ text: 'ok', truncated: false }]);
@@ -388,6 +484,35 @@ describe('runToolLoop system / 多模态 / 裁剪', () => {
     const observation = String(second.messages.at(-1)!.content);
     expect(observation.length).toBeLessThanOrEqual(CONTEXT_LIMITS.maxCharsPerMessage);
     expect(observation).toContain('已截断');
+  });
+
+  it('超长 JSON 观察保持合法结构，并保留命令状态和分页元数据', async () => {
+    const payload = JSON.stringify({
+      status: 'completed',
+      exitCode: 0,
+      output: 'x'.repeat(CONTEXT_LIMITS.maxCharsPerMessage * 3),
+      nextOffset: 240,
+      totalBytes: 18800,
+      truncated: false,
+    });
+    const gw = gatewayWith([
+      { text: '', truncated: false, toolCalls: [{ id: 'json', name: 'echo', arguments: '{}' }] },
+      { text: '已读取', truncated: false },
+    ]);
+    const kit = echoKit({
+      executors: { echo: async () => ({ observation: payload, ok: true, detail: '远程命令结果' }) },
+    });
+    await runToolLoop({ gateway: gw, ...kit }, { messages: baseMessages() });
+    const second = gw.calls[1] as { messages: ModelMessage[] };
+    const observation = String(second.messages.at(-1)!.content);
+    expect(observation.length).toBeLessThanOrEqual(CONTEXT_LIMITS.maxCharsPerMessage);
+    const parsed = JSON.parse(observation) as Record<string, unknown>;
+    expect(parsed.status).toBe('completed');
+    expect(parsed.exitCode).toBe(0);
+    expect(parsed.nextOffset).toBe(240);
+    expect(parsed.totalBytes).toBe(18800);
+    expect(parsed._observationTruncated).toBe(true);
+    expect(String(parsed.output).length).toBeLessThan(CONTEXT_LIMITS.maxCharsPerMessage);
   });
 });
 
