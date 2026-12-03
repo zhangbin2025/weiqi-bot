@@ -207,7 +207,8 @@ describe('ChatUseCase.send — 角色决定工具集（核心回归）', () => {
     const h = make({ roleId: 'dev', kit, gateway: gw });
     await h.useCase.send('你好');
     const req = gw.execute.mock.calls[0]![0];
-    expect(req.messages[0]).toEqual({ role: 'system', content: '你是插件开发智能体' });
+    expect(req.messages[0].content).toContain('你是插件开发智能体');
+    expect(req.messages[0].content).toContain('保存计划不代表获得执行授权');
     expect(req.tools.map((t: { name: string }) => t.name)).toContain('plugin_list');
     expect(req.options?.jsonMode).toBeUndefined(); // 标准 tool-calling 不启用 jsonMode
   });
@@ -258,7 +259,8 @@ describe('ChatUseCase.send — 角色决定工具集（核心回归）', () => {
     current = 'dev';
     await useCase.send('你好'); // 插件角色：动态 system
     const req = gateway.execute.mock.calls[1]![0];
-    expect(req.messages[0]).toEqual({ role: 'system', content: '你是插件开发智能体' });
+    expect(req.messages[0].content).toContain('你是插件开发智能体');
+    expect(req.messages[0].content).toContain('保存计划不代表获得执行授权');
   });
 
   it('开发角色 + 插件系统没装配：不再整轮拦死，降级成 chat 超集仍能进 tool loop', async () => {

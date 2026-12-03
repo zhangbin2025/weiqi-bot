@@ -44,6 +44,9 @@ import { runToolLoop, type ToolKit, type ToolLoopResult, type ToolExecutor, type
 import { createWebToolKit } from './WebToolLoop';
 import type { WebFetchToolDeps } from './WebFetchTool';
 import { safeReply } from './safeReply';
+import { createTaskPlanToolKit } from './TaskPlanTools';
+import { buildTaskExecutionContext, isContinueTaskRequest, isExplicitTaskCancellation, isExplicitTaskConfirmation, isResumableTaskPlan } from './TaskPlan';
+import { ensureTaskPlanSystemPrompt } from './ConversationPrompt';
 import type { SkillPrimitive, SkillRecipe } from '../skill/SkillTypes';
 import type { SkillDevKit } from '../skill/dev/SkillDevTools';
 import { selectSkills } from '../skill/SkillSelector';
@@ -331,15 +334,46 @@ export class ChatUseCase {
     for (const a of local.attachments) {
       await this.renderHint(describeAttachment(a));
     }
+    const sessionIdBeforeAdd = this.history.getCurrentSession()?.sessionId;
     await this.history.addMessage({
       role: 'user',
       content: userText,
       ...(local.attachments.length > 0 ? { attachments: local.attachments } : {}),
     });
+    const turnSessionId = sessionIdBeforeAdd ?? this.history.getCurrentSession()?.sessionId;
+    const getTurnMessages = (this.history as ChatHistoryManager & {
+      getSessionMessages?: (sessionId?: string) => Promise<ReturnType<ChatHistoryManager['getMessages']>>;
+    }).getSessionMessages;
+    const turnMessages = typeof getTurnMessages === 'function'
+      ? await getTurnMessages.call(this.history, turnSessionId)
+      : this.history.getMessages();
+    // 明确的「继续上次任务」只在新会话首条用户消息时触发；不复制旧聊天记录。
+    const isFirstMessageInSession = turnMessages.filter((message) => message.role === 'user').length === 1;
+    if (isFirstMessageInSession && isContinueTaskRequest(userText)) {
+      const continued = await this.history.continueLatestTaskFromPreviousSession(turnSessionId);
+      if (continued) await this.renderHint(`已从上一个会话接续任务「${continued.title}」，将从未完成步骤继续。`);
+      else await this.renderHint('没有找到可接续的已确认任务。未完成的方案需要先在原会话中确认。');
+    } else if (isExplicitTaskCancellation(userText)) {
+      const activePlan = await this.history.getCurrentTaskPlan(turnSessionId);
+      if (activePlan && ['proposed', 'approved', 'in_progress', 'failed'].includes(activePlan.status)) {
+        await this.history.setCurrentTaskPlanStatus('cancelled', turnSessionId);
+        await this.renderHint(`已取消任务计划「${activePlan.title}」，不会继续执行。`);
+      }
+    } else if (isExplicitTaskConfirmation(userText)) {
+      const pendingPlan = await this.history.getCurrentTaskPlan(turnSessionId);
+      if (pendingPlan?.status === 'proposed') {
+        await this.history.setCurrentTaskPlanStatus('approved', turnSessionId);
+        await this.renderHint(`已确认执行任务计划「${pendingPlan.title}」。现在开始执行。`);
+      }
+    }
     // 首条消息先落一个即时可用的短兜底标题（0 网络请求、不打断对话）。
     // 模型精炼由页面拿到 gateway 后旁路执行，覆盖这里的值。
-    if (this.history.getMessages().filter((m) => m.role === 'user').length === 1) {
-      await this.history.setCurrentSessionTitle(clampTitle(userText));
+    if (turnMessages.filter((m) => m.role === 'user').length === 1) {
+      if (turnSessionId && this.history.getCurrentSession()?.sessionId !== turnSessionId) {
+        await this.history.setCurrentSessionTitle(clampTitle(userText), turnSessionId);
+      } else {
+        await this.history.setCurrentSessionTitle(clampTitle(userText));
+      }
     }
 
     // 非 dev 的 agent 角色缺插件工具集：给明确提示（当前角色表里已无此类角色，
@@ -448,17 +482,21 @@ export class ChatUseCase {
       // 端点报告超限时不做缩窗重试，直接提示用户新建会话。
       const result = await this.runTurn(
         usePlugin, devMode, remoteMode, local.attachments.length > 0,
-        onTrace, onText, onTextReset, onToolCallProgress,
+        onTrace, onText, onTextReset, onToolCallProgress, turnSessionId,
       );
 
       // 工具这一轮读到的资源落进用户消息，下一轮追问能重放。
       // 用 duck typing 兼容旧实现 / 测试替身：没有该方法就跳过，不抛错。
       if (result.attachments.length) {
         const append = (this.history as {
-          appendAttachmentsToLastUser?: (a: ChatAttachment[]) => Promise<void>;
+          appendAttachmentsToLastUser?: (a: ChatAttachment[], sessionId?: string) => Promise<void>;
         }).appendAttachmentsToLastUser;
         if (typeof append === 'function') {
-          await append.call(this.history, result.attachments);
+          if (turnSessionId && this.history.getCurrentSession()?.sessionId !== turnSessionId) {
+            await append.call(this.history, result.attachments, turnSessionId);
+          } else {
+            await append.call(this.history, result.attachments);
+          }
         }
       }
       this.renderer.hideTyping();
@@ -509,12 +547,17 @@ export class ChatUseCase {
       }
       // 历史里只有干净的 user/assistant 文本 + 结构化字段，trace 与 tool 消息永远不进来；
       // 展示块与 content 分栏，刷新后可回放，但 buildConversationMessages 不会读它。
-      await this.history.addMessage({
-        role: 'assistant', content: safe,
+      const assistantMessage = {
+        role: 'assistant' as const, content: safe,
         ...(link ? { actionUrl: link.url, actionText: link.label } : {}),
         ...(display ? { displayMarkdown: display } : {}),
         ...(result.assistantAttachments?.length ? { attachments: result.assistantAttachments } : {}),
-      });
+      };
+      if (turnSessionId && this.history.getCurrentSession()?.sessionId !== turnSessionId) {
+        await this.history.addMessage(assistantMessage, turnSessionId);
+      } else {
+        await this.history.addMessage(assistantMessage);
+      }
     } catch (error) {
       this.renderer.hideTyping();
       if (streamStarted && streamedText.trim() && this.renderer.finishStreamingMessage) {
@@ -550,17 +593,33 @@ export class ChatUseCase {
     onText?: (delta: string) => void,
     onTextReset?: () => void,
     onToolCallProgress?: (name: string, argumentsSoFar: string) => void,
+    turnSessionId?: string,
   ): Promise<ToolLoopResult> {
-    const currentHistory = this.history.getMessages();
+    const getSessionMessages = (this.history as ChatHistoryManager & {
+      getSessionMessages?: (sessionId?: string) => Promise<ReturnType<ChatHistoryManager['getMessages']>>;
+    }).getSessionMessages;
+    const currentHistory = typeof getSessionMessages === 'function'
+      ? await getSessionMessages.call(this.history, turnSessionId)
+      : this.history.getMessages();
     const resolveHistory = (this.history as ChatHistoryManager & {
-      resolveAttachmentsForModel?: () => Promise<ReturnType<ChatHistoryManager['getMessages']>>;
+      resolveAttachmentsForModel?: (messageIndexes?: readonly number[], sessionId?: string) => Promise<ReturnType<ChatHistoryManager['getMessages']>>;
     }).resolveAttachmentsForModel;
     const history = typeof resolveHistory === 'function'
-      ? await resolveHistory.call(this.history)
+      ? await resolveHistory.call(this.history, undefined, turnSessionId)
       : currentHistory;
     const messages: ModelMessage[] = buildConversationMessages(
       history as Parameters<typeof buildConversationMessages>[0],
     );
+    const getTaskPlan = (this.history as ChatHistoryManager & { getCurrentTaskPlan?: (sessionId?: string) => Promise<import('./TaskPlan').TaskPlan | null> }).getCurrentTaskPlan;
+    const taskPlan = typeof getTaskPlan === 'function' ? await getTaskPlan.call(this.history, turnSessionId) : null;
+    if (isResumableTaskPlan(taskPlan)) {
+      if (taskPlan.status === 'approved' || taskPlan.status === 'failed') await this.history.setCurrentTaskPlanStatus('in_progress', turnSessionId);
+      const executionTrace = await this.history.getCurrentTaskExecutionTrace(turnSessionId);
+      messages.splice(1, 0, {
+        role: 'system',
+        content: buildTaskExecutionContext(taskPlan!, executionTrace),
+      });
+    }
 
     // chat 角色没装网络工具依赖时退回单次纯文本调用（精简装配场景）。
     // 保留 options.jsonMode=false，与既有配置口径一致。
@@ -587,15 +646,14 @@ export class ChatUseCase {
     // 其余分支沿用旧行为（chat 走 chat 超集，精简装配走基础 web kit）。
     let kit: ToolKit;
     if (usePlugin && devMode) {
-      kit = await this.buildDevToolKit(messages, hasLocalAttachments, onTrace);
+      kit = await this.buildDevToolKit(messages, hasLocalAttachments, onTrace, turnSessionId);
     } else if (remoteMode) {
-      kit = await this.buildRemoteToolKit(messages, hasLocalAttachments, onTrace);
+      kit = await this.buildRemoteToolKit(messages, hasLocalAttachments, onTrace, turnSessionId);
     } else if (usePlugin) {
       kit = this.pluginToolKit!;
-    } else if (this.skills || this.kvKit || this.captureDeps) {
-      // 精简装配只注入了 captureDeps（无技能 / kv）时也必须走 buildChatToolKit，
-      // 否则会落到 createWebToolKit 把 browser_capture* 工具与 system 说明整条丢掉。
-      kit = await this.buildChatToolKit(messages, hasLocalAttachments, devMode, onTrace);
+    } else if (this.skills || this.kvKit || this.captureDeps || this.webTools) {
+      // chat 工具统一由 buildChatToolKit 拼装：基础网络、任务计划、技能、kv 与采集工具。
+      kit = await this.buildChatToolKit(messages, hasLocalAttachments, devMode, onTrace, turnSessionId);
     } else {
       kit = createWebToolKit(this.webTools!);
     }
@@ -608,11 +666,27 @@ export class ChatUseCase {
       systemPromptType: typeof kit.systemPrompt,
     });
 
+    const guardedExecutors: Record<string, ToolExecutor> = {};
+    for (const [name, execute] of Object.entries(kit.executors)) {
+      guardedExecutors[name] = async (argsJson) => {
+        const getPlan = (this.history as ChatHistoryManager & { getCurrentTaskPlan?: (sessionId?: string) => Promise<import('./TaskPlan').TaskPlan | null> }).getCurrentTaskPlan;
+        const pending = typeof getPlan === 'function' ? await getPlan.call(this.history, turnSessionId) : null;
+        if (pending?.status === 'proposed' && name !== 'task_plan_save') {
+          return {
+            observation: '当前任务计划仍待用户确认。该工具调用已被宿主阻止；请先向用户展示方案并等待明确确认。',
+            ok: false,
+            detail: '待确认计划闸门阻止执行',
+          };
+        }
+        return execute(argsJson);
+      };
+    }
+
     return runToolLoop(
       {
         gateway: this.gateway,
         tools: kit.tools,
-        executors: kit.executors,
+        executors: guardedExecutors,
         // 只有插件工具集带动态 system；chat 沿用 messages[0] 的 CONVERSATION_SYSTEM_PROMPT
         ...(kit.systemPrompt ? { systemPrompt: kit.systemPrompt } : {}),
         ...(kit.maxTurns !== undefined ? { maxTurns: kit.maxTurns } : {}),
@@ -625,6 +699,14 @@ export class ChatUseCase {
         ...(onTrace ? { onTrace } : {}),
         ...(onText ? { onText } : {}),
         ...(onToolCallProgress ? { onToolCallProgress } : {}),
+        onToolResult: async (name, _argumentsJson, outcome) => {
+          const getPlan = (this.history as ChatHistoryManager & { getCurrentTaskPlan?: (sessionId?: string) => Promise<import('./TaskPlan').TaskPlan | null> }).getCurrentTaskPlan;
+          const plan = typeof getPlan === 'function' ? await getPlan.call(this.history, turnSessionId) : null;
+          if (!plan) return;
+          await this.history.appendTaskExecutionEvent({
+            planId: plan.id, toolName: name, success: outcome.ok, detail: outcome.detail,
+          }, turnSessionId);
+        },
         ...(onTextReset ? { onTextReset } : {}),
       },
     );
@@ -646,8 +728,15 @@ export class ChatUseCase {
     hasNewParts: boolean,
     devMode: boolean,
     onTrace?: (step: PluginTraceStep) => void,
+    sessionId?: string,
   ): Promise<ToolKit> {
     let base = createWebToolKit(this.webTools!);
+    const taskPlans = createTaskPlanToolKit(this.history, sessionId);
+    base = {
+      ...base,
+      tools: [...base.tools, ...taskPlans.tools.filter((tool) => !base.tools.some((item) => item.name === tool.name))],
+      executors: { ...base.executors, ...taskPlans.executors },
+    };
     // 通用浏览器内容采集：仅在非纯 Web（宿主 sniffer 可用）时由装配层注入。
     // 与 kv 同一套「去重 + 拼 system」口径；纯 Web 完全不挂，模型看不到任何 browser_capture*。
     const capture = this.captureDeps
@@ -849,8 +938,9 @@ export class ChatUseCase {
     messages: ModelMessage[],
     hasNewParts: boolean,
     onTrace?: (step: PluginTraceStep) => void,
+    sessionId?: string,
   ): Promise<ToolKit> {
-    const chat = await this.buildChatToolKit(messages, hasNewParts, false, onTrace);
+    const chat = await this.buildChatToolKit(messages, hasNewParts, false, onTrace, sessionId);
     if (!this.remoteToolKitProvider) return chat;
     try {
       const remote = await this.remoteToolKitProvider();
@@ -868,7 +958,7 @@ export class ChatUseCase {
       const systemPrompt = async (): Promise<string> => {
         const base = basePrompt === undefined ? '' : (typeof basePrompt === 'function' ? await basePrompt() : basePrompt);
         const extra = remotePrompt === undefined ? '' : (typeof remotePrompt === 'function' ? await remotePrompt() : remotePrompt);
-        return [base, extra].filter(Boolean).join('\n\n');
+        return ensureTaskPlanSystemPrompt([base, extra].filter(Boolean).join('\n\n'));
       };
       return { tools, executors, systemPrompt };
     } catch (error) {
@@ -895,9 +985,10 @@ export class ChatUseCase {
     messages: ModelMessage[],
     hasNewParts: boolean,
     onTrace?: (step: PluginTraceStep) => void,
+    sessionId?: string,
   ): Promise<ToolKit> {
     const plugin = this.pluginToolKit;
-    const chat = await this.buildChatToolKit(messages, hasNewParts, true, onTrace);
+    const chat = await this.buildChatToolKit(messages, hasNewParts, true, onTrace, sessionId);
     console.info('[wf-diag] buildDevToolKit() before merge', {
       pluginPresent: plugin !== undefined,
       pluginTools: plugin?.tools.map((t) => t.name) ?? [],
@@ -920,7 +1011,7 @@ export class ChatUseCase {
       value === undefined ? '' : (typeof value === 'function' ? await value() : value);
     const systemPrompt = async (): Promise<string> => {
       const sections = await Promise.all([pluginSystem, chatSystem].map(resolveSystem));
-      return sections.filter((section) => section.length > 0).join('\n\n');
+      return ensureTaskPlanSystemPrompt(sections.filter((section) => section.length > 0).join('\n\n'));
     };
     console.info('[wf-diag] buildDevToolKit() after merge', {
       finalTools: tools.map((t) => t.name),

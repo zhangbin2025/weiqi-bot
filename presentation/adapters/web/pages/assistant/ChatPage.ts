@@ -825,6 +825,9 @@ export class ChatPage {
       if (progress) { progress.style.display = 'none'; progress.textContent = ''; }
     }
     await this.renderLatestUserAttachments(historyStartIndex);
+    if (!titleSessionId || this.history.getCurrentSession()?.sessionId === titleSessionId) {
+      await this.renderTaskPlanActions();
+    }
     if (isFirstUserTurn && titleSessionId) {
       // 先立刻刷新一次：send() 已写入短兜底标题，短输入（无需精炼）也要能看到。
       void this.updateTitle();
@@ -1028,6 +1031,47 @@ export class ChatPage {
     await this.newSession(false);
   }
 
+  /** 待确认计划提供显式按钮；自然语言确认仍走同一条 ChatUseCase 闸门。 */
+  private async renderTaskPlanActions(): Promise<void> {
+    const container = document.getElementById('chatContainer');
+    if (!container) return;
+    container.querySelectorAll('.task-plan-actions').forEach((node) => node.remove());
+    const plan = await this.history.getCurrentTaskPlan();
+    if (!plan || plan.status !== 'proposed') return;
+    const messages = Array.from(container.querySelectorAll<HTMLElement>('.message.assistant'));
+    const lastMessage = messages[messages.length - 1];
+    const body = lastMessage?.querySelector<HTMLElement>('.message-body');
+    if (!body) return;
+
+    const actions = document.createElement('div');
+    actions.className = 'task-plan-actions';
+    const label = document.createElement('span');
+    label.className = 'task-plan-actions__label';
+    label.textContent = `任务计划「${plan.title}」等待确认`;
+    const confirm = document.createElement('button');
+    confirm.type = 'button';
+    confirm.className = 'task-plan-actions__confirm';
+    confirm.textContent = '确认执行';
+    confirm.addEventListener('click', () => {
+      const input = document.getElementById('userInput') as HTMLTextAreaElement | null;
+      if (!input) return;
+      input.value = '确认执行';
+      void this.handleSend();
+    });
+    const cancel = document.createElement('button');
+    cancel.type = 'button';
+    cancel.className = 'task-plan-actions__cancel';
+    cancel.textContent = '取消计划';
+    cancel.addEventListener('click', () => {
+      const input = document.getElementById('userInput') as HTMLTextAreaElement | null;
+      if (!input) return;
+      input.value = '取消计划';
+      void this.handleSend();
+    });
+    actions.append(label, confirm, cancel);
+    body.append(actions);
+  }
+
   private async renderSession(messages: ChatMessage[]): Promise<void> {
     this.renderer.clearMessages();
     // 恢复附件本体只用于 UI 预览；会话持久化仍然只保存轻量引用。
@@ -1055,6 +1099,7 @@ export class ChatPage {
       }
     }
     void this.updateTitle();
+    await this.renderTaskPlanActions();
     this.scrollToBottom();
   }
 
@@ -1433,6 +1478,13 @@ export class ChatPage {
     if (clearUI) {
       this.renderer.clearMessages();
       void this.updateTitle();
+      const resumable = await this.history.getLatestResumableTaskPlan().catch(() => null);
+      if (resumable) {
+        await this.renderer.renderMessage(
+          `检测到上一个会话有尚未完成的任务「${resumable.plan.title}」。如果要接着做，请发送「继续上次任务」；系统会带入任务计划和执行记录，不会复制旧聊天记录。`,
+          false, null, null, undefined, undefined, false,
+        );
+      }
     }
     // 新会话不该把上一个会话里没发的附件带过去
     this.pendingFiles = [];

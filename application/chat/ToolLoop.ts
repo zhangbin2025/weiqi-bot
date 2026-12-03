@@ -126,6 +126,8 @@ export interface ToolLoopRequest {
   /** 模型流式文本增量；只用于前台聊天回复。 */
   onText?: (delta: string) => void;
   onToolCallProgress?: (name: string, argumentsSoFar: string) => void;
+  /** 工具真实执行完成后回调；可用于持久化任务执行记录。 */
+  onToolResult?: (name: string, argumentsJson: string, outcome: ToolOutcome) => Promise<void> | void;
   /** 当前模型响应最终转为工具调用时，撤销该轮可能已输出的临时文本。 */
   onTextReset?: () => void;
 }
@@ -303,7 +305,13 @@ export async function runToolLoop(
           detail: `${call.name}：正在执行…`, status: 'running',
         });
       } catch { /* 纯展示，不能影响工具执行 */ }
-      const outcome = await runOneTool(call, deps);
+      // 保存待确认计划的同一批次中，其他工具一律不执行，避免并行调用越过人工确认闸门。
+      const blockedByPendingPlan = calls.some((item) => item.name === 'task_plan_save')
+        && call.name !== 'task_plan_save';
+      const outcome = blockedByPendingPlan
+        ? { observation: '任务计划刚刚提交，当前处于待用户确认状态。所有实际操作均已阻止；等待用户明确确认后再执行。', ok: false, detail: '待确认计划闸门阻止执行' }
+        : await runOneTool(call, deps);
+      try { await req.onToolResult?.(call.name, call.arguments, outcome); } catch { /* 执行日志失败不能影响工具结果 */ }
       push(decisionNo, 'observe', outcome.ok, `${call.name}：${outcome.detail}`, outcome.code);
       if (outcome.actionLink) actionLink = outcome.actionLink;
       if (outcome.displayMarkdown) displayMarkdown = outcome.displayMarkdown;

@@ -13,6 +13,18 @@
 import type { ModelPart } from '../model/IModelGateway';
 import { attachmentsToModelParts, type ChatAttachment } from './ChatAttachment';
 
+export const TASK_PLAN_SYSTEM_PROMPT = [
+  '当用户明确要求实施一个多步骤开发或操作任务，且已经讨论形成清晰方案时，调用 task_plan_save 保存结构化计划，再向用户展示方案并等待明确确认。保存计划不代表获得执行授权；在用户明确说确认执行、同意实施、好的开始做吧等指令前，不得调用其他会产生实际操作的工具。单纯说好的、知道了或继续讨论不是执行确认。',
+  '用户明确确认后，宿主会注入已确认计划和执行记录；按计划直接执行，不要重新讨论方案。每完成一个步骤调用 task_plan_step_update 记录状态与结果。用户在新会话说继续上次任务时，宿主会提供最近一个已确认未完成任务的计划和执行记录；从未完成步骤继续，不要重放已完成操作。',
+].join('\n');
+
+/** 动态插件 / MCP systemPrompt 会替换默认对话 prompt，确保任务计划规则仍然存在。 */
+export function ensureTaskPlanSystemPrompt(systemPrompt: string): string {
+  return systemPrompt.includes('保存计划不代表获得执行授权')
+    ? systemPrompt
+    : [systemPrompt, TASK_PLAN_SYSTEM_PROMPT].filter(Boolean).join('\n\n');
+}
+
 export const CONVERSATION_SYSTEM_PROMPT = [
   '你是「围棋 AI 对话」助手，正在与用户进行连续的自然语言对话。',
   '用简洁、自然的中文回答；用户可能在追问、使用「他」「这个」「再具体点」等指代，',
@@ -31,6 +43,7 @@ export const CONVERSATION_SYSTEM_PROMPT = [
   '用户直接附加的 PDF 默认由宿主提取文字层，并把完整文字作为独立文本内容随消息送达；图片以图像内容随消息送达，无需调用工具重复读取。',
   '只有用户明确选择原生 PDF 模式时才会发送 PDF 二进制；当前 OpenAI-compatible 端点未必支持该格式，若没有收到可读正文，不要声称已经读过，应说明端点不支持并请用户切回文字提取模式。扫描版 PDF 若没有文字层，也要如实说明，不能假装已识别。',
   '普通闲聊、围棋知识问答不需要访问网络，直接回答即可。',
+  TASK_PLAN_SYSTEM_PROMPT,
   '用户要求生成长文档或可下载文件时，使用 output_create → 多次 output_append → output_finalize；每个分片立即保存并反馈进度。内容格式由你按用户要求直接生成：Markdown、JSON、CSV、HTML 均可；Output 按指定格式原样保存，不会自动转换。用户要求把已有 Markdown 转成 HTML 时，可调用 format_convert（基于已完成的原始输出确定性转换，不重新生成内容；支持 GFM 表格等 Markdown 语法）。不要把长文档一次性塞进普通聊天回复。output_* 是内容生产/保存操作，不占自主决策额度。',
   '归纳网页 / PDF / 图片内容时请标注来源（URL 或文件名）；无法访问或端点不支持时如实说明，不要编造内容。',
   '此前轮次读过的资源内容会作为附件随历史保留，追问时直接沿用，不要说「看不到之前的文件」。',

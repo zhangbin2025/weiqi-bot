@@ -75,6 +75,32 @@ describe('runToolLoop 实时工具进度', () => {
   });
 });
 
+describe('runToolLoop task plan confirmation gate', () => {
+  it('同一批次提交计划时拒绝执行其他工具', async () => {
+    const savePlan = vi.fn(async () => ({ observation: '计划已保存，等待确认', ok: true, detail: '保存计划' }));
+    const destructive = vi.fn(async () => ({ observation: '文件已写入', ok: true, detail: '写入文件' }));
+    const gw = gatewayWith([
+      { text: '', truncated: false, toolCalls: [
+        { id: 'p1', name: 'task_plan_save', arguments: '{"title":"任务"}' },
+        { id: 'w1', name: 'file_write', arguments: '{"path":"a.ts"}' },
+      ] },
+      { text: '方案已提交，等待确认。', truncated: false },
+    ]);
+    const r = await runToolLoop({
+      gateway: gw, source: 'plugin', maxTurns: 2,
+      tools: [
+        { name: 'task_plan_save', description: '保存计划', parameters: { type: 'object' } },
+        { name: 'file_write', description: '写文件', parameters: { type: 'object' } },
+      ],
+      executors: { task_plan_save: savePlan, file_write: destructive },
+    }, { messages: baseMessages() });
+    expect(savePlan).toHaveBeenCalledTimes(1);
+    expect(destructive).not.toHaveBeenCalled();
+    expect(r.reply).toContain('等待确认');
+    expect(r.trace.some((step) => step.detail.includes('待确认计划闸门阻止执行'))).toBe(true);
+  });
+});
+
 describe('runToolLoop KV 分片单调用约束', () => {
   it('同一响应包含多个 output_append 时也整批拒绝', async () => {
     const append = vi.fn(async () => ({ observation: '已保存', ok: true, detail: '保存输出', preparatory: true }));
