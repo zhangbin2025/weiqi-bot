@@ -444,7 +444,7 @@ export async function runToolLoop(
           detail: `${call.name}：正在执行…`, status: 'running',
         });
       } catch { /* 纯展示，不能影响工具执行 */ }
-      // 保存待确认计划的同一批次中，其他工具一律不执行，避免并行调用越过人工确认闸门。
+      // 创建新任务的同一批次中，其他工具一律不执行；下一轮基于新任务继续。
       const blockedByPendingPlan = calls.some((item) => item.name === 'task_plan_save')
         && call.name !== 'task_plan_save';
       const signature = toolCallSignature(call.name, call.arguments);
@@ -457,7 +457,7 @@ export async function runToolLoop(
       let outcome: ToolOutcome;
       const duplicateBlocked = repeatedUnchanged;
       if (blockedByPendingPlan) {
-        outcome = { observation: '任务计划刚刚提交，当前处于待用户确认状态。所有实际操作均已阻止；等待用户明确确认后再执行。', ok: false, detail: '待确认计划闸门阻止执行' };
+        outcome = { observation: '新任务已创建。为避免同一批次越过任务边界，本批次其他工具调用已停止；请在下一轮继续执行新任务。', ok: false, detail: '新任务创建后批次停止' };
       } else if (duplicateBlocked) {
         // 用此前有效观察补齐 tool_call 协议；重复拦截本身是循环控制事件，不是工具执行错误。
         outcome = {

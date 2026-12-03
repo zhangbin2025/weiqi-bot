@@ -75,16 +75,16 @@ describe('runToolLoop 实时工具进度', () => {
   });
 });
 
-describe('runToolLoop task plan confirmation gate', () => {
+describe('runToolLoop task plan batch boundary', () => {
   it('同一批次提交计划时拒绝执行其他工具', async () => {
-    const savePlan = vi.fn(async () => ({ observation: '计划已保存，等待确认', ok: true, detail: '保存计划' }));
+    const savePlan = vi.fn(async () => ({ observation: '新任务已创建，可以开始执行', ok: true, detail: '保存计划' }));
     const destructive = vi.fn(async () => ({ observation: '文件已写入', ok: true, detail: '写入文件' }));
     const gw = gatewayWith([
       { text: '', truncated: false, toolCalls: [
         { id: 'p1', name: 'task_plan_save', arguments: '{"title":"任务"}' },
         { id: 'w1', name: 'file_write', arguments: '{"path":"a.ts"}' },
       ] },
-      { text: '方案已提交，等待确认。', truncated: false },
+      { text: '新任务已创建，下一轮继续执行。', truncated: false },
     ]);
     const r = await runToolLoop({
       gateway: gw, source: 'plugin', maxTurns: 2,
@@ -96,8 +96,8 @@ describe('runToolLoop task plan confirmation gate', () => {
     }, { messages: baseMessages() });
     expect(savePlan).toHaveBeenCalledTimes(1);
     expect(destructive).not.toHaveBeenCalled();
-    expect(r.reply).toContain('等待确认');
-    expect(r.trace.some((step) => step.detail.includes('待确认计划闸门阻止执行'))).toBe(true);
+    expect(r.reply).toContain('下一轮继续执行');
+    expect(r.trace.some((step) => step.detail.includes('新任务创建后批次停止'))).toBe(true);
   });
 });
 

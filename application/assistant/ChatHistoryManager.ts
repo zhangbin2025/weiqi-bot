@@ -9,7 +9,6 @@ import {
 } from '../chat/ChatAttachmentStore';
 import { clampTitle } from '../chat/SessionTitle';
 import type { TaskExecutionEvent, TaskPlan, TaskPlanDraft, TaskPlanStatus, TaskStepStatus } from '../chat/TaskPlan';
-import { isResumableTaskPlan } from '../chat/TaskPlan';
 /** 聊天消息 */
 export interface ChatMessage {
   /** 页面内稳定标识：用于删除按钮精确定位；老会话没有该字段时按原始字段回退。 */
@@ -64,14 +63,6 @@ export interface ChatSessionData {
    * 清缓存或从历史列表打开时可能弄错角色。
    */
   role?: string;
-  /** 结构化任务计划，与聊天消息分开持久化。 */
-  taskPlan?: TaskPlan;
-  /** 最近若干个计划版本，供审计和回看。 */
-  taskPlanHistory?: TaskPlan[];
-  /** 任务真实工具执行记录，与聊天消息分开持久化。 */
-  taskExecutionTrace?: TaskExecutionEvent[];
-  /** 本会话从哪个旧会话接续任务。 */
-  continuedFromSessionId?: string;
 }
 /** 会话项 */
 export interface ChatSession {
@@ -217,161 +208,87 @@ export class ChatHistoryManager {
     return fullMessage;
   }
 
-  /** 读取当前会话的任务计划（独立于聊天消息）。 */
-  async getCurrentTaskPlan(sessionId = this.currentSessionId): Promise<TaskPlan | null> {
-    if (!sessionId) return null;
-    return (await this.readSessionData(sessionId)).taskPlan ?? null;
+  /** 当前任务是全局单例，与会话及聊天记录解耦。 */
+  async getCurrentTaskPlan(_sessionId?: string): Promise<TaskPlan | null> {
+    const favorite = await this.favoriteService.getFavorite('chat-active-task', 'current');
+    const data = favorite?.data as { taskPlan?: TaskPlan } | undefined;
+    return data?.taskPlan ?? null;
   }
 
-  /** 保存模型提出的计划。重复保存形成新版本，并重新进入待确认状态。 */
-  async saveTaskPlan(draft: TaskPlanDraft, sessionId = this.currentSessionId): Promise<TaskPlan> {
-    if (!sessionId) {
-      await this.createSession();
-      sessionId = this.currentSessionId;
-    }
-    if (!sessionId) throw new Error('保存任务计划时没有活动会话');
-    const current = await this.readSessionData(sessionId);
-    const now = Date.now();
-    const previous = current.taskPlan;
+  /** 新任务替换唯一的当前任务；旧会话聊天记录保持不变。 */
+  async saveTaskPlan(draft: TaskPlanDraft, _sessionId?: string): Promise<TaskPlan> {
     if (!draft.title.trim() || !draft.objective.trim() || draft.steps.length === 0 || draft.steps.length > 50
       || draft.steps.some((step) => !step.description.trim())) {
       throw new Error('任务计划必须包含标题、目标和至少一个非空步骤');
     }
     const stepIds = draft.steps.map((step, index) => step.id?.trim() || `step-${index + 1}`);
     if (new Set(stepIds).size !== stepIds.length) throw new Error('任务计划步骤 ID 不能重复');
+    const now = Date.now();
     const plan: TaskPlan = {
-      id: previous?.id ?? `task:${now}:${Math.random().toString(36).slice(2, 8)}`,
-      version: (previous?.version ?? 0) + 1,
+      id: `task:${now}:${Math.random().toString(36).slice(2, 8)}`,
+      version: 1,
       title: draft.title.trim().slice(0, 120),
       objective: draft.objective.trim().slice(0, 2000),
       analysis: draft.analysis?.trim().slice(0, 4000) ?? '',
       steps: draft.steps.map((step, index) => ({
-        id: stepIds[index]!,
-        description: step.description.trim().slice(0, 1000),
+        id: stepIds[index]!, description: step.description.trim().slice(0, 1000),
         ...(step.files?.length ? { files: step.files.slice(0, 50).map((file) => file.slice(0, 300)) } : {}),
         status: 'pending' as const,
       })),
       verification: (draft.verification ?? []).slice(0, 30).map((item) => item.slice(0, 500)),
-      status: 'proposed',
-      createdAt: previous?.createdAt ?? now,
-      updatedAt: now,
-      ...(previous?.sourceSessionId ? { sourceSessionId: previous.sourceSessionId } : {}),
+      status: 'running', createdAt: now, updatedAt: now,
     };
-    await this.writeSessionData(sessionId, {
-      ...current, taskPlan: plan, taskExecutionTrace: [],
-      ...(previous || current.taskPlanHistory ? { taskPlanHistory: [...(current.taskPlanHistory ?? []), ...(previous ? [previous] : [])].slice(-10) } : {}),
+    await this.favoriteService.addFavorite('chat-active-task', 'current', {
+      taskPlan: plan, taskExecutionTrace: [],
     });
     return plan;
   }
 
-  async setCurrentTaskPlanStatus(status: TaskPlanStatus, sessionId = this.currentSessionId): Promise<TaskPlan | null> {
-    if (!sessionId) return null;
-    const current = await this.readSessionData(sessionId);
-    if (!current.taskPlan) return null;
-    const plan = { ...current.taskPlan, status, updatedAt: Date.now() };
-    await this.writeSessionData(sessionId, { ...current, taskPlan: plan });
+  async setCurrentTaskPlanStatus(status: TaskPlanStatus, _sessionId?: string): Promise<TaskPlan | null> {
+    const favorite = await this.favoriteService.getFavorite('chat-active-task', 'current');
+    const data = favorite?.data as { taskPlan?: TaskPlan; taskExecutionTrace?: TaskExecutionEvent[] } | undefined;
+    if (!data?.taskPlan) return null;
+    const plan = { ...data.taskPlan, status, updatedAt: Date.now() };
+    await this.favoriteService.addFavorite('chat-active-task', 'current', { ...data, taskPlan: plan });
     return plan;
   }
 
-  async updateCurrentTaskPlanStep(stepId: string, status: TaskStepStatus, result?: string, sessionId = this.currentSessionId): Promise<TaskPlan | null> {
-    if (!sessionId) return null;
-    const current = await this.readSessionData(sessionId);
-    if (!current.taskPlan) return null;
-    // 模型有时会按自然序号（"1"、"2"）引用步骤，而计划内部使用 step-1、step-2。
-    // 优先匹配真实 ID；仅当没有 ID 命中时，才兼容有效的 1-based 序号。
-    const matchedStep = current.taskPlan.steps.find((step) => step.id === stepId);
+  async updateCurrentTaskPlanStep(stepId: string, status: TaskStepStatus, result?: string, _sessionId?: string): Promise<TaskPlan | null> {
+    const favorite = await this.favoriteService.getFavorite('chat-active-task', 'current');
+    const data = favorite?.data as { taskPlan?: TaskPlan; taskExecutionTrace?: TaskExecutionEvent[] } | undefined;
+    const current = data?.taskPlan;
+    if (!current || current.status !== 'running') return null;
+    const matchedStep = current.steps.find((step) => step.id === stepId);
     const ordinal = !matchedStep && /^[1-9]\d*$/.test(stepId) ? Number(stepId) - 1 : -1;
-    const targetStepId = matchedStep?.id ?? (ordinal >= 0 && ordinal < current.taskPlan.steps.length
-      ? current.taskPlan.steps[ordinal]!.id
-      : null);
+    const targetStepId = matchedStep?.id ?? (ordinal >= 0 && ordinal < current.steps.length ? current.steps[ordinal]!.id : null);
     if (!targetStepId) {
-      const available = current.taskPlan.steps.map((step, index) => `${index + 1}=\`${step.id}\``).join('、');
+      const available = current.steps.map((step, index) => `${index + 1}=\`${step.id}\``).join('、');
       throw new Error(`计划中不存在步骤 ${stepId}。请使用有效步骤序号或 stepId：${available}`);
     }
-    const steps = current.taskPlan.steps.map((step) => step.id === targetStepId
-      ? { ...step, status, ...(result !== undefined ? { result: result.slice(0, 2000) } : {}) }
-      : step);
+    const steps = current.steps.map((step) => step.id === targetStepId
+      ? { ...step, status, ...(result !== undefined ? { result: result.slice(0, 2000) } : {}) } : step);
     const allCompleted = steps.length > 0 && steps.every((step) => step.status === 'completed');
     const hasFailure = steps.some((step) => step.status === 'failed');
-    const plan: TaskPlan = {
-      ...current.taskPlan,
-      steps,
-      status: allCompleted ? 'completed' : hasFailure ? 'failed' : 'in_progress',
-      updatedAt: Date.now(),
-    };
-    await this.writeSessionData(sessionId, { ...current, taskPlan: plan });
+    const plan: TaskPlan = { ...current, steps, status: allCompleted ? 'completed' : hasFailure ? 'failed' : 'running', updatedAt: Date.now() };
+    await this.favoriteService.addFavorite('chat-active-task', 'current', { ...data, taskPlan: plan });
     return plan;
   }
 
-  async appendTaskExecutionEvent(event: Omit<TaskExecutionEvent, 'id' | 'timestamp'>, sessionId = this.currentSessionId): Promise<void> {
-    if (!sessionId) return;
-    const current = await this.readSessionData(sessionId);
-    if (!current.taskPlan || current.taskPlan.id !== event.planId) return;
-    const trace = [...(current.taskExecutionTrace ?? []), {
+  async appendTaskExecutionEvent(event: Omit<TaskExecutionEvent, 'id' | 'timestamp'>, _sessionId?: string): Promise<void> {
+    const favorite = await this.favoriteService.getFavorite('chat-active-task', 'current');
+    const data = favorite?.data as { taskPlan?: TaskPlan; taskExecutionTrace?: TaskExecutionEvent[] } | undefined;
+    if (!data?.taskPlan || data.taskPlan.id !== event.planId || data.taskPlan.status !== 'running') return;
+    const trace = [...(data.taskExecutionTrace ?? []), {
       ...event, id: `exec:${Date.now()}:${Math.random().toString(36).slice(2, 7)}`, timestamp: Date.now(),
       detail: event.detail.slice(0, 1000),
     }].slice(-200);
-    await this.writeSessionData(sessionId, { ...current, taskExecutionTrace: trace });
+    await this.favoriteService.addFavorite('chat-active-task', 'current', { ...data, taskExecutionTrace: trace });
   }
 
-  /** 查询当前角色最近一个可接续任务，用于新会话提示，不修改任何数据。 */
-  async getLatestResumableTaskPlan(): Promise<{ plan: TaskPlan; sessionId: string } | null> {
-    if (!this.currentSessionId) return null;
-    const currentData = await this.readCurrentSessionData();
-    const sessions = await this.getAllSessions();
-    const candidate = sessions
-      .filter((session) => session.sessionId !== this.currentSessionId
-        && session.data.role === currentData.role
-        && isResumableTaskPlan(session.data.taskPlan))
-      .sort((a, b) => (b.data.taskPlan?.updatedAt ?? 0) - (a.data.taskPlan?.updatedAt ?? 0))[0];
-    return candidate?.data.taskPlan ? { plan: candidate.data.taskPlan, sessionId: candidate.sessionId } : null;
-  }
-
-  /** 在新会话中接续最近一个已批准/执行中的任务；不复制旧聊天记录。 */
-  async continueLatestTaskFromPreviousSession(sessionId = this.currentSessionId): Promise<TaskPlan | null> {
-    if (!sessionId) {
-      await this.createSession();
-      sessionId = this.currentSessionId;
-    }
-    if (!sessionId) return null;
-    const sessions = await this.getAllSessions();
-    const currentData = await this.readSessionData(sessionId);
-    const candidate = sessions
-      .filter((session) => session.sessionId !== sessionId
-        && session.data.role === currentData.role
-        && isResumableTaskPlan(session.data.taskPlan))
-      .sort((a, b) => (b.data.taskPlan?.updatedAt ?? 0) - (a.data.taskPlan?.updatedAt ?? 0))[0];
-    if (!candidate?.data.taskPlan) return null;
-    const current = currentData;
-    const plan: TaskPlan = {
-      ...candidate.data.taskPlan,
-      status: candidate.data.taskPlan.status,
-      updatedAt: Date.now(),
-      sourceSessionId: candidate.data.taskPlan.sourceSessionId ?? candidate.sessionId,
-      continuedFromSessionId: candidate.sessionId,
-    };
-    await this.writeSessionData(sessionId, {
-      ...current,
-      taskPlan: plan,
-      taskExecutionTrace: candidate.data.taskExecutionTrace ?? [],
-      taskPlanHistory: candidate.data.taskPlanHistory ?? [],
-      continuedFromSessionId: candidate.sessionId,
-    });
-    const sourceFavorite = await this.favoriteService.getFavorite(this.category, candidate.sessionId);
-    const sourceData = sourceFavorite?.data as unknown as ChatSessionData | undefined;
-    if (sourceData?.taskPlan) {
-      await this.favoriteService.addFavorite(this.category, candidate.sessionId, {
-        ...sourceData,
-        taskPlan: { ...sourceData.taskPlan, status: 'continued', updatedAt: Date.now() },
-      } as unknown as Record<string, unknown>);
-    }
-    return plan;
-  }
-
-  async getCurrentTaskExecutionTrace(sessionId = this.currentSessionId): Promise<TaskExecutionEvent[]> {
-    if (!sessionId) return [];
-    const current = await this.readSessionData(sessionId);
-    return current.taskExecutionTrace ?? [];
+  async getCurrentTaskExecutionTrace(_sessionId?: string): Promise<TaskExecutionEvent[]> {
+    const favorite = await this.favoriteService.getFavorite('chat-active-task', 'current');
+    const data = favorite?.data as { taskExecutionTrace?: TaskExecutionEvent[] } | undefined;
+    return data?.taskExecutionTrace ?? [];
   }
 
   private async readCurrentSessionData(): Promise<ChatSessionData> {
@@ -669,10 +586,6 @@ export class ChatHistoryManager {
         updatedAt: Date.now(),
         // 角色是会话固有属性，重建 data 时必须保留，否则发一条消息就丢了
         ...(existingData?.role ? { role: existingData.role } : {}),
-        ...(existingData?.taskPlan ? { taskPlan: existingData.taskPlan } : {}),
-        ...(existingData?.taskPlanHistory ? { taskPlanHistory: existingData.taskPlanHistory } : {}),
-        ...(existingData?.taskExecutionTrace ? { taskExecutionTrace: existingData.taskExecutionTrace } : {}),
-        ...(existingData?.continuedFromSessionId ? { continuedFromSessionId: existingData.continuedFromSessionId } : {}),
       }
     );
   }
@@ -710,10 +623,6 @@ export class ChatHistoryManager {
         // 标题精炼是展示层旁路操作，不应把会话顶到历史列表最前面
         updatedAt: existingData?.updatedAt ?? Date.now(),
         ...(existingData?.role ? { role: existingData.role } : {}),
-        ...(existingData?.taskPlan ? { taskPlan: existingData.taskPlan } : {}),
-        ...(existingData?.taskPlanHistory ? { taskPlanHistory: existingData.taskPlanHistory } : {}),
-        ...(existingData?.taskExecutionTrace ? { taskExecutionTrace: existingData.taskExecutionTrace } : {}),
-        ...(existingData?.continuedFromSessionId ? { continuedFromSessionId: existingData.continuedFromSessionId } : {}),
       },
     );
   }
@@ -735,10 +644,6 @@ export class ChatHistoryManager {
         createdAt: existingData?.createdAt || Date.now(),
         updatedAt: Date.now(),
         role,
-        ...(existingData?.taskPlan ? { taskPlan: existingData.taskPlan } : {}),
-        ...(existingData?.taskPlanHistory ? { taskPlanHistory: existingData.taskPlanHistory } : {}),
-        ...(existingData?.taskExecutionTrace ? { taskExecutionTrace: existingData.taskExecutionTrace } : {}),
-        ...(existingData?.continuedFromSessionId ? { continuedFromSessionId: existingData.continuedFromSessionId } : {}),
       },
     );
   }
@@ -773,10 +678,6 @@ export class ChatHistoryManager {
         updatedAt: Date.now(),
         // 清空消息不改角色：会话的角色归属是固定的
         ...(existingData?.role ? { role: existingData.role } : {}),
-        ...(existingData?.taskPlan ? { taskPlan: { ...existingData.taskPlan, status: 'cancelled', updatedAt: Date.now() } } : {}),
-        ...(existingData?.taskPlanHistory ? { taskPlanHistory: existingData.taskPlanHistory } : {}),
-        ...(existingData?.taskExecutionTrace ? { taskExecutionTrace: existingData.taskExecutionTrace } : {}),
-        ...(existingData?.continuedFromSessionId ? { continuedFromSessionId: existingData.continuedFromSessionId } : {}),
       },
     );
     await this.collectUnreferencedAttachments(removedAttachments);

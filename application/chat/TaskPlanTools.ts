@@ -4,7 +4,7 @@ import type { ToolKit, ToolOutcome } from './ToolLoop';
 
 const TASK_PLAN_SAVE_TOOL: ModelToolDefinition = {
   name: 'task_plan_save',
-  description: '保存或更新多步骤任务计划。仅当已经与用户讨论出清晰方案时调用；保存后计划处于待用户确认状态，绝不能因此直接执行计划。',
+  description: '开始一件新的工作。系统只有一个全局当前任务；保存新任务会立即替换旧任务并停止旧任务。当前任务的补充或继续不要重复调用。新任务保存后立即可以执行，无需用户确认。',
   parameters: {
     type: 'object', additionalProperties: false,
     properties: {
@@ -31,7 +31,7 @@ const TASK_PLAN_SAVE_TOOL: ModelToolDefinition = {
 
 const TASK_PLAN_STEP_UPDATE_TOOL: ModelToolDefinition = {
   name: 'task_plan_step_update',
-  description: '更新已确认任务计划中某一步的真实执行状态。完成或失败一个步骤后调用；全部步骤完成后计划自动标记为完成。',
+  description: '更新当前任务中某一步的真实执行状态。完成或失败一个步骤后调用；全部步骤完成后任务自动标记为完成。',
   parameters: {
     type: 'object', additionalProperties: false,
     properties: {
@@ -76,9 +76,9 @@ export function createTaskPlanToolKit(history: ChatHistoryManager, sessionId?: s
         ...(Array.isArray(args['verification']) ? { verification: args['verification'].filter((v): v is string => typeof v === 'string') } : {}),
       }, sessionId);
       return {
-        observation: `任务计划已保存：${plan.title}（版本 ${plan.version}），共 ${plan.steps.length} 步。步骤 ID 如下（后续更新必须使用这些 ID）：\n${plan.steps.map((step, index) => `${index + 1}. stepId=\`${step.id}\`：${step.description}`).join('\n')}\n当前状态为 proposed（待用户确认），尚未执行任何步骤。请向用户展示完整方案并等待明确确认。`,
+        observation: `新任务已成为唯一当前任务：${plan.title}（${plan.id}），共 ${plan.steps.length} 步。此前任务已停止，不得继续执行。步骤 ID：\n${plan.steps.map((step, index) => `${index + 1}. stepId=\`${step.id}\`：${step.description}`).join('\n')}\n任务状态为 running，可以立即开始执行，无需用户确认。`,
         ok: true,
-        detail: `保存任务计划 ${plan.title}，等待用户确认`,
+        detail: `创建并切换当前任务 ${plan.title}`,
       };
     },
     task_plan_step_update: async (argsJson): Promise<ToolOutcome> => {
@@ -92,7 +92,7 @@ export function createTaskPlanToolKit(history: ChatHistoryManager, sessionId?: s
         typeof args['result'] === 'string' ? args['result'] : undefined,
         sessionId,
       );
-      if (!plan) throw new Error('当前会话没有任务计划');
+      if (!plan) throw new Error('当前没有可更新的运行中任务');
       return {
         observation: `步骤 ${args['stepId']} 已更新为 ${args['status']}。当前计划状态：${plan.status}。`,
         ok: true,

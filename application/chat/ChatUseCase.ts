@@ -45,7 +45,8 @@ import { createWebToolKit } from './WebToolLoop';
 import type { WebFetchToolDeps } from './WebFetchTool';
 import { safeReply } from './safeReply';
 import { createTaskPlanToolKit } from './TaskPlanTools';
-import { buildTaskExecutionContext, isContinueTaskRequest, isExplicitTaskCancellation, isExplicitTaskConfirmation, isResumableTaskPlan, requiresTaskPlanApproval } from './TaskPlan';
+import { buildTaskExecutionContext, isResumableTaskPlan } from './TaskPlan';
+import type { TaskPlan, TaskExecutionEvent } from './TaskPlan';
 import { ensureTaskPlanSystemPrompt } from './ConversationPrompt';
 import type { SkillPrimitive, SkillRecipe } from '../skill/SkillTypes';
 import type { SkillDevKit } from '../skill/dev/SkillDevTools';
@@ -352,36 +353,6 @@ export class ChatUseCase {
     const turnMessages = typeof getTurnMessages === 'function'
       ? await getTurnMessages.call(this.history, turnSessionId)
       : this.history.getMessages();
-    // 明确的「继续上次任务」才恢复未完成计划；新消息不会自动继承旧任务授权。
-    const isFirstMessageInSession = turnMessages.filter((message) => message.role === 'user').length === 1;
-    let taskPlanExecutionAuthorized = false;
-    if (isContinueTaskRequest(userText)) {
-      const currentPlan = await this.history.getCurrentTaskPlan(turnSessionId);
-      if (isResumableTaskPlan(currentPlan)) {
-        taskPlanExecutionAuthorized = true;
-        await this.renderHint(`已恢复当前会话任务「${currentPlan.title}」，将从未完成步骤继续。`);
-      } else if (isFirstMessageInSession) {
-        const continued = await this.history.continueLatestTaskFromPreviousSession(turnSessionId);
-        taskPlanExecutionAuthorized = Boolean(continued && isResumableTaskPlan(continued));
-        if (continued) await this.renderHint(`已从上一个会话接续任务「${continued.title}」，将从未完成步骤继续。`);
-        else await this.renderHint('没有找到可接续的已确认任务。未完成的方案需要先在原会话中确认。');
-      } else {
-        await this.renderHint('当前会话没有可接续的已确认任务。');
-      }
-    } else if (isExplicitTaskCancellation(userText)) {
-      const activePlan = await this.history.getCurrentTaskPlan(turnSessionId);
-      if (activePlan && ['proposed', 'approved', 'in_progress', 'failed'].includes(activePlan.status)) {
-        await this.history.setCurrentTaskPlanStatus('cancelled', turnSessionId);
-        await this.renderHint(`已取消任务计划「${activePlan.title}」，不会继续执行。`);
-      }
-    } else if (isExplicitTaskConfirmation(userText)) {
-      const pendingPlan = await this.history.getCurrentTaskPlan(turnSessionId);
-      if (pendingPlan?.status === 'proposed') {
-        await this.history.setCurrentTaskPlanStatus('approved', turnSessionId);
-        taskPlanExecutionAuthorized = true;
-        await this.renderHint(`已确认执行任务计划「${pendingPlan.title}」。现在开始执行。`);
-      }
-    }
     // 首条消息先落一个即时可用的短兜底标题（0 网络请求、不打断对话）。
     // 模型精炼由页面拿到 gateway 后旁路执行，覆盖这里的值。
     if (turnMessages.filter((m) => m.role === 'user').length === 1) {
@@ -498,9 +469,8 @@ export class ChatUseCase {
       // 端点报告超限时不做缩窗重试，直接提示用户新建会话。
       const result = await this.runTurn(
         usePlugin, devMode, remoteMode, local.attachments.length > 0,
-        onTrace, onText, onTextReset, onToolCallProgress, turnSessionId, taskPlanExecutionAuthorized,
+        onTrace, onText, onTextReset, onToolCallProgress, turnSessionId,
       );
-
       // 工具这一轮读到的资源落进用户消息，下一轮追问能重放。
       // 用 duck typing 兼容旧实现 / 测试替身：没有该方法就跳过，不抛错。
       if (result.attachments.length) {
@@ -614,7 +584,6 @@ export class ChatUseCase {
     onTextReset?: () => void,
     onToolCallProgress?: (name: string, argumentsSoFar: string) => void,
     turnSessionId?: string,
-    taskPlanExecutionAuthorized = false,
   ): Promise<ToolLoopResult> {
     const getSessionMessages = (this.history as ChatHistoryManager & {
       getSessionMessages?: (sessionId?: string) => Promise<ReturnType<ChatHistoryManager['getMessages']>>;
@@ -631,20 +600,19 @@ export class ChatUseCase {
     const messages: ModelMessage[] = buildConversationMessages(
       history as Parameters<typeof buildConversationMessages>[0],
     );
-    const getTaskPlan = (this.history as ChatHistoryManager & { getCurrentTaskPlan?: (sessionId?: string) => Promise<import('./TaskPlan').TaskPlan | null> }).getCurrentTaskPlan;
-    const taskPlan = typeof getTaskPlan === 'function' ? await getTaskPlan.call(this.history, turnSessionId) : null;
-    if (taskPlanExecutionAuthorized && isResumableTaskPlan(taskPlan)) {
-      if (taskPlan.status === 'approved' || taskPlan.status === 'failed') await this.history.setCurrentTaskPlanStatus('in_progress', turnSessionId);
-      const executionTrace = await this.history.getCurrentTaskExecutionTrace(turnSessionId);
-      messages.splice(1, 0, {
-        role: 'system',
-        content: buildTaskExecutionContext(taskPlan!, executionTrace),
-      });
-    } else if (taskPlan && !['completed', 'cancelled', 'continued'].includes(taskPlan.status)) {
-      messages.splice(1, 0, {
-        role: 'system',
-        content: '【任务隔离】当前用户消息是新的任务请求，不是旧任务的恢复指令。不要执行、延续或推测执行历史中的旧任务计划；只有用户明确说继续上次任务时才恢复它。只处理当前用户消息要求的内容。',
-      });
+    const readCurrentTaskPlan = async (): Promise<TaskPlan | null> => {
+      const reader = (this.history as ChatHistoryManager & { getCurrentTaskPlan?: () => Promise<TaskPlan | null> }).getCurrentTaskPlan;
+      return typeof reader === 'function' ? reader.call(this.history) : null;
+    };
+    let taskPlan = await readCurrentTaskPlan();
+    if (taskPlan?.status === 'failed') {
+      const setStatus = (this.history as ChatHistoryManager & { setCurrentTaskPlanStatus?: (status: TaskPlan['status']) => Promise<TaskPlan | null> }).setCurrentTaskPlanStatus;
+      if (typeof setStatus === 'function') taskPlan = await setStatus.call(this.history, 'running') ?? taskPlan;
+    }
+    if (taskPlan && isResumableTaskPlan(taskPlan)) {
+      const readTrace = (this.history as ChatHistoryManager & { getCurrentTaskExecutionTrace?: () => Promise<TaskExecutionEvent[]> }).getCurrentTaskExecutionTrace;
+      const executionTrace = typeof readTrace === 'function' ? await readTrace.call(this.history) : [];
+      messages.splice(1, 0, { role: 'system', content: buildTaskExecutionContext(taskPlan, executionTrace) });
     }
 
     // chat 角色没装网络工具依赖时退回单次纯文本调用（精简装配场景）。
@@ -693,33 +661,38 @@ export class ChatUseCase {
     });
 
     const guardedExecutors: Record<string, ToolExecutor> = {};
-    let taskPlanSavedThisTurn = false;
+    // 本轮绑定任务身份。新任务创建后更新为新身份；旧轮次的迟到工具调用会被拒绝。
+    let turnTaskId: string | null = taskPlan && isResumableTaskPlan(taskPlan) ? taskPlan.id : null;
+    let taskCreatedThisTurn = false;
     for (const [name, execute] of Object.entries(kit.executors)) {
       guardedExecutors[name] = async (argsJson) => {
-        const getPlan = (this.history as ChatHistoryManager & { getCurrentTaskPlan?: (sessionId?: string) => Promise<import('./TaskPlan').TaskPlan | null> }).getCurrentTaskPlan;
-        const pending = typeof getPlan === 'function' ? await getPlan.call(this.history, turnSessionId) : null;
-        if (taskPlanSavedThisTurn && pending?.status === 'proposed' && name !== 'task_plan_save') {
-          return {
-            observation: '当前任务计划仍待用户确认。该工具调用已被宿主阻止；请先向用户展示方案并等待明确确认。',
-            ok: false,
-            detail: '待确认计划闸门阻止执行',
-          };
+        const current = await readCurrentTaskPlan();
+        if (turnTaskId && current?.id !== turnTaskId) {
+          return { observation: '当前任务已被新任务替换，本次旧任务工具调用已停止。', ok: false, detail: '任务已被替换' };
         }
-        if (requiresTaskPlanApproval(name, argsJson)
-          && (!taskPlanExecutionAuthorized || !isResumableTaskPlan(pending))) {
-          return {
-            observation: '宿主安全闸门已阻止这项有副作用的操作：当前用户消息没有对应的已确认任务计划。请先保存包含该操作的任务计划，向用户说明影响并等待明确确认；不能沿用会话中旧计划的授权。',
-            ok: false,
-            detail: '副作用操作缺少本轮任务计划授权',
-          };
+        if (!turnTaskId && current && isResumableTaskPlan(current) && name !== 'task_plan_save') {
+          return { observation: '本轮执行期间已有新任务启动，旧请求的后续工具调用已停止。', ok: false, detail: '执行期间出现新任务' };
+        }
+        if (turnTaskId && current?.id === turnTaskId && current.status !== 'running' && name !== 'task_plan_save') {
+          return { observation: `当前任务状态为 ${current.status}，本轮执行已停止。`, ok: false, detail: '当前任务不再运行' };
+        }
+        if (name === 'task_plan_save' && taskCreatedThisTurn) {
+          return { observation: '本轮已经创建了新任务，不要重复创建；请继续执行当前任务或汇报结果。', ok: false, detail: '本轮重复创建任务已拦截' };
+        }
+        if (name === 'task_plan_step_update' && (!turnTaskId || current?.id !== turnTaskId || current.status !== 'running')) {
+          return { observation: '当前没有与本轮匹配的运行中任务，步骤更新已拒绝。', ok: false, detail: '没有匹配的当前任务' };
         }
         const outcome = await execute(argsJson);
-        if (name === 'task_plan_save' && outcome.ok) taskPlanSavedThisTurn = true;
+        if (name === 'task_plan_save' && outcome.ok) {
+          const created = await readCurrentTaskPlan();
+          turnTaskId = created?.id ?? null;
+          taskCreatedThisTurn = true;
+        }
         return outcome;
       };
     }
 
-    return runToolLoop(
+    const result = await runToolLoop(
       {
         gateway: this.gateway,
         tools: kit.tools,
@@ -737,16 +710,26 @@ export class ChatUseCase {
         ...(onText ? { onText } : {}),
         ...(onToolCallProgress ? { onToolCallProgress } : {}),
         onToolResult: async (name, _argumentsJson, outcome) => {
-          const getPlan = (this.history as ChatHistoryManager & { getCurrentTaskPlan?: (sessionId?: string) => Promise<import('./TaskPlan').TaskPlan | null> }).getCurrentTaskPlan;
-          const plan = typeof getPlan === 'function' ? await getPlan.call(this.history, turnSessionId) : null;
-          if (!plan) return;
-          await this.history.appendTaskExecutionEvent({
-            planId: plan.id, toolName: name, success: outcome.ok, detail: outcome.detail,
-          }, turnSessionId);
+          if (!turnTaskId) return;
+          const appendEvent = (this.history as ChatHistoryManager & {
+            appendTaskExecutionEvent?: (event: { planId: string; toolName: string; success: boolean; detail: string }) => Promise<void>;
+          }).appendTaskExecutionEvent;
+          if (typeof appendEvent === 'function') {
+            await appendEvent.call(this.history, { planId: turnTaskId, toolName: name, success: outcome.ok, detail: outcome.detail });
+          }
         },
         ...(onTextReset ? { onTextReset } : {}),
       },
     );
+    const latestTask = await readCurrentTaskPlan();
+    const taskWasReplaced = turnTaskId
+      ? latestTask?.id !== turnTaskId
+      : Boolean(latestTask && isResumableTaskPlan(latestTask));
+    if (taskWasReplaced) {
+      const { actionLink: _actionLink, displayMarkdown: _displayMarkdown, ...safeResult } = result;
+      return { ...safeResult, reply: '当前任务已被新任务替换，本轮执行已停止。' };
+    }
+    return result;
   }
 
   /**

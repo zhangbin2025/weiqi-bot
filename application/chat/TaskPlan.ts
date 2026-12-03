@@ -1,9 +1,5 @@
-/**
- * 可跨会话恢复的任务计划与执行记录。
- * 聊天记录保存讨论过程；TaskPlan 保存用户确认的目标和步骤；ExecutionEvent
- * 记录真实工具执行结果。三者独立，继续任务时不需要复制整段聊天历史。
- */
-export type TaskPlanStatus = 'proposed' | 'approved' | 'in_progress' | 'completed' | 'failed' | 'cancelled' | 'continued';
+/** 全局唯一当前任务及其执行记录；与聊天会话解耦。 */
+export type TaskPlanStatus = 'running' | 'completed' | 'failed';
 export type TaskStepStatus = 'pending' | 'in_progress' | 'completed' | 'failed';
 
 export interface TaskPlanStep {
@@ -25,8 +21,6 @@ export interface TaskPlan {
   status: TaskPlanStatus;
   createdAt: number;
   updatedAt: number;
-  sourceSessionId?: string;
-  continuedFromSessionId?: string;
 }
 
 export interface TaskExecutionEvent {
@@ -47,50 +41,7 @@ export interface TaskPlanDraft {
 }
 
 export function isResumableTaskPlan(plan: TaskPlan | null | undefined): plan is TaskPlan {
-  return Boolean(plan && (plan.status === 'approved' || plan.status === 'in_progress' || plan.status === 'failed'));
-}
-
-/**
- * 宿主侧的副作用操作分类。模型是否主动创建任务计划不构成安全边界；
- * 对明确的远程写入/进程控制工具，以及远程 shell 中的高影响命令，必须有本轮任务计划授权。
- */
-export function requiresTaskPlanApproval(toolName: string, argsJson: string): boolean {
-  const name = toolName.toLowerCase();
-  if (/(?:^|_)(?:file_(?:write|edit|delete|move)|plugin_(?:write|apply|rollback|delete)|skill_rename|commit|write_file|edit_block|delete_file|move_file|kill_process|force_terminate|write_pdf|create_directory|restart_service|deploy|install_package|uninstall_package)(?:_|$)/.test(name)) {
-    return true;
-  }
-  if (!/(?:^|_)command_start$/.test(name)) return false;
-
-  let args: Record<string, unknown>;
-  try {
-    const parsed: unknown = JSON.parse(argsJson);
-    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return false;
-    args = parsed as Record<string, unknown>;
-  } catch {
-    return false;
-  }
-  const command = [args['command'], args['cmd'], args['script']]
-    .filter((value): value is string => typeof value === 'string')
-    .join(' ');
-  if (!command) return false;
-
-  return /\b(?:systemctl\s+(?:restart|stop|start|disable|enable)|service\s+\S+\s+(?:restart|stop|start)|pm2\s+(?:restart|stop|delete|reload)|docker\s+(?:restart|stop|rm|compose\s+(?:up|down))|kill(?:all)?\b|pkill\b|shutdown\b|reboot\b|(?:npm|pnpm|yarn)\s+(?:install|uninstall|add|remove|update)\b|git\s+(?:commit|reset|clean|push|merge|rebase)\b|(?:rm|rmdir|mv|chmod|chown|mkdir|touch)\s|sed\s+-i\b|perl\s+-i\b)/i.test(command)
-    || /(?:dev:restart|restart-dev\.sh|restart[-_ ]?(?:dev|server|service))/i.test(command)
-    || /(?:^|\s)(?:>|>>|tee\s)/.test(command);
-}
-
-export function isExplicitTaskConfirmation(text: string): boolean {
-  const value = text.trim().replace(/[\s\u3000]+/g, ' ');
-  if (!value || value.length > 80) return false;
-  return /^(?:(?:好的|好|可以|没问题)[，, ]*)?(?:(?:我)?(?:确认|同意)(?:按(?:照)?(?:这个|此|上述)?方案)?(?:执行|实施|开始)?|(?:按(?:照)?(?:这个|此|上述)?方案)(?:执行|实施|开始)|(?:开始|继续)(?:执行|实施|做)(?:吧|！|!|。)?|开始做吧)[。！!]*$/i.test(value);
-}
-
-export function isExplicitTaskCancellation(text: string): boolean {
-  return /^(?:取消(?:这个|该)?计划|不执行了|先不做了|停止执行|取消任务)[。！!]*$/i.test(text.trim());
-}
-
-export function isContinueTaskRequest(text: string): boolean {
-  return /^(?:(?:好的|好)[，, ]*)?(?:继续上次(?:的)?任务|接着上次(?:的)?任务做|恢复上次(?:的)?任务|继续之前(?:的)?任务)[。！!]*$/i.test(text.trim());
+  return Boolean(plan && (plan.status === 'running' || plan.status === 'failed'));
 }
 
 export function buildTaskExecutionContext(
@@ -104,13 +55,13 @@ export function buildTaskExecutionContext(
     `- ${new Date(event.timestamp).toISOString()} ${event.success ? '成功' : '失败'} ${event.toolName}：${event.detail}`,
   ).join('\n');
   return [
-    '【已确认任务计划｜执行交接】',
+    '【当前唯一任务｜执行交接】',
     `计划：${plan.title}（版本 ${plan.version}）`,
     `目标：${plan.objective}`,
     `分析：${plan.analysis || '无'}`,
     '步骤：', steps || '（无步骤）',
     `验收：${plan.verification.join('；') || '完成后进行适当验证'}`,
     `之前的执行记录：\n${trace || '暂无'}`,
-    '执行要求：用户已明确确认该计划。跳过重新讨论和重复制定方案，直接从未完成步骤继续；已完成步骤不得盲目重放。重试可能产生副作用的操作前，先检查实际状态。每完成一个步骤，使用 task_plan_step_update 更新状态和结果；所有步骤及验收均完成后，将计划标记为 completed。若发现计划需要实质变更，先保存新版本为 proposed 并等待用户确认，不得擅自扩大范围。',
+    '执行要求：这是系统唯一的当前任务。用户的后续消息可能是补充、纠正或继续，也可能是新任务；结合当前消息判断。若用户开始新任务，调用 task_plan_save 创建新任务，宿主会立即替换并停止旧任务。若是继续当前任务，直接从未完成步骤继续；已完成步骤不得盲目重放。重试有副作用的操作前先检查实际状态。每完成一个步骤，使用 task_plan_step_update 更新状态和结果；全部步骤和验收完成后标记 completed。不要要求用户确认计划。',
   ].join('\n\n');
 }

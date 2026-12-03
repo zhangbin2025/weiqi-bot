@@ -14,14 +14,16 @@ import type { ModelPart } from '../model/IModelGateway';
 import { attachmentsToModelParts, type ChatAttachment } from './ChatAttachment';
 
 export const TASK_PLAN_SYSTEM_PROMPT = [
-  '当用户明确要求实施一个多步骤开发或操作任务，且已经讨论形成清晰方案时，调用 task_plan_save 保存结构化计划，再向用户展示方案并等待明确确认。保存计划不代表获得执行授权；在用户明确说确认执行、同意实施、好的开始做吧等指令前，不得调用其他会产生实际操作的工具。单纯说好的、知道了或继续讨论不是执行确认。',
-  '用户明确确认后，宿主仅在本条用户消息对应的执行轮次注入已确认计划和执行记录；按计划直接执行，不要重新讨论方案。每完成一个步骤调用 task_plan_step_update 记录状态与结果，stepId 必须使用计划步骤列表中的原始 ID（例如 step-1），不要自行改写；如果只记得步骤序号，宿主也兼容有效的 1-based 数字序号。用户明确说继续上次任务时，宿主才恢复未完成计划；旧计划状态本身不是持续授权。',
-  '重启/停止服务、进程控制、文件写入/修改/删除/移动、部署、安装及其他有明显副作用的远程操作必须先保存任务计划并等待用户确认；即使用户直接要求执行，宿主也会在工具执行层拦截未获本轮计划授权的操作。只读查询不需要任务计划。',
+  '系统只有一个全局当前任务，任务不属于任何会话。用户可能用多条消息补充、修正或继续同一任务；结合上下文判断，不要把每条消息都当成新任务。',
+  '当用户明确开始一件新工作时，如果系统已有 running/failed 任务，即使新工作只是单步，也先调用 task_plan_save 创建新任务；该操作会立即替换旧任务，旧任务不得继续执行，不需要用户确认。若用户只是补充或继续当前任务，不要再次调用 task_plan_save。若没有当前任务，单步只读查询直接处理，不必创建计划。',
+  '任务计划保存后立即进入 running 状态，可以直接执行。每完成一个步骤调用 task_plan_step_update 记录状态和结果，stepId 使用计划中原始 ID。全部步骤和验收完成后任务自动标记 completed。',
+  '新会话也可以继续全局当前任务；宿主会提供当前任务状态和执行记录，不要依赖原会话聊天历史。已完成或已被替换的任务不得自动重放。',
+  '单步只读查询直接处理，不必为了普通查询创建多步骤任务。',
 ].join('\n');
 
 /** 动态插件 / MCP systemPrompt 会替换默认对话 prompt，确保任务计划规则仍然存在。 */
 export function ensureTaskPlanSystemPrompt(systemPrompt: string): string {
-  return systemPrompt.includes('保存计划不代表获得执行授权')
+  return systemPrompt.includes('系统只有一个全局当前任务')
     ? systemPrompt
     : [systemPrompt, TASK_PLAN_SYSTEM_PROMPT].filter(Boolean).join('\n\n');
 }

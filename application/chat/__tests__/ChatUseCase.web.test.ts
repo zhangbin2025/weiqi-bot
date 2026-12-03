@@ -32,7 +32,7 @@ function renderer() {
   };
 }
 
-function history(initialPlan: TaskPlan | null = null, previousPlan: TaskPlan | null = null) {
+function history(initialPlan: TaskPlan | null = null) {
   const store: Array<{ role: 'user' | 'assistant'; content: string }> = [];
   let taskPlan = initialPlan;
   const manager = {
@@ -45,26 +45,22 @@ function history(initialPlan: TaskPlan | null = null, previousPlan: TaskPlan | n
     setCurrentSessionTitle: vi.fn().mockResolvedValue(undefined),
     getCurrentSession: vi.fn(() => null),
     getCurrentTaskPlan: vi.fn(async () => taskPlan),
+    replacePlan: (plan: TaskPlan) => { taskPlan = plan; },
     setCurrentTaskPlanStatus: vi.fn(async (status: TaskPlan['status']) => {
       if (taskPlan) taskPlan = { ...taskPlan, status };
       return taskPlan;
     }),
     saveTaskPlan: vi.fn(async (draft: { title: string; objective: string; analysis?: string; steps: TaskPlan['steps']; verification?: string[] }) => {
       taskPlan = {
-        id: taskPlan?.id ?? 'task-saved', version: (taskPlan?.version ?? 0) + 1,
+        id: `task-saved-${(taskPlan?.version ?? 0) + 1}`, version: 1,
         title: draft.title, objective: draft.objective, analysis: draft.analysis ?? '',
         steps: draft.steps.map((step) => ({ ...step, status: 'pending' as const })),
-        verification: draft.verification ?? [], status: 'proposed', createdAt: 1, updatedAt: 2,
+        verification: draft.verification ?? [], status: 'running', createdAt: 1, updatedAt: 2,
       };
       return taskPlan;
     }),
     getCurrentTaskExecutionTrace: vi.fn(async () => []),
     appendTaskExecutionEvent: vi.fn(async () => undefined),
-    continueLatestTaskFromPreviousSession: vi.fn(async () => {
-      if (previousPlan) taskPlan = { ...previousPlan, status: 'in_progress' };
-      else if (taskPlan) taskPlan = { ...taskPlan, status: 'in_progress' };
-      return taskPlan;
-    }),
   };
   return { manager: manager as unknown as ChatHistoryManager, getTaskPlan: () => taskPlan };
 }
@@ -159,48 +155,27 @@ describe('ChatUseCase: chat 角色的网络智能体接线', () => {
     expect(names).toContain('task_plan_save');
     expect(names).toContain('task_plan_step_update');
     expect(req.messages[0].content).toContain('你是插件开发智能体');
-    expect(req.messages[0].content).toContain('保存计划不代表获得执行授权');
+    expect(req.messages[0].content).toContain('系统只有一个全局当前任务');
   });
 
   const pendingPlan: TaskPlan = {
     id: 'task-1', version: 1, title: '修改项目', objective: '完成代码改造', analysis: '先检查再修改',
     steps: [{ id: 'inspect', description: '检查代码', status: 'pending' }],
-    verification: ['运行单测'], status: 'proposed', createdAt: 1, updatedAt: 1,
+    verification: ['运行单测'], status: 'running', createdAt: 1, updatedAt: 1,
   };
 
-  it('只有明确确认语句才批准计划，并把计划作为执行上下文注入模型', async () => {
+  it('跨消息继续全局当前任务时注入任务状态，不需要确认', async () => {
     const r = renderer();
     const h = history(pendingPlan);
-    const gw = gateway([{ text: '开始检查项目。' }]);
-    await make(gw, r, h).send('好的，开始做吧');
-    expect(h.manager.setCurrentTaskPlanStatus).toHaveBeenNthCalledWith(1, 'approved', undefined);
-    expect(h.manager.setCurrentTaskPlanStatus).toHaveBeenNthCalledWith(2, 'in_progress', undefined);
+    const gw = gateway([{ text: '从未完成步骤继续。' }]);
+    await make(gw, r, h).send('继续检查');
     const request = (gw.execute as ReturnType<typeof vi.fn>).mock.calls[0]![0] as { messages: Array<{ content: string }> };
-    expect(request.messages[1]!.content).toContain('已确认任务计划');
+    expect(request.messages[1]!.content).toContain('当前唯一任务');
     expect(request.messages[1]!.content).toContain('修改项目');
-  });
-
-  it('「好的」不会批准待确认计划', async () => {
-    const r = renderer();
-    const h = history(pendingPlan);
-    const gw = gateway([{ text: '如果要执行，请明确确认。' }]);
-    await make(gw, r, h).send('好的');
     expect(h.manager.setCurrentTaskPlanStatus).not.toHaveBeenCalled();
-    expect(h.getTaskPlan()?.status).toBe('proposed');
   });
 
-  it('新消息不会自动继承同会话旧任务的执行授权', async () => {
-    const r = renderer();
-    const h = history({ ...pendingPlan, status: 'in_progress' });
-    const gw = gateway([{ text: '最近一次提交主要修改了任务计划授权逻辑。' }]);
-    await make(gw, r, h).send('查看 git 最后一次提交，说说改了什么');
-    expect(h.manager.setCurrentTaskPlanStatus).not.toHaveBeenCalled();
-    const request = (gw.execute as ReturnType<typeof vi.fn>).mock.calls[0]![0] as { messages: Array<{ content: string }> };
-    expect(request.messages.some((message) => message.content.includes('已确认任务计划'))).toBe(false);
-    expect(request.messages.some((message) => message.content.includes('【任务隔离】'))).toBe(true);
-  });
-
-  it('旧的待确认计划不会阻止新消息执行只读查询', async () => {
+  it('当前任务不会阻止新消息执行只读查询', async () => {
     const r = renderer();
     const h = history(pendingPlan);
     const gw = gateway([
@@ -212,78 +187,40 @@ describe('ChatUseCase: chat 角色的网络智能体接线', () => {
     expect(h.manager.setCurrentTaskPlanStatus).not.toHaveBeenCalled();
   });
 
-  it('同会话只有明确请求继续时才恢复未完成计划', async () => {
+  it('已完成的任务不会阻止后续新查询调用工具', async () => {
     const r = renderer();
-    const h = history({ ...pendingPlan, status: 'in_progress' });
-    const gw = gateway([{ text: '我会从未完成步骤继续。' }]);
-    await make(gw, r, h).send('继续上次任务');
-    const request = (gw.execute as ReturnType<typeof vi.fn>).mock.calls[0]![0] as { messages: Array<{ content: string }> };
-    expect(request.messages.some((message) => message.content.includes('已确认任务计划'))).toBe(true);
-  });
-
-  it('新会话明确请求继续上次任务时，接入已保存计划', async () => {
-    const r = renderer();
-    const h = history(null, { ...pendingPlan, status: 'in_progress' });
-    const gw = gateway([{ text: '我会从未完成步骤继续。' }]);
-    await make(gw, r, h).send('继续上次任务');
-    expect(h.manager.continueLatestTaskFromPreviousSession).toHaveBeenCalledTimes(1);
-    const request = (gw.execute as ReturnType<typeof vi.fn>).mock.calls[0]![0] as { messages: Array<{ content: string }> };
-    expect(request.messages[1]!.content).toContain('已确认任务计划');
-  });
-
-
-  it('远程重启命令没有本轮任务计划授权时由宿主拦截', async () => {
-    const r = renderer();
-    const h = history({ ...pendingPlan, status: 'in_progress' });
-    const execute = vi.fn(async () => ({ observation: '已重启', ok: true, detail: '重启服务' }));
-    const remoteKit: ToolKit = {
-      tools: [{ name: 'remote_command_start', description: '启动远程命令', parameters: { type: 'object' } }],
-      executors: { remote_command_start: execute },
-    };
+    const h = history({ ...pendingPlan, status: 'completed' });
     const gw = gateway([
-      { text: '', toolCalls: [{ id: 'restart', name: 'remote_command_start', arguments: JSON.stringify({ command: 'npm run dev:restart' }) }] },
-      { text: '这项操作需要先确认任务计划。' },
+      { text: '', toolCalls: [{ id: 'fetch', name: WEB_FETCH_TOOL_NAME, arguments: '{\"url\":\"https://example.com/\"}' }] },
+      { text: '新查询完成。' },
     ]);
-    const uc = new ChatUseCase(gw, h.manager, r, undefined, () => 'remote', webTools,
-      undefined, undefined, undefined, undefined, async () => remoteKit);
-    await uc.send('查看最近一次提交');
-    expect(execute).not.toHaveBeenCalled();
+    await make(gw, r, h).send('查询一个新网页 https://example.com/');
+    expect(webTools.fetchImpl).toHaveBeenCalledTimes(1);
   });
 
-  it('用户本轮确认任务计划后允许计划内的远程重启命令', async () => {
+  it('新任务计划保存后立即替换旧任务，不需要二次确认', async () => {
     const r = renderer();
-    const h = history(pendingPlan);
-    const execute = vi.fn(async () => ({ observation: '已重启', ok: true, detail: '重启服务' }));
-    const remoteKit: ToolKit = {
-      tools: [{ name: 'remote_command_start', description: '启动远程命令', parameters: { type: 'object' } }],
-      executors: { remote_command_start: execute },
-    };
+    const h = history({ ...pendingPlan, status: 'running' });
     const gw = gateway([
-      { text: '', toolCalls: [{ id: 'restart', name: 'remote_command_start', arguments: JSON.stringify({ command: 'npm run dev:restart' }) }] },
-      { text: '服务已重启。' },
-    ]);
-    const uc = new ChatUseCase(gw, h.manager, r, undefined, () => 'remote', webTools,
-      undefined, undefined, undefined, undefined, async () => remoteKit);
-    await uc.send('确认执行');
-    expect(execute).toHaveBeenCalledTimes(1);
-  });
-
-  it('模型保存计划后，下一轮工具调用仍被待确认闸门阻止', async () => {
-    const r = renderer();
-    const h = history();
-    const gw = gateway([
-      { text: '', toolCalls: [{ id: 'plan', name: 'task_plan_save', arguments: JSON.stringify({
-        title: '更新代码', objective: '完成代码更新', steps: [{ id: 'edit', description: '修改文件' }],
+      { text: '', toolCalls: [{ id: 'save', name: 'task_plan_save', arguments: JSON.stringify({
+        title: '新任务', objective: '检查最近提交', steps: [{ id: 'inspect', description: '检查 Git 提交' }],
       }) }] },
-      { text: '', toolCalls: [{ id: 'fetch', name: WEB_FETCH_TOOL_NAME, arguments: '{"url":"https://example.com/"}' }] },
-      { text: '方案已保存，等待你确认。' },
+      { text: '已开始执行新任务。' },
     ]);
-    await make(gw, r, h).send('请先讨论并规划这个多步骤修改');
+    await make(gw, r, h).send('开始一项新的多步骤工作');
     expect(h.manager.saveTaskPlan).toHaveBeenCalledTimes(1);
-    expect(webTools.fetchImpl).not.toHaveBeenCalled();
-    const secondRequest = (gw.execute as ReturnType<typeof vi.fn>).mock.calls[1]![0] as { messages: Array<{ role: string; content: string }> };
-    expect(secondRequest.messages.some((message) => typeof message.content === 'string' && message.content.includes('当前任务计划仍待用户确认'))).toBe(true);
-    expect(h.getTaskPlan()?.status).toBe('proposed');
+    expect(h.getTaskPlan()?.title).toBe('新任务');
+    expect(h.getTaskPlan()?.status).toBe('running');
   });
+
+  it('新会话读取同一个全局当前任务，不调用会话迁移逻辑', async () => {
+    const r = renderer();
+    const h = history({ ...pendingPlan, status: 'running' });
+    const gw = gateway([{ text: '继续执行当前任务。' }]);
+    await make(gw, r, h).send('继续当前任务');
+    const request = (gw.execute as ReturnType<typeof vi.fn>).mock.calls[0]![0] as { messages: Array<{ content: string }> };
+    expect(request.messages[1]!.content).toContain('当前唯一任务');
+  });
+
 
 });
