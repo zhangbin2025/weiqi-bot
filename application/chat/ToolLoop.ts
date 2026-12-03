@@ -42,6 +42,7 @@ import type { PluginTraceStep } from '@domain/plugin/types';
 import type { ChatAttachment } from './ChatAttachment';
 import { CONTEXT_LIMITS } from './ConversationPrompt';
 import { DEFAULT_PLUGIN_MAX_ATTEMPTS } from '../plugin/PluginConfig';
+import { beginLLMTrace, appendLLMTrace, finishLLMTrace } from './ToolLoopTraceStore';
 
 /** 一次工具执行的统一形状。失败一律变成 observation 回喂，不抛给 loop。 */
 export interface ToolOutcome {
@@ -212,12 +213,17 @@ export async function runToolLoop(
   const maxModelCalls = maxTurns * maxTurns;
   let decisions = 0;
   let modelCalls = 0;
+  const traceId = beginLLMTrace({ source, maxTurns, maxModelCalls: maxTurns * maxTurns, startedAt: new Date().toISOString(), tools: deps.tools.map((tool) => tool.name) });
+  // 每次只记录自上次模型请求以来新增的消息；按顺序拼接即可还原完整上下文，避免重复存储整段历史。
+  let traceMessageCursor = 0;
 
   while (decisions < maxTurns) {
     modelCalls++;
     if (modelCalls > maxModelCalls) {
       push(decisions + 1, 'final', false,
         `已达到总调用轮数上限（${maxModelCalls}），未得到最终回复`);
+      appendLLMTrace(traceId, { type: 'guard', modelCalls, decisions, reason: 'max_model_calls', limit: maxModelCalls });
+      finishLLMTrace(traceId, { modelCalls, decisions, exhausted: true, reply: '总调用轮数上限' });
       return done(
         `已达到总调用轮数上限（${maxModelCalls}，可用 /llm repairs 调整）。`
         + `请缩小问题或稍后重试。`,
@@ -228,6 +234,9 @@ export async function runToolLoop(
 
     const decisionNo = decisions + 1;
     push(decisionNo, 'decision', true, `第 ${decisionNo}/${maxTurns} 次决策：调用模型`);
+    const requestStartedAt = Date.now();
+    appendLLMTrace(traceId, { type: 'model_request', modelCall: modelCalls, decision: decisionNo, at: new Date().toISOString(), messageCount: messages.length, messagesDelta: messages.slice(traceMessageCursor), tools: deps.tools.map((tool) => tool.name) });
+    traceMessageCursor = messages.length;
 
     let result;
     try {
@@ -241,13 +250,21 @@ export async function runToolLoop(
     } catch (error) {
       // 只有显式注入了 rethrow 且它认这个错误才冒泡（供外层转换为新建会话提示）；
       // 缺省 / 其它错误仍转成一条失败回复，与旧版逐字一致。
-      if (deps.rethrow?.(error)) throw error;
+      if (deps.rethrow?.(error)) {
+        const reason = error instanceof Error ? error.message : String(error);
+        appendLLMTrace(traceId, { type: 'model_error', modelCall: modelCalls, decision: decisionNo, durationMs: Date.now() - requestStartedAt, error: reason, rethrown: true });
+        finishLLMTrace(traceId, { modelCalls, decisions, exhausted: false, error: reason, rethrown: true });
+        throw error;
+      }
       const reason = error instanceof Error ? error.message : String(error);
+      appendLLMTrace(traceId, { type: 'model_error', modelCall: modelCalls, decision: decisionNo, durationMs: Date.now() - requestStartedAt, error: reason });
+      finishLLMTrace(traceId, { modelCalls, decisions: decisionNo, exhausted: false, error: reason });
       push(decisionNo, 'decision', false, `模型调用失败：${reason}`);
       return done(`模型调用失败：${reason}`, decisionNo, false);
     }
 
     const calls = result.toolCalls ?? [];
+    appendLLMTrace(traceId, { type: 'model_response', modelCall: modelCalls, decision: decisionNo, durationMs: Date.now() - requestStartedAt, text: result.text, truncated: result.truncated, toolCalls: calls.map((call) => ({ id: call.id, name: call.name, arguments: call.arguments })) });
     if (calls.length > 0) {
       // 工具调用轮次不是面向用户的最终回答；若兼容端点同时发出了文本，撤销临时展示。
       try { req.onTextReset?.(); } catch { /* 纯展示回调不能影响 agent loop */ }
@@ -256,6 +273,8 @@ export async function runToolLoop(
     // 绝不能执行，也不能把残缺 assistant(tool_calls) 写回上下文再请求下一轮，
     // 否则既可能产生半份业务数据，也会让 OpenAI 兼容端点因 tool_call 未闭合而 400。
     if (result.truncated && calls.length > 0) {
+      appendLLMTrace(traceId, { type: 'stop', reason: 'truncated_tool_call', modelCalls, decisions: decisionNo });
+      finishLLMTrace(traceId, { modelCalls, decisions: decisionNo, exhausted: false, reason: 'truncated_tool_call' });
       push(decisionNo, 'decision', false, '模型工具调用输出达到 token 上限，参数可能不完整，已停止执行');
       return done(
         '模型生成的工具参数被截断，未执行任何本轮工具，也未保存不完整数据。请提高模型输出预算，或缩小本次处理材料后重试。',
@@ -266,6 +285,8 @@ export async function runToolLoop(
     if (calls.length === 0) {
       // 保留既有文案「未访问网络」：闲聊角色的 trace 断言依赖它，
       // 通用 loop 里同样成立（没有 tool_calls 就没访问任何工具/资源）。
+      appendLLMTrace(traceId, { type: 'final', modelCalls, decisions: decisionNo, reply: result.text });
+      finishLLMTrace(traceId, { modelCalls, decisions: decisionNo, exhausted: false, reply: result.text });
       push(decisionNo, 'final', true, '模型给出最终回复，未访问网络');
       return done(result.text, decisionNo, false);
     }
@@ -285,6 +306,7 @@ export async function runToolLoop(
           tool_call_id: call.id,
         });
       }
+      appendLLMTrace(traceId, { type: 'parallel_write_rejected', decision: decisionNo, tools: calls.map((call) => call.name) });
       push(decisionNo, 'observe', false, '检测到同一响应包含多个分片写入工具，已拒绝整批执行；请逐块写入');
       continue;
     }
@@ -312,6 +334,7 @@ export async function runToolLoop(
         ? { observation: '任务计划刚刚提交，当前处于待用户确认状态。所有实际操作均已阻止；等待用户明确确认后再执行。', ok: false, detail: '待确认计划闸门阻止执行' }
         : await runOneTool(call, deps);
       try { await req.onToolResult?.(call.name, call.arguments, outcome); } catch { /* 执行日志失败不能影响工具结果 */ }
+      appendLLMTrace(traceId, { type: 'tool_result', modelCall: modelCalls, decision: decisionNo, tool: call.name, arguments: call.arguments, ok: outcome.ok, detail: outcome.detail, observation: outcome.observation, continuation: outcome.repairable ? 'repairable' : outcome.preparatory ? 'preparatory' : 'substantive' });
       push(decisionNo, 'observe', outcome.ok, `${call.name}：${outcome.detail}`, outcome.code);
       if (outcome.actionLink) actionLink = outcome.actionLink;
       if (outcome.displayMarkdown) displayMarkdown = outcome.displayMarkdown;
@@ -331,9 +354,12 @@ export async function runToolLoop(
     }
 
     if (!allContinuation) decisions++;
+    appendLLMTrace(traceId, { type: 'decision_accounting', modelCall: modelCalls, decision: decisionNo, counted: !allContinuation, decisionsAfter: decisions, continuationReason: allContinuation ? 'all_tools_are_repair_or_preparatory' : 'at_least_one_substantive_tool' });
     // 延续轮：decisions 不动，观察已回填，下一轮模型可继续调工具或给最终答复。
   }
 
+  appendLLMTrace(traceId, { type: 'stop', reason: 'max_decisions', modelCalls, decisions: maxTurns, limit: maxTurns });
+  finishLLMTrace(traceId, { modelCalls, decisions: maxTurns, exhausted: true, reason: 'max_decisions' });
   push(maxTurns, 'final', false, `已达决策轮数上限（${maxTurns} 轮），未得到最终回复`);
   return done(
     `已达到本轮最大决策次数（${maxTurns} 次），未能给出最终答案。请缩小问题或稍后重试。`,

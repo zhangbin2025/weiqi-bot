@@ -291,3 +291,35 @@ describe('/llm proxy（LLM 请求代理 bypass）', () => {
     expect(isLLMProxyEnabled()).toBe(true);
   });
 });
+
+describe('/llm trace 文件导出', () => {
+  it('只触发 JSON 文件下载，不把日志正文写入聊天消息', async () => {
+    const values = new Map<string, string>();
+    vi.stubGlobal('localStorage', {
+      getItem: (key: string) => values.get(key) ?? null,
+      setItem: (key: string, value: string) => { values.set(key, value); },
+      removeItem: (key: string) => { values.delete(key); },
+      clear: () => values.clear(),
+      key: (index: number) => [...values.keys()][index] ?? null,
+      get length() { return values.size; },
+    });
+    const store = await import('../../chat/ToolLoopTraceStore');
+    store.clearLatestLLMTrace();
+    const id = store.beginLLMTrace({ source: 'plugin' });
+    store.appendLLMTrace(id, { type: 'model_response', text: 'private trace content' });
+    store.finishLLMTrace(id, { modelCalls: 1, decisions: 1 });
+    let shown = '';
+    let downloaded: { filename: string; content: string; mimeType: string } | undefined;
+    await handleLLMCommand('/llm trace', {
+      renderMessage: async (content) => { shown = content; },
+      downloadFile: (filename, content, mimeType) => { downloaded = { filename, content, mimeType }; },
+    });
+    expect(downloaded?.filename).toMatch(/^weiqi-agent-trace-.*\.json$/);
+    expect(downloaded?.mimeType).toContain('application/json');
+    expect(downloaded?.content).toContain('private trace content');
+    expect(shown).toContain('已导出');
+    expect(shown).not.toContain('private trace content');
+    store.clearLatestLLMTrace();
+    vi.unstubAllGlobals();
+  });
+});

@@ -61,6 +61,7 @@ import {
   MIN_TOKEN_RETENTION_DAYS,
   MAX_TOKEN_RETENTION_DAYS,
 } from '../token/TokenUsageTypes';
+import { serializeLatestLLMTrace, getLatestLLMTrace, clearLatestLLMTrace } from '../chat/ToolLoopTraceStore';
 import {
   loadWorkflowLimits,
   saveWorkflowLimit,
@@ -70,6 +71,8 @@ import {
 export interface LLMCommandDeps {
   /** 渲染并保存到历史（复用 CommandHandler 的既有行为） */
   renderMessage: (content: string) => Promise<void>;
+  /** 触发浏览器文件下载，不把日志正文塞进聊天历史。 */
+  downloadFile?: (filename: string, content: string, mimeType: string) => void;
 }
 
 /** 是否是 /llm 命令（主命令匹配，大小写不敏感） */
@@ -105,7 +108,7 @@ function usage(): string {
 
 /** 已知子命令（这些命令的第二段是子命令名，不是 apiKey，不能脱敏） */
 export const LLM_SUBCOMMANDS = new Set([
-  'model', 'status', 'off', 'timeout', 'maxtokens', 'thinking', 'repairs', 'retention',
+  'model', 'status', 'off', 'timeout', 'maxtokens', 'thinking', 'repairs', 'retention', 'trace',
   'workflow-loop', 'workflow-total', 'workflow-depth', 'proxy',
 ]);
 
@@ -143,6 +146,34 @@ export async function handleLLMCommand(raw: string, deps: LLMCommandDeps): Promi
   if (main !== '/llm') return false;
 
   const sub = parts[1]?.toLowerCase();
+
+  // /llm trace [clear]：日志正文只导出文件，不显示在聊天窗口。
+  if (sub === 'trace') {
+    const action = parts[2]?.toLowerCase();
+    if (parts.length > 3 || (action && action !== 'clear')) {
+      await deps.renderMessage('用法：`/llm trace` 导出最近一次执行日志；`/llm trace clear` 清除日志。');
+      return true;
+    }
+    if (action === 'clear') {
+      clearLatestLLMTrace();
+      await deps.renderMessage('✅ 已清除本地 Agent 追踪日志。');
+      return true;
+    }
+    const record = getLatestLLMTrace();
+    const content = serializeLatestLLMTrace();
+    if (!record || !content) {
+      await deps.renderMessage('ℹ️ 暂无 Agent 执行日志。完成一次 LLM 工具任务后再执行 `/llm trace`。');
+      return true;
+    }
+    if (!deps.downloadFile) {
+      await deps.renderMessage('❌ 当前环境不支持导出文件，日志仍保存在本地。');
+      return true;
+    }
+    const stamp = record.startedAt.replace(/[:.]/g, '-');
+    deps.downloadFile(`weiqi-agent-trace-${stamp}.json`, content, 'application/json;charset=utf-8');
+    await deps.renderMessage(`✅ 已导出最近一次 Agent 日志（${record.events.length} 条记录，JSON 文件）。`);
+    return true;
+  }
 
   // /llm proxy on|off|status：只控制 LLM 请求是否经过当前环境代理。
   if (sub === 'proxy') {
