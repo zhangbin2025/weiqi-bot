@@ -31,7 +31,11 @@ function history() {
   const h = {
     store,
     getMessages: vi.fn(() => store),
-    addMessage: vi.fn(async (m: typeof store[number]) => { store.push(m); }),
+    addMessage: vi.fn(async (m: typeof store[number]) => {
+      const saved = { ...m, timestamp: 1 };
+      store.push(saved);
+      return saved;
+    }),
     setCurrentSessionTitle: vi.fn().mockResolvedValue(undefined),
     getCurrentSession: vi.fn(() => null),
     appendAttachmentsToLastUser: vi.fn(async (a: unknown[]) => {

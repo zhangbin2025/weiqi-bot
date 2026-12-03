@@ -347,7 +347,8 @@ export class AssistantPage {
       const favoriteService = new FavoriteService(storage);
       this.chatHistoryManager = new ChatHistoryManager(favoriteService);
       this.renderer.setMessageActions({
-        onDelete: (role, content, timestamp) => this.chatHistoryManager.deleteMessage(role, content, timestamp),
+        onDelete: (role, content, timestamp, messageId) =>
+          this.chatHistoryManager.deleteMessage(role, content, timestamp, messageId),
       });
       // 更新 useCase 中的 chatHistoryManager
       this.useCase.setChatHistoryManager(this.chatHistoryManager);

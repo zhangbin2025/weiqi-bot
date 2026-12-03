@@ -50,7 +50,11 @@ function history() {
   return {
     getMessages: vi.fn(() => store),
     getCurrentSession: vi.fn(() => ({ sessionId: 's1', messages: store })),
-    addMessage: vi.fn(async (m: { role: 'user' | 'assistant'; content: string }) => { store.push(m); }),
+    addMessage: vi.fn(async (m: { role: 'user' | 'assistant'; content: string }) => {
+      const saved = { ...m, timestamp: 1 };
+      store.push(saved);
+      return saved;
+    }),
     setCurrentSessionTitle: vi.fn().mockResolvedValue(undefined),
   } as unknown as ChatHistoryManager;
 }

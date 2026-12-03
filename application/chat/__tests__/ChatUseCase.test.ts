@@ -63,7 +63,11 @@ function makeHistory(messages: Array<{ role: 'user' | 'assistant'; content: stri
     store,
     getMessages: vi.fn(() => store),
     getCurrentSession: vi.fn(() => ({ sessionId: 's1', messages: store })),
-    addMessage: vi.fn(async (m: { role: 'user' | 'assistant'; content: string }) => { store.push(m); }),
+    addMessage: vi.fn(async (m: { role: 'user' | 'assistant'; content: string }) => {
+      const saved = { ...m, timestamp: 1 };
+      store.push(saved);
+      return saved;
+    }),
     setCurrentSessionTitle: vi.fn().mockResolvedValue(undefined),
   } as unknown as ChatHistoryManager & {
     getMessages: ReturnType<typeof vi.fn>;
@@ -149,8 +153,12 @@ describe('ChatUseCase.send — 基础设施（两个角色共通）', () => {
   it('正常路径：user 与 assistant 成对写入历史，jsonMode=false（纯文本降级分支）', async () => {
     const h = make({ gateway: makeGateway(true, '两人互有胜负') });
     await h.useCase.send('柯洁和申真谞谁厉害');
-    expect(h.history.addMessage).toHaveBeenNthCalledWith(1, { role: 'user', content: '柯洁和申真谞谁厉害' });
-    expect(h.history.addMessage).toHaveBeenNthCalledWith(2, { role: 'assistant', content: '两人互有胜负' });
+    expect(h.history.addMessage).toHaveBeenNthCalledWith(1, expect.objectContaining({
+      role: 'user', content: '柯洁和申真谞谁厉害', messageId: expect.stringMatching(/^msg:/),
+    }));
+    expect(h.history.addMessage).toHaveBeenNthCalledWith(2, expect.objectContaining({
+      role: 'assistant', content: '两人互有胜负', messageId: expect.stringMatching(/^msg:/),
+    }));
     expect(h.history.setCurrentSessionTitle).toHaveBeenCalledTimes(1);
     const req = h.gateway.execute.mock.calls[0]![0];
     expect(req.task).toBe('chat.reply');
@@ -277,9 +285,10 @@ describe('ChatUseCase.send — 角色决定工具集（核心回归）', () => {
   it('回复无条件经 safeReply 转义（唯一 HTML 防线不被绕过）', async () => {
     const h = make({ gateway: makeGateway(true, '<script>alert(1)</script>') });
     await h.useCase.send('你好');
-    expect(h.history.addMessage).toHaveBeenNthCalledWith(2, {
+    expect(h.history.addMessage).toHaveBeenNthCalledWith(2, expect.objectContaining({
       role: 'assistant', content: '&lt;script&gt;alert(1)&lt;/script&gt;',
-    });
+      messageId: expect.stringMatching(/^msg:/),
+    }));
   });
 
   it('trace / tool 观察绝不写进历史', async () => {
@@ -365,7 +374,9 @@ describe('ChatUseCase.send — 过程块懒建与兜底（统一 loop 版）', (
       .mockResolvedValueOnce({ text: '仍给出回复', truncated: false } as ModelResult);
     const h = make({ roleId: 'dev', kit, gateway: gw });
     await h.useCase.send('列插件');
-    expect(h.history.addMessage).toHaveBeenNthCalledWith(2, { role: 'assistant', content: '仍给出回复' });
+    expect(h.history.addMessage).toHaveBeenNthCalledWith(2, expect.objectContaining({
+      role: 'assistant', content: '仍给出回复', messageId: expect.stringMatching(/^msg:/),
+    }));
     expect(h.renderer.finishPluginTrace).toHaveBeenCalledWith(false);
   });
 

@@ -12,6 +12,8 @@ import type { TaskExecutionEvent, TaskPlan, TaskPlanDraft, TaskPlanStatus, TaskS
 import { isResumableTaskPlan } from '../chat/TaskPlan';
 /** 聊天消息 */
 export interface ChatMessage {
+  /** 页面内稳定标识：用于删除按钮精确定位；老会话没有该字段时按原始字段回退。 */
+  messageId?: string;
   /** 角色 */
   role: 'user' | 'assistant';
   /** 消息内容（纯文本，附件绝不塞进来：否则 markdown/标题/URL 卡片会误伤 base64） */
@@ -182,14 +184,18 @@ export class ChatHistoryManager {
   /**
    * 添加消息到当前会话
    */
-  async addMessage(message: Omit<ChatMessage, 'timestamp'>, sessionId = this.currentSessionId): Promise<void> {
+  async addMessage(message: Omit<ChatMessage, 'timestamp'>, sessionId = this.currentSessionId): Promise<ChatMessage> {
     if (!sessionId) {
       await this.createSession();
       sessionId = this.currentSessionId;
     }
     if (!sessionId) throw new Error('添加消息时没有活动会话');
     const storedMessage = await this.storeMessageAttachments(message);
-    const fullMessage: ChatMessage = { ...storedMessage, timestamp: Date.now() };
+    const fullMessage: ChatMessage = {
+      ...storedMessage,
+      messageId: storedMessage.messageId ?? `msg:${Date.now()}:${Math.random().toString(36).slice(2, 8)}`,
+      timestamp: Date.now(),
+    };
     if (sessionId === this.currentSessionId) {
       this.currentMessages.push(fullMessage);
       try {
@@ -199,7 +205,7 @@ export class ChatHistoryManager {
         await this.collectUnreferencedAttachments(fullMessage.attachments ?? []);
         throw error;
       }
-      return;
+      return fullMessage;
     }
     const current = await this.readSessionData(sessionId);
     try {
@@ -208,6 +214,7 @@ export class ChatHistoryManager {
       await this.collectUnreferencedAttachments(fullMessage.attachments ?? []);
       throw error;
     }
+    return fullMessage;
   }
 
   /** 读取当前会话的任务计划（独立于聊天消息）。 */
@@ -498,11 +505,18 @@ export class ChatHistoryManager {
     return this.currentMessages.some(msg => msg.taskId === taskId);
   }
   
-  /** 删除当前会话中的指定消息；历史消息优先用时间戳定位，实时消息回退到最后一条内容匹配项。 */
-  async deleteMessage(role: ChatMessage['role'], content: string, timestamp?: number): Promise<boolean> {
+  /** 删除当前会话中的指定消息；优先按稳定 messageId，老会话回退到原始字段匹配。 */
+  async deleteMessage(
+    role: ChatMessage['role'],
+    content: string,
+    timestamp?: number,
+    messageId?: string,
+  ): Promise<boolean> {
     if (!this.currentSessionId) return false;
     let index = -1;
-    if (timestamp !== undefined) {
+    if (messageId) {
+      index = this.currentMessages.findIndex((message) => message.messageId === messageId);
+    } else if (timestamp !== undefined) {
       index = this.currentMessages.findIndex((message) => message.role === role
         && message.content === content && message.timestamp === timestamp);
     } else {

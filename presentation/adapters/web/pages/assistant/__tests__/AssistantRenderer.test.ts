@@ -154,8 +154,55 @@ describe('AssistantRenderer 聊天意图标识', () => {
     await renderer.renderMessage('待删除消息', true, null, null, undefined, undefined, false, undefined, 123);
     const message = firstMessage();
     (message.querySelector('.message-action-delete') as HTMLButtonElement).click();
-    await vi.waitFor(() => expect(onDelete).toHaveBeenCalledWith('user', '待删除消息', 123));
+    await vi.waitFor(() => expect(onDelete).toHaveBeenCalledWith(
+      'user', '待删除消息', 123, expect.stringMatching(/^msg:/),
+    ));
     await vi.waitFor(() => expect(document.querySelector('#chatContainer .message')).toBeNull());
+  });
+
+  it('删除按钮使用绑定的原始 content/messageId，而不是渲染后的 innerText', async () => {
+    const onDelete = vi.fn(async () => true);
+    renderer.setMessageActions({ onDelete });
+    await renderer.renderMessage(
+      '原始内容', false, null, null, undefined, undefined, false,
+      undefined, 456, undefined, undefined, undefined, true, 'msg:stable',
+    );
+    const message = firstMessage();
+    const content = message.querySelector<HTMLElement>('.message-content')!;
+    content.innerHTML = '<p>渲染后内容</p><div>附件卡片</div>';
+    (message.querySelector('.message-action-delete') as HTMLButtonElement).click();
+    await vi.waitFor(() => expect(onDelete).toHaveBeenCalledWith(
+      'assistant', '原始内容', 456, 'msg:stable',
+    ));
+  });
+
+  it('删除失败时不移除消息块', async () => {
+    const onDelete = vi.fn(async () => false);
+    renderer.setMessageActions({ onDelete });
+    await renderer.renderMessage('删除失败消息', true, null, null, undefined, undefined, false);
+    (firstMessage().querySelector('.message-action-delete') as HTMLButtonElement).click();
+    await vi.waitFor(() => expect(onDelete).toHaveBeenCalled());
+    expect(document.querySelector('#chatContainer .message')).not.toBeNull();
+  });
+
+  it('流式消息进行中不显示删除按钮，定稿后绑定稳定标识', async () => {
+    const onDelete = vi.fn(async () => true);
+    renderer.setMessageActions({ onDelete });
+    expect(renderer.beginStreamingMessage()).toBe(true);
+    renderer.appendStreamingMessage('流式');
+    const streamingDelete = firstMessage().querySelector<HTMLButtonElement>('.message-action-delete');
+    expect(streamingDelete).not.toBeNull();
+    expect(streamingDelete?.disabled).toBe(true);
+    await renderer.finishStreamingMessage('流式定稿', undefined, undefined, undefined, undefined, 789, 'msg:stream');
+    const message = firstMessage();
+    expect(message.dataset['messageId']).toBe('msg:stream');
+    expect(message.dataset['messageContent']).toBe('流式定稿');
+    expect(message.dataset['messageTimestamp']).toBe('789');
+    expect(message.querySelector('.message-action-delete')).not.toBeNull();
+    (message.querySelector('.message-action-delete') as HTMLButtonElement).click();
+    await vi.waitFor(() => expect(onDelete).toHaveBeenCalledWith(
+      'assistant', '流式定稿', 789, 'msg:stream',
+    ));
   });
 
   it('prependMessage（历史/懒加载）同样显示「聊天」徽章', async () => {

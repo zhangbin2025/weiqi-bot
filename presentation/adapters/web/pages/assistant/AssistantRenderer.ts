@@ -82,19 +82,61 @@ export class AssistantRenderer implements IMessageRenderer {
   } | null = null;
 
   private messageActions?: {
-    onDelete: (role: 'user' | 'assistant', content: string, timestamp?: number) => Promise<boolean>;
+    onDelete: (
+      role: 'user' | 'assistant',
+      content: string,
+      timestamp?: number,
+      messageId?: string,
+    ) => Promise<boolean>;
   };
   private attachmentDownloadHandler?: (blob: Blob, filename: string) => Promise<void> | void;
+  private messageIdSeed = 0;
 
-  setMessageActions(actions: { onDelete: (role: 'user' | 'assistant', content: string, timestamp?: number) => Promise<boolean> }): void {
+  setMessageActions(actions: {
+    onDelete: (
+      role: 'user' | 'assistant',
+      content: string,
+      timestamp?: number,
+      messageId?: string,
+    ) => Promise<boolean>;
+  }): void {
     this.messageActions = actions;
+  }
+
+  /** 生成页面内稳定的删除标识；只用于 DOM 与历史记录之间的定位，不写进会话文本。 */
+  private nextMessageId(): string {
+    this.messageIdSeed += 1;
+    return `msg:${Date.now()}:${this.messageIdSeed}:${Math.random().toString(36).slice(2, 8)}`;
+  }
+
+  /** 把删除所需的原始字段绑定到消息节点，避免从渲染后的 innerText 反推历史 content。 */
+  private bindDeleteIdentity(
+    messageDiv: HTMLElement,
+    content: string,
+    isUser: boolean,
+    timestamp?: number,
+    messageId?: string,
+  ): void {
+    const id = messageId ?? this.nextMessageId();
+    messageDiv.dataset['messageId'] = id;
+    messageDiv.dataset['messageRole'] = isUser ? 'user' : 'assistant';
+    messageDiv.dataset['messageContent'] = content;
+    if (timestamp !== undefined) messageDiv.dataset['messageTimestamp'] = String(timestamp);
+    else delete messageDiv.dataset['messageTimestamp'];
   }
 
   setAttachmentDownloadHandler(handler: (blob: Blob, filename: string) => Promise<void> | void): void {
     this.attachmentDownloadHandler = handler;
   }
 
-  private attachMessageActions(messageDiv: HTMLElement, content: string, isUser: boolean, timestamp?: number, showDeleteAction = true): HTMLElement {
+  private attachMessageActions(
+    messageDiv: HTMLElement,
+    content: string,
+    isUser: boolean,
+    timestamp?: number,
+    showDeleteAction = true,
+    messageId?: string,
+  ): HTMLElement {
     const toolbar = document.createElement('div');
     toolbar.className = 'message-actions';
     toolbar.setAttribute('role', 'toolbar');
@@ -142,8 +184,12 @@ export class AssistantRenderer implements IMessageRenderer {
         event.stopPropagation();
         deleteButton.disabled = true;
         try {
-          const currentContent = messageDiv.querySelector<HTMLElement>('.message-content')?.innerText ?? content;
-          const deleted = await this.messageActions?.onDelete(isUser ? 'user' : 'assistant', currentContent, timestamp);
+          const role = messageDiv.dataset['messageRole'] === 'user' ? 'user' : 'assistant';
+          const originalContent = messageDiv.dataset['messageContent'] ?? content;
+          const rawTimestamp = messageDiv.dataset['messageTimestamp'];
+          const originalTimestamp = rawTimestamp === undefined ? timestamp : Number(rawTimestamp);
+          const messageId = messageDiv.dataset['messageId'];
+          const deleted = await this.messageActions?.onDelete(role, originalContent, originalTimestamp, messageId);
           if (deleted) messageDiv.remove();
         } catch (error) {
           console.error('[AssistantRenderer] 删除消息失败:', error);
@@ -272,7 +318,8 @@ export class AssistantRenderer implements IMessageRenderer {
     const messageDiv = document.createElement('div');
     messageDiv.className = 'message assistant';
     this.lastRenderedMessage = messageDiv;
-    const messageActions = this.attachMessageActions(messageDiv, '', false);
+    const messageActions = this.attachMessageActions(messageDiv, '', false, undefined, true);
+    messageActions.querySelector<HTMLButtonElement>('.message-action-delete')?.setAttribute('disabled', 'true');
     const contentDiv = document.createElement('div');
     contentDiv.className = 'message-content';
     const messageBody = document.createElement('div');
@@ -319,10 +366,15 @@ export class AssistantRenderer implements IMessageRenderer {
     actionText?: string,
     displayMarkdown?: string,
     attachments?: ChatAttachment[],
+    timestamp?: number,
+    messageId?: string,
   ): Promise<void> {
     const active = this.activeStreamingMessage;
     if (!active) return;
     this.activeStreamingMessage = null;
+    this.bindDeleteIdentity(active.messageDiv, text, false, timestamp, messageId);
+    const deleteButton = active.messageDiv.querySelector<HTMLButtonElement>('.message-action-delete');
+    if (deleteButton) deleteButton.disabled = false;
     active.textDiv.style.whiteSpace = '';
     if (text.includes('\n')) active.contentDiv.classList.add('multi-line');
     try {
@@ -415,6 +467,7 @@ export class AssistantRenderer implements IMessageRenderer {
     displayMarkdown?: string,
     attachments?: ChatAttachment[],
     showDeleteAction = true,
+    messageId?: string,
   ): Promise<void> {
     const chatContainer = document.getElementById('chatContainer');
     if (!chatContainer) return;
@@ -423,7 +476,8 @@ export class AssistantRenderer implements IMessageRenderer {
     // variant 仅为兼容旧历史数据保留：chat 不再有专属样式，统一按普通消息块渲染
     messageDiv.className = `message ${isUser ? 'user' : 'assistant'}`;
     this.lastRenderedMessage = messageDiv;
-    const messageActions = this.attachMessageActions(messageDiv, text, isUser, timestamp, showDeleteAction);
+    const messageActions = this.attachMessageActions(messageDiv, text, isUser, timestamp, showDeleteAction, messageId);
+    this.bindDeleteIdentity(messageDiv, text, isUser, timestamp, messageId);
     
     // 如果提供了 taskId，设置 data-task-id 属性
     if (taskId) {
@@ -1010,7 +1064,8 @@ export class AssistantRenderer implements IMessageRenderer {
     actionText?: string,
     taskId?: string,
     timestamp?: number,
-    variant?: 'chat'
+    variant?: 'chat',
+    messageId?: string,
   ): Promise<void> {
     const chatContainer = document.getElementById('chatContainer');
     if (!chatContainer) return;
@@ -1019,7 +1074,8 @@ export class AssistantRenderer implements IMessageRenderer {
     // variant 仅为兼容旧历史数据保留：chat 不再有专属样式，统一按普通消息块渲染
     messageDiv.className = `message ${isUser ? 'user' : 'assistant'}`;
     this.lastRenderedMessage = messageDiv;
-    const messageActions = this.attachMessageActions(messageDiv, text, isUser, timestamp);
+    const messageActions = this.attachMessageActions(messageDiv, text, isUser, timestamp, true, messageId);
+    this.bindDeleteIdentity(messageDiv, text, isUser, timestamp, messageId);
     
     if (taskId) {
       messageDiv.setAttribute('data-task-id', taskId);

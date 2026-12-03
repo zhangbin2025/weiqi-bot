@@ -41,7 +41,8 @@ export interface IMessageRenderer {
     variant?: 'chat',
     displayMarkdown?: string,
     attachments?: ChatAttachment[],
-    showDeleteAction?: boolean
+    showDeleteAction?: boolean,
+    messageId?: string
   ): Promise<void>;
   /** 将附件卡片追加到刚刚渲染的助手消息（兼容旧调用方）。 */
   renderAttachments?(attachments: ChatAttachment[]): void;
@@ -62,6 +63,8 @@ export interface IMessageRenderer {
     actionText?: string,
     displayMarkdown?: string,
     attachments?: ChatAttachment[],
+    timestamp?: number,
+    messageId?: string,
   ): Promise<void>;
   /**
    * 清空所有消息

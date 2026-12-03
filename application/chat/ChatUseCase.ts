@@ -330,12 +330,17 @@ export class ChatUseCase {
     const bubbleText = local.notes.length
       ? `${userText}\n\n[附件提示] ${local.notes.join('；')}`
       : userText;
-    await this.renderer.renderMessage(bubbleText, true, null, null, undefined, undefined, false);
+    const userMessageId = `msg:${Date.now()}:${Math.random().toString(36).slice(2, 8)}`;
+    await this.renderer.renderMessage(
+      bubbleText, true, null, null, undefined, undefined, false,
+      undefined, undefined, undefined, undefined, undefined, true, userMessageId,
+    );
     for (const a of local.attachments) {
       await this.renderHint(describeAttachment(a));
     }
     const sessionIdBeforeAdd = this.history.getCurrentSession()?.sessionId;
     await this.history.addMessage({
+      messageId: userMessageId,
       role: 'user',
       content: userText,
       ...(local.attachments.length > 0 ? { attachments: local.attachments } : {}),
@@ -527,36 +532,40 @@ export class ChatUseCase {
       // 只在真的有展示块时才补第 11 参；普通回复逐字保持旧版 7 参调用形状，
       // 既有 toHaveBeenLastCalledWith 断言与无技能装配路径零变化。
       const display = result.displayMarkdown;
+      // 历史里只有干净的 user/assistant 文本 + 结构化字段，trace 与 tool 消息永远不进来；
+      // 展示块与 content 分栏，刷新后可回放，但 buildConversationMessages 不会读它。
+      const assistantMessageId = `msg:${Date.now()}:${Math.random().toString(36).slice(2, 8)}`;
+      const assistantMessage = {
+        messageId: assistantMessageId,
+        role: 'assistant' as const, content: safe,
+        ...(link ? { actionUrl: link.url, actionText: link.label } : {}),
+        ...(display ? { displayMarkdown: display } : {}),
+        ...(result.assistantAttachments?.length ? { attachments: result.assistantAttachments } : {}),
+      };
+      const savedAssistantMessage = turnSessionId && this.history.getCurrentSession()?.sessionId !== turnSessionId
+        ? await this.history.addMessage(assistantMessage, turnSessionId)
+        : await this.history.addMessage(assistantMessage);
+      const assistantTimestamp = savedAssistantMessage?.timestamp;
       if (streamStarted && this.renderer.finishStreamingMessage) {
         await this.renderer.finishStreamingMessage(
           safe, link?.url, link?.label, display, result.assistantAttachments,
+          assistantTimestamp, assistantMessageId,
         );
         streamStarted = false;
       } else if (display) {
         await this.renderer.renderMessage(
           safe, false, null, null,
           link?.url, link?.label,
-          true, undefined, undefined, undefined, display, result.assistantAttachments,
+          true, undefined, assistantTimestamp, undefined, display, result.assistantAttachments,
+          true, assistantMessageId,
         );
       } else {
         await this.renderer.renderMessage(
           safe, false, null, null,
           link?.url, link?.label,
-          true, undefined, undefined, undefined, undefined, result.assistantAttachments,
+          true, undefined, assistantTimestamp, undefined, undefined, result.assistantAttachments,
+          true, assistantMessageId,
         );
-      }
-      // 历史里只有干净的 user/assistant 文本 + 结构化字段，trace 与 tool 消息永远不进来；
-      // 展示块与 content 分栏，刷新后可回放，但 buildConversationMessages 不会读它。
-      const assistantMessage = {
-        role: 'assistant' as const, content: safe,
-        ...(link ? { actionUrl: link.url, actionText: link.label } : {}),
-        ...(display ? { displayMarkdown: display } : {}),
-        ...(result.assistantAttachments?.length ? { attachments: result.assistantAttachments } : {}),
-      };
-      if (turnSessionId && this.history.getCurrentSession()?.sessionId !== turnSessionId) {
-        await this.history.addMessage(assistantMessage, turnSessionId);
-      } else {
-        await this.history.addMessage(assistantMessage);
       }
     } catch (error) {
       this.renderer.hideTyping();

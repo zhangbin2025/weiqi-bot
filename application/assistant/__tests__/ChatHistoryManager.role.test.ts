@@ -139,6 +139,43 @@ describe('ChatHistoryManager.deleteMessage', () => {
     expect(history.getMessages().map((message) => message.timestamp)).toEqual([1]);
   });
 
+  it('按 messageId 删除指定消息，忽略 content/timestamp 的展示差异', async () => {
+    const { history, store } = makeManager();
+    const sessionId = 'session:message-id';
+    store.set(sessionId, {
+      id: 'fav:message-id', category: CATEGORY, key: sessionId,
+      data: {
+        title: '稳定标识',
+        messages: [
+          { role: 'user', messageId: 'msg:a', content: '原文', timestamp: 1 },
+          { role: 'user', messageId: 'msg:b', content: '原文', timestamp: 2 },
+        ],
+        createdAt: 1, updatedAt: 2,
+      },
+    });
+    await history.loadSession(sessionId);
+
+    expect(await history.deleteMessage('user', '渲染后文本', 999, 'msg:b')).toBe(true);
+    expect(history.getMessages().map((message) => message.messageId)).toEqual(['msg:a']);
+  });
+
+  it('messageId 找不到时返回 false，不误删其它消息', async () => {
+    const { history, store } = makeManager();
+    const sessionId = 'session:message-id-miss';
+    store.set(sessionId, {
+      id: 'fav:message-id-miss', category: CATEGORY, key: sessionId,
+      data: {
+        title: '稳定标识',
+        messages: [{ role: 'user', messageId: 'msg:a', content: '原文', timestamp: 1 }],
+        createdAt: 1, updatedAt: 1,
+      },
+    });
+    await history.loadSession(sessionId);
+
+    expect(await history.deleteMessage('user', '原文', 1, 'msg:missing')).toBe(false);
+    expect(history.getMessages()).toHaveLength(1);
+  });
+
   it('实时消息没有时间戳时，从最后一条匹配消息开始删除', async () => {
     const { history, store } = makeManager();
     const sessionId = 'session:duplicate-live';

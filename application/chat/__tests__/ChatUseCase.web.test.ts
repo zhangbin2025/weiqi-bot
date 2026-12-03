@@ -37,7 +37,11 @@ function history(initialPlan: TaskPlan | null = null) {
   let taskPlan = initialPlan;
   const manager = {
     getMessages: vi.fn(() => store),
-    addMessage: vi.fn(async (m: { role: 'user' | 'assistant'; content: string }) => { store.push(m); }),
+    addMessage: vi.fn(async (m: { role: 'user' | 'assistant'; content: string }) => {
+      const saved = { ...m, timestamp: 1 };
+      store.push(saved);
+      return saved;
+    }),
     setCurrentSessionTitle: vi.fn().mockResolvedValue(undefined),
     getCurrentSession: vi.fn(() => null),
     getCurrentTaskPlan: vi.fn(async () => taskPlan),
@@ -105,6 +109,7 @@ describe('ChatUseCase: chat 角色的网络智能体接线', () => {
     expect(r.appendStreamingMessage.mock.calls).toEqual([['第一部分'], ['第二部分']]);
     expect(r.finishStreamingMessage).toHaveBeenCalledWith(
       '第一部分第二部分', undefined, undefined, undefined, [],
+      1, expect.stringMatching(/^msg:/),
     );
     expect(r.renderMessage.mock.calls.some((call) => call[1] === false)).toBe(false);
   });

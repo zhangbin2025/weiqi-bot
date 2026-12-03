@@ -290,7 +290,8 @@ export class ChatPage {
       attachmentStore,
     );
     this.renderer.setMessageActions({
-      onDelete: (role, content, timestamp) => this.history.deleteMessage(role, content, timestamp),
+      onDelete: (role, content, timestamp, messageId) =>
+        this.history.deleteMessage(role, content, timestamp, messageId),
     });
 
     // 插件系统作为「可选能力」装配：装上了也只在 plugin 角色下启用。
@@ -779,7 +780,7 @@ export class ChatPage {
     if (this.currentRole === 'remote') {
       await this.refreshRemoteAvailability(true);
       if (!this.remoteAvailable) {
-        await this.renderer.renderMessage('远程服务当前不可用，已切换到闲聊。请在插件管理的「内置插件」中检查远程配置。', false, null, null, undefined, undefined, false);
+        await this.renderer.renderMessage('远程服务当前不可用，已切换到闲聊。请在插件管理的「内置插件」中检查远程配置。', false, null, null, undefined, undefined, false, undefined, undefined, undefined, undefined, undefined, false);
         return;
       }
     }
@@ -926,6 +927,7 @@ export class ChatPage {
     await this.renderer.renderMessage(
       `已切换到「${role.label}」角色：${role.description}。`,
       false, null, null, undefined, undefined, false,
+      undefined, undefined, undefined, undefined, undefined, false,
     );
     this.syncRoleUI();
     this.syncReadyState();
@@ -1085,12 +1087,13 @@ export class ChatPage {
         await this.renderer.renderMessage(
           msg.content, msg.role === 'user', null, null,
           msg.actionUrl, msg.actionText, false, undefined, msg.timestamp,
-          undefined, msg.displayMarkdown,
+          undefined, msg.displayMarkdown, undefined, true, msg.messageId,
         );
       } else {
         await this.renderer.renderMessage(
           msg.content, msg.role === 'user', null, null,
           msg.actionUrl, msg.actionText, false, undefined, msg.timestamp,
+          undefined, undefined, undefined, true, msg.messageId,
         );
       }
       if (msg.attachments?.length) {
@@ -1483,6 +1486,7 @@ export class ChatPage {
         await this.renderer.renderMessage(
           `检测到上一个会话有尚未完成的任务「${resumable.plan.title}」。如果要接着做，请发送「继续上次任务」；系统会带入任务计划和执行记录，不会复制旧聊天记录。`,
           false, null, null, undefined, undefined, false,
+          undefined, undefined, undefined, undefined, undefined, false,
         );
       }
     }
@@ -1706,6 +1710,7 @@ export class ChatPage {
     await this.renderer.renderMessage(
       (result.success ? `已导出当前会话（${meta.messages.length} 条消息）` : `导出失败：${result.error ?? '未知错误'}`) + note,
       false, null, null, undefined, undefined, false,
+      undefined, undefined, undefined, undefined, undefined, false,
     );
   }
 
