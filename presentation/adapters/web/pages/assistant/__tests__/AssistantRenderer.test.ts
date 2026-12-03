@@ -41,6 +41,15 @@ describe('AssistantRenderer 聊天意图标识', () => {
     expect(firstMessage().querySelectorAll('.intent-badge').length).toBe(0);
   });
 
+  it('消息正文渲染完成后再次滚动到底部', async () => {
+    const scrollIntoView = vi.fn();
+    Element.prototype.scrollIntoView = scrollIntoView;
+    await renderer.renderMessage('远程服务当前不可用', false, null, null,
+      undefined, undefined, false);
+    expect(scrollIntoView).toHaveBeenCalledTimes(2);
+    expect(scrollIntoView).toHaveBeenLastCalledWith({ behavior: 'smooth', block: 'end' });
+  });
+
   it('功能意图徽章照旧用 INTENT_CONFIG 中文名', async () => {
     await renderer.renderMessage('已为你跳转', false, 'query_player', { player: '柯洁' });
     expect(firstMessage().querySelector('.intent-badge')?.textContent).toBe('查询棋手');

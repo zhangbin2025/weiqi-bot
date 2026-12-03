@@ -574,6 +574,8 @@ export class AssistantRenderer implements IMessageRenderer {
     if (!isUser && attachments?.length) {
       this.appendAttachments(messageDiv, attachments);
     }
+    // 正文 / 展示块 / 附件可能异步追加；在完整渲染后再次定位，避免只滚到空消息块顶部。
+    messageDiv.scrollIntoView({ behavior: 'smooth', block: 'end' });
   }
   /**
    * 美化 AI 消息中的 URL 和 SGF 内容
