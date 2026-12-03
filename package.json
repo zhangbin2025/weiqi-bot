@@ -25,7 +25,8 @@
     "dist:desktop": "npm run build:desktop && cd clients/desktop && npx electron-builder --win zip --x64 ",
     "build:cli": "bash scripts/build-cli.sh",
     "upgrade:katago": "bash scripts/upgrade-katago-android.sh",
-    "build:photo": "node scripts/build-photo.mjs"
+    "build:photo": "node scripts/build-photo.mjs",
+    "dev:restart": "bash scripts/restart-dev.sh"
   },
   "keywords": [
     "weiqi",
