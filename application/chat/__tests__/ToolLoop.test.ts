@@ -348,6 +348,78 @@ describe('runToolLoop 远程命令重复调用保护', () => {
     expect(String(thirdRequest.messages.at(-1)?.content)).toContain('重复调用保护已拦截');
   });
 
+  it('忽略远程任务 ID 和时间戳变化，但保留实际命令输出作为比较依据', async () => {
+    let run = 0;
+    const execute = vi.fn(async () => {
+      run++;
+      return {
+        observation: JSON.stringify({
+          id: `task-${run}`,
+          state: 'completed',
+          command: 'grep',
+          exitCode: 0,
+          outputBytes: 12,
+          truncated: false,
+          text: 'same output\n',
+          createdAt: `2026-12-03T00:00:0${run}.000Z`,
+          updatedAt: `2026-12-03T00:00:0${run}.001Z`,
+          waitedMs: run,
+          changed: true,
+        }),
+        ok: true,
+        detail: '命令完成',
+      };
+    });
+    const gw = gatewayWith([
+      repeatedCall('c1'),
+      repeatedCall('c2'),
+      repeatedCall('c3'),
+      { text: '根据已有输出继续分析', truncated: false },
+    ]);
+    const r = await runToolLoop({
+      gateway: gw,
+      source: 'web',
+      maxTurns: 8,
+      tools: [{ name: 'remote_command_start', description: '启动远程命令', parameters: { type: 'object' } }],
+      executors: { remote_command_start: execute },
+    }, { messages: baseMessages() });
+
+    expect(execute).toHaveBeenCalledTimes(2);
+    expect(r.reply).toBe('根据已有输出继续分析');
+    const thirdRequest = gw.calls[2] as { messages: ModelMessage[] };
+    expect(String(thirdRequest.messages.at(-1)?.content)).toContain('重复调用保护已拦截');
+  });
+
+  it('远程命令的实际输出变化时不误判为相同结果', async () => {
+    let run = 0;
+    const execute = vi.fn(async () => ({
+      observation: JSON.stringify({
+        id: `task-${++run}`,
+        state: 'completed',
+        exitCode: 0,
+        text: run === 2 ? 'new output' : 'same output',
+        createdAt: `2026-12-03T00:00:0${run}.000Z`,
+      }),
+      ok: true,
+      detail: '命令完成',
+    }));
+    const gw = gatewayWith([
+      repeatedCall('c1'),
+      repeatedCall('c2'),
+      repeatedCall('c3'),
+      { text: '完成', truncated: false },
+    ]);
+    await runToolLoop({
+      gateway: gw,
+      source: 'web',
+      maxTurns: 8,
+      tools: [{ name: 'remote_command_start', description: '启动远程命令', parameters: { type: 'object' } }],
+      executors: { remote_command_start: execute },
+    }, { messages: baseMessages() });
+
+    expect(execute).toHaveBeenCalledTimes(3);
+  });
+
   it('模型收到一次拦截提示后仍重复相同命令，则立即停止本轮', async () => {
     const execute = vi.fn(async () => ({
       observation: 'same result',

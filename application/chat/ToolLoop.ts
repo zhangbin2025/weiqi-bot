@@ -243,6 +243,34 @@ function toolCallSignature(name: string, argumentsJson: string): string {
   }
 }
 
+/**
+ * 生成工具观察的语义指纹。远程 command_start 每次都会创建新任务，
+ * id / 时间戳 / 等待耗时等字段自然变化，但这些字段不代表命令结果有进展。
+ * 只对远程命令启动工具忽略这组已确认的易变元数据；命令状态、退出码、
+ * 输出文本及分页信息仍参与比较，避免把真实不同的结果误判为重复。
+ */
+function toolObservationSignature(name: string, observation: string): string {
+  if (!/(?:^|_)command_start$/.test(name)) return observation;
+  try {
+    const parsed: unknown = JSON.parse(observation);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return observation;
+    const volatileKeys = new Set(['id', 'createdAt', 'updatedAt', 'waitedMs', 'changed']);
+    const normalize = (value: unknown): unknown => {
+      if (Array.isArray(value)) return value.map(normalize);
+      if (value && typeof value === 'object') {
+        return Object.fromEntries(Object.entries(value as Record<string, unknown>)
+          .filter(([key]) => !volatileKeys.has(key))
+          .sort(([a], [b]) => a.localeCompare(b))
+          .map(([key, item]) => [key, normalize(item)]));
+      }
+      return value;
+    };
+    return JSON.stringify(normalize(parsed));
+  } catch {
+    return observation;
+  }
+}
+
 function unknownToolObservation(name: string, tools: ModelToolDefinition[]): string {
   return `未知工具「${name}」。当前可用工具：${tools.map((t) => t.name).join('、')}。`;
 }
@@ -302,7 +330,7 @@ export async function runToolLoop(
   // 每次只记录自上次模型请求以来新增的消息；按顺序拼接即可还原完整上下文，避免重复存储整段历史。
   let traceMessageCursor = 0;
   // 只熔断同一轮内连续、成功且结果完全相同的重复调用。
-  let lastSuccessfulTool: { signature: string; observation: string; repeats: number } | undefined;
+  let lastSuccessfulTool: { signature: string; observationSignature: string; repeats: number } | undefined;
   let repeatGuardPending: string | undefined;
 
   while (decisions < maxTurns) {
@@ -439,10 +467,11 @@ export async function runToolLoop(
         if (repeatGuardPending && repeatGuardPending !== signature) repeatGuardPending = undefined;
         outcome = await runOneTool(call, deps);
         if (outcome.ok) {
-          if (lastSuccessfulTool?.signature === signature && lastSuccessfulTool.observation === outcome.observation) {
+          const observationSignature = toolObservationSignature(call.name, outcome.observation);
+          if (lastSuccessfulTool?.signature === signature && lastSuccessfulTool.observationSignature === observationSignature) {
             lastSuccessfulTool.repeats++;
           } else {
-            lastSuccessfulTool = { signature, observation: outcome.observation, repeats: 1 };
+            lastSuccessfulTool = { signature, observationSignature, repeats: 1 };
           }
         } else {
           lastSuccessfulTool = undefined;
