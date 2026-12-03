@@ -270,10 +270,20 @@ export class ChatHistoryManager {
     if (!sessionId) return null;
     const current = await this.readSessionData(sessionId);
     if (!current.taskPlan) return null;
-    const steps = current.taskPlan.steps.map((step) => step.id === stepId
+    // 模型有时会按自然序号（"1"、"2"）引用步骤，而计划内部使用 step-1、step-2。
+    // 优先匹配真实 ID；仅当没有 ID 命中时，才兼容有效的 1-based 序号。
+    const matchedStep = current.taskPlan.steps.find((step) => step.id === stepId);
+    const ordinal = !matchedStep && /^[1-9]\d*$/.test(stepId) ? Number(stepId) - 1 : -1;
+    const targetStepId = matchedStep?.id ?? (ordinal >= 0 && ordinal < current.taskPlan.steps.length
+      ? current.taskPlan.steps[ordinal]!.id
+      : null);
+    if (!targetStepId) {
+      const available = current.taskPlan.steps.map((step, index) => `${index + 1}=\`${step.id}\``).join('、');
+      throw new Error(`计划中不存在步骤 ${stepId}。请使用有效步骤序号或 stepId：${available}`);
+    }
+    const steps = current.taskPlan.steps.map((step) => step.id === targetStepId
       ? { ...step, status, ...(result !== undefined ? { result: result.slice(0, 2000) } : {}) }
       : step);
-    if (!steps.some((step) => step.id === stepId)) throw new Error(`计划中不存在步骤 ${stepId}`);
     const allCompleted = steps.length > 0 && steps.every((step) => step.status === 'completed');
     const hasFailure = steps.some((step) => step.status === 'failed');
     const plan: TaskPlan = {

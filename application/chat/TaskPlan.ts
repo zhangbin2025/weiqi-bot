@@ -69,7 +69,7 @@ export function buildTaskExecutionContext(
   events: readonly TaskExecutionEvent[],
 ): string {
   const steps = plan.steps.map((step, index) =>
-    `${index + 1}. [${step.status}] ${step.description}${step.files?.length ? `（文件：${step.files.join('、')}）` : ''}${step.result ? `；结果：${step.result}` : ''}`,
+    `${index + 1}. [${step.status}] stepId=\`${step.id}\` ${step.description}${step.files?.length ? `（文件：${step.files.join('、')}）` : ''}${step.result ? `；结果：${step.result}` : ''}`,
   ).join('\n');
   const trace = events.filter((event) => event.planId === plan.id).slice(-40).map((event) =>
     `- ${new Date(event.timestamp).toISOString()} ${event.success ? '成功' : '失败'} ${event.toolName}：${event.detail}`,

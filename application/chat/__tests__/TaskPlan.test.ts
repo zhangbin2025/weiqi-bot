@@ -32,8 +32,8 @@ describe('task plan intent and handoff', () => {
     const context = buildTaskExecutionContext(plan, [{
       id: 'e1', planId: plan.id, timestamp: 3, toolName: 'file_read', success: true, detail: '检查代码完成',
     }]);
-    expect(context).toContain('[completed] 检查代码');
-    expect(context).toContain('[pending] 修改代码');
+    expect(context).toContain('[completed] stepId=`a` 检查代码');
+    expect(context).toContain('[pending] stepId=`b` 修改代码');
     expect(context).toContain('file_read');
     expect(context).toContain('不得盲目重放');
   });

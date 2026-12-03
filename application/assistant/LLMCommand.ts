@@ -52,6 +52,7 @@ import {
   savePluginMaxAttempts,
   normalizePluginMaxAttempts,
 } from '../plugin/PluginConfig';
+import { isLLMProxyEnabled, setLLMProxyEnabled } from '../../infrastructure/llm/LLMProxyUrl';
 import {
   loadTokenRetentionDays,
   saveTokenRetentionDays,
@@ -92,6 +93,7 @@ function usage(): string {
     '| `/llm workflow-loop <正整数\|off>` | 单循环迭代上限（经验值） |',
     '| `/llm workflow-total <正整数\|off>` | 累计循环上限（经验值） |',
     '| `/llm workflow-depth <正整数\|off>` | 控制块嵌套深度（经验值） |',
+    '| `/llm proxy on\|off\|status` | LLM 请求代理开关（默认 on） |',
     '| `/llm status` | 查看配置 |',
     '| `/llm off` | 关闭并清除凭据 |',
     '',
@@ -104,7 +106,7 @@ function usage(): string {
 /** 已知子命令（这些命令的第二段是子命令名，不是 apiKey，不能脱敏） */
 export const LLM_SUBCOMMANDS = new Set([
   'model', 'status', 'off', 'timeout', 'maxtokens', 'thinking', 'repairs', 'retention',
-  'workflow-loop', 'workflow-total', 'workflow-depth',
+  'workflow-loop', 'workflow-total', 'workflow-depth', 'proxy',
 ]);
 
 /** /llm workflow-* 三个子命令 → 预算 key 与中文标签。 */
@@ -142,6 +144,34 @@ export async function handleLLMCommand(raw: string, deps: LLMCommandDeps): Promi
 
   const sub = parts[1]?.toLowerCase();
 
+  // /llm proxy on|off|status：只控制 LLM 请求是否经过当前环境代理。
+  if (sub === 'proxy') {
+    const action = parts[2]?.toLowerCase() ?? 'status';
+    if (parts.length > 3 || !['on', 'off', 'status'].includes(action)) {
+      await deps.renderMessage('❌ 用法：`/llm proxy on|off|status`');
+      return true;
+    }
+    if (action === 'status') {
+      await deps.renderMessage(
+        `ℹ️ LLM 请求代理当前${isLLMProxyEnabled() ? '已启用（走当前环境代理）' : '已关闭（直连配置的 LLM 端点）'}。\n` +
+        '用法：`/llm proxy off` 直连；`/llm proxy on` 恢复代理。',
+      );
+      return true;
+    }
+    try {
+      const enabled = action === 'on';
+      setLLMProxyEnabled(enabled);
+      await deps.renderMessage(
+        `✅ LLM 请求代理已${enabled ? '开启' : '关闭'}。${enabled
+          ? '后续 LLM 请求恢复经过当前环境代理。'
+          : '后续 LLM 请求将直接请求配置的端点；web_fetch 和其它业务代理不受影响。'}`,
+      );
+    } catch (error) {
+      await deps.renderMessage(`❌ 保存 LLM 代理设置失败：${error instanceof Error ? error.message : String(error)}`);
+    }
+    return true;
+  }
+
   // /llm off
   if (sub === 'off') {
     clearLLMCredentials();
@@ -168,6 +198,7 @@ export async function handleLLMCommand(raw: string, deps: LLMCommandDeps): Promi
       `- 超时：${(config.timeoutMs ?? DEFAULT_LLM_TIMEOUT_MS) / 1000} 秒`,
       `- token 预算：${config.maxTokens ?? DEFAULT_LLM_MAX_TOKENS}（/llm maxtokens <数> 可调）`,
       `- 思考过程：${normalizeDisableThinking(config.disableThinking) ? '已关闭 ✅' : '已开启'}（/llm thinking on|off）`,
+      `- LLM 请求代理：${isLLMProxyEnabled() ? '已启用' : '已关闭（直连）'}（/llm proxy on|off）`,
       `- 插件自主决策次数：${loadPluginMaxAttempts() + 1}（默认 ${DEFAULT_PLUGIN_MAX_ATTEMPTS + 1}，/llm repairs <数> 可调）`,
       `- Token 统计保留：${loadTokenRetentionDays()} 天（/llm retention <天数> 可调）`,
       `- 单循环迭代上限：${formatWorkflowLimit(workflowLimits.maxIterationsPerLoop)}（/llm workflow-loop <正整数|off>）`,

@@ -57,6 +57,23 @@ describe('ChatHistoryManager task plan persistence', () => {
     expect(await history.getCurrentTaskExecutionTrace()).toHaveLength(1);
   });
 
+  it('步骤更新兼容模型传入的数字序号', async () => {
+    const { history } = makeManager();
+    await history.createSession();
+    const plan = await history.saveTaskPlan({
+      title: '数字序号兼容', objective: '验证步骤序号',
+      steps: [{ description: '第一步' }, { description: '第二步' }],
+    });
+    await history.setCurrentTaskPlanStatus('approved');
+
+    expect(plan.steps.map((step) => step.id)).toEqual(['step-1', 'step-2']);
+    const updated = await history.updateCurrentTaskPlanStep('1', 'completed', '第一步完成');
+    expect(updated?.steps.map((step) => step.status)).toEqual(['completed', 'pending']);
+    expect(updated?.steps[0]?.result).toBe('第一步完成');
+    await expect(history.updateCurrentTaskPlanStep('missing', 'completed'))
+      .rejects.toThrow('1=`step-1`、2=`step-2`');
+  });
+
   it('新会话只接续同角色的已确认任务，不复制旧聊天记录', async () => {
     const { history } = makeManager();
     const previous = await history.createSession('旧会话');

@@ -46,7 +46,25 @@ type ProxyResolution =
   | { ok: true; proxyUrl?: string }
   | { ok: false; error: unknown };
 
+const LLM_PROXY_ENABLED_KEY = 'weiqi.llm.proxy.enabled';
+
 let resolution: Promise<ProxyResolution> | undefined;
+
+/** LLM 代理默认启用；用户关闭后将设置持久化到 localStorage。 */
+export function isLLMProxyEnabled(): boolean {
+  try {
+    if (typeof localStorage === 'undefined') return true;
+    return localStorage.getItem(LLM_PROXY_ENABLED_KEY) !== 'false';
+  } catch {
+    return true;
+  }
+}
+
+/** 设置 LLM 代理开关。只影响 LLM 请求，不影响 web_fetch / 业务 API 代理。 */
+export function setLLMProxyEnabled(enabled: boolean): void {
+  if (typeof localStorage === 'undefined') throw new Error('当前环境不支持持久化 LLM 代理设置');
+  localStorage.setItem(LLM_PROXY_ENABLED_KEY, enabled ? 'true' : 'false');
+}
 
 /**
  * 由页面入口登记代理地址。接受字符串或 Promise<string>（resolveProxyUrl 的返回值）。
@@ -83,6 +101,8 @@ export function hasLLMProxyUrl(): boolean {
  * @param endpoint buildChatCompletionsUrl() 得到的绝对 URL
  */
 export async function resolveLLMRequestUrl(endpoint: string): Promise<string> {
+  // bypass 只作用于 LLM：保留原始端点直连，其它网络工具继续使用各自代理。
+  if (!isLLMProxyEnabled()) return endpoint;
   if (!resolution) return endpoint;
   const result = await resolution;
   if (!result.ok) {

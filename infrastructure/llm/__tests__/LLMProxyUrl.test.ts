@@ -7,15 +7,23 @@
  * - Promise 注入：请求 await 同一个 Promise，不会先于注入发出
  * - 解析失败不静默降级成直连（纯 Web 直连必崩 CORS）
  */
-import { describe, it, expect, afterEach } from 'vitest';
+import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
 import {
-  installLLMProxy, resetLLMProxyUrl, hasLLMProxyUrl, resolveLLMRequestUrl,
+  installLLMProxy, resetLLMProxyUrl, hasLLMProxyUrl, resolveLLMRequestUrl, setLLMProxyEnabled,
 } from '../LLMProxyUrl';
 
 const ENDPOINT = 'https://tokenhub.tencentmaas.com/plan/v3/chat/completions';
 
 describe('resolveLLMRequestUrl', () => {
-  afterEach(() => resetLLMProxyUrl());
+  beforeEach(() => {
+    const store = new Map<string, string>();
+    vi.stubGlobal('localStorage', {
+      getItem: (key: string) => store.get(key) ?? null,
+      setItem: (key: string, value: string) => { store.set(key, String(value)); },
+      removeItem: (key: string) => { store.delete(key); },
+    });
+  });
+  afterEach(() => { resetLLMProxyUrl(); vi.unstubAllGlobals(); });
 
   it('未登记代理时直连，行为与改动前一致', async () => {
     expect(hasLLMProxyUrl()).toBe(false);
@@ -78,6 +86,16 @@ describe('resolveLLMRequestUrl', () => {
     installLLMProxy('https://second.example');
     await expect(resolveLLMRequestUrl(ENDPOINT)).resolves.toBe(
       `https://second.example/?url=${encodeURIComponent(ENDPOINT)}`,
+    );
+  });
+
+  it('关闭 LLM 代理后返回原始端点，开启后恢复代理；不改变已注入代理地址', async () => {
+    installLLMProxy('https://api.weiqi.lol');
+    setLLMProxyEnabled(false);
+    await expect(resolveLLMRequestUrl(ENDPOINT)).resolves.toBe(ENDPOINT);
+    setLLMProxyEnabled(true);
+    await expect(resolveLLMRequestUrl(ENDPOINT)).resolves.toBe(
+      `https://api.weiqi.lol/?url=${encodeURIComponent(ENDPOINT)}`,
     );
   });
 

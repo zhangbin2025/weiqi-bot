@@ -76,7 +76,7 @@ export function createTaskPlanToolKit(history: ChatHistoryManager, sessionId?: s
         ...(Array.isArray(args['verification']) ? { verification: args['verification'].filter((v): v is string => typeof v === 'string') } : {}),
       }, sessionId);
       return {
-        observation: `任务计划已保存：${plan.title}（版本 ${plan.version}），共 ${plan.steps.length} 步。当前状态为 proposed（待用户确认），尚未执行任何步骤。请向用户展示完整方案并等待明确确认。`,
+        observation: `任务计划已保存：${plan.title}（版本 ${plan.version}），共 ${plan.steps.length} 步。步骤 ID 如下（后续更新必须使用这些 ID）：\n${plan.steps.map((step, index) => `${index + 1}. stepId=\`${step.id}\`：${step.description}`).join('\n')}\n当前状态为 proposed（待用户确认），尚未执行任何步骤。请向用户展示完整方案并等待明确确认。`,
         ok: true,
         detail: `保存任务计划 ${plan.title}，等待用户确认`,
       };
