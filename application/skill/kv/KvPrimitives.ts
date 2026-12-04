@@ -1,4 +1,5 @@
-import { getActivePromptManager, getPromptText } from '@application/prompt/PromptManager';
+import { getActivePromptManager } from '@application/prompt/PromptManager';
+import { getToolPromptSurface } from '@application/prompt/ToolPromptBundles';
 /**
  * Skill 本地数据层 —— 模型可见原语（工具集按能力并集动态生成）
  * @module application/skill/kv/KvPrimitives
@@ -38,11 +39,11 @@ export function renderDomains(domains: readonly KvDomainDescriptor[]): string {
 }
 
 /** 所有工具共用的 domain 参数说明 */
-function domainProperty(): Record<string, unknown> {
-  return { type: 'string', get description() { return getPromptText('tool.desc.application.skill.kv.kvprimitives.41'); } };
+function domainProperty(promptId: string): Record<string, unknown> {
+  return { type: 'string', get description() { return getToolPromptSurface(promptId, 'workflow').parameters['domain']; } };
 }
-function keyProperty(desc = '键名，1~128 位字母数字 _ . -'): Record<string, unknown> {
-  return { type: 'string', description: desc };
+function keyProperty(promptId: string, name = 'key'): Record<string, unknown> {
+  return { type: 'string', get description() { return getToolPromptSurface(promptId, 'workflow').parameters[name]; } };
 }
 
 /** 能力 → 工具定义素材。新增能力在此加一条即可（KvService / 装配都不用改）。 */
@@ -50,10 +51,10 @@ export const KV_FACTORS: Readonly<Record<KvCapability, KvToolFactor>> = {
   read: {
     definition: (domains) => ({
       name: KV_TOOL_NAMES.read,
-      description: getActivePromptManager().render('tool.kv.read.description', { domains }),
+      description: getToolPromptSurface('tool.kv.read', 'workflow', { domains }).description,
       parameters: {
         type: 'object',
-        properties: { domain: domainProperty(), key: keyProperty() },
+        properties: { domain: domainProperty('tool.kv.read'), key: keyProperty('tool.kv.read') },
         required: ['domain', 'key'], additionalProperties: false,
       },
     }),
@@ -61,14 +62,14 @@ export const KV_FACTORS: Readonly<Record<KvCapability, KvToolFactor>> = {
   write: {
     definition: (domains) => ({
       name: KV_TOOL_NAMES.write,
-      description: getActivePromptManager().render('tool.kv.write.description', { domains }),
+      description: getToolPromptSurface('tool.kv.write', 'workflow', { domains }).description,
       parameters: {
         type: 'object',
         properties: {
-          domain: domainProperty(),
-          key: keyProperty(),
+          domain: domainProperty('tool.kv.write'),
+          key: keyProperty('tool.kv.write'),
           value: {
-            get description() { return getPromptText('tool.desc.application.skill.kv.kvprimitives.array.81'); },
+            get description() { return getToolPromptSurface('tool.kv.write', 'workflow').parameters['value']; },
           },
         },
         required: ['domain', 'key', 'value'], additionalProperties: false,
@@ -78,10 +79,10 @@ export const KV_FACTORS: Readonly<Record<KvCapability, KvToolFactor>> = {
   remove: {
     definition: (domains) => ({
       name: KV_TOOL_NAMES.remove,
-      description: getActivePromptManager().render('tool.kv.remove.description', { domains }),
+      description: getToolPromptSurface('tool.kv.remove', 'workflow', { domains }).description,
       parameters: {
         type: 'object',
-        properties: { domain: domainProperty(), key: keyProperty() },
+        properties: { domain: domainProperty('tool.kv.remove'), key: keyProperty('tool.kv.remove') },
         required: ['domain', 'key'], additionalProperties: false,
       },
     }),
@@ -89,10 +90,10 @@ export const KV_FACTORS: Readonly<Record<KvCapability, KvToolFactor>> = {
   list: {
     definition: (domains) => ({
       name: KV_TOOL_NAMES.list,
-      description: getActivePromptManager().render('tool.kv.list.description', { domains }),
+      description: getToolPromptSurface('tool.kv.list', 'workflow', { domains }).description,
       parameters: {
         type: 'object',
-        properties: { domain: domainProperty(), prefix: keyProperty('可选：键名前缀过滤') },
+        properties: { domain: domainProperty('tool.kv.list'), prefix: keyProperty('tool.kv.list', 'prefix') },
         required: ['domain'], additionalProperties: false,
       },
     }),
@@ -100,14 +101,14 @@ export const KV_FACTORS: Readonly<Record<KvCapability, KvToolFactor>> = {
   slice: {
     definition: (domains) => ({
       name: KV_TOOL_NAMES.slice,
-      description: getActivePromptManager().render('tool.kv.slice.description', { domains }),
+      description: getToolPromptSurface('tool.kv.slice', 'workflow', { domains }).description,
       parameters: {
         type: 'object',
         properties: {
-          domain: domainProperty(),
-          key: keyProperty(),
-          offset: { type: 'number', get description() { return getPromptText('tool.desc.application.skill.kv.kvprimitives.130'); } },
-          length: { type: 'number', get description() { return getPromptText('tool.desc.application.skill.kv.kvprimitives.131'); } },
+          domain: domainProperty('tool.kv.slice'),
+          key: keyProperty('tool.kv.slice'),
+          offset: { type: 'number', get description() { return getToolPromptSurface('tool.kv.slice', 'workflow').parameters['offset']; } },
+          length: { type: 'number', get description() { return getToolPromptSurface('tool.kv.slice', 'workflow').parameters['length']; } },
         },
         required: ['domain', 'key'], additionalProperties: false,
       },
@@ -116,15 +117,15 @@ export const KV_FACTORS: Readonly<Record<KvCapability, KvToolFactor>> = {
   query: {
     definition: (domains) => ({
       name: KV_TOOL_NAMES.query,
-      description: getActivePromptManager().render('tool.kv.query.description', { domains }),
+      description: getToolPromptSurface('tool.kv.query', 'workflow', { domains }).description,
       parameters: {
         type: 'object',
         properties: {
-          domain: domainProperty(),
-          pattern: { type: 'string', get description() { return getPromptText('tool.desc.application.skill.kv.kvprimitives.148'); } },
-          tags: { type: 'array', items: { type: 'string' }, get description() { return getPromptText('tool.desc.application.skill.kv.kvprimitives.149'); } },
-          skip: { type: 'number', get description() { return getPromptText('tool.desc.application.skill.kv.kvprimitives.150'); } },
-          limit: { type: 'number', get description() { return getPromptText('tool.desc.application.skill.kv.kvprimitives.151'); } },
+          domain: domainProperty('tool.kv.query'),
+          pattern: { type: 'string', get description() { return getToolPromptSurface('tool.kv.query', 'workflow').parameters['pattern']; } },
+          tags: { type: 'array', items: { type: 'string' }, get description() { return getToolPromptSurface('tool.kv.query', 'workflow').parameters['tags']; } },
+          skip: { type: 'number', get description() { return getToolPromptSurface('tool.kv.query', 'workflow').parameters['skip']; } },
+          limit: { type: 'number', get description() { return getToolPromptSurface('tool.kv.query', 'workflow').parameters['limit']; } },
         },
         required: ['domain'], additionalProperties: false,
       },
@@ -133,14 +134,14 @@ export const KV_FACTORS: Readonly<Record<KvCapability, KvToolFactor>> = {
   blob: {
     definition: (domains) => ({
       name: KV_TOOL_NAMES.blob,
-      description: getActivePromptManager().render('tool.kv.blob.description', { domains }),
+      description: getToolPromptSurface('tool.kv.blob', 'workflow', { domains }).description,
       parameters: {
         type: 'object',
         properties: {
-          domain: domainProperty(),
-          key: keyProperty('文件路径 / 句柄名'),
-          action: { type: 'string', get description() { return getPromptText('tool.desc.application.skill.kv.kvprimitives.169'); } },
-          args: { type: 'object', get description() { return getPromptText('tool.desc.application.skill.kv.kvprimitives.170'); }, additionalProperties: true },
+          domain: domainProperty('tool.kv.blob'),
+          key: keyProperty('tool.kv.blob'),
+          action: { type: 'string', get description() { return getToolPromptSurface('tool.kv.blob', 'workflow').parameters['action']; } },
+          args: { type: 'object', get description() { return getToolPromptSurface('tool.kv.blob', 'workflow').parameters['args']; }, additionalProperties: true },
         },
         required: ['domain', 'action'], additionalProperties: false,
       },

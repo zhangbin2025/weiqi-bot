@@ -5,7 +5,7 @@
  * artifacts. They intentionally expose only JSON-compatible inputs/outputs.
  */
 import type { OperatorSpec } from '@domain/plugin/types';
-import { getActivePromptManager } from '@application/prompt/PromptManager';
+import { getToolPromptSurface } from '@application/prompt/ToolPromptBundles';
 import { createRegexWorkerRunner } from '@infrastructure/workflow/RegexWorkerRuntime';
 
 const FORBIDDEN_KEYS = new Set(['__proto__', 'prototype', 'constructor']);
@@ -183,7 +183,7 @@ export function createHostWorkflowOperators(options: HostWorkflowOperatorOptions
   const jsonMethods = ['parse', 'stringify', 'get', 'set', 'select', 'pluck', 'concat', 'unique', 'append', 'groupCount', 'sortBy', 'take', 'isEmpty', 'assert', 'flatten', 'toString'];
   const regexMethods = ['match', 'extract', 'replace'];
   return [
-    ...jsonMethods.map((method) => operator(`json.${method}`, () => getActivePromptManager().render('workflow.operator.json.description', { method }), (args) => jsonCall(method, args))),
-    ...regexMethods.map((method) => operator(`regex.${method}`, () => getActivePromptManager().render('workflow.operator.regex.description', { method }), (args) => regexRunner(method, args))),
+    ...jsonMethods.map((method) => operator(`json.${method}`, () => getToolPromptSurface('tool.workflow_json', 'workflow', { method }).description, (args) => jsonCall(method, args))),
+    ...regexMethods.map((method) => operator(`regex.${method}`, () => getToolPromptSurface('tool.workflow_regex', 'workflow', { method }).description, (args) => regexRunner(method, args))),
   ];
 }

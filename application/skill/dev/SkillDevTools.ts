@@ -1,4 +1,5 @@
-import { getActivePromptManager, getPromptText } from '@application/prompt/PromptManager';
+import { getActivePromptManager } from '@application/prompt/PromptManager';
+import { getToolPromptSurface } from '@application/prompt/ToolPromptBundles';
 /**
  * 「开发」角色的技能开发增量工具集
  * @module application/skill/dev/SkillDevTools
@@ -69,18 +70,18 @@ export interface SkillDevKit {
 
 const SKILL_LIST_TOOL: ModelToolDefinition = {
   name: 'skill_list',
-  get description() { return getPromptText('tool.desc.application.skill.dev.skilldevtools.array.72'); },
+  get description() { return getToolPromptSurface('tool.skill_list', 'model').description; },
   parameters: { type: 'object', properties: {}, additionalProperties: false },
 };
 
 const SKILL_RENAME_TOOL: ModelToolDefinition = {
   name: 'skill_rename',
-  get description() { return getActivePromptManager().render('skill.tool.rename.description', { resourceIdHint: RESOURCE_ID_HINT }); },
+  get description() { return getToolPromptSurface('tool.skill_rename', 'model', { resourceIdHint: RESOURCE_ID_HINT }).description; },
   parameters: {
     type: 'object',
     properties: {
-      fromId: { type: 'string', get description() { return getPromptText('tool.desc.application.skill.dev.skilldevtools.85'); } },
-      newId: { type: 'string', get description() { return getActivePromptManager().render('skill.tool.new-id.description', { resourceIdHint: RESOURCE_ID_HINT }); } },
+      fromId: { type: 'string', get description() { return getToolPromptSurface('tool.skill_rename', 'model').parameters['fromId']; } },
+      newId: { type: 'string', get description() { return getToolPromptSurface('tool.skill_rename', 'model', { resourceIdHint: RESOURCE_ID_HINT }).parameters['newId']; } },
     },
     required: ['fromId', 'newId'], additionalProperties: false,
   },
@@ -88,62 +89,62 @@ const SKILL_RENAME_TOOL: ModelToolDefinition = {
 
 const SKILL_WRITE_TOOL: ModelToolDefinition = {
   name: 'skill_write',
-  get description() { return getPromptText('tool.desc.application.skill.dev.skilldevtools.array.95'); },
+  get description() { return getToolPromptSurface('tool.skill_write', 'model').description; },
   parameters: {
     type: 'object',
     properties: {
       id: {
         type: 'string',
-        get description() { return getActivePromptManager().render('skill.tool.id.description', { resourceIdHint: RESOURCE_ID_HINT }); },
+        get description() { return getToolPromptSurface('tool.skill_write', 'model', { resourceIdHint: RESOURCE_ID_HINT }).parameters['id']; },
       },
-      name: { type: 'string', get description() { return getPromptText('tool.desc.application.skill.dev.skilldevtools.114'); } },
-      summary: { type: 'string', get description() { return getPromptText('tool.desc.application.skill.dev.skilldevtools.115'); } },
+      name: { type: 'string', get description() { return getToolPromptSurface('tool.skill_write', 'model').parameters['name']; } },
+      summary: { type: 'string', get description() { return getToolPromptSurface('tool.skill_write', 'model').parameters['summary']; } },
       routeHint: {
         type: 'array',
         items: { type: 'string' },
-        get description() { return getPromptText('tool.desc.application.skill.dev.skilldevtools.array.120'); },
+        get description() { return getToolPromptSurface('tool.skill_write', 'model').parameters['routeHint']; },
       },
       primitives: {
         type: 'array', items: { type: 'string' },
-        get description() { return getPromptText('tool.desc.application.skill.dev.skilldevtools.array.126'); },
+        get description() { return getToolPromptSurface('tool.skill_write', 'model').parameters['primitives']; },
       },
       secrets: {
         type: 'array',
         items: { type: 'object' },
-        get description() { return getPromptText('tool.desc.application.skill.dev.skilldevtools.array.132'); },
+        get description() { return getToolPromptSurface('tool.skill_write', 'model').parameters['secrets']; },
       },
       category: {
         type: 'string',
-        get description() { return getPromptText('tool.desc.application.skill.dev.skilldevtools.array.140'); },
+        get description() { return getToolPromptSurface('tool.skill_write', 'model').parameters['category']; },
       },
       prompt: {
         type: 'string',
-        get description() { return getPromptText('tool.desc.application.skill.dev.skilldevtools.144'); },
+        get description() { return getToolPromptSurface('tool.skill_write', 'model').parameters['prompt']; },
       },
       workflow: {
         type: 'object',
-        get description() { return getPromptText('tool.desc.application.skill.dev.skilldevtools.array.149'); },
+        get description() { return getToolPromptSurface('tool.skill_write', 'model').parameters['workflow']; },
       },
       inputs: {
         type: 'array',
         items: { type: 'object' },
-        get description() { return getPromptText('tool.desc.application.skill.dev.skilldevtools.array.158'); },
+        get description() { return getToolPromptSurface('tool.skill_write', 'model').parameters['inputs']; },
       },
       returnToLLM: {
         type: 'boolean',
-        get description() { return getPromptText('tool.desc.application.skill.dev.skilldevtools.array.163'); },
+        get description() { return getToolPromptSurface('tool.skill_write', 'model').parameters['returnToLLM']; },
       },
       llmProjection: {
         type: 'object',
         properties: {
           keep: {
             type: 'array', items: { type: 'string' },
-            get description() { return getPromptText('tool.desc.application.skill.dev.skilldevtools.array.175'); },
+            get description() { return getToolPromptSurface('tool.skill_write', 'model').parameters['llmProjection.keep']; },
           },
         },
         required: ['keep'],
         additionalProperties: false,
-        get description() { return getPromptText('tool.desc.application.skill.dev.skilldevtools.array.181'); },
+        get description() { return getToolPromptSurface('tool.skill_write', 'model').parameters['llmProjection']; },
       },
     },
     required: ['summary', 'primitives', 'prompt'],

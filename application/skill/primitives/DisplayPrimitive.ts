@@ -1,4 +1,4 @@
-import { getPromptText } from '@application/prompt/PromptManager';
+import { getToolPromptSurface } from '@application/prompt/ToolPromptBundles';
 /**
  * 宿主通用 display 原语：展示任意 JSON 结构或 Markdown 文本。
  * 字符串按 Markdown 原样展示；数组自动生成列表/表格；对象按层级生成 Markdown。
@@ -16,17 +16,17 @@ export const DISPLAY_TOOL_NAME = 'display';
 
 export const DISPLAY_TOOL: ModelToolDefinition = {
   name: DISPLAY_TOOL_NAME,
-  get description() { return getPromptText('tool.display.description'); },
+  get description() { return getToolPromptSurface('tool.display', 'workflow').description; },
   parameters: {
     type: 'object',
     properties: {
       value: {
-        get description() { return getPromptText('tool.desc.application.skill.primitives.displayprimitive.27'); },
+        get description() { return getToolPromptSurface('tool.display', 'workflow').parameters['value']; },
       },
       format: {
         type: 'string',
         enum: ['auto', 'markdown', 'list', 'table'],
-        get description() { return getPromptText('tool.desc.application.skill.primitives.displayprimitive.32'); },
+        get description() { return getToolPromptSurface('tool.display', 'workflow').parameters['format']; },
       },
       fields: {
         type: 'array',
@@ -36,25 +36,25 @@ export const DISPLAY_TOOL: ModelToolDefinition = {
           properties: {
             key: {
               type: 'string',
-              get description() { return getPromptText('tool.desc.application.skill.primitives.displayprimitive.42'); },
+              get description() { return getToolPromptSurface('tool.display', 'workflow').parameters['key']; },
             },
             label: {
               type: 'string',
-              get description() { return getPromptText('tool.desc.application.skill.primitives.displayprimitive.46'); },
+              get description() { return getToolPromptSurface('tool.display', 'workflow').parameters['label']; },
             },
             hrefKey: {
               type: 'string',
-              get description() { return getPromptText('tool.desc.application.skill.primitives.displayprimitive.50'); },
+              get description() { return getToolPromptSurface('tool.display', 'workflow').parameters['hrefKey']; },
             },
           },
           required: ['key'],
           additionalProperties: false,
         },
-        get description() { return getPromptText('tool.desc.application.skill.primitives.displayprimitive.56'); },
+        get description() { return getToolPromptSurface('tool.display', 'workflow').parameters['fields']; },
       },
       note: {
         type: 'string',
-        get description() { return getPromptText('tool.desc.application.skill.primitives.displayprimitive.60'); },
+        get description() { return getToolPromptSurface('tool.display', 'workflow').parameters['note']; },
       },
     },
     required: ['value'],

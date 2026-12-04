@@ -1,4 +1,4 @@
-import { getPromptText } from '@application/prompt/PromptManager';
+import { getToolPromptSurface } from '@application/prompt/ToolPromptBundles';
 /**
  * 宿主级工具：读取网络 PDF / 图片
  * @module application/chat/WebResourceTools
@@ -20,22 +20,26 @@ import type { WebFetchToolDeps } from './WebFetchTool';
 export const WEB_READ_PDF_TOOL_NAME = 'web_read_pdf';
 export const WEB_READ_IMAGE_TOOL_NAME = 'web_read_image';
 
-const urlParam = {
+const pdfUrlParam = {
   type: 'string',
-  get description() { return getPromptText('tool.desc.application.chat.webresourcetools.24'); },
+  get description() { return getToolPromptSurface('tool.web_read_pdf', 'model').parameters['url']; },
+} as const;
+const imageUrlParam = {
+  type: 'string',
+  get description() { return getToolPromptSurface('tool.web_read_image', 'model').parameters['url']; },
 } as const;
 
 export const WEB_READ_PDF_TOOL: ModelToolDefinition = {
   name: WEB_READ_PDF_TOOL_NAME,
-  get description() { return getPromptText('tool.desc.application.chat.webresourcetools.array.30'); },
+  get description() { return getToolPromptSurface('tool.web_read_pdf', 'model').description; },
   parameters: {
     type: 'object',
     properties: {
-      url: urlParam,
+      url: pdfUrlParam,
       mode: {
         type: 'string',
         enum: ['text', 'native'],
-        get description() { return getPromptText('tool.desc.application.chat.webresourcetools.41'); },
+        get description() { return getToolPromptSurface('tool.web_read_pdf', 'model').parameters['mode']; },
       },
     },
     required: ['url'],
@@ -45,10 +49,10 @@ export const WEB_READ_PDF_TOOL: ModelToolDefinition = {
 
 export const WEB_READ_IMAGE_TOOL: ModelToolDefinition = {
   name: WEB_READ_IMAGE_TOOL_NAME,
-  get description() { return getPromptText('tool.desc.application.chat.webresourcetools.array.52'); },
+  get description() { return getToolPromptSurface('tool.web_read_image', 'model').description; },
   parameters: {
     type: 'object',
-    properties: { url: urlParam },
+    properties: { url: imageUrlParam },
     required: ['url'],
     additionalProperties: false,
   },

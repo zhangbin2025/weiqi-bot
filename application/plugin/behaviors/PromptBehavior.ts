@@ -1,7 +1,7 @@
 import { getPromptEntries, getPromptText, renderPromptText } from '../../prompt/PromptManager';
 import type { ContractCheck } from '../../../domain/plugin/types';
 import { PROMPT_POINT_ID } from '../../../domain/plugin/types';
-import { isToolPromptBundleId, validateToolPromptBundle } from '../../prompt/ToolPromptContract';
+import { describeToolPromptContracts, isToolPromptBundleId, validateToolPromptBundle } from '../../prompt/ToolPromptContract';
 import type {
   ExtensionPointBehavior, ExtensionPointTrialCase, ExtensionPointTrialContext,
   TrialCaseBuildResult,
@@ -35,7 +35,7 @@ export const promptBehavior: ExtensionPointBehavior = {
   get label() { return getPromptText('plugin.prompt.label'); },
   get resultLabel() { return getPromptText('plugin.prompt.result-label'); },
   get revisionResultLabel() { return getPromptText('plugin.prompt.revision-result-label'); },
-  get contractLines() { return getPromptText('plugin.prompt.contract-lines'); },
+  get contractLines() { return getPromptText('plugin.prompt.contract-lines') + '\\n\\n宿主当前公布的稳定工具提示词接口：\\n' + describeToolPromptContracts(); },
   supportsApplySelection: false,
   get pointIdDescription() { return getPromptText('plugin.prompt.point-id-description'); },
   buildTrialCases(_ctx: ExtensionPointTrialContext): TrialCaseBuildResult {

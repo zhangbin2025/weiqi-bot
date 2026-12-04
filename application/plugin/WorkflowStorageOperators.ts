@@ -1,4 +1,4 @@
-import { getPromptText } from '@application/prompt/PromptManager';
+import { getToolPromptSurface } from '@application/prompt/ToolPromptBundles';
 /**
  * Workflow-only storage operators backed by the existing KvService.
  *
@@ -53,20 +53,20 @@ function operator(
  * physical-key mapping and storage driver. No separate storage implementation.
  */
 export function createWorkflowStorageOperators(kv: KvService): OperatorSpec[] {
-  const domainProperty = {
+  const domainProperty = (id: string) => ({
     type: 'string',
-    get description() { return getPromptText('tool.desc.application.plugin.workflowstorageoperators.57'); },
-  };
-  const keyProperty = {
+    get description() { return getToolPromptSurface(id, 'workflow').parameters['domain']; },
+  });
+  const keyProperty = (id: string) => ({
     type: 'string',
-    get description() { return getPromptText('tool.desc.application.plugin.workflowstorageoperators.61'); },
-  };
+    get description() { return getToolPromptSurface(id, 'workflow').parameters['key']; },
+  });
 
   return [
     operator(
       'storage.get',
-      '读取已注册且可读的本地存储域。不存在的键返回 null；敏感域不可访问，宿主独占写入域仍可按既有策略读取。',
-      { domain: domainProperty, key: keyProperty },
+      getToolPromptSurface('tool.storage.get', 'workflow').description,
+      { domain: domainProperty('tool.storage.get'), key: keyProperty('tool.storage.get') },
       ['domain', 'key'],
       true,
       async (args) => {
@@ -79,11 +79,11 @@ export function createWorkflowStorageOperators(kv: KvService): OperatorSpec[] {
     ),
     operator(
       'storage.set',
-      '写入已注册、可读且允许模型写入的本地存储域；复用 KvService 的序列化与域配额策略。',
+      getToolPromptSurface('tool.storage.set', 'workflow').description,
       {
-        domain: domainProperty,
-        key: keyProperty,
-        value: { get description() { return getPromptText('tool.desc.application.plugin.workflowstorageoperators.85'); } },
+        domain: domainProperty('tool.storage.set'),
+        key: keyProperty('tool.storage.set'),
+        value: { get description() { return getToolPromptSurface('tool.storage.set', 'workflow').parameters['value']; } },
       },
       ['domain', 'key', 'value'],
       false,
@@ -98,8 +98,8 @@ export function createWorkflowStorageOperators(kv: KvService): OperatorSpec[] {
     ),
     operator(
       'storage.delete',
-      '删除已注册、可读且允许模型写入的本地存储键；重复删除结果不变。',
-      { domain: domainProperty, key: keyProperty },
+      getToolPromptSurface('tool.storage.delete', 'workflow').description,
+      { domain: domainProperty('tool.storage.delete'), key: keyProperty('tool.storage.delete') },
       ['domain', 'key'],
       true,
       async (args) => {

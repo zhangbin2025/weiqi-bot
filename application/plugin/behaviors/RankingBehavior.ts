@@ -1,4 +1,4 @@
-import { getPromptText } from '@application/prompt/PromptManager';
+import { getToolPromptSurface } from '@application/prompt/ToolPromptBundles';
 /**
  * ranking 扩展点的行为配方（业务模块，允许 import @domain/ranking/*）
  * @module application/plugin/behaviors/RankingBehavior
@@ -86,7 +86,7 @@ export const rankingBehavior: ExtensionPointBehavior = {
     param: 'matches',
     schema: {
       type: 'array',
-      get description() { return getPromptText('tool.desc.application.plugin.behaviors.rankingbehavior.88'); },
+      get description() { return getToolPromptSurface('tool.plugin_debug', 'model').parameters['matches']; },
       items: {
         type: 'object',
         properties: {

@@ -1,4 +1,4 @@
-import { getPromptText } from '@application/prompt/PromptManager';
+import { getToolPromptSurface } from '@application/prompt/ToolPromptBundles';
 /**
  * 通用带凭据的 HTTP 直连原语
  * @module application/skill/primitives/AuthFetchPrimitives
@@ -53,12 +53,12 @@ export const SECRET_PROMPT_SCHEME = 'secret-prompt:';
 
 export const HTTP_FETCH_AUTH_TOOL: ModelToolDefinition = {
   name: HTTP_FETCH_AUTH_TOOL_NAME,
-  get description() { return getPromptText('tool.desc.application.skill.primitives.authfetchprimitives.array.56'); },
+  get description() { return getToolPromptSurface('tool.http_fetch_auth', 'workflow').description; },
   parameters: {
     type: 'object',
     properties: {
-      url: { type: 'string', get description() { return getPromptText('tool.desc.application.skill.primitives.authfetchprimitives.69'); } },
-      secretKey: { type: 'string', get description() { return getPromptText('tool.desc.application.skill.primitives.authfetchprimitives.70'); } },
+      url: { type: 'string', get description() { return getToolPromptSurface('tool.http_fetch_auth', 'workflow').parameters['url']; } },
+      secretKey: { type: 'string', get description() { return getToolPromptSurface('tool.http_fetch_auth', 'workflow').parameters['secretKey']; } },
     },
     required: ['url', 'secretKey'],
     additionalProperties: false,
@@ -67,11 +67,11 @@ export const HTTP_FETCH_AUTH_TOOL: ModelToolDefinition = {
 
 export const SECRET_PROMPT_TOOL: ModelToolDefinition = {
   name: SECRET_PROMPT_TOOL_NAME,
-  get description() { return getPromptText('tool.desc.application.skill.primitives.authfetchprimitives.array.80'); },
+  get description() { return getToolPromptSurface('tool.secret_prompt', 'workflow').description; },
   parameters: {
     type: 'object',
     properties: {
-      secretKey: { type: 'string', get description() { return getPromptText('tool.desc.application.skill.primitives.authfetchprimitives.86'); } },
+      secretKey: { type: 'string', get description() { return getToolPromptSurface('tool.secret_prompt', 'workflow').parameters['secretKey']; } },
     },
     required: ['secretKey'],
     additionalProperties: false,
@@ -367,12 +367,12 @@ const GITHUB_API_ROOT = 'https://api.github.com';
 
 export const ASSET_EXPORT_TOOL: ModelToolDefinition = {
   name: ASSET_EXPORT_TOOL_NAME,
-  get description() { return getPromptText('tool.desc.application.skill.primitives.authfetchprimitives.array.383'); },
+  get description() { return getToolPromptSurface('tool.asset_export', 'workflow').description; },
   parameters: {
     type: 'object',
     properties: {
-      kind: { type: 'string', enum: ['skill', 'plugin'], get description() { return getPromptText('tool.desc.application.skill.primitives.authfetchprimitives.390'); } },
-      id: { type: 'string', get description() { return getPromptText('tool.desc.application.skill.primitives.authfetchprimitives.391'); } },
+      kind: { type: 'string', enum: ['skill', 'plugin'], get description() { return getToolPromptSurface('tool.asset_export', 'workflow').parameters['kind']; } },
+      id: { type: 'string', get description() { return getToolPromptSurface('tool.asset_export', 'workflow').parameters['id']; } },
     },
     required: ['kind', 'id'],
     additionalProperties: false,
@@ -381,12 +381,12 @@ export const ASSET_EXPORT_TOOL: ModelToolDefinition = {
 
 export const GITHUB_PUBLISH_FILE_TOOL: ModelToolDefinition = {
   name: GITHUB_PUBLISH_FILE_TOOL_NAME,
-  get description() { return getPromptText('tool.desc.application.skill.primitives.authfetchprimitives.array.401'); },
+  get description() { return getToolPromptSurface('tool.github_publish_file', 'workflow').description; },
   parameters: {
     type: 'object',
     properties: {
-      handle: { type: 'string', get description() { return getPromptText('tool.desc.application.skill.primitives.authfetchprimitives.408'); } },
-      message: { type: 'string', get description() { return getPromptText('tool.desc.application.skill.primitives.authfetchprimitives.409'); } },
+      handle: { type: 'string', get description() { return getToolPromptSurface('tool.github_publish_file', 'workflow').parameters['handle']; } },
+      message: { type: 'string', get description() { return getToolPromptSurface('tool.github_publish_file', 'workflow').parameters['message']; } },
     },
     required: ['handle'],
     additionalProperties: false,

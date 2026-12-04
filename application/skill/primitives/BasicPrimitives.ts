@@ -1,4 +1,4 @@
-import { getPromptText } from '@application/prompt/PromptManager';
+import { getToolPromptSurface } from '@application/prompt/ToolPromptBundles';
 import { withToolPromptSurface } from '@application/prompt/ToolPromptBundles';
 /**
  * 宿主通用 Workflow 原语：web_fetch、web_cache_read、navigate_to 与 display。
@@ -39,15 +39,15 @@ const WEB_CACHE_READ_WORKFLOW_TOOL = withToolPromptSurface(WEB_CACHE_READ_TOOL, 
 /** §7.7：站内绝对路径指路，不自动跳转 */
 export const NAVIGATE_TO_TOOL: ModelToolDefinition = {
   name: NAVIGATE_TO_TOOL_NAME,
-  get description() { return getPromptText('tool.desc.application.skill.primitives.basicprimitives.array.38'); },
+  get description() { return getToolPromptSurface('tool.navigate_to', 'workflow').description; },
   parameters: {
     type: 'object',
     properties: {
-      path: { type: 'string', get description() { return getPromptText('tool.desc.application.skill.primitives.basicprimitives.46'); } },
-      label: { type: 'string', get description() { return getPromptText('tool.desc.application.skill.primitives.basicprimitives.47'); } },
+      path: { type: 'string', get description() { return getToolPromptSurface('tool.navigate_to', 'workflow').parameters['path']; } },
+      label: { type: 'string', get description() { return getToolPromptSurface('tool.navigate_to', 'workflow').parameters['label']; } },
       query: {
         type: 'object',
-        get description() { return getPromptText('tool.desc.application.skill.primitives.basicprimitives.array.51'); },
+        get description() { return getToolPromptSurface('tool.navigate_to', 'workflow').parameters['query']; },
         additionalProperties: { type: 'string' },
       },
     },

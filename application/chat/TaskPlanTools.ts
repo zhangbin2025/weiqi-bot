@@ -1,17 +1,17 @@
-import { getPromptText } from '@application/prompt/PromptManager';
+import { getToolPromptSurface } from '@application/prompt/ToolPromptBundles';
 import type { ChatHistoryManager } from '../assistant/ChatHistoryManager';
 import type { ModelToolDefinition } from '../model/IModelGateway';
 import type { ToolKit, ToolOutcome } from './ToolLoop';
 
 const TASK_PLAN_SAVE_TOOL: ModelToolDefinition = {
   name: 'task_plan_save',
-  get description() { return getPromptText('tool.desc.application.chat.taskplantools.7'); },
+  get description() { return getToolPromptSurface('tool.task_plan_save', 'model').description; },
   parameters: {
     type: 'object', additionalProperties: false,
     properties: {
-      title: { type: 'string', maxLength: 120, get description() { return getPromptText('tool.desc.application.chat.taskplantools.11'); } },
-      objective: { type: 'string', maxLength: 2000, get description() { return getPromptText('tool.desc.application.chat.taskplantools.12'); } },
-      analysis: { type: 'string', maxLength: 4000, get description() { return getPromptText('tool.desc.application.chat.taskplantools.13'); } },
+      title: { type: 'string', maxLength: 120, get description() { return getToolPromptSurface('tool.task_plan_save', 'model').parameters['title']; } },
+      objective: { type: 'string', maxLength: 2000, get description() { return getToolPromptSurface('tool.task_plan_save', 'model').parameters['objective']; } },
+      analysis: { type: 'string', maxLength: 4000, get description() { return getToolPromptSurface('tool.task_plan_save', 'model').parameters['analysis']; } },
       steps: {
         type: 'array', minItems: 1, maxItems: 50,
         items: {
@@ -32,13 +32,13 @@ const TASK_PLAN_SAVE_TOOL: ModelToolDefinition = {
 
 const TASK_PLAN_STEP_UPDATE_TOOL: ModelToolDefinition = {
   name: 'task_plan_step_update',
-  get description() { return getPromptText('tool.desc.application.chat.taskplantools.34'); },
+  get description() { return getToolPromptSurface('tool.task_plan_step_update', 'model').description; },
   parameters: {
     type: 'object', additionalProperties: false,
     properties: {
       stepId: { type: 'string' },
       status: { type: 'string', enum: ['pending', 'in_progress', 'completed', 'failed'] },
-      result: { type: 'string', get description() { return getPromptText('tool.desc.application.chat.taskplantools.40'); } },
+      result: { type: 'string', get description() { return getToolPromptSurface('tool.task_plan_step_update', 'model').parameters['result']; } },
     },
     required: ['stepId', 'status'],
   },

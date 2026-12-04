@@ -46,6 +46,7 @@ import { resolvePluginName } from './PluginNaming';
 import { isValidResourceId, normalizeResourceId, RESOURCE_ID_HINT } from '@application/skill/ResourceId';
 import { DEFAULT_PLUGIN_MAX_ATTEMPTS } from './PluginConfig';
 import { getActivePromptManager, getPromptText } from '@application/prompt/PromptManager';
+import { getToolPromptSurface } from '@application/prompt/ToolPromptBundles';
 
 // ---------- 工具名 ----------
 
@@ -113,19 +114,37 @@ function pointIdDescriptionOf(behaviors: ExtensionPointBehaviorRegistry): string
 }
 
 /** 从行为注册表收集 tool-calling 额外参数（如 workflow-operator 的 exposes/smoke） */
-function extraParamsOf(behaviors: ExtensionPointBehaviorRegistry): Record<string, Record<string, unknown>> {
+function extraParamsOf(behaviors: ExtensionPointBehaviorRegistry, promptId: string): Record<string, Record<string, unknown>> {
   const out: Record<string, Record<string, unknown>> = {};
   for (const b of Object.values(behaviors)) {
-    if (b.extraParams !== undefined) Object.assign(out, b.extraParams);
+    if (b.extraParams !== undefined) {
+      for (const [name, schema] of Object.entries(b.extraParams)) {
+        out[name] = {
+          ...schema,
+          get description() {
+            return getToolPromptSurface(promptId, 'model').parameters[name] ?? schema['description'] as string | undefined;
+          },
+        };
+      }
+    }
   }
   return out;
 }
 
 /** 从行为注册表收集自定义试算输入参数（如 ranking 的 matches） */
-function trialInputParamsOf(behaviors: ExtensionPointBehaviorRegistry): Record<string, Record<string, unknown>> {
+function trialInputParamsOf(behaviors: ExtensionPointBehaviorRegistry, promptId: string): Record<string, Record<string, unknown>> {
   const out: Record<string, Record<string, unknown>> = {};
   for (const b of Object.values(behaviors)) {
-    if (b.trialInput !== undefined) out[b.trialInput.param] = b.trialInput.schema;
+    if (b.trialInput !== undefined) {
+      const name = b.trialInput.param;
+      const schema = b.trialInput.schema;
+      out[name] = {
+        ...schema,
+        get description() {
+          return getToolPromptSurface(promptId, 'model').parameters[name] ?? schema['description'] as string | undefined;
+        },
+      };
+    }
   }
   return out;
 }
@@ -329,8 +348,8 @@ async function requireArtifact(deps: PluginToolDeps, id: string): Promise<Plugin
 
 // ---------- 工具声明 ----------
 
-const ID_PARAM: Record<string, unknown> = { type: 'string', get description() { return getPromptText('tool.desc.application.plugin.plugintools.332'); } };
-const VERSION_PARAM: Record<string, unknown> = { type: 'number', get description() { return getPromptText('tool.desc.application.plugin.plugintools.333'); } };
+const ID_PARAM = (promptId: string): Record<string, unknown> => ({ type: 'string', get description() { return getToolPromptSurface(promptId, 'model').parameters['artifactId']; } });
+const VERSION_PARAM = (promptId: string): Record<string, unknown> => ({ type: 'number', get description() { return getToolPromptSurface(promptId, 'model').parameters['version']; } });
 /**
  * 算子短名形状：逐字复用 SkillRecipe.PRIMITIVE_NAME_RE（宿主原语/算子共享同一命名口径），
  * 不带点是明说的约束 —— `<slug>.<method>` 用第一个点分隔命名空间与方法名。
@@ -344,110 +363,110 @@ function buildTools(behaviors: ExtensionPointBehaviorRegistry): ModelToolDefinit
   return [
   {
     name: PLUGIN_TOOL_NAMES.list,
-    get description() { return getPromptText('tool.desc.application.plugin.plugintools.347'); },
+    get description() { return getToolPromptSurface('tool.plugin_list', 'model').description; },
     parameters: { type: 'object', properties: {}, additionalProperties: false },
   },
   {
     name: PLUGIN_TOOL_NAMES.show,
-    get description() { return getPromptText('tool.desc.application.plugin.plugintools.352'); },
+    get description() { return getToolPromptSurface('tool.plugin_show', 'model').description; },
     parameters: {
       type: 'object',
-      properties: { artifactId: ID_PARAM, version: VERSION_PARAM },
+      properties: { artifactId: ID_PARAM('tool.plugin_show'), version: VERSION_PARAM('tool.plugin_show') },
       required: ['artifactId'], additionalProperties: false,
     },
   },
   {
     name: PLUGIN_TOOL_NAMES.history,
-    get description() { return getPromptText('tool.desc.application.plugin.plugintools.361'); },
+    get description() { return getToolPromptSurface('tool.plugin_history', 'model').description; },
     parameters: {
-      type: 'object', properties: { artifactId: ID_PARAM },
+      type: 'object', properties: { artifactId: ID_PARAM('tool.plugin_history') },
       required: ['artifactId'], additionalProperties: false,
     },
   },
   {
     name: PLUGIN_TOOL_NAMES.write,
-    get description() { return getActivePromptManager().render('plugin.tool.write.description', { pointIdDescription: pointIdDescriptionOf(behaviors) }); },
+    get description() { return getToolPromptSurface('tool.plugin_write', 'model', { pointIdDescription: pointIdDescriptionOf(behaviors) }).description; },
     parameters: {
       type: 'object',
       properties: {
-        code: { type: 'string', get description() { return getPromptText('tool.desc.application.plugin.plugintools.377'); } },
-        artifactId: { type: 'string', get description() { return getPromptText('tool.desc.application.plugin.plugintools.378'); } },
+        code: { type: 'string', get description() { return getToolPromptSurface('tool.plugin_write', 'model').parameters['code']; } },
+        artifactId: ID_PARAM('tool.plugin_write'),
         newId: {
           type: 'string',
-          get description() { return getActivePromptManager().render('plugin.tool.new-id.description', { resourceIdHint: RESOURCE_ID_HINT }); },
+          get description() { return getToolPromptSurface('tool.plugin_write', 'model', { resourceIdHint: RESOURCE_ID_HINT }).parameters['newId']; },
         },
-        intent: { type: 'string', get description() { return getPromptText('tool.desc.application.plugin.plugintools.385'); } },
-        name: { type: 'string', get description() { return getPromptText('tool.desc.application.plugin.plugintools.386'); } },
+        intent: { type: 'string', get description() { return getToolPromptSurface('tool.plugin_write', 'model').parameters['intent']; } },
+        name: { type: 'string', get description() { return getToolPromptSurface('tool.plugin_write', 'model').parameters['name']; } },
         slug: {
           type: 'string',
-          get description() { return getPromptText('tool.desc.application.plugin.plugintools.array.389'); },
+          get description() { return getToolPromptSurface('tool.plugin_write', 'model').parameters['slug']; },
         },
-        feedback: { type: 'string', get description() { return getPromptText('tool.desc.application.plugin.plugintools.394'); } },
-        pointId: { type: 'string', enum: pointIdEnum, description: pointIdDesc },
-        ...extraParamsOf(behaviors),
+        feedback: { type: 'string', get description() { return getToolPromptSurface('tool.plugin_write', 'model').parameters['feedback']; } },
+        pointId: { type: 'string', enum: pointIdEnum, get description() { return getToolPromptSurface('tool.plugin_write', 'model', { pointIdDescription: pointIdDesc }).parameters['pointId']; } },
+        ...extraParamsOf(behaviors, 'tool.plugin_write'),
       },
       required: ['code'], additionalProperties: false,
     },
   },
   {
     name: PLUGIN_TOOL_NAMES.debug,
-    get description() { return getPromptText('tool.desc.application.plugin.plugintools.array.403'); },
+    get description() { return getToolPromptSurface('tool.plugin_debug', 'model').description; },
     parameters: {
       type: 'object',
       properties: {
-        artifactId: { type: 'string', get description() { return getPromptText('tool.desc.application.plugin.plugintools.409'); } },
-        version: VERSION_PARAM,
-        code: { type: 'string', get description() { return getPromptText('tool.desc.application.plugin.plugintools.411'); } },
-        ...extraParamsOf(behaviors),
-        pointId: { type: 'string', enum: pointIdEnum, description: pointIdDesc },
-        ...trialInputParamsOf(behaviors),
+        artifactId: ID_PARAM('tool.plugin_debug'),
+        version: VERSION_PARAM('tool.plugin_debug'),
+        code: { type: 'string', get description() { return getToolPromptSurface('tool.plugin_debug', 'model').parameters['code']; } },
+        ...extraParamsOf(behaviors, 'tool.plugin_debug'),
+        pointId: { type: 'string', enum: pointIdEnum, get description() { return getToolPromptSurface('tool.plugin_debug', 'model', { pointIdDescription: pointIdDesc }).parameters['pointId']; } },
+        ...trialInputParamsOf(behaviors, 'tool.plugin_debug'),
       },
       additionalProperties: false,
     },
   },
   {
     name: PLUGIN_TOOL_NAMES.toggle,
-    get description() { return getPromptText('tool.desc.application.plugin.plugintools.421'); },
+    get description() { return getToolPromptSurface('tool.plugin_toggle', 'model').description; },
     parameters: {
       type: 'object',
-      properties: { artifactId: ID_PARAM, enabled: { type: 'boolean', get description() { return getPromptText('tool.desc.application.plugin.plugintools.424'); } } },
+      properties: { artifactId: ID_PARAM('tool.plugin_toggle'), enabled: { type: 'boolean', get description() { return getToolPromptSurface('tool.plugin_toggle', 'model').parameters['enabled']; } } },
       required: ['artifactId'], additionalProperties: false,
     },
   },
   {
     name: PLUGIN_TOOL_NAMES.delete,
-    get description() { return getPromptText('tool.desc.application.plugin.plugintools.430'); },
+    get description() { return getToolPromptSurface('tool.plugin_delete', 'model').description; },
     parameters: {
-      type: 'object', properties: { artifactId: ID_PARAM },
+      type: 'object', properties: { artifactId: ID_PARAM('tool.plugin_delete') },
       required: ['artifactId'], additionalProperties: false,
     },
   },
   {
     name: PLUGIN_TOOL_NAMES.apply,
-    get description() { return getPromptText('tool.desc.application.plugin.plugintools.438'); },
+    get description() { return getToolPromptSurface('tool.plugin_apply', 'model').description; },
     parameters: {
       type: 'object',
-      properties: { artifactId: { type: 'string', get description() { return getPromptText('tool.desc.application.plugin.plugintools.441'); } } },
+      properties: { artifactId: ID_PARAM('tool.plugin_apply') },
       additionalProperties: false,
     },
   },
   {
     name: PLUGIN_TOOL_NAMES.rollback,
-    get description() { return getPromptText('tool.desc.application.plugin.plugintools.447'); },
+    get description() { return getToolPromptSurface('tool.plugin_rollback', 'model').description; },
     parameters: {
       type: 'object',
-      properties: { artifactId: ID_PARAM, version: { type: 'number', get description() { return getPromptText('tool.desc.application.plugin.plugintools.450'); } } },
+      properties: { artifactId: ID_PARAM('tool.plugin_rollback'), version: VERSION_PARAM('tool.plugin_rollback') },
       required: ['artifactId', 'version'], additionalProperties: false,
     },
   },
   {
     name: PLUGIN_TOOL_NAMES.rename,
-    get description() { return getActivePromptManager().render('plugin.tool.rename.description', { resourceIdHint: RESOURCE_ID_HINT }); },
+    get description() { return getToolPromptSurface('tool.plugin_rename', 'model', { resourceIdHint: RESOURCE_ID_HINT }).description; },
     parameters: {
       type: 'object',
       properties: {
-        artifactId: { type: 'string', get description() { return getPromptText('tool.desc.application.plugin.plugintools.462'); } },
-        newId: { type: 'string', get description() { return getActivePromptManager().render('plugin.tool.rename.new-id.description', { resourceIdHint: RESOURCE_ID_HINT }); } },
+        artifactId: ID_PARAM('tool.plugin_rename'),
+        newId: { type: 'string', get description() { return getToolPromptSurface('tool.plugin_rename', 'model', { resourceIdHint: RESOURCE_ID_HINT }).parameters['newId']; } },
       },
       required: ['artifactId', 'newId'], additionalProperties: false,
     },

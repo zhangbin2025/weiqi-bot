@@ -1,4 +1,4 @@
-import { getActivePromptManager, getPromptText } from '@application/prompt/PromptManager';
+import { getToolPromptSurface } from '@application/prompt/ToolPromptBundles';
 /**
  * 阶段二 `run_workflow` 工具：把带 `workflow` 声明的配方挂进 ToolLoop。
  * @module application/skill/WorkflowTool
@@ -84,66 +84,54 @@ export const WORKFLOW_RESULT_READ_TOOL_NAME = 'workflow_result_read';
 
 export const WORKFLOW_RESULT_READ_TOOL: ModelToolDefinition = {
   name: WORKFLOW_RESULT_READ_TOOL_NAME,
-  description:
-    `${WORKFLOW_RESULT_READ_TOOL_NAME}：`
-    + '读取 run_workflow（returnToLLM:true 配方）存入宿主结果缓存的 yield 汇总全文。'
-    + 'run_workflow 成功观察里给的是结果句柄（resultId），不是数据本体；'
-    + '必须用本工具把全文分段读全之后再做关系分析，不要凭第一段猜测或补写未读部分。'
-    + 'resultId 填观察里给的那个值（即刚跑的 skillId）。三种 mode：'
-    + 'info 看总字符数/行数；slice 按字符区间分页（不给 length 时自动按单条上限推导）；'
-    + 'grep 逐行正则查找。主推 slice：{\"resultId\":\"...\",\"mode\":\"slice\",\"offset\":0}，'
-    + '按每次返回的「请把 offset 设为 X 继续读」提示递增 offset，直到「已到正文末尾」。'
-    + '每次返回都控制在单条观察上限内，读不完就按提示继续翻页。'
-    + '本工具是只读准备动作，不消耗自主决策轮数；'
-    + '没读完全文前不要下结论，也不要只据第一片归纳。'
-    + '返回里的 URL 字样即读取键（resultId），由复用引擎带出，不是网络地址。',
+  get description() { return getToolPromptSurface('tool.workflow_result_read', 'model').description; },
   parameters: {
     type: 'object',
     properties: {
       resultId: {
         type: 'string',
-        get description() { return getPromptText('tool.desc.application.skill.workflowtool.104'); },
+        get description() { return getToolPromptSurface('tool.workflow_result_read', 'model').parameters['resultId']; },
       },
       mode: {
         type: 'string',
         enum: ['info', 'slice', 'grep'],
-        get description() { return getPromptText('tool.desc.application.skill.workflowtool.109'); },
+        get description() { return getToolPromptSurface('tool.workflow_result_read', 'model').parameters['mode']; },
       },
       offset: {
         type: 'integer', minimum: 0,
-        get description() { return getPromptText('tool.desc.application.skill.workflowtool.113'); },
+        get description() { return getToolPromptSurface('tool.workflow_result_read', 'model').parameters['offset']; },
       },
       length: {
         type: 'integer', minimum: 1,
-        get description() { return getPromptText('tool.desc.application.skill.workflowtool.117'); },
+        get description() { return getToolPromptSurface('tool.workflow_result_read', 'model').parameters['length']; },
       },
       pattern: {
         type: 'string',
-        get description() { return getPromptText('tool.desc.application.skill.workflowtool.121'); },
+        get description() { return getToolPromptSurface('tool.workflow_result_read', 'model').parameters['pattern']; },
       },
       flags: {
         type: 'string',
-        get description() { return getPromptText('tool.desc.application.skill.workflowtool.125'); },
+        get description() { return getToolPromptSurface('tool.workflow_result_read', 'model').parameters['flags']; },
       },
       before: {
         type: 'integer', minimum: 0,
-        get description() { return getPromptText('tool.desc.application.skill.workflowtool.129'); },
+        get description() { return getToolPromptSurface('tool.workflow_result_read', 'model').parameters['before']; },
       },
       after: {
         type: 'integer', minimum: 0,
-        get description() { return getPromptText('tool.desc.application.skill.workflowtool.133'); },
+        get description() { return getToolPromptSurface('tool.workflow_result_read', 'model').parameters['after']; },
       },
       skip: {
         type: 'integer', minimum: 0,
-        get description() { return getPromptText('tool.desc.application.skill.workflowtool.137'); },
+        get description() { return getToolPromptSurface('tool.workflow_result_read', 'model').parameters['skip']; },
       },
       limit: {
         type: 'integer', minimum: 1,
-        get description() { return getPromptText('tool.desc.application.skill.workflowtool.141'); },
+        get description() { return getToolPromptSurface('tool.workflow_result_read', 'model').parameters['limit']; },
       },
       count: {
         type: 'boolean',
-        get description() { return getPromptText('tool.desc.application.skill.workflowtool.145'); },
+        get description() { return getToolPromptSurface('tool.workflow_result_read', 'model').parameters['count']; },
       },
     },
     required: ['resultId', 'mode'],
@@ -154,14 +142,14 @@ export const WORKFLOW_RESULT_READ_TOOL: ModelToolDefinition = {
 /** 静态兜底定义（无 active workflow 配方时不会挂；保留导出供测试/静态引用）。 */
 export const RUN_WORKFLOW_TOOL: ModelToolDefinition = {
   name: RUN_WORKFLOW_TOOL_NAME,
-  get description() { return getPromptText('tool.desc.application.skill.workflowtool.array.157'); },
+  get description() { return getToolPromptSurface('tool.run_workflow', 'model').description; },
   parameters: {
     type: 'object',
     properties: {
-      skillId: { type: 'string', get description() { return getPromptText('tool.desc.application.skill.workflowtool.167'); } },
+      skillId: { type: 'string', get description() { return getToolPromptSurface('tool.run_workflow', 'model').parameters['skillId']; } },
       inputs: {
         type: 'object',
-        get description() { return getPromptText('tool.desc.application.skill.workflowtool.170'); },
+        get description() { return getToolPromptSurface('tool.run_workflow', 'model').parameters['inputs']; },
       },
     },
     required: ['skillId'],
@@ -221,7 +209,7 @@ function buildWorkflowTool(
     : ['- （装配时还没有带 workflow 声明的技能；若刚写的是散文配方，见下）'];
   const skillIdProperty: Record<string, unknown> = {
     type: 'string',
-description: getPromptText(devMode ? 'workflow.tool.skill-id.dev' : 'workflow.tool.skill-id.chat'),
+description: getToolPromptSurface('tool.run_workflow', 'model').templates![devMode ? 'skillIdDev' : 'skillIdChat'],
   };
   if (!devMode && active.length > 0) skillIdProperty['enum'] = active.map((s) => s.id);
   const baseProps = (RUN_WORKFLOW_TOOL.parameters as { properties?: Record<string, unknown> }).properties ?? {};
@@ -231,29 +219,29 @@ description: getPromptText(devMode ? 'workflow.tool.skill-id.dev' : 'workflow.to
   if (devMode) {
     properties['debug'] = {
       type: 'boolean',
-      get description() { return getPromptText('tool.desc.application.skill.workflowtool.array.245'); },
+      get description() { return getToolPromptSurface('tool.run_workflow', 'model').parameters['debug']; },
     };
   }
   // 静态 description 里的「只会收到完成+句柄、不要复述结果」是**正常模式**契约；
   // devMode 必须显式覆盖，否则模型即便拿到调试数据也会以为自己不该分析。
-  const debugHint = devMode ? `\n\n${getPromptText('workflow.tool.debug-hint')}` : '';
+  const debugHint = devMode ? '\n\n' + getToolPromptSurface('tool.run_workflow', 'model').templates!['debugHint'] : '';
   // A5：静态常量里「正常调用你只会收到完成+句柄、不要归纳结果内容」只对默认配方准确；
   // 有 returnToLLM:true 配方时条件追加一段，说明结果句柄 + workflow_result_read 读全路径，
   // 且这类配方不受「不要复述/归纳结果内容」约束。无此类配方逐字不加（chat 零额外 token）。
   const hasReturnToLLM = wfSkills.some((s) => s.returnToLLM === true);
   const returnToLLMHint = hasReturnToLLM
-    ? `\n\n${getActivePromptManager().render('workflow.tool.return-to-llm-hint', { resultReadToolName: WORKFLOW_RESULT_READ_TOOL_NAME })}`
+    ? '\n\n' + getToolPromptSurface('tool.run_workflow', 'model', { resultReadToolName: WORKFLOW_RESULT_READ_TOOL_NAME }).templates!['returnToLLMHint']
     : '';
   return {
     ...RUN_WORKFLOW_TOOL,
-    description: getActivePromptManager().render('workflow.tool.description', {
+    description: getToolPromptSurface('tool.run_workflow', 'model', {
       baseDescription: RUN_WORKFLOW_TOOL.description,
       roleLabel: devMode ? '装配时的工作流技能' : '本轮可用的工作流技能',
       workflowSkills: lines.join('\n'),
       debugHint,
-      devHint: devMode ? `\n${getPromptText('workflow.tool.dev-hint')}` : '',
+      devHint: devMode ? '\n' + getToolPromptSurface('tool.run_workflow', 'model').templates!['devHint'] : '',
       returnToLLMHint,
-    }),
+    }).templates!['toolDescription']!,
     parameters: { ...RUN_WORKFLOW_TOOL.parameters, properties },
   };
 }

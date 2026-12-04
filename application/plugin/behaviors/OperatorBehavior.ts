@@ -1,4 +1,4 @@
-import { getPromptText } from '@application/prompt/PromptManager';
+import { getToolPromptSurface } from '@application/prompt/ToolPromptBundles';
 /**
  * workflow-operator 扩展点的行为配方（业务模块）
  * @module application/plugin/behaviors/OperatorBehavior
@@ -63,12 +63,12 @@ export const operatorBehavior: ExtensionPointBehavior = {
   extraParams: {
     exposes: {
       type: 'array',
-      get description() { return getPromptText('tool.desc.application.plugin.behaviors.operatorbehavior.65'); },
+      get description() { return getToolPromptSurface('tool.plugin_write', 'model').parameters['exposes']; },
       items: { type: 'object' },
     },
     smoke: {
       type: 'array',
-      get description() { return getPromptText('tool.desc.application.plugin.behaviors.operatorbehavior.70'); },
+      get description() { return getToolPromptSurface('tool.plugin_write', 'model').parameters['smoke']; },
       items: { type: 'object' },
     },
   },

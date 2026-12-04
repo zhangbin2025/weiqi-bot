@@ -44,6 +44,7 @@
 
 import type { ModelToolDefinition } from '../model/IModelGateway';
 import { getPromptText } from '../prompt/PromptManager';
+import { getToolPromptSurface, withToolPromptSurface } from '../prompt/ToolPromptBundles';
 import { validateWebFetchUrl } from './WebFetchTool';
 import {
   executeWebCacheRead, createMemoryWebFetchCache,
@@ -113,31 +114,31 @@ interface CaptureOutcome {
 /** 供模型决定采集什么、何时可返回；宿主解释，不暴露浏览器控制面 */
 export const BROWSER_CAPTURE_TOOL: ModelToolDefinition = {
   name: BROWSER_CAPTURE_TOOL_NAME,
-  get description() { return getPromptText('tool.desc.application.chat.browsercapture.array.116'); },
+  get description() { return getToolPromptSurface('tool.browser_capture', 'model').description; },
   parameters: {
     type: 'object',
     properties: {
       url: {
         type: 'string',
-        get description() { return getPromptText('tool.desc.application.chat.browsercapture.134'); },
+        get description() { return getToolPromptSurface('tool.browser_capture', 'model').parameters['url']; },
       },
       waitFor: {
         type: 'string',
         enum: ['ws', 'http', 'document', 'quiet'],
-        get description() { return getPromptText('tool.desc.application.chat.browsercapture.139'); },
+        get description() { return getToolPromptSurface('tool.browser_capture', 'model').parameters['waitFor']; },
       },
       minEvents: {
         type: 'integer', minimum: 1,
-        get description() { return getPromptText('tool.desc.application.chat.browsercapture.143'); },
+        get description() { return getToolPromptSurface('tool.browser_capture', 'model').parameters['minEvents']; },
       },
       holdMs: {
         type: 'integer', minimum: 1,
-        get description() { return getPromptText('tool.desc.application.chat.browsercapture.147'); },
+        get description() { return getToolPromptSurface('tool.browser_capture', 'model').parameters['holdMs']; },
       },
       parts: {
         type: 'array',
         items: { type: 'string', enum: ['ws', 'http', 'document', 'meta'] },
-        get description() { return getPromptText('tool.desc.application.chat.browsercapture.152'); },
+        get description() { return getToolPromptSurface('tool.browser_capture', 'model').parameters['parts']; },
       },
     },
     required: ['url'],
@@ -149,26 +150,32 @@ export const BROWSER_CAPTURE_TOOL: ModelToolDefinition = {
  * 读取工具：参数与 web_cache_read 逐字同源（同一 executeWebCacheRead 引擎、同一
  * CONTEXT_LIMITS.maxCharsPerMessage 预算），只把「url」换成「handle + part」。
  */
+const BROWSER_CAPTURE_WORKFLOW_TOOL = withToolPromptSurface(
+  BROWSER_CAPTURE_TOOL,
+  'tool.browser_capture',
+  'workflow',
+);
+
 export const BROWSER_CAPTURE_READ_TOOL: ModelToolDefinition = {
   name: BROWSER_CAPTURE_READ_TOOL_NAME,
-  get description() { return getPromptText('tool.desc.application.chat.browsercapture.array.166'); },
+  get description() { return getToolPromptSurface('tool.browser_capture_read', 'model').description; },
   parameters: {
     type: 'object',
     properties: {
-      handle: { type: 'string', get description() { return getPromptText('tool.desc.application.chat.browsercapture.175'); } },
+      handle: { type: 'string', get description() { return getToolPromptSurface('tool.browser_capture_read', 'model').parameters['handle']; } },
       part: {
         type: 'string',
         enum: ['ws', 'http', 'document', 'meta', 'all'],
-        get description() { return getPromptText('tool.desc.application.chat.browsercapture.179'); },
+        get description() { return getToolPromptSurface('tool.browser_capture_read', 'model').parameters['part']; },
       },
-      mode: { type: 'string', enum: ['info', 'slice', 'match'], get description() { return getPromptText('tool.desc.application.chat.browsercapture.181'); } },
-      offset: { type: 'integer', minimum: 0, get description() { return getPromptText('tool.desc.application.chat.browsercapture.182'); } },
-      length: { type: 'integer', minimum: 1, get description() { return getPromptText('tool.desc.application.chat.browsercapture.183'); } },
-      pattern: { type: 'string', get description() { return getPromptText('tool.desc.application.chat.browsercapture.184'); } },
-      flags: { type: 'string', get description() { return getPromptText('tool.desc.application.chat.browsercapture.185'); } },
-      skip: { type: 'integer', minimum: 0, get description() { return getPromptText('tool.desc.application.chat.browsercapture.188'); } },
-      limit: { type: 'integer', minimum: 1, get description() { return getPromptText('tool.desc.application.chat.browsercapture.189'); } },
-      count: { type: 'boolean', get description() { return getPromptText('tool.desc.application.chat.browsercapture.190'); } },
+      mode: { type: 'string', enum: ['info', 'slice', 'match'], get description() { return getToolPromptSurface('tool.browser_capture_read', 'model').parameters['mode']; } },
+      offset: { type: 'integer', minimum: 0, get description() { return getToolPromptSurface('tool.browser_capture_read', 'model').parameters['offset']; } },
+      length: { type: 'integer', minimum: 1, get description() { return getToolPromptSurface('tool.browser_capture_read', 'model').parameters['length']; } },
+      pattern: { type: 'string', get description() { return getToolPromptSurface('tool.browser_capture_read', 'model').parameters['pattern']; } },
+      flags: { type: 'string', get description() { return getToolPromptSurface('tool.browser_capture_read', 'model').parameters['flags']; } },
+      skip: { type: 'integer', minimum: 0, get description() { return getToolPromptSurface('tool.browser_capture_read', 'model').parameters['skip']; } },
+      limit: { type: 'integer', minimum: 1, get description() { return getToolPromptSurface('tool.browser_capture_read', 'model').parameters['limit']; } },
+      count: { type: 'boolean', get description() { return getToolPromptSurface('tool.browser_capture_read', 'model').parameters['count']; } },
     },
     required: ['handle', 'mode'],
     additionalProperties: false,
@@ -177,7 +184,7 @@ export const BROWSER_CAPTURE_READ_TOOL: ModelToolDefinition = {
 
 export const BROWSER_CAPTURE_LIST_TOOL: ModelToolDefinition = {
   name: BROWSER_CAPTURE_LIST_TOOL_NAME,
-  get description() { return getPromptText('tool.desc.application.chat.browsercapture.199'); },
+  get description() { return getToolPromptSurface('tool.browser_capture_list', 'model').description; },
   parameters: { type: 'object', properties: {}, additionalProperties: false },
 };
 
@@ -390,7 +397,7 @@ async function captureBrowser(deps: BrowserCaptureDeps, args: Record<string, unk
 export function browserCapturePrimitive(deps: BrowserCaptureDeps): SkillPrimitive {
   return {
     name: BROWSER_CAPTURE_TOOL_NAME,
-    definition: BROWSER_CAPTURE_TOOL,
+    definition: BROWSER_CAPTURE_WORKFLOW_TOOL,
     // 每次都会新开一次真实浏览器会话、采集结果随页面当前状态变化，不是纯计算的幂等算子。
     // 沿用 SkillTypes / OperatorRegistry 既有约定（kv_write / secret_prompt 同样显式标 false），
     // 是语义声明，不是拟合出来的阈值。

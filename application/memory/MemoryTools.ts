@@ -1,16 +1,16 @@
-import { getPromptText } from '@application/prompt/PromptManager';
+import { getToolPromptSurface } from '@application/prompt/ToolPromptBundles';
 import type { ModelToolDefinition } from '../model/IModelGateway';
 import type { ToolKit, ToolOutcome } from '../chat/ToolLoop';
 import type { MemoryPlugin } from './MemoryPlugin';
 
 const MEMORY_READ_TOOL: ModelToolDefinition = {
   name: 'memory_read',
-  get description() { return getPromptText('tool.desc.application.memory.memorytools.7'); },
+  get description() { return getToolPromptSurface('tool.memory_read', 'model').description; },
   parameters: {
     type: 'object',
     additionalProperties: false,
     properties: {
-      query: { type: 'string', get description() { return getPromptText('tool.desc.application.memory.memorytools.12'); } },
+      query: { type: 'string', get description() { return getToolPromptSurface('tool.memory_read', 'model').parameters['query']; } },
     },
     required: ['query'],
   },
@@ -18,13 +18,13 @@ const MEMORY_READ_TOOL: ModelToolDefinition = {
 
 const MEMORY_WRITE_TOOL: ModelToolDefinition = {
   name: 'memory_write',
-  get description() { return getPromptText('tool.desc.application.memory.memorytools.20'); },
+  get description() { return getToolPromptSurface('tool.memory_write', 'model').description; },
   parameters: {
     type: 'object',
     additionalProperties: false,
     properties: {
-      content: { type: 'string', get description() { return getPromptText('tool.desc.application.memory.memorytools.25'); } },
-      mode: { type: 'string', enum: ['append', 'replace'], get description() { return getPromptText('tool.desc.application.memory.memorytools.26'); } },
+      content: { type: 'string', get description() { return getToolPromptSurface('tool.memory_write', 'model').parameters['content']; } },
+      mode: { type: 'string', enum: ['append', 'replace'], get description() { return getToolPromptSurface('tool.memory_write', 'model').parameters['mode']; } },
     },
     required: ['content'],
   },
@@ -32,7 +32,7 @@ const MEMORY_WRITE_TOOL: ModelToolDefinition = {
 
 const MEMORY_CLEAR_TOOL: ModelToolDefinition = {
   name: 'memory_clear',
-  get description() { return getPromptText('tool.desc.application.memory.memorytools.34'); },
+  get description() { return getToolPromptSurface('tool.memory_clear', 'model').description; },
   parameters: {
     type: 'object',
     additionalProperties: false,
