@@ -1835,8 +1835,12 @@ export class ChatPage {
         name.title = entry.name;
 
         const id = document.createElement('div');
-        id.style.cssText = 'font-size:11px;line-height:1.45;color:#888;overflow-wrap:anywhere;word-break:break-word;margin-bottom:6px';
+        id.style.cssText = 'font-size:11px;line-height:1.45;color:#888;overflow-wrap:anywhere;word-break:break-word;margin-bottom:2px';
         id.textContent = entry.id;
+
+        const source = document.createElement('div');
+        source.style.cssText = 'font-size:11px;line-height:1.45;color:#888;overflow-wrap:anywhere;word-break:break-word;margin-bottom:6px';
+        source.textContent = `来源：${entry.source}`;
 
         const content = document.createElement('div');
         const previewLength = 120;
@@ -1857,7 +1861,20 @@ export class ChatPage {
           });
         }
         updateContent();
-        card.append(name, id, content);
+
+        const actions = document.createElement('div');
+        actions.style.cssText = 'display:flex;justify-content:flex-end;margin-top:8px';
+        const copyButton = document.createElement('button');
+        copyButton.type = 'button';
+        copyButton.textContent = '复制提示词';
+        copyButton.style.cssText = 'font-size:12px;padding:4px 9px;border:1px solid #d1d5db;border-radius:6px;background:transparent;color:inherit;cursor:pointer';
+        copyButton.addEventListener('click', (event) => {
+          event.stopPropagation();
+          void this.copyPluginText(entry.content, copyButton);
+        });
+        actions.appendChild(copyButton);
+
+        card.append(name, id, source, content, actions);
         body.appendChild(card);
       }
     };
