@@ -32,7 +32,7 @@ export const TOOL_PROMPT_CONTRACTS: Readonly<Record<string, ToolPromptContract>>
   'tool.memory_clear': { surfaces: ['model'], parameters: [] },
   'tool.task_plan_save': { surfaces: ['model'], parameters: ['title', 'objective', 'analysis', 'steps', 'verification'] },
   'tool.task_plan_step_update': { surfaces: ['model'], parameters: ['stepId', 'status', 'result'] },
-  'tool.display': { surfaces: ['workflow'], parameters: ['value', 'format', 'fields', 'note', 'key', 'label', 'hrefKey'] },
+  'tool.display': { surfaces: ['workflow'], parameters: ['value', 'format', 'fields', 'note', 'fields.key', 'fields.label', 'fields.hrefKey'] },
   'tool.navigate_to': { surfaces: ['workflow'], parameters: ['path', 'label', 'query'] },
   'tool.http_fetch_auth': { surfaces: ['workflow'], parameters: ['url', 'secretKey'] },
   'tool.secret_prompt': { surfaces: ['workflow'], parameters: ['secretKey'] },
@@ -133,7 +133,11 @@ export function validateToolPromptBundle(id: string, value: unknown): string[] {
     }
     const allowedParameters = [...contract.parameters, ...(contract.optionalParameters ?? [])];
     for (const name of actual) {
-      if (!allowedParameters.includes(name)) errors.push(`${id}.${surfaceName}.parameters.${name} 不属于接口`);
+      if (!allowedParameters.includes(name)) {
+        errors.push(id + '.' + surfaceName + '.parameters.' + name + ' 不属于接口');
+      } else if (typeof parameters[name] !== 'string' || !parameters[name].trim()) {
+        errors.push(id + '.' + surfaceName + '.parameters.' + name + ' 必须是非空字符串');
+      }
     }
   }
   return errors;

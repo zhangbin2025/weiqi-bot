@@ -3,6 +3,7 @@ import { WEB_FETCH_TOOL } from '../../chat/WebFetchTool';
 import { WEB_CACHE_READ_TOOL } from '../../chat/WebFetchCache';
 import { createBasicPrimitives } from '../../skill/primitives/BasicPrimitives';
 import { getToolPromptBundle, getToolPromptSurface, withToolPromptSurface } from '../ToolPromptBundles';
+import { validateToolPromptBundle } from '../ToolPromptContract';
 
 describe('稳定工具提示词包', () => {
   it('本轮迁移的每个工具提示词包都完整符合宿主接口', () => {
@@ -22,6 +23,14 @@ describe('稳定工具提示词包', () => {
       'tool.output_operator_finalize', 'tool.output_operator_markdown_to_html',
     ];
     for (const id of ids) expect(getToolPromptBundle(id), id).toBeTruthy();
+  });
+
+  it('可选参数若提供也必须是非空字符串', () => {
+    const bundle = JSON.parse(JSON.stringify(getToolPromptBundle('tool.plugin_write')));
+    bundle.model.parameters.exposes = 123;
+    expect(validateToolPromptBundle('tool.plugin_write', bundle).some((error) =>
+      error.includes('parameters.exposes 必须是非空字符串'),
+    )).toBe(true);
   });
 
   it('动态工具模板仍由同一工具包完整提供并正确渲染', () => {

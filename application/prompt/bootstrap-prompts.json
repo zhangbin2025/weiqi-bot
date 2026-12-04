@@ -2,7 +2,7 @@
   "id": "builtin",
   "name": "宿主内置提示词",
   "type": "prompt",
-  "version": 6,
+  "version": 7,
   "prompts": [
     {
       "id": "chat.conversation.system",
@@ -117,7 +117,7 @@
     {
       "id": "plugin.prompt.contract-lines",
       "name": "提示词插件开发规范",
-      "content": "- 提示词插件的 pointId 固定为 \"prompt\"，入口函数为 apply(input)。\\n- 返回普通对象，键为宿主公布的稳定工具接口 ID；工具提示词接口的值必须是完整对象，不能返回字符串。\\n- 工具提示词包结构：{ contractVersion: 1, model?: { description, parameters, templates? }, workflow?: { description, parameters, templates? } }。\\n- 只填写接口清单声明的调用面；model-only 只填 model，workflow-only 只填 workflow，同时供两种路径使用的工具必须两面都填。\\n- 每个调用面都要完整覆盖 description 和全部必需 parameters；参数名必须与接口清单完全一致。optional 参数仅在清单标注时允许省略。\\n- 若接口声明 templates，必须提供全部模板键；模板中的 {{变量名}} 由宿主运行时填入。\\n- 每个工具接口整体覆盖；不能只覆盖某个调用面或个别参数。一个插件可以实现多个接口，也可以只实现其中一个。\\n- contractVersion 不兼容、字段缺失或参数不匹配时，该插件本次输出整体不生效；宿主继续使用默认提示词包。\\n- 只能使用下方宿主公布的稳定接口 ID；不要使用源码行号或旧版 tool.desc.* ID。\\n- 插件默认停用；多个插件按加载顺序执行，后执行者整体覆盖先执行者。停用或删除后恢复宿主默认内容。\\n- 不要访问网络、浏览器、存储或任何宿主 API。"
+      "content": "- 提示词插件的 pointId 固定为 \"prompt\"，入口函数为 apply(input)。\n- 返回普通对象，键为宿主公布的稳定工具接口 ID；工具提示词接口的值必须是完整对象，不能返回字符串。\n- 工具提示词包结构：{ contractVersion: 1, model?: { description, parameters, templates? }, workflow?: { description, parameters, templates? } }。\n- 只填写接口清单声明的调用面；model-only 只填 model，workflow-only 只填 workflow，同时供两种路径使用的工具必须两面都填。\n- 每个调用面都要完整覆盖 description 和全部必需 parameters；参数名必须与接口清单完全一致；嵌套字段用点路径表示，例如 fields.key 或 llmProjection.keep。optional 参数仅在清单标注时允许省略。\n- 若接口声明 templates，必须提供全部模板键；模板中的 {{变量名}} 由宿主运行时填入。\n- 每个工具接口整体覆盖；不能只覆盖某个调用面或个别参数。一个插件可以实现多个接口，也可以只实现其中一个。\n- contractVersion 不兼容、字段缺失或参数不匹配时，该插件本次输出整体不生效；宿主继续使用默认提示词包。\n- 只能使用下方宿主公布的稳定接口 ID；不要使用源码行号或旧版 tool.desc.* ID。\n- 插件默认停用；多个插件按加载顺序执行，后执行者整体覆盖先执行者。停用或删除后恢复宿主默认内容。\n- 不要访问网络、浏览器、存储或任何宿主 API。\n- 最小示例：function apply(input) { return { \"tool.web_fetch\": { contractVersion: 1, model: { description: \"...\", parameters: { url: \"...\", headers: \"...\", storeOnly: \"...\" } }, workflow: { description: \"...\", parameters: { url: \"...\", headers: \"...\", storeOnly: \"...\" } } } }; }"
     },
     {
       "id": "plugin.prompt.contract-hint",
@@ -222,7 +222,7 @@
     {
       "id": "tool.display",
       "name": "工具提示词包：display",
-      "content": "{\n  \"contractVersion\": 1,\n  \"workflow\": {\n    \"description\": \"把任意 JSON 数据或 Markdown 文本直接展示给用户（纯渲染，数据不进入模型上下文）。字符串按 Markdown 展示；数组自动生成列表或表格；对象按层级生成 Markdown；可用 format 和 fields 自定义数组展示形态。不读缓存、不联网、不做业务判断。工具返回后只写一句简短引导语并停笔：不要复述、归纳或读取数据。\",\n    \"parameters\": {\n      \"value\": \"任意 JSON 值；字符串可直接提供 Markdown 文本。\",\n      \"format\": \"展示形态；省略时 auto 根据数据结构选择\",\n      \"fields\": \"要显示的字段与顺序，具体字段由调用方声明\",\n      \"note\": \"可选：末尾一行说明文字（静态文案，由调用方声明）\",\n      \"key\": \"从每条记录取值的属性名\",\n      \"label\": \"可选：表头 / 多字段列表里的前缀显示名\",\n      \"hrefKey\": \"可选：把本字段包成链接，链接地址取自同一条记录的这个属性\"\n    }\n  }\n}"
+      "content": "{\n  \"contractVersion\": 1,\n  \"workflow\": {\n    \"description\": \"把任意 JSON 数据或 Markdown 文本直接展示给用户（纯渲染，数据不进入模型上下文）。字符串按 Markdown 展示；数组自动生成列表或表格；对象按层级生成 Markdown；可用 format 和 fields 自定义数组展示形态。不读缓存、不联网、不做业务判断。工具返回后只写一句简短引导语并停笔：不要复述、归纳或读取数据。\",\n    \"parameters\": {\n      \"value\": \"任意 JSON 值；字符串可直接提供 Markdown 文本。\",\n      \"format\": \"展示形态；省略时 auto 根据数据结构选择\",\n      \"fields\": \"要显示的字段与顺序，具体字段由调用方声明\",\n      \"note\": \"可选：末尾一行说明文字（静态文案，由调用方声明）\",\n      \"fields.key\": \"从每条记录取值的属性名\",\n      \"fields.label\": \"可选：表头 / 多字段列表里的前缀显示名\",\n      \"fields.hrefKey\": \"可选：把本字段包成链接，链接地址取自同一条记录的这个属性\"\n    }\n  }\n}"
     },
     {
       "id": "tool.navigate_to",

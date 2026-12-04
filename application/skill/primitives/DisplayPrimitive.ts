@@ -36,15 +36,15 @@ export const DISPLAY_TOOL: ModelToolDefinition = {
           properties: {
             key: {
               type: 'string',
-              get description() { return getToolPromptSurface('tool.display', 'workflow').parameters['key']; },
+              get description() { return getToolPromptSurface('tool.display', 'workflow').parameters['fields.key']; },
             },
             label: {
               type: 'string',
-              get description() { return getToolPromptSurface('tool.display', 'workflow').parameters['label']; },
+              get description() { return getToolPromptSurface('tool.display', 'workflow').parameters['fields.label']; },
             },
             hrefKey: {
               type: 'string',
-              get description() { return getToolPromptSurface('tool.display', 'workflow').parameters['hrefKey']; },
+              get description() { return getToolPromptSurface('tool.display', 'workflow').parameters['fields.hrefKey']; },
             },
           },
           required: ['key'],

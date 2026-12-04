@@ -1,5 +1,4 @@
-import { getToolPromptSurface } from '@application/prompt/ToolPromptBundles';
-import { withToolPromptSurface } from '@application/prompt/ToolPromptBundles';
+import { getToolPromptSurface, withToolPromptSurface } from '@application/prompt/ToolPromptBundles';
 /**
  * 宿主通用 Workflow 原语：web_fetch、web_cache_read、navigate_to 与 display。
  * JSON / regex 是独立的宿主 Workflow 算子，不作为模型工具暴露，也不进入 QuickJS 插件沙箱。
