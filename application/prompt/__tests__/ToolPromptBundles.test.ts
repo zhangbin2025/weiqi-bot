@@ -30,7 +30,7 @@ describe('稳定工具提示词包', () => {
       'debugHint', 'devHint', 'returnToLLMHint', 'skillIdChat', 'skillIdDev', 'toolDescription',
     ]);
     const json = getToolPromptSurface('tool.workflow_json', 'workflow', { method: 'select' });
-    expect(json.description).toContain('JSON 数据算子 select');
+    expect(json.description).toContain('宿主 JSON 算子：select');
     const kv = getToolPromptSurface('tool.kv.read', 'workflow', { domains: '域清单示例' });
     expect(kv.description).toContain('域清单示例');
   });
