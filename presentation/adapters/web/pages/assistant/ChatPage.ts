@@ -1810,13 +1810,14 @@ export class ChatPage {
     void this.dialog.show({
       type: 'custom',
       title: '当前提示词（只读）',
-      content: '<div style="text-align:left"><div id="promptPanelBody" style="max-height:60vh;overflow:auto"></div></div>',
+      content: '<div style="text-align:left;max-width:100%;min-width:0;overflow-x:hidden"><div id="promptPanelBody" style="max-height:60vh;max-width:100%;min-width:0;overflow-y:auto;overflow-x:hidden;box-sizing:border-box"></div></div>',
       buttons: [{ id: 'close', text: '关闭' }],
     });
     const body = document.getElementById('promptPanelBody');
     if (!body) return;
     const render = (): void => {
       body.replaceChildren();
+      body.style.cssText = 'max-height:60vh;max-width:100%;min-width:0;overflow-y:auto;overflow-x:hidden;box-sizing:border-box';
       const entries = this.promptManager?.list() ?? [];
       if (entries.length === 0) {
         const empty = document.createElement('p');
@@ -1826,17 +1827,38 @@ export class ChatPage {
       }
       for (const entry of entries) {
         const card = document.createElement('section');
-        card.style.cssText = 'border:1px solid #e5e7eb;border-radius:8px;padding:12px;margin:0 0 10px';
-        const heading = document.createElement('div');
-        heading.style.cssText = 'font-weight:600;margin-bottom:6px';
-        heading.textContent = `${entry.name} · ${entry.id}`;
-        const meta = document.createElement('div');
-        meta.style.cssText = 'font-size:12px;color:#888;margin-bottom:8px';
-        meta.textContent = `来源：${entry.source} · 版本：${entry.version}`;
-        const content = document.createElement('pre');
-        content.style.cssText = 'white-space:pre-wrap;overflow-wrap:anywhere;font:12px/1.6 inherit;margin:0';
-        content.textContent = entry.content;
-        card.append(heading, meta, content);
+        card.style.cssText = 'box-sizing:border-box;width:100%;min-width:0;border:1px solid #e5e7eb;border-radius:8px;padding:9px 10px;margin:0 0 8px;overflow:hidden';
+
+        const name = document.createElement('div');
+        name.style.cssText = 'font-weight:600;font-size:14px;line-height:1.4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-bottom:2px';
+        // 名称最多显示十个字符，完整名称仍可通过 title 查看。
+        name.textContent = Array.from(entry.name).slice(0, 10).join('') + (Array.from(entry.name).length > 10 ? '…' : '');
+        name.title = entry.name;
+
+        const id = document.createElement('div');
+        id.style.cssText = 'font-size:11px;line-height:1.45;color:#888;overflow-wrap:anywhere;word-break:break-word;margin-bottom:6px';
+        id.textContent = entry.id;
+
+        const content = document.createElement('div');
+        const previewLength = 120;
+        let expanded = false;
+        const updateContent = (): void => {
+          const needsExpand = entry.content.length > previewLength;
+          content.textContent = expanded || !needsExpand
+            ? entry.content
+            : `${entry.content.slice(0, previewLength).trimEnd()}...`;
+          content.style.cssText = 'font-size:12px;line-height:1.55;color:inherit;white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word;min-width:0;cursor:'
+            + (needsExpand ? 'pointer' : 'default');
+          content.title = needsExpand ? (expanded ? '点击收起' : '点击展开全部') : '';
+        };
+        if (entry.content.length > previewLength) {
+          content.addEventListener('click', () => {
+            expanded = !expanded;
+            updateContent();
+          });
+        }
+        updateContent();
+        card.append(name, id, content);
         body.appendChild(card);
       }
     };
