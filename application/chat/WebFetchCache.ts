@@ -22,10 +22,9 @@ import { getPromptText } from '@application/prompt/PromptManager';
  * 读取语义对标命令行工具，但输入输出都是纯文本观察：
  *   info  -> 元信息（字符数 / 行数 / 状态 / 类型）
  *   slice -> 按字符区间读，对标 dd/sed -n；offset 可翻页
- *   grep  -> 逐行正则匹配 + 前后上下文行，对标 grep -n / -A / -B / -c
  *   match -> 对全文做 global 正则匹配，只回捕获组子串（不回整行），
  *            对齐宿主 regex.extract 的 group / unique 语义；skip/limit 翻页
- *            —— 单行压缩 HTML 里抽图片 URL 不必再 grep 整行 + slice 多次往返
+ *            —— 单行压缩 HTML 里可直接提取目标字段
  */
 
 import type { ModelToolDefinition } from '../model/IModelGateway';
@@ -46,7 +45,7 @@ export const WEB_CACHE_READ_TOOL: ModelToolDefinition = {
       },
       mode: {
         type: 'string',
-        enum: ['info', 'slice', 'grep', 'match'],
+        enum: ['info', 'slice', 'match'],
         get description() { return getPromptText('tool.desc.application.chat.webfetchcache.58'); },
       },
       offset: {
@@ -64,14 +63,6 @@ export const WEB_CACHE_READ_TOOL: ModelToolDefinition = {
       flags: {
         type: 'string',
         get description() { return getPromptText('tool.desc.application.chat.webfetchcache.74'); },
-      },
-      before: {
-        type: 'integer', minimum: 0,
-        get description() { return getPromptText('tool.desc.application.chat.webfetchcache.78'); },
-      },
-      after: {
-        type: 'integer', minimum: 0,
-        get description() { return getPromptText('tool.desc.application.chat.webfetchcache.82'); },
       },
       skip: {
         type: 'integer', minimum: 0,
@@ -159,7 +150,7 @@ function isPosInt(v: unknown): v is number {
   return isNonNegInt(v) && v > 0;
 }
 
-/** 按 \n 切行并记下每行起始字符偏移；与 grep -n 的「行」口径一致 */
+/** 按 \n 切行并记下每行起始字符偏移，用于 info 行数统计 */
 function splitLines(text: string): { lines: string[]; starts: number[] } {
   const lines = text.split('\n');
   const starts: number[] = [];
@@ -233,87 +224,10 @@ function doSlice(entry: CachedWebResource, offset: number, givenLength: number |
   };
 }
 
-/** grep：逐行正则匹配，可带上下文行；输出按 BUDGET 收口并提示剩余条数 */
-function doGrep(
-  entry: CachedWebResource,
-  opts: {
-    pattern: string; flags: string; before: number; after: number;
-    skip: number; limit?: number; count: boolean;
-  },
-): ReadResult {
-  const { lines, starts } = splitLines(entry.text);
-  const head = header(entry, lines.length);
-  let re: RegExp;
-  try {
-    // 每行新建 RegExp，flags 不含 g/y，lastIndex 不产生跨行状态
-    re = new RegExp(opts.pattern, opts.flags);
-  } catch (error) {
-    const reason = error instanceof Error ? error.message : String(error);
-    return fail(`pattern 不是合法正则：${reason}`);
-  }
-  const hits: number[] = [];
-  for (let i = 0; i < lines.length; i++) {
-    // 同一正则对象无 g 标志，test 不会推进 lastIndex；每次结果只依赖该行内容
-    if (re.test(lines[i] ?? '')) hits.push(i);
-  }
-  if (opts.count) {
-    return {
-      observation: head + `grep /${opts.pattern}/${opts.flags} 命中 ${hits.length} 行（共 ${lines.length} 行）`,
-      ok: true,
-      detail: `grep 命中 ${hits.length} 行`,
-    };
-  }
-  const page = hits.slice(opts.skip, opts.limit === undefined ? undefined : opts.skip + opts.limit);
-  const foot = (shown: number): string => {
-    const remaining = hits.length - opts.skip - shown;
-    if (shown === 0 && page.length > 0) {
-      return `\n[没有任何一条命中能装进单条观察：命中行过长（如压缩成单行的 HTML）请改用 mode=match 只取捕获组子串（如 data-src 的 URL）；确需按字符读整段原文再用 mode=slice，或把 before/after 调小]`;
-    }
-    return `\n[已显示 ${shown} 条命中，共 ${hits.length} 条；`
-      + (remaining > 0 ? `还有 ${remaining} 条，请把 skip 设为 ${opts.skip + shown} 继续读]` : '已到末尾]');
-  };
-  // foot 里数字位数随 shown 变化；取所有可能取值中的最大长度做保守预算，
-  // 保证循环里任何一步都不会因尾部变长而越界（无经验常数，纯字符串长度计算）。
-  let footBudget = 0;
-  for (let n = 0; n <= hits.length; n++) footBudget = Math.max(footBudget, foot(n).length);
-  const pieces: string[] = [];
-  let used = head.length + footBudget;
-  let shown = 0;
-  for (const hit of page) {
-    const from = Math.max(0, hit - opts.before);
-    const to = Math.min(lines.length - 1, hit + opts.after);
-    let block = '';
-    for (let j = from; j <= to; j++) {
-      const mark = j === hit ? '>' : ' ';
-      const lineNo = String(j + 1);
-      const at = starts[j] ?? 0;
-      block += `${mark} ${lineNo} @${at} ${lines[j] ?? ''}\n`;
-    }
-    if (used + block.length > BUDGET - footBudget) break;
-    pieces.push(block);
-    used += block.length;
-    shown++;
-  }
-  const observation = head + pieces.join('') + foot(shown);
-  // 一条都装不进时明确判失败：有命中却没回任何内容，不能让模型误以为「读过了」。
-  const noRoom = shown === 0 && page.length > 0;
-  return {
-    // 极端长 URL / 超长单行时头部本身可能吃掉大半预算，尾部再兜一次：
-    // 宁可少回几行，也绝不让 ToolLoop 二次裁剪把「继续读」的提示切掉。
-    observation: observation.length > BUDGET
-      ? (head.length >= BUDGET ? head.slice(0, BUDGET) : head + pieces.join('').slice(0, Math.max(0, BUDGET - head.length - footBudget)) + foot(shown))
-      : observation,
-    ok: !noRoom,
-    detail: noRoom
-      ? 'grep 命中行放不进单条观察，请改用 mode=match 收窄捕获组；确需原文再 slice 或调小 before/after'
-      : `grep 命中 ${hits.length} 行，显示 ${shown} 条`,
-  };
-}
-
 /**
  * match：对缓存全文做 global 正则匹配，只回捕获组子串（一行一个、不回整行）。
  * 语义对齐宿主 regex.extract：group 选捕获组、unique 去重、空匹配按 code point 推进
- * （压缩成单行的长 HTML 不会死循环）。翻页 / 预算沿用 doGrep 同款口径：
+ * （压缩成单行的长 HTML 不会死循环）。翻页 / 预算按捕获结果条数计算：
  * 整条观察严格 ≤ BUDGET，装不下就按实际显示条数给出续读 skip，不静默丢数据。
  */
 function doMatch(
@@ -355,7 +269,7 @@ function doMatch(
       detail: `match 命中 ${values.length} 个`,
     };
   }
-  // skip / limit 只作用于「已抽出的结果」，与 grep 翻页口径一致
+  // skip / limit 只作用于「已抽出的结果」，按捕获结果翻页
   const total = values.length;
   const page = values.slice(opts.skip, opts.limit === undefined ? undefined : opts.skip + opts.limit);
   const foot = (shown: number): string => {
@@ -366,7 +280,7 @@ function doMatch(
     return `\n[已显示 ${shown} 条，共 ${total} 条；`
       + (remaining > 0 ? `还有 ${remaining} 条，请把 skip 设为 ${opts.skip + shown} 继续读]` : '已到末尾]');
   };
-  // 与 doGrep 同款：先按 shown 的最大可能取值算尾部预算，保证任何一步都不越界
+  // 按捕获结果条数计算：先按 shown 的最大可能取值算尾部预算，保证任何一步都不越界
   let footBudget = 0;
   for (let n = 0; n <= page.length; n++) footBudget = Math.max(footBudget, foot(n).length);
   const pieces: string[] = [];
@@ -409,8 +323,8 @@ function readImpl(
   const url = args['url'];
   const mode = args['mode'];
   if (typeof url !== 'string' || !url.trim()) return fail('缺少 url（填 web_fetch 观察里的绝对 URL）');
-  if (mode !== 'info' && mode !== 'slice' && mode !== 'grep' && mode !== 'match') {
-    return fail('mode 必须是 info / slice / grep / match 之一');
+  if (mode !== 'info' && mode !== 'slice' && mode !== 'match') {
+    return fail('mode 必须是 info / slice / match 之一');
   }
   // 与 validateWebFetchUrl 同口径规范化：URL 构造器会把 https://example.com 补成
   // https://example.com/，而缓存键是规范化后的 URL。模型照抄观察里的 URL 本就一致，
@@ -434,7 +348,7 @@ function readImpl(
     return {
       observation: header(entry, lines.length)
         + `缓存中共有 ${cache.keys().length} 份资源；`
-        + `用 mode=slice 按字符分页，mode=grep 按行查找，或 mode=match 只取捕获组子串。`,
+        + `用 mode=slice 按字符分页，或 mode=match 只取捕获组子串。`,
       ok: true,
       detail: `info ${entry.text.length} 字符 / ${lines.length} 行`,
     };
@@ -448,7 +362,7 @@ function readImpl(
     return doSlice(entry, offset, length);
   }
 
-  // grep / match 共用：正则、标志与翻页参数校验
+  // match：正则、标志与翻页参数校验
   const pattern = args['pattern'];
   if (typeof pattern !== 'string' || pattern === '') {
     return fail(`${mode} 需要非空 pattern（正则字符串）`);
@@ -458,8 +372,6 @@ function readImpl(
     return fail('flags 只允许 i/m/s/u，且不允许 g/y');
   }
   const nums: Array<[string, unknown, boolean]> = [
-    ['before', args['before'] === undefined ? 0 : args['before'], false],
-    ['after', args['after'] === undefined ? 0 : args['after'], false],
     ['skip', args['skip'] === undefined ? 0 : args['skip'], false],
     ['limit', args['limit'], true],
   ];
@@ -471,28 +383,15 @@ function readImpl(
   const count = args['count'];
   if (count !== undefined && typeof count !== 'boolean') return fail('count 必须是布尔值');
 
-  if (mode === 'match') {
-    const group = args['group'] === undefined ? 0 : args['group'];
-    if (!isNonNegInt(group)) return fail('group 必须是非负整数');
-    const unique = args['unique'];
-    if (unique !== undefined && typeof unique !== 'boolean') return fail('unique 必须是布尔值');
-    return doMatch(entry, {
-      pattern,
-      flags,
-      group,
-      unique: unique === true,
-      skip: (args['skip'] as number | undefined) ?? 0,
-      ...(args['limit'] !== undefined ? { limit: args['limit'] as number } : {}),
-      count: count === true,
-    });
-  }
-
-  // grep
-  return doGrep(entry, {
+  const group = args['group'] === undefined ? 0 : args['group'];
+  if (!isNonNegInt(group)) return fail('group 必须是非负整数');
+  const unique = args['unique'];
+  if (unique !== undefined && typeof unique !== 'boolean') return fail('unique 必须是布尔值');
+  return doMatch(entry, {
     pattern,
     flags,
-    before: (args['before'] as number | undefined) ?? 0,
-    after: (args['after'] as number | undefined) ?? 0,
+    group,
+    unique: unique === true,
     skip: (args['skip'] as number | undefined) ?? 0,
     ...(args['limit'] !== undefined ? { limit: args['limit'] as number } : {}),
     count: count === true,

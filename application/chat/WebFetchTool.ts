@@ -371,7 +371,7 @@ export async function executeWebFetch(args: Record<string, unknown>, deps: WebFe
       + `HTTP ${response.status} ${response.statusText}\n`
       + `Content-Type: ${contentType}\n`
       + `完整正文 ${text.length} 字符 / ${lineCount} 行，已存入宿主缓存。\n`
-      + `其余内容请用 web_cache_read 读取（url 填上面的 URL，mode=slice 分页 / mode=grep 查找）；`
+      + `其余内容请用 web_cache_read 读取（url 填上面的 URL；连续阅读用 mode=slice，提取内容用 mode=match）；`
       + `不要凭预览猜测未显示的部分。\n\n`;
     // footer 直接给出续读 offset：预览已给了前 n 字符，模型若仍用默认 offset=0
     // 调 slice，会把这 n 字符重读一遍，白白多一次模型往返且重复计费。

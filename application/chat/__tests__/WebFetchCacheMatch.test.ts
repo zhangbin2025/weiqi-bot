@@ -174,9 +174,9 @@ describe('web_cache_read：match 核心语义', () => {
 
   it('所有 mode 都标 preparatory，match 不消耗自主决策轮数', () => {
     const cache = cacheWith('abc');
-    for (const mode of ['info', 'slice', 'grep', 'match']) {
+    for (const mode of ['info', 'slice', 'match']) {
       const args: Record<string, unknown> = { url: URL_, mode };
-      if (mode === 'grep' || mode === 'match') args['pattern'] = 'a';
+      if (mode === 'match') args['pattern'] = 'a';
       expect(executeWebCacheRead(args, cache).preparatory).toBe(true);
     }
   });

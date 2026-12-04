@@ -281,7 +281,7 @@ describe('browser_capture LLM 出口（句柄分页读）', () => {
     expect(CAPTURE_SYSTEM_SUFFIX).not.toContain('棋谱');
   });
 
-  it('capture → list → read info/slice/grep 全链路复用同一引擎', async () => {
+  it('capture → list → read info/slice/match 全链路复用同一引擎', async () => {
     const { deps } = fakeSniffer();
     const kit = createBrowserCaptureToolKit(deps);
     const cap = await kit.executors[BROWSER_CAPTURE_TOOL_NAME]!(JSON.stringify({ url: URL }));
@@ -302,9 +302,9 @@ describe('browser_capture LLM 出口（句柄分页读）', () => {
     expect(slice.ok).toBe(true);
     expect(slice.observation).toContain('ws_receive');
 
-    const grep = await read(JSON.stringify({ handle, part: 'http', mode: 'grep', pattern: 'ok' }));
-    expect(grep.ok).toBe(true);
-    expect(grep.observation).toContain('ok');
+    const match = await read(JSON.stringify({ handle, part: 'http', mode: 'match', pattern: '(\"type\")' }));
+    expect(match.ok).toBe(true);
+    expect(match.observation).toContain('type');
 
     // 句柄不存在 / part 非法 / mode 非法：结构化拒绝，不抛
     expect((await read(JSON.stringify({ handle: 'https://nope.example/', part: 'all', mode: 'info' }))).ok).toBe(false);

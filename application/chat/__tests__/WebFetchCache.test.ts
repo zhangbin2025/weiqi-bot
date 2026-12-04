@@ -49,7 +49,8 @@ describe('工具声明', () => {
     expect(WEB_CACHE_READ_TOOL.name).toBe(WEB_CACHE_READ_TOOL_NAME);
     expect(WEB_CACHE_READ_TOOL.parameters.required).toEqual(['url', 'mode']);
     expect(WEB_CACHE_READ_TOOL.description).toContain('slice');
-    expect(WEB_CACHE_READ_TOOL.description).toContain('grep');
+    expect(WEB_CACHE_READ_TOOL.description).toContain('match');
+    expect(WEB_CACHE_READ_TOOL.description).not.toContain('grep');
   });
 });
 
@@ -139,35 +140,7 @@ describe('web_cache_read：slice', () => {
   });
 });
 
-describe('web_cache_read：grep / info / 参数', () => {
-  it('grep 逐行匹配并带上下文、count 只回计数', async () => {
-    const cache = await fetchInto('alpha\nbeta 2027\ngamma\nbeta 2028\n');
-    const g = executeWebCacheRead(
-      { url: URL_, mode: 'grep', pattern: 'beta', before: 1, after: 1 }, cache,
-    );
-    expect(g.ok).toBe(true);
-    expect(g.observation.length).toBeLessThanOrEqual(BUDGET);
-    expect(g.observation).toContain('beta 2027');
-    expect(g.observation).toContain('beta 2028');
-    expect(g.detail).toContain('命中 2 行');
-    const c = executeWebCacheRead(
-      { url: URL_, mode: 'grep', pattern: 'beta', count: true }, cache,
-    );
-    expect(c.observation).toContain('命中 2 行');
-    expect(c.observation).not.toContain('>');
-  });
-
-  it('命中行装不进预算时明确判失败并优先指路 mode=match，不静默丢数据', async () => {
-    const cache = await fetchInto(`head\n${'X'.repeat(BUDGET * 2)}\ntail\n`);
-    const g = executeWebCacheRead(
-      { url: URL_, mode: 'grep', pattern: '^X+$', before: 2, after: 2 }, cache,
-    );
-    expect(g.ok).toBe(false);
-    // 单行压缩 HTML 场景优先引导 mode=match 收窄捕获组，slice 只作按字符读原文的兜底
-    expect(g.observation).toContain('mode=match');
-    expect(g.observation).toContain('mode=slice');
-  });
-
+describe('web_cache_read：info / match / 参数', () => {
   it('info 回元信息；未缓存 URL 给出明确提示', async () => {
     const cache = await fetchInto('abc');
     const i = executeWebCacheRead({ url: URL_, mode: 'info' }, cache);
@@ -179,22 +152,11 @@ describe('web_cache_read：grep / info / 参数', () => {
     expect(miss.observation).toContain('请先调用 web_fetch');
   });
 
-  it('参数校验：非法正则 / g,y 标志 / 非法数值 / 缺 pattern', async () => {
+  it('非法 mode 拒绝已移除的 grep', async () => {
     const cache = await fetchInto('abc');
-    const cases: Array<[Record<string, unknown>, string]> = [
-      [{ url: URL_, mode: 'grep', pattern: '[' }, '不是合法正则'],
-      [{ url: URL_, mode: 'grep', pattern: 'a', flags: 'g' }, 'flags'],
-      [{ url: URL_, mode: 'grep', pattern: 'a', limit: 0 }, 'limit'],
-      [{ url: URL_, mode: 'grep', pattern: 'a', before: -1 }, 'before'],
-      [{ url: URL_, mode: 'grep' }, 'pattern'],
-      [{ url: URL_, mode: 'slice', offset: -1 }, 'offset'],
-      [{ url: URL_, mode: 'wat' }, 'mode'],
-    ];
-    for (const [args, keyword] of cases) {
-      const r = executeWebCacheRead(args, cache);
-      expect(r.ok, JSON.stringify(args)).toBe(false);
-      expect(r.observation, JSON.stringify(args)).toContain(keyword);
-    }
+    const r = executeWebCacheRead({ url: URL_, mode: 'grep', pattern: 'a' }, cache);
+    expect(r.ok).toBe(false);
+    expect(r.observation).toContain('info / slice / match');
   });
 
   it('URL 规范化：尾部斜杠差异仍能命中同一份缓存', async () => {
@@ -210,9 +172,9 @@ describe('web_cache_read：grep / info / 参数', () => {
 
   it('所有读取结果都标 preparatory，不消耗自主决策轮数', async () => {
     const cache = await fetchInto('abc');
-    for (const mode of ['info', 'slice', 'grep']) {
+    for (const mode of ['info', 'slice', 'match']) {
       const args: Record<string, unknown> = { url: URL_, mode };
-      if (mode === 'grep') args['pattern'] = 'a';
+      if (mode === 'match') args['pattern'] = 'a';
       expect(executeWebCacheRead(args, cache).preparatory).toBe(true);
     }
   });
