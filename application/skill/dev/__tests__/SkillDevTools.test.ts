@@ -51,6 +51,10 @@ describe('createSkillDevKit', () => {
     expect(dev.systemSuffix).toContain('技能开发');
     expect(dev.systemSuffix).toContain('在线技能');
     expect(dev.systemSuffix).toContain('只读');
+    const operatorHelp = dev.operatorSuffix?.() ?? '';
+    for (const signature of ['json.select', 'where', '算子：set', 'nextValue', '：extract', 'withIndex', '：replace', 'replacement']) {
+      expect(operatorHelp).toContain(signature);
+    }
     // 改名工具与发布用 id 规则要写进开发 system，否则模型不知道能把随机 id 改干净
     expect(dev.systemSuffix).toContain('skill_rename');
     expect(dev.systemSuffix).toContain('发布用 id');

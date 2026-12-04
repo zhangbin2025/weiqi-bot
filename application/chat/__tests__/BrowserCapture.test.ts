@@ -302,9 +302,16 @@ describe('browser_capture LLM 出口（句柄分页读）', () => {
     expect(slice.ok).toBe(true);
     expect(slice.observation).toContain('ws_receive');
 
+    const readTool = kit.tools.find((tool) => tool.name === BROWSER_CAPTURE_READ_TOOL_NAME)!;
+    const readProperties = (readTool.parameters as { properties: Record<string, unknown> }).properties;
+    expect(readProperties).toHaveProperty('group');
+    expect(readProperties).toHaveProperty('unique');
     const match = await read(JSON.stringify({ handle, part: 'http', mode: 'match', pattern: '(\"type\")' }));
     expect(match.ok).toBe(true);
     expect(match.observation).toContain('type');
+    const matchGroup = await read(JSON.stringify({ handle, part: 'http', mode: 'match', pattern: '(type)', group: 1, unique: true, limit: 1 }));
+    expect(matchGroup.ok).toBe(true);
+    expect(matchGroup.observation).toContain('type');
 
     // 句柄不存在 / part 非法 / mode 非法：结构化拒绝，不抛
     expect((await read(JSON.stringify({ handle: 'https://nope.example/', part: 'all', mode: 'info' }))).ok).toBe(false);

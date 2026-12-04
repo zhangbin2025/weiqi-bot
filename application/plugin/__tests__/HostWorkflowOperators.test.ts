@@ -8,6 +8,17 @@ describe('host-native Workflow JSON / regex operators', () => {
     regexRunner: async (method, args) => executeRegex(method, args),
   }).map((operator) => [operator.name, operator] as const));
 
+  it('publishes method-specific argument help on every host JSON / regex operator', () => {
+    for (const name of ['json.parse', 'json.stringify', 'json.get', 'json.set', 'json.select', 'json.pluck', 'json.concat', 'json.unique', 'json.append', 'json.groupCount', 'json.sortBy', 'json.take', 'json.isEmpty', 'json.assert', 'json.flatten', 'json.toString', 'regex.match', 'regex.extract', 'regex.replace']) {
+      const operator = operators.get(name);
+      expect(operator, name).toBeTruthy();
+      expect(operator!.description, name).toContain('参数');
+      expect(operator!.description, name).not.toContain('{{methodHelp}}');
+    }
+    expect(operators.get('json.select')!.description).toContain('where');
+    expect(operators.get('regex.extract')!.description).toContain('withIndex');
+  });
+
   it('keeps the existing json.* and regex.* call names and data contracts', async () => {
     const parsed = await operators.get('json.parse')!.run({ text: '{"items":[{"uid":7},{"uid":8}]}' });
     expect(parsed.value).toEqual({ items: [{ uid: 7 }, { uid: 8 }] });

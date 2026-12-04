@@ -662,6 +662,11 @@ describe('buildWorkflowToolParts — returnToLLM 开关（B2 宿主缓存读全�
     expect(info.preparatory).toBe(true);
     expect(info.observation).toContain(skill.id);
     expect(info.detail).toContain('字符');
+    const match = await parts.executors[WORKFLOW_RESULT_READ_TOOL_NAME]!(
+      JSON.stringify({ resultId: skill.id, mode: 'match', pattern: '(弈友圈对阵数据)', group: 1, unique: true }),
+    );
+    expect(match.ok).toBe(true);
+    expect(match.observation).toContain('弈友圈对阵数据');
   });
 
   it('④ true：工具定义形状与 WEB_CACHE_READ_TOOL 一致（resultId 取代 url），description 不写 http/https', () => {
@@ -671,13 +676,15 @@ describe('buildWorkflowToolParts — returnToLLM 开关（B2 宿主缓存读全�
     expect(WORKFLOW_RESULT_READ_TOOL.name).toBe('workflow_result_read');
     expect(p.properties).toHaveProperty('resultId');
     expect(p.properties).not.toHaveProperty('url');
-    for (const key of ['mode', 'offset', 'length', 'pattern', 'flags', 'before', 'after', 'skip', 'limit', 'count']) {
+    expect(p.properties).not.toHaveProperty('before');
+    expect(p.properties).not.toHaveProperty('after');
+    for (const key of ['mode', 'offset', 'length', 'pattern', 'flags', 'group', 'unique', 'skip', 'limit', 'count']) {
       expect(p.properties).toHaveProperty(key);
     }
     expect(p.required).toEqual(['resultId', 'mode']);
     expect(p.additionalProperties).toBe(false);
     const mode = (p.properties!['mode'] as { enum?: string[] }).enum;
-    expect(mode).toEqual(['info', 'slice', 'grep']);
+    expect(mode).toEqual(['info', 'slice', 'match']);
     const d = WORKFLOW_RESULT_READ_TOOL.description;
     expect(d).toContain('workflow_result_read');
     expect(d).toContain('resultId');

@@ -184,7 +184,7 @@ function previewObservation(url: string, response: Response, text: string): stri
     + `HTTP ${response.status} ${response.statusText}\n`
     + `Content-Type: ${contentType}\n`
     + `完整正文 ${text.length} 字符 / ${lineCount} 行，已存入宿主缓存。\n`
-    + `其余内容请用 web_cache_read 读取（url 填上面的 URL，mode=slice 分页 / mode=grep 查找）；`
+    + `其余内容请用 web_cache_read 读取（url 填上面的 URL，mode=slice 分页 / mode=match 正则提取）；`
     + `不要凭预览猜测未显示的部分。\n\n`;
   const foot = (n: number): string =>
     `\n\n[预览 ${n} / ${text.length} 字符`

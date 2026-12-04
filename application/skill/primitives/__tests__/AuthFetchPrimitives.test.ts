@@ -248,6 +248,13 @@ describe('http_fetch_auth', () => {
     expect(auth.definition.parameters.additionalProperties).toBe(false);
   });
 
+  it('缓存续读提示使用当前支持的 match 模式', async () => {
+    const s = setup({ token: 'ghp_VALID_TOKEN_1234' });
+    const result = await s.auth.execute(call('https://api.github.com/user'));
+    expect(result.observation).toContain('mode=slice 分页 / mode=match 正则提取');
+    expect(result.observation).not.toContain('mode=grep');
+  });
+
   it('readRaw 抛错 / fetch 抛错都如实回执，不编造正文', async () => {
     const bare = createAuthFetchPrimitives({
       kv: { readRaw: async () => { throw new Error('storage down'); } } as never,

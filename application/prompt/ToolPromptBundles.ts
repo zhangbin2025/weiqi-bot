@@ -23,9 +23,14 @@ export function getToolPromptSurface(
   const value = getToolPromptBundle(id)[surface];
   if (!value) throw new Error('工具提示词接口未声明调用面：' + id + ' / ' + surface);
   if (!variables) return value;
-  const render = (input: string): string => input.replace(/\{\{([a-zA-Z0-9_]+)\}\}/g, (token, key: string) =>
-    Object.prototype.hasOwnProperty.call(variables, key) ? String(variables[key]) : token,
-  );
+  const render = (input: string): string => input.replace(/\{\{([a-zA-Z0-9_]+)\}\}/g, (token, key: string) => {
+    if (Object.prototype.hasOwnProperty.call(variables, key)) return String(variables[key]);
+    if (key === 'methodHelp' && typeof variables['method'] === 'string') {
+      const help = value.templates?.[String(variables['method'])];
+      if (typeof help === 'string') return help;
+    }
+    return token;
+  });
   return {
     description: render(value.description),
     parameters: Object.fromEntries(Object.entries(value.parameters).map(([key, description]) => [key, render(description)])),

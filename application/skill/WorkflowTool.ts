@@ -94,7 +94,7 @@ export const WORKFLOW_RESULT_READ_TOOL: ModelToolDefinition = {
       },
       mode: {
         type: 'string',
-        enum: ['info', 'slice', 'grep'],
+        enum: ['info', 'slice', 'match'],
         get description() { return getToolPromptSurface('tool.workflow_result_read', 'model').parameters['mode']; },
       },
       offset: {
@@ -113,13 +113,13 @@ export const WORKFLOW_RESULT_READ_TOOL: ModelToolDefinition = {
         type: 'string',
         get description() { return getToolPromptSurface('tool.workflow_result_read', 'model').parameters['flags']; },
       },
-      before: {
+      group: {
         type: 'integer', minimum: 0,
-        get description() { return getToolPromptSurface('tool.workflow_result_read', 'model').parameters['before']; },
+        get description() { return getToolPromptSurface('tool.workflow_result_read', 'model').parameters['group']; },
       },
-      after: {
-        type: 'integer', minimum: 0,
-        get description() { return getToolPromptSurface('tool.workflow_result_read', 'model').parameters['after']; },
+      unique: {
+        type: 'boolean',
+        get description() { return getToolPromptSurface('tool.workflow_result_read', 'model').parameters['unique']; },
       },
       skip: {
         type: 'integer', minimum: 0,
@@ -616,9 +616,9 @@ export function buildWorkflowToolParts(
         ok: false, detail: '缺少 resultId', preparatory: true,
       };
     }
-    if (mode !== 'info' && mode !== 'slice' && mode !== 'grep') {
+    if (mode !== 'info' && mode !== 'slice' && mode !== 'match') {
       return {
-        observation: `${WORKFLOW_RESULT_READ_TOOL_NAME}：mode 必须是 info / slice / grep 之一。`,
+        observation: `${WORKFLOW_RESULT_READ_TOOL_NAME}：mode 必须是 info / slice / match 之一。`,
         ok: false, detail: '非法 mode', preparatory: true,
       };
     }
@@ -630,7 +630,7 @@ export function buildWorkflowToolParts(
     }
     // 薄转发：resultId → url，其余同名参数原样透传，不重写分页引擎。
     const mapped: Record<string, unknown> = { url: resultId, mode };
-    for (const key of ['offset', 'length', 'pattern', 'flags', 'before', 'after', 'skip', 'limit', 'count']) {
+    for (const key of ['offset', 'length', 'pattern', 'flags', 'group', 'unique', 'skip', 'limit', 'count']) {
       if (req[key] !== undefined) mapped[key] = req[key];
     }
     const read = executeWebCacheRead(mapped, wfResultCache);

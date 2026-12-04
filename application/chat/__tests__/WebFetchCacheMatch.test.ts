@@ -46,7 +46,7 @@ describe('工具声明', () => {
     expect((props.properties['mode'] as { enum: string[] }).enum).toContain('match');
     expect(props.properties['group']).toBeDefined();
     expect(props.properties['unique']).toBeDefined();
-    expect(WEB_CACHE_READ_TOOL.description).toContain('只回捕获到的子串');
+    expect(WEB_CACHE_READ_TOOL.description).toContain('group 缺省或为 0 时返回完整匹配');
   });
 });
 

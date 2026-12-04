@@ -25,6 +25,78 @@ describe('稳定工具提示词包', () => {
     for (const id of ids) expect(getToolPromptBundle(id), id).toBeTruthy();
   });
 
+  it('第一批修复：图片格式、浏览器采集读取和工作流结果读取与执行能力一致', () => {
+    const image = getToolPromptSurface('tool.web_read_image', 'model');
+    expect(image.description).toContain('PNG/JPEG/WebP/BMP');
+    expect(image.description).not.toContain('GIF');
+
+    const capture = getToolPromptSurface('tool.browser_capture_read', 'model');
+    expect(capture.description).toContain('group');
+    expect(capture.description).toContain('unique');
+    expect(capture.parameters.group).toContain('缺省 0=完整匹配');
+    expect(capture.parameters.unique).toContain('去重');
+
+    const workflow = getToolPromptSurface('tool.workflow_result_read', 'model');
+    expect(workflow.description).toContain('match');
+    expect(workflow.description).not.toContain('grep');
+    expect(workflow.parameters.group).toContain('缺省 0=完整匹配');
+    expect(workflow.parameters.unique).toContain('去重');
+    expect(workflow.parameters).not.toHaveProperty('before');
+    expect(workflow.parameters).not.toHaveProperty('after');
+  });
+
+  it('第二批修复：JSON / regex 每个宿主算子按方法呈现参数说明', () => {
+    const jsonMethods = ['parse', 'stringify', 'get', 'set', 'select', 'pluck', 'concat', 'unique', 'append', 'groupCount', 'sortBy', 'take', 'isEmpty', 'assert', 'flatten', 'toString'];
+    for (const method of jsonMethods) {
+      const surface = getToolPromptSurface('tool.workflow_json', 'workflow', { method });
+      expect(surface.description, method).toContain(`算子：${method}`);
+      expect(surface.description, method).toContain('参数');
+      expect(surface.description, method).not.toContain('{{methodHelp}}');
+    }
+    expect(getToolPromptSurface('tool.workflow_json', 'workflow', { method: 'select' }).description).toContain('where');
+    expect(getToolPromptSurface('tool.workflow_json', 'workflow', { method: 'set' }).description).toContain('nextValue');
+
+    const regexMethods = ['match', 'extract', 'replace'];
+    for (const method of regexMethods) {
+      const surface = getToolPromptSurface('tool.workflow_regex', 'workflow', { method });
+      expect(surface.description, method).toContain(method);
+      expect(surface.description, method).toContain('参数');
+      expect(surface.description, method).not.toContain('{{methodHelp}}');
+    }
+    expect(getToolPromptSurface('tool.workflow_regex', 'workflow', { method: 'extract' }).description).toContain('withIndex');
+  });
+
+  it('skill_write 的工作流 DSL 描述覆盖 forEach / repeat / ifElse', () => {
+    const workflow = getToolPromptSurface('tool.skill_write', 'model').parameters.workflow;
+    for (const keyword of ['forEach', 'repeat', 'ifElse', '{{item}}', '{{index}}', '{{state.path}}', 'maxIterations', 'stateFrom', 'until']) {
+      expect(workflow).toContain(keyword);
+    }
+    expect(workflow).not.toContain('无表达式/条件/循环');
+    expect(getToolPromptSurface('tool.skill_write', 'model').parameters.name).toContain('修订已有技能时省略则保留原名称');
+  });
+
+  it('第三批修复：网页读取、浏览器采集、任务步骤和认证抓取说明与运行时一致', () => {
+    const fetch = getToolPromptSurface('tool.web_fetch', 'model');
+    expect(fetch.parameters.headers).toContain('Proxy-*');
+    expect(fetch.parameters.headers).toContain('控制字符');
+
+    const cache = getToolPromptSurface('tool.web_cache_read', 'model');
+    expect(cache.description).toContain('group 缺省或为 0 时返回完整匹配');
+    expect(cache.parameters.group).toContain('正数=对应捕获组索引');
+
+    const capture = getToolPromptSurface('tool.browser_capture', 'model');
+    expect(capture.description).toContain('不会自动等待后续帧');
+    expect(capture.description).toContain('ws/http 路径还要求 document 快照先到');
+
+    const update = getToolPromptSurface('tool.task_plan_step_update', 'model');
+    expect(update.description).toContain('开始执行步骤前先更新为 in_progress');
+    expect(update.description).toContain('整个任务计划进入 failed 状态');
+    expect(update.parameters.result).toContain('验收依据或失败原因');
+
+    const auth = getToolPromptSurface('tool.http_fetch_auth', 'workflow');
+    expect(auth.description).toContain('mode=match 提取内容');
+  });
+
   it('可选参数若提供也必须是非空字符串', () => {
     const bundle = JSON.parse(JSON.stringify(getToolPromptBundle('tool.plugin_write')));
     bundle.model.parameters.exposes = 123;

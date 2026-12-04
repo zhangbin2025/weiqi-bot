@@ -59,7 +59,7 @@ export interface SkillDevKit {
   executors: Record<string, ToolExecutor>;
   /** 开发说明 system 片段，追加到本轮 system 尾部 */
   systemSuffix: string;
-  /** 可选：每轮动态追加的说明（当前已启用算子清单，供 workflow.call 引用） */
+  /** 每轮动态追加：内置 JSON/regex 算子参数说明，以及可用算子清单。 */
   operatorSuffix?: () => string;
   /**
    * 宿主内部接线（**不是模型工具**）：run_workflow 每次调用动态读候选配方 +
@@ -406,19 +406,27 @@ export function createSkillDevKit(deps: SkillDevDeps): SkillDevKit {
 
   // 每轮 system 拼装时再求值：算子表会随插件启停刷新，闭包不捕获旧快照。
   // 未注入 getter 时不产生该片段（测试 / 精简装配零回归）。
-  const operatorSuffix: (() => string) | undefined = operatorNames === undefined
-    ? undefined
-    : () => {
-      const names = [...operatorNames()].sort();
-      const list = names.length > 0
-        ? names.map((n) => `- ${n}`).join('\n')
-        : '- （当前无已启用算子；内置原语仍可作为 call 使用）';
-      return [
-        '【当前已启用算子（workflow.steps[].call 只能引用这里 / 内置原语名）】',
-        list,
-        '插件算子形如 <slug>.<method>；未注册的名字运行时会结构化报「未注册算子」。',
-      ].join('\n');
-    };
+  const operatorSuffix = (): string => {
+    const jsonMethods = ['parse', 'stringify', 'get', 'set', 'select', 'pluck', 'concat', 'unique', 'append', 'groupCount', 'sortBy', 'take', 'isEmpty', 'assert', 'flatten', 'toString'];
+    const regexMethods = ['match', 'extract', 'replace'];
+    const methodHelp = [
+      '【内置 JSON 算子参数】',
+      ...jsonMethods.map((method) => '- ' + getToolPromptSurface('tool.workflow_json', 'workflow', { method }).description),
+      '【内置正则算子参数】',
+      ...regexMethods.map((method) => '- ' + getToolPromptSurface('tool.workflow_regex', 'workflow', { method }).description),
+    ];
+    if (operatorNames === undefined) return methodHelp.join('\n');
+    const names = [...operatorNames()].sort();
+    const list = names.length > 0
+      ? names.map((n) => `- ${n}`).join('\n')
+      : '- （当前无已启用插件算子；内置原语与上方 JSON/正则算子仍可作为 call 使用）';
+    return [
+      ...methodHelp,
+      '【当前已启用算子（workflow.steps[].call 可引用内置原语或这里列出的名字）】',
+      list,
+      '插件算子形如 <slug>.<method>；未注册的名字运行时会结构化报「未注册算子」。',
+    ].join('\n');
+  };
 
   return {
     tools: [SKILL_LIST_TOOL, SKILL_WRITE_TOOL, SKILL_RENAME_TOOL],

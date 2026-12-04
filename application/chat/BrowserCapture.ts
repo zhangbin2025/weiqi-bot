@@ -14,7 +14,7 @@
  *   display 直接消费（解析 / 提取 / 过滤全部归 workflow，本文件不做）。
  * - **LLM（第二通路）**：browser_capture / browser_capture_read / browser_capture_list
  *   作为恒定挂载工具。observation 只回「完成 + 句柄 + 摘要」，正文不进模型上下文；
- *   browser_capture_read 复用 executeWebCacheRead 的 slice/grep 引擎按句柄分页读。
+ *   browser_capture_read 复用 executeWebCacheRead 的 slice/match 引擎按句柄分页读。
  *   一个 primitive 天然服务两路：OperatorRegistry 只取 value，LLM executor 只取 observation。
  *
  * 采集面（两端注入脚本既有 hook，本文件不新增抓取逻辑）：
@@ -31,7 +31,7 @@
  *   （与 XinboduiyiProvider 的 wait(15000) 同款），数值由配方业务约束给出，宿主不猜；
  * - 同一个窗口值经 SnifferOptions.timeout 传给 start()，与两端原生会话超时对齐，
  *   防止原生默认 30000ms 先于 TS 层到点截断尾包（既有字段，零新协议）；
- * - 分页 / grep / 观察长度全部复用 executeWebCacheRead 与 CONTEXT_LIMITS.maxCharsPerMessage，
+ * - 分页 / match / 观察长度全部复用 executeWebCacheRead 与 CONTEXT_LIMITS.maxCharsPerMessage，
  *   不另写长度推导、不设淘汰条数 / 过期时间；
  * - 句柄缓存是进程内 Map + WebFetchCache（同 defaultWebFetchCache 口径，页面刷新即失效），
  *   不落盘、不读时钟、不写随机数；
@@ -173,6 +173,8 @@ export const BROWSER_CAPTURE_READ_TOOL: ModelToolDefinition = {
       length: { type: 'integer', minimum: 1, get description() { return getToolPromptSurface('tool.browser_capture_read', 'model').parameters['length']; } },
       pattern: { type: 'string', get description() { return getToolPromptSurface('tool.browser_capture_read', 'model').parameters['pattern']; } },
       flags: { type: 'string', get description() { return getToolPromptSurface('tool.browser_capture_read', 'model').parameters['flags']; } },
+      group: { type: 'integer', minimum: 0, get description() { return getToolPromptSurface('tool.browser_capture_read', 'model').parameters['group']; } },
+      unique: { type: 'boolean', get description() { return getToolPromptSurface('tool.browser_capture_read', 'model').parameters['unique']; } },
       skip: { type: 'integer', minimum: 0, get description() { return getToolPromptSurface('tool.browser_capture_read', 'model').parameters['skip']; } },
       limit: { type: 'integer', minimum: 1, get description() { return getToolPromptSurface('tool.browser_capture_read', 'model').parameters['limit']; } },
       count: { type: 'boolean', get description() { return getToolPromptSurface('tool.browser_capture_read', 'model').parameters['count']; } },
