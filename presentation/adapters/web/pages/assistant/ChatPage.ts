@@ -1830,9 +1830,8 @@ export class ChatPage {
         card.style.cssText = 'box-sizing:border-box;width:100%;min-width:0;border:1px solid #e5e7eb;border-radius:8px;padding:9px 10px;margin:0 0 8px;overflow:hidden';
 
         const name = document.createElement('div');
-        name.style.cssText = 'font-weight:600;font-size:14px;line-height:1.4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-bottom:2px';
-        // 名称最多显示十个字符，完整名称仍可通过 title 查看。
-        name.textContent = Array.from(entry.name).slice(0, 10).join('') + (Array.from(entry.name).length > 10 ? '…' : '');
+        name.style.cssText = 'font-weight:600;font-size:14px;line-height:1.4;overflow-wrap:anywhere;word-break:break-word;margin-bottom:2px';
+        name.textContent = entry.name;
         name.title = entry.name;
 
         const id = document.createElement('div');
