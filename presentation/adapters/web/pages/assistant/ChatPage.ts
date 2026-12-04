@@ -651,7 +651,6 @@ export class ChatPage {
       if (target && !target.closest('#addMessageMenu') && !target.closest('#addMessageBtn')) this.closeAddMessageMenu();
     });
     const input = document.getElementById('userInput') as HTMLTextAreaElement | null;
-    const sendBtn = document.getElementById('sendBtn') as HTMLButtonElement | null;
 
     input?.addEventListener('keydown', (e) => {
       if (e.key === 'Enter' && !e.shiftKey) {
@@ -661,13 +660,12 @@ export class ChatPage {
     });
     input?.addEventListener('input', () => this.handleInput(input));
     input?.addEventListener('paste', (event) => this.handlePaste(event as ClipboardEvent, input));
-    sendBtn?.addEventListener('click', () => {
-      if (this.activeResponseController) {
+    // 输入框禁用期间无法接收键盘事件，因此在文档级用 Escape 结束当前响应。
+    document.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape' && this.activeResponseController) {
+        event.preventDefault();
         this.activeResponseController.abort();
-        sendBtn.disabled = true;
-        sendBtn.textContent = '…';
-        sendBtn.title = '正在结束本次响应';
-      } else void this.handleSend();
+      }
     });
 
     // 菜单八项 + 遮罩关闭
@@ -784,20 +782,11 @@ export class ChatPage {
   private syncReadyState(): void {
     const ready = this.useCase.isReady();
     const input = document.getElementById('userInput') as HTMLTextAreaElement | null;
-    const sendBtn = document.getElementById('sendBtn') as HTMLButtonElement | null;
     const banner = document.getElementById('notReady');
     if (input) {
       input.disabled = !ready || Boolean(this.activeResponseController);
       // placeholder 跟着角色走（不能用写死的「继续对话…」把角色专属提示冲掉）
       input.placeholder = ready ? getRole(this.currentRole).placeholder : '请先到功能助手配置 LLM';
-    }
-    if (sendBtn) {
-      const running = Boolean(this.activeResponseController);
-      sendBtn.disabled = running ? false : !ready;
-      sendBtn.textContent = running ? '■' : '➤';
-      sendBtn.title = running ? '结束本次响应' : '发送';
-      sendBtn.setAttribute('aria-label', running ? '结束本次响应' : '发送');
-      sendBtn.classList.toggle('send-btn--stop', running);
     }
     // 📎 故意不管 ready：选文件是纯本地行为，不该被 LLM 配置挡住。
     // 未就绪时仍可选；发送链路不再做实时连通性探测，由远程工具装配自行降级。
@@ -849,8 +838,6 @@ export class ChatPage {
   private async handleSend(): Promise<void> {
     if (this.activeResponseController) {
       this.activeResponseController.abort();
-      const sendBtn = document.getElementById('sendBtn') as HTMLButtonElement | null;
-      if (sendBtn) { sendBtn.disabled = true; sendBtn.textContent = '…'; sendBtn.title = '正在结束本次响应'; }
       return;
     }
     const input = document.getElementById('userInput') as HTMLTextAreaElement | null;
