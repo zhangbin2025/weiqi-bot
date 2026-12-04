@@ -80,12 +80,12 @@ describe('/llm 帮助信息与配置入口', () => {
   });
 });
 
-describe('/llm repairs（插件自主决策次数可配置）', () => {
+describe('/llm repairs（模型自主决策次数可配置）', () => {
   it('无参数显示当前值，默认 100 次决策', async () => {
     resetPluginMaxAttemptsForTest();
     let shown = '';
     await handleLLMCommand('/llm repairs', { renderMessage: async (c) => { shown = c; } });
-    expect(shown).toContain('当前插件自主决策次数 100');
+    expect(shown).toContain('当前模型自主决策次数 100');
     expect(shown).toContain('/llm repairs');
     resetPluginMaxAttemptsForTest();
   });

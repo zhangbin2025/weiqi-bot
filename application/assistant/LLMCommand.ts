@@ -12,7 +12,7 @@
  *   /llm timeout <秒>                 调整请求超时（5~300 秒）
  *   /llm maxtokens <数>               调整 token 预算（512~16384，默认 4096）
  *   /llm thinking on|off              开启/关闭推理模型的思考过程（默认关闭）
- *   /llm repairs <1-500>            插件自主决策次数（默认 100）
+ *   /llm repairs <1-500>            模型自主决策次数（默认 100）
  *   /llm retention <1-365>           token 消耗统计保留天数（默认 30）
  *   /llm workflow-loop <正整数|off>  单循环迭代上限（默认经验值，off 不限制）
  *   /llm workflow-total <正整数|off> 累计循环上限（默认经验值，off 不限制）
@@ -87,7 +87,7 @@ function usage(): string {
     '| `/llm timeout <秒>` | 请求超时（默认 300s） |',
     '| `/llm maxtokens <数>` | token 预算（默认 4096） |',
     '| `/llm thinking on\\|off` | 思考开关（默认 off） |',
-    '| `/llm repairs <1-500>` | 插件自主决策次数（默认 100） |',
+    '| `/llm repairs <1-500>` | 模型自主决策次数（默认 100） |',
     '| `/llm retention <1-365>` | Token 统计保留天数（默认 30） |',
     '| `/llm workflow-loop <正整数\\|off>` | 单循环迭代上限（经验值） |',
     '| `/llm workflow-total <正整数\\|off>` | 累计循环上限（经验值） |',
@@ -239,7 +239,7 @@ export async function handleLLMCommand(raw: string, deps: LLMCommandDeps): Promi
       `- token 预算：${config.maxTokens ?? DEFAULT_LLM_MAX_TOKENS}（/llm maxtokens <数> 可调）`,
       `- 思考过程：${normalizeDisableThinking(config.disableThinking) ? '已关闭 ✅' : '已开启'}（/llm thinking on|off）`,
       `- LLM 请求代理：${isLLMProxyEnabled() ? '已启用' : '已关闭（直连）'}（/llm proxy on|off）`,
-      `- 插件自主决策次数：${loadPluginMaxAttempts() + 1}（默认 ${DEFAULT_PLUGIN_MAX_ATTEMPTS + 1}，/llm repairs <数> 可调）`,
+      `- 模型自主决策次数：${loadPluginMaxAttempts() + 1}（默认 ${DEFAULT_PLUGIN_MAX_ATTEMPTS + 1}，/llm repairs <数> 可调）`,
       `- Token 统计保留：${loadTokenRetentionDays()} 天（/llm retention <天数> 可调）`,
       `- 单循环迭代上限：${formatWorkflowLimit(workflowLimits.maxIterationsPerLoop)}（/llm workflow-loop <正整数|off>）`,
       `- 累计循环上限：${formatWorkflowLimit(workflowLimits.maxTotalIterations)}（/llm workflow-total <正整数|off>）`,
@@ -253,12 +253,12 @@ export async function handleLLMCommand(raw: string, deps: LLMCommandDeps): Promi
     return true;
   }
 
-  // /llm repairs <1-500>：插件自主决策次数（独立于 LLM 凭据，随时可调）
+  // /llm repairs <1-500>：模型自主决策次数（独立于 LLM 凭据，随时可调）
   if (sub === 'repairs') {
     const raw = parts[2];
     if (!raw) {
       await deps.renderMessage(
-        `ℹ️ 当前插件自主决策次数 ${loadPluginMaxAttempts() + 1}（默认 ${DEFAULT_PLUGIN_MAX_ATTEMPTS + 1}）。` +
+        `ℹ️ 当前模型自主决策次数 ${loadPluginMaxAttempts() + 1}（默认 ${DEFAULT_PLUGIN_MAX_ATTEMPTS + 1}）。` +
         `\n用法：\`/llm repairs <数>\`（${MIN_PLUGIN_MAX_ATTEMPTS + 1}~${MAX_PLUGIN_MAX_ATTEMPTS + 1}）` +
         `\n说明：一次决策可以调用多个工具；100 次默认预算适合多文件开发、构建和测试。技能配方调试可按任务复杂度调整。`,
       );
@@ -273,7 +273,7 @@ export async function handleLLMCommand(raw: string, deps: LLMCommandDeps): Promi
     savePluginMaxAttempts(normalized);
     const decisions = normalized + 1;
     await deps.renderMessage(
-      `✅ 插件自主决策次数已改为 ${decisions}` +
+      `✅ 模型自主决策次数已改为 ${decisions}` +
       (decisions !== n ? `（已收敛到 ${MIN_PLUGIN_MAX_ATTEMPTS + 1}~${MAX_PLUGIN_MAX_ATTEMPTS + 1}）` : '') +
       '\n下次进入对话页生效。',
     );
