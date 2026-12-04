@@ -45,6 +45,7 @@
         .add-message-menu.is-open { display: grid; gap: 3px; }
         .add-message-menu button { display: flex; align-items: center; gap: 9px; padding: 10px 12px; border: 0; border-radius: 8px; background: transparent; color: #333; text-align: left; font: inherit; cursor: pointer; white-space: nowrap; }
         .add-message-menu button:hover { background: #f3f2f8; }
+        .add-message-menu .add-menu-icon { flex: 0 0 22px; width: 22px; text-align: center; }
         .memory-panel { width: min(460px, calc(100vw - 80px)); max-height: min(68vh, 640px); display: flex; flex-direction: column; }
         .memory-tabs { display: flex; gap: 4px; padding-bottom: 10px; border-bottom: 1px solid #e8e7ef; }
         .memory-tab { flex: 1; min-width: 0; padding: 8px 5px; border: 0; border-radius: 8px; background: #f4f3f8; color: #666; font-size: 12px; cursor: pointer; }
@@ -602,8 +603,8 @@
             <textarea class="input-textarea" id="userInput" placeholder="继续对话…" rows="1" disabled></textarea>
             <button class="add-message-btn" id="addMessageBtn" title="附加消息" type="button" aria-label="附加消息" aria-expanded="false">+</button>
             <div class="add-message-menu" id="addMessageMenu" role="menu">
-                <button class="attach-btn" id="attachBtn" title="附加 PDF / 图片 / CSV / 文本" type="button" role="menuitem">📎 <span>附加文件</span></button>
-                <button class="memory-btn" id="memoryBtn" title="管理当前会话记忆" type="button" role="menuitem">🧠 <span>附加记忆</span></button>
+                <button class="attach-btn" id="attachBtn" title="附加 PDF / 图片 / CSV / 文本" type="button" role="menuitem"><span class="add-menu-icon" aria-hidden="true">📎</span><span>附加文件</span></button>
+                <button class="memory-btn" id="memoryBtn" title="管理当前会话记忆" type="button" role="menuitem"><span class="add-menu-icon" aria-hidden="true">🧠</span><span>附加记忆</span></button>
             </div>
             <input type="file" id="attachInput" accept="application/pdf,image/png,image/jpeg,image/gif,image/webp,image/bmp,.txt,.csv,.tsv,text/plain,text/csv,text/tab-separated-values" multiple hidden>
         </div>
@@ -629,6 +630,10 @@
             <div class="command-item" id="miPlugin">
                 <div class="command-icon">🧩</div>
                 <div class="command-title">插件</div>
+            </div>
+            <div class="command-item" id="miPrompts">
+                <div class="command-icon">📝</div>
+                <div class="command-title">提示词</div>
             </div>
             <div class="command-item" id="miSkill">
                 <div class="command-icon">🧠</div>
