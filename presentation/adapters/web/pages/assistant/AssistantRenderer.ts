@@ -1200,6 +1200,8 @@ export class AssistantRenderer implements IMessageRenderer {
   private pluginTraceView: {
     wrapper: HTMLElement;
     summary: HTMLElement;
+    summaryText: HTMLElement;
+    upgradeButton: HTMLButtonElement | null;
     list: HTMLElement;
     count: number;
     failed: number;
@@ -1339,13 +1341,13 @@ export class AssistantRenderer implements IMessageRenderer {
   }
 
   private setTraceSummary(
-    view: { summary: HTMLElement; count: number; failed: number; title: string },
+    view: { summary: HTMLElement; summaryText: HTMLElement; count: number; failed: number; title: string },
     running: boolean,
     canceled = false,
   ): void {
     const failedPart = view.failed ? `，${view.failed} 步失败` : '';
     const state = running ? ' · 进行中…' : canceled ? ' · 已结束' : (view.failed ? '' : ' · 完成');
-    view.summary.textContent = `${view.title}（${view.count} 步${failedPart}${state}）`;
+    view.summaryText.textContent = `${view.title}（${view.count} 步${failedPart}${state}）`;
   }
 
   /**
@@ -1354,7 +1356,7 @@ export class AssistantRenderer implements IMessageRenderer {
    *
    * 契约：纯展示、不写会话历史；全程 textContent/createElement，绝不把 LLM 文本交给 innerHTML。
    */
-  beginPluginTrace(title?: string): boolean {
+  beginPluginTrace(title?: string, onTaskUpgrade?: () => void): boolean {
     const chatContainer = document.getElementById('chatContainer');
     if (!chatContainer) return false;
     // 上一轮遗留的块先收尾，避免同页出现两个进行中状态
@@ -1368,6 +1370,32 @@ export class AssistantRenderer implements IMessageRenderer {
     details.open = true;
     const summary = document.createElement('summary');
     summary.className = 'plugin-trace__summary';
+    const summaryText = document.createElement('span');
+    summaryText.className = 'plugin-trace__summary-text';
+    summary.appendChild(summaryText);
+    let upgradeButton: HTMLButtonElement | null = null;
+    if (onTaskUpgrade) {
+      upgradeButton = document.createElement('button');
+      upgradeButton.type = 'button';
+      upgradeButton.className = 'plugin-trace__upgrade';
+      upgradeButton.textContent = '↗';
+      upgradeButton.title = '升级为任务';
+      upgradeButton.setAttribute('aria-label', '升级为任务');
+      upgradeButton.addEventListener('click', (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        if (upgradeButton!.disabled) return;
+        upgradeButton!.disabled = true;
+        upgradeButton!.textContent = '✓';
+        upgradeButton!.title = '已请求升级';
+        try { onTaskUpgrade(); } catch {
+          upgradeButton!.disabled = false;
+          upgradeButton!.textContent = '↗';
+          upgradeButton!.title = '升级为任务';
+        }
+      });
+      summary.appendChild(upgradeButton);
+    }
     details.appendChild(summary);
     const list = document.createElement('div');
     list.className = 'plugin-trace__list';
@@ -1383,7 +1411,7 @@ export class AssistantRenderer implements IMessageRenderer {
     }
 
     this.pluginTraceView = {
-      wrapper, summary, list, count: 0, failed: 0,
+      wrapper, summary, summaryText, upgradeButton, list, count: 0, failed: 0,
       title: title ?? '🔧 插件调试过程',
     };
     this.setTraceSummary(this.pluginTraceView, true);
@@ -1429,6 +1457,7 @@ export class AssistantRenderer implements IMessageRenderer {
     const details = view.wrapper.querySelector('details');
     if (details) details.open = false;
     this.setTraceSummary(view, false, canceled);
+    if (view.upgradeButton) view.upgradeButton.disabled = true;
     if (canceled) view.wrapper.classList.add('plugin-trace--cancelled');
     else if (!ok) view.wrapper.classList.add('plugin-trace--failed');
     this.pluginTraceView = null;

@@ -20,7 +20,7 @@ describe('Task 单例生命周期', () => {
     expect(context).toContain('[completed] stepId=`a` 检查代码');
     expect(context).toContain('[pending] stepId=`b` 修改代码');
     expect(context).toContain('file_read');
-    expect(context).toContain('不得盲目重放');
+    expect(context).toContain('不要重放已完成步骤');
   });
 
   it('只有运行中或失败的当前任务可以继续，完成或被替换的任务不重放', () => {

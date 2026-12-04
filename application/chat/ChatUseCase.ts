@@ -430,6 +430,7 @@ export class ChatUseCase {
     // 与 AssistantRenderer.renderPluginTrace 的 failed === 0 口径保持一致。
     let traceFailed = false;
     let responseCancelled = false;
+    let taskUpgradeRequested = false;
     const hasRealtimeRenderer = Boolean(
       this.renderer.beginPluginTrace && this.renderer.appendPluginTraceStep,
     );
@@ -438,7 +439,7 @@ export class ChatUseCase {
       if (started || beginAttempted || !hasRealtimeRenderer) return started;
       beginAttempted = true;
       try {
-        realtime = this.renderer.beginPluginTrace!(traceTitle) === true;
+        realtime = this.renderer.beginPluginTrace!(traceTitle, () => { taskUpgradeRequested = true; }) === true;
         started = realtime;
       } catch { /* 纯展示，吞掉 */ }
       return started;
@@ -518,6 +519,7 @@ export class ChatUseCase {
       const result = await this.runTurn(
         usePlugin, devMode, remoteMode, local.attachments.length > 0,
         onTrace, onText, onTextReset, onToolCallProgress, turnSessionId, options?.signal,
+        () => taskUpgradeRequested,
       );
       // 工具这一轮读到的资源落进用户消息，下一轮追问能重放。
       // 用 duck typing 兼容旧实现 / 测试替身：没有该方法就跳过，不抛错。
@@ -653,6 +655,7 @@ export class ChatUseCase {
     onToolCallProgress?: (name: string, argumentsSoFar: string) => void,
     turnSessionId?: string,
     signal?: AbortSignal,
+    isTaskUpgradeRequested?: () => boolean,
   ): Promise<ToolLoopResult> {
     const getSessionMessages = (this.history as ChatHistoryManager & {
       getSessionMessages?: (sessionId?: string) => Promise<ReturnType<ChatHistoryManager['getMessages']>>;
@@ -744,8 +747,8 @@ export class ChatUseCase {
     // 本轮绑定任务身份。新任务创建后更新为新身份；旧轮次的迟到工具调用会被拒绝。
     let turnTaskId: string | null = taskPlan && isResumableTaskPlan(taskPlan) ? taskPlan.id : null;
     let taskCreatedThisTurn = false;
-    let autoTaskCreatedThisTurn = false;
-    let autoTaskStepId: string | null = null;
+    let taskUpgradeCreatedThisTurn = false;
+    let taskUpgradeStepId: string | null = null;
     for (const [name, execute] of Object.entries(kit.executors)) {
       guardedExecutors[name] = async (argsJson) => {
         const current = await readCurrentTaskPlan();
@@ -801,8 +804,9 @@ export class ChatUseCase {
             await appendEvent.call(this.history, { planId: turnTaskId, toolName: name, success: outcome.ok, detail: outcome.detail });
           }
         },
-        onAutoTaskUpgrade: async (decisionCount) => {
-          // 已经处于任务模式的请求直接沿用当前任务，绝不创建新任务覆盖它。
+        isTaskUpgradeRequested: () => isTaskUpgradeRequested?.() === true,
+        onTaskUpgrade: async () => {
+          // 用户点击过程块升级按钮后，由宿主创建任务；模型不参与升级判断。
           if (turnTaskId) return;
           const savePlan = (this.history as ChatHistoryManager & {
             saveTaskPlan?: (draft: { title: string; objective: string; analysis?: string; steps: Array<{ description: string }>; verification?: string[] }) => Promise<TaskPlan>;
@@ -811,21 +815,21 @@ export class ChatUseCase {
           const latestUserMessage = [...currentHistory].reverse().find((message) => message.role === 'user');
           const objective = (latestUserMessage?.content ?? '继续完成当前请求').trim().slice(0, 2000) || '继续完成当前请求';
           const plan = await savePlan.call(this.history, {
-            title: `自动升级任务：${objective.slice(0, 42)}`,
+            title: `任务：${objective.slice(0, 42)}`,
             objective,
-            analysis: `本次请求先以 Direct ToolLoop 执行，达到 ${decisionCount} 次实质模型决策后仍需继续，因此宿主自动升级为持久化任务。当前 ToolLoop 的完整上下文继续保留，不重放已完成的工具调用。`,
-            steps: [{ description: getPromptText('chat.task-plan.auto-upgrade.step') }],
+            analysis: '用户在访问过程中明确要求切换为任务模式。当前 Direct ToolLoop 的完整上下文继续保留，从当前位置继续，不重放已完成的工具调用。',
+            steps: [{ description: getPromptText('chat.task-plan.upgrade-step') }],
             verification: ['完成用户请求', '检查执行结果并向用户汇报'],
           });
           turnTaskId = plan.id;
           taskCreatedThisTurn = true;
-          autoTaskCreatedThisTurn = true;
-          autoTaskStepId = plan.steps[0]?.id ?? null;
+          taskUpgradeCreatedThisTurn = true;
+          taskUpgradeStepId = plan.steps[0]?.id ?? null;
           const updateStep = (this.history as ChatHistoryManager & {
             updateCurrentTaskPlanStep?: (stepId: string, status: 'in_progress') => Promise<TaskPlan | null>;
           }).updateCurrentTaskPlanStep;
-          if (typeof updateStep === 'function' && autoTaskStepId) {
-            try { await updateStep.call(this.history, autoTaskStepId, 'in_progress'); } catch { /* 任务已创建，状态更新失败不阻断当前 ToolLoop */ }
+          if (typeof updateStep === 'function' && taskUpgradeStepId) {
+            try { await updateStep.call(this.history, taskUpgradeStepId, 'in_progress'); } catch { /* 已创建任务，不阻断当前执行 */ }
           }
           const appendEvent = (this.history as ChatHistoryManager & {
             appendTaskExecutionEvent?: (event: { planId: string; toolName: string; success: boolean; detail: string }) => Promise<void>;
@@ -833,25 +837,25 @@ export class ChatUseCase {
           if (typeof appendEvent === 'function') {
             try {
               await appendEvent.call(this.history, {
-                planId: plan.id, toolName: 'auto_task_upgrade', success: true,
-                detail: `Direct 达到 ${decisionCount} 次实质决策，自动升级为 Task 模式`,
+                planId: plan.id, toolName: 'user_task_upgrade', success: true,
+                detail: '用户点击访问过程升级按钮，宿主切换为任务模式',
               });
-            } catch { /* 执行记录失败不影响已创建任务和当前 ToolLoop */ }
+            } catch { /* 执行记录失败不影响已创建任务 */ }
           }
-          return getActivePromptManager().render('chat.task-plan.auto-upgrade', {
-            decisionCount, taskTitle: plan.title, taskId: plan.id,
+          return getActivePromptManager().render('chat.task-plan.upgrade-notice', {
+            taskTitle: plan.title, taskId: plan.id,
           });
         },
         ...(onTextReset ? { onTextReset } : {}),
         ...(signal ? { signal } : {}),
       },
     );
-    if (autoTaskCreatedThisTurn && autoTaskStepId && !result.exhausted) {
+    if (taskUpgradeCreatedThisTurn && taskUpgradeStepId && !result.exhausted) {
       const completeStep = (this.history as ChatHistoryManager & {
         updateCurrentTaskPlanStep?: (stepId: string, status: 'completed', result?: string) => Promise<TaskPlan | null>;
       }).updateCurrentTaskPlanStep;
       if (typeof completeStep === 'function') {
-        try { await completeStep.call(this.history, autoTaskStepId, 'completed', result.reply); } catch { /* 最终回复已完成，任务状态更新失败不覆盖回复 */ }
+        try { await completeStep.call(this.history, taskUpgradeStepId, 'completed', result.reply); } catch { /* 最终回复已完成，任务状态更新失败不覆盖回复 */ }
       }
     }
     const latestTask = await readCurrentTaskPlan();

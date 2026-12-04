@@ -12,6 +12,13 @@ describe('buildConversationMessages — 完整历史，不压缩不裁剪', () =
     expect(system).toContain('记忆由用户完全控制');
     expect(ensureTaskPlanSystemPrompt(system)).toBe(system);
   });
+  it('任务模式决策规则集中在唯一主提示词，执行提示词不重复决策', () => {
+    expect(CONVERSATION_SYSTEM_PROMPT).toContain('任务模式由用户决定');
+    expect(CONVERSATION_SYSTEM_PROMPT).toContain('默认使用 Direct ToolLoop');
+    expect(CONVERSATION_SYSTEM_PROMPT).toContain('不要因为任务复杂、多步骤、耗时或工具调用较多而自行创建或升级任务');
+    expect(CONVERSATION_SYSTEM_PROMPT).toContain('只有用户明确要求创建/切换任务时，才调用 task_plan_save');
+  });
+
   it('system 在最前，完整历史按原顺序跟随', () => {
     const history = [
       { role: 'user' as const, content: '第一句' },

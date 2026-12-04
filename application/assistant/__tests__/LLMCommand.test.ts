@@ -57,6 +57,7 @@ describe('/llm 帮助信息与配置入口', () => {
     expect(shown).not.toContain('/llm model');
     expect(shown).toContain('/llm timeout');
     expect(shown).toContain('/llm repairs');
+    expect(shown).not.toContain('task-upgrade');
   });
 
   it('configure 打开弹层，不把凭据作为命令参数', async () => {

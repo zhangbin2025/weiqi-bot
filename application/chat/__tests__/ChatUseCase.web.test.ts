@@ -162,7 +162,8 @@ describe('ChatUseCase: chat 角色的网络智能体接线', () => {
       { text: '网页讲的是柯洁。来源：https://example.com/' },
     ]);
     await make(gw, r).send('归纳这个网页 https://example.com/');
-    expect(r.beginPluginTrace).toHaveBeenCalledWith(expect.stringContaining('访问过程'));
+    expect(r.beginPluginTrace.mock.calls[0]?.[0]).toContain('访问过程');
+    expect(r.beginPluginTrace.mock.calls[0]?.[1]).toEqual(expect.any(Function));
     expect(r.appendPluginTraceStep).toHaveBeenCalled();
     const appended = r.appendPluginTraceStep.mock.calls.flatMap((c) => c[0] as Array<{ source: string; detail: string }>);
     expect(appended.some((s) => s.source === 'web' && s.detail.includes('https://example.com/'))).toBe(true);

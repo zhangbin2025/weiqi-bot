@@ -320,6 +320,20 @@ describe('AssistantRenderer 实时过程日志（逐步输出）', () => {
     expect(document.querySelectorAll('.plugin-trace__step')).toHaveLength(0);
   });
 
+  it('过程块顶部提供独立的升级按钮，点击只发出用户请求、不切换折叠状态', () => {
+    const onTaskUpgrade = vi.fn();
+    renderer.beginPluginTrace('访问过程', onTaskUpgrade);
+    const details = document.querySelector('details.plugin-trace__details') as HTMLDetailsElement;
+    const button = document.querySelector<HTMLButtonElement>('.plugin-trace__upgrade')!;
+    expect(button).not.toBeNull();
+    expect(button.textContent).toBe('↗');
+    button.click();
+    expect(onTaskUpgrade).toHaveBeenCalledOnce();
+    expect(button.disabled).toBe(true);
+    expect(button.textContent).toBe('✓');
+    expect(details.open).toBe(true);
+  });
+
   it('append 逐步增加行、标题实时更新步数，无需等结束', () => {
     renderer.beginPluginTrace();
     renderer.appendPluginTraceStep(step({ detail: '第 1 步' }));

@@ -260,7 +260,8 @@ describe('ChatUseCase.send — 角色决定工具集（核心回归）', () => {
       .mockResolvedValueOnce({ text: '列好了', truncated: false } as ModelResult);
     const h = make({ roleId: 'dev', kit: makePluginKit(), gateway: gw });
     await h.useCase.send('看看有哪些插件');
-    expect(h.renderer.beginPluginTrace).toHaveBeenCalledWith(expect.stringContaining('开发过程'));
+    expect(h.renderer.beginPluginTrace.mock.calls[0]?.[0]).toContain('开发过程');
+    expect(h.renderer.beginPluginTrace.mock.calls[0]?.[1]).toEqual(expect.any(Function));
     const appended = h.renderer.appendPluginTraceStep.mock.calls.map((c) => c[0]);
     expect(appended.some((s: { source: string; phase: string }) =>
       s.source === 'plugin' && s.phase === 'observe')).toBe(true);

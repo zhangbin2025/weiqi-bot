@@ -186,44 +186,65 @@ describe('runToolLoop KV 分片单调用约束', () => {
   });
 });
 
-describe('runToolLoop Direct 自动升级任务模式', () => {
-  it('达到 50 次实质决策且仍需继续时只升级一次，并保留当前上下文', async () => {
-    const toolDecisions = Array.from({ length: 50 }, (_, index) => ({
-      text: '', truncated: false,
-      toolCalls: [{ id: `auto-${index}`, name: 'echo', arguments: JSON.stringify({ text: String(index) }) }],
-    }));
-    const gw = gatewayWith([...toolDecisions, { text: '全部完成', truncated: false }]);
-    const upgrade = vi.fn(async (count: number) => `宿主已升级为任务模式，当前决策数：${count}`);
+describe('runToolLoop 用户主动升级任务模式', () => {
+  it('用户在工具执行期间点击升级：批次观察完整回填后创建任务并沿上下文继续', async () => {
+    let requested = false;
+    const kit = echoKit({ executors: { echo: async () => {
+      requested = true;
+      return { observation: '工具结果完整', ok: true, detail: '工具执行完成' };
+    } } });
+    const gw = gatewayWith([
+      { text: '', truncated: false, toolCalls: [{ id: 'manual-1', name: 'echo', arguments: '{}' }] },
+      { text: '已在任务模式下完成', truncated: false },
+    ]);
+    const onTaskUpgrade = vi.fn(async () => '【宿主通知】任务已创建，沿当前上下文继续');
     const result = await runToolLoop(
-      { gateway: gw, ...echoKit(), source: 'web', maxTurns: 60 },
-      { messages: baseMessages(), onAutoTaskUpgrade: upgrade },
+      { gateway: gw, ...kit, source: 'web', maxTurns: 10 },
+      { messages: baseMessages(), isTaskUpgradeRequested: () => requested, onTaskUpgrade },
     );
-
-    expect(result.reply).toBe('全部完成');
-    expect(result.turns).toBe(51);
-    expect(upgrade).toHaveBeenCalledTimes(1);
-    expect(upgrade).toHaveBeenCalledWith(50);
-    const finalRequest = gw.calls.at(-1) as { messages: ModelMessage[] };
-    expect(finalRequest.messages.some((message) =>
-      message.role === 'user' && typeof message.content === 'string' && message.content.includes('升级为任务模式'),
-    )).toBe(true);
+    expect(result.reply).toBe('已在任务模式下完成');
+    expect(onTaskUpgrade).toHaveBeenCalledOnce();
+    const nextRequest = gw.calls[1] as { messages: ModelMessage[] };
+    const roles = nextRequest.messages.map((message) => message.role);
+    expect(roles).toContain('tool');
+    expect(nextRequest.messages.some((message) => message.role === 'user' && typeof message.content === 'string' && message.content.includes('任务已创建'))).toBe(true);
   });
 
-  it('第 50 次模型决策直接给出最终答复时不升级', async () => {
-    const toolDecisions = Array.from({ length: 49 }, (_, index) => ({
-      text: '', truncated: false,
-      toolCalls: [{ id: `direct-${index}`, name: 'echo', arguments: '{}' }],
-    }));
-    const gw = gatewayWith([...toolDecisions, { text: '已完成', truncated: false }]);
-    const upgrade = vi.fn();
+  it('用户在模型生成最终回复期间点击升级：保留该回复为上下文并继续', async () => {
+    let requested = false;
+    const gw = {
+      calls: [] as unknown[],
+      isReady: () => true,
+      execute: vi.fn(async (req: unknown) => {
+        gw.calls.push(req);
+        if (gw.calls.length === 1) {
+          requested = true;
+          return { text: '先前生成的阶段性结论', truncated: false };
+        }
+        return { text: '升级后继续完成', truncated: false };
+      }),
+    } as unknown as IModelGateway & { calls: unknown[]; execute: ReturnType<typeof vi.fn> };
+    const onTaskUpgrade = vi.fn(async () => '【宿主通知】任务已创建');
     const result = await runToolLoop(
-      { gateway: gw, ...echoKit(), source: 'web', maxTurns: 60 },
-      { messages: baseMessages(), onAutoTaskUpgrade: upgrade },
+      { gateway: gw, ...echoKit(), source: 'web', maxTurns: 10 },
+      { messages: baseMessages(), isTaskUpgradeRequested: () => requested, onTaskUpgrade },
     );
+    expect(result.reply).toBe('升级后继续完成');
+    expect(onTaskUpgrade).toHaveBeenCalledOnce();
+    const nextRequest = gw.calls[1] as { messages: ModelMessage[] };
+    expect(nextRequest.messages.some((message) => message.role === 'assistant' && message.content === '先前生成的阶段性结论')).toBe(true);
+    expect(nextRequest.messages.some((message) => message.role === 'user' && typeof message.content === 'string' && message.content.includes('任务已创建'))).toBe(true);
+  });
 
-    expect(result.reply).toBe('已完成');
-    expect(result.turns).toBe(50);
-    expect(upgrade).not.toHaveBeenCalled();
+  it('没有用户点击时绝不创建任务', async () => {
+    const gw = gatewayWith([{ text: '直接完成', truncated: false }]);
+    const onTaskUpgrade = vi.fn();
+    const result = await runToolLoop(
+      { gateway: gw, ...echoKit(), source: 'web', maxTurns: 10 },
+      { messages: baseMessages(), isTaskUpgradeRequested: () => false, onTaskUpgrade },
+    );
+    expect(result.reply).toBe('直接完成');
+    expect(onTaskUpgrade).not.toHaveBeenCalled();
   });
 });
 

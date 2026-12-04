@@ -221,6 +221,14 @@
             padding: 8px 12px; font-size: 13px; color: #5b4b9e;
             cursor: pointer; user-select: none; font-weight: 600;
         }
+        .plugin-trace__summary-text { vertical-align: middle; }
+        .plugin-trace__upgrade {
+            float: right; margin: -2px 0; padding: 2px 6px; width: 24px; height: 22px;
+            border: 1px solid #c9c3ed; border-radius: 6px; background: #fff;
+            color: #5b4b9e; font-size: 14px; line-height: 1; font-weight: 700; cursor: pointer;
+        }
+        .plugin-trace__upgrade:hover:not(:disabled) { background: #f0edff; border-color: #9c92d8; }
+        .plugin-trace__upgrade:disabled { opacity: .6; cursor: default; }
         .plugin-trace__list {
             max-height: 45vh; overflow-y: auto; padding: 4px 12px 10px;
             border-top: 1px solid #e3e0f3;
