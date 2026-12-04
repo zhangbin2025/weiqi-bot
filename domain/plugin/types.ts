@@ -21,6 +21,8 @@ export type ExtensionPointId = string;
 export const RANKING_POINT_ID = 'ranking';
 /** 工作流算子插件：注册进宿主算子表（OperatorRegistry），阶段二 workflow runner 按名调用，入口 call({method,args}) */
 export const WORKFLOW_OPERATOR_POINT_ID = 'workflow-operator';
+/** 提示词插件：返回 { Prompt ID: 新提示词正文 }，只覆盖宿主内置 ID。 */
+export const PROMPT_POINT_ID = 'prompt';
 
 /** 执行失败分类，用于归一成回喂 LLM 的反馈包 */
 export type FailurePhase =
@@ -138,10 +140,20 @@ export const WORKFLOW_OPERATOR_SPEC: PluginSpec = {
   limits: DEFAULT_PLUGIN_LIMITS,
 };
 
+/** 提示词插件入口 apply()，无宿主权限，仅返回 ID 到提示词正文的映射。 */
+export const PROMPT_SPEC: PluginSpec = {
+  pointId: PROMPT_POINT_ID,
+  version: 1,
+  entry: 'apply',
+  hostApi: [],
+  limits: DEFAULT_PLUGIN_LIMITS,
+};
+
 /** 宿主已注册的扩展点。新增扩展点只需在这里加一条，不要在各处硬编码 pointId */
 export const PLUGIN_SPECS: Readonly<Record<string, PluginSpec>> = {
   [RANKING_POINT_ID]: RANKING_SPEC,
   [WORKFLOW_OPERATOR_POINT_ID]: WORKFLOW_OPERATOR_SPEC,
+  [PROMPT_POINT_ID]: PROMPT_SPEC,
 };
 
 /** 按 pointId 取宿主 spec；不认识返回 undefined（catalog 据此标 incompatible） */

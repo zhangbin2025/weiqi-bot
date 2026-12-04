@@ -101,9 +101,10 @@ function catalogEntry(id: string, pointId: string, category?: string): CatalogEn
 const skillSource: SkillSource = { url: 'https://example.com/skills.json', official: true };
 
 describe('分类推导：来源清楚、可复算', () => {
-  it('插件按 pointId 推导两个已注册扩展点', () => {
+  it('插件按 pointId 推导已注册扩展点', () => {
     expect(pluginCategory('ranking')).toBe('排名');
     expect(pluginCategory('workflow-operator')).toBe('算子');
+    expect(pluginCategory('prompt')).toBe('提示词');
     expect(pluginCategory('something-new')).toBe('未分类');
     expect(pluginCategory(undefined)).toBe('未分类');
   });

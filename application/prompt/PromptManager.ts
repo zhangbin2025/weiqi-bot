@@ -1,3 +1,5 @@
+import promptBootstrap from './bootstrap-prompts.json';
+
 /**
  * LLM 非用户消息的统一登记中心。
  * 固定提示词/工具说明只通过 PromptManager 读取；动态业务数据由调用方作为变量传入。
@@ -20,7 +22,7 @@ export interface PromptStore {
 let activePromptManager: PromptManager | undefined;
 
 /** 当前应用共享的提示词登记中心；装配时设置，业务模块只按 ID 读取。 */
-export function setActivePromptManager(manager: PromptManager): void {
+export function setActivePromptManager(manager: PromptManager | undefined): void {
   activePromptManager = manager;
 }
 
@@ -29,8 +31,33 @@ export function getActivePromptManager(): PromptManager {
   return activePromptManager;
 }
 
+const builtinPromptEntries = promptBootstrap.prompts.map((entry) => ({
+  ...entry, source: `宿主内置 v${promptBootstrap.version}`, version: 1, updatedAt: 0,
+}));
+
+/** 没有活动会话 PromptManager 的页面仍可读取宿主内置提示词。 */
 export function getPromptText(id: string): string {
-  return getActivePromptManager().get(id);
+  try {
+    if (activePromptManager) return activePromptManager.get(id);
+  } catch {
+    // 活动管理器尚未加载该 ID 时，回退到宿主内置快照。
+  }
+  const builtin = builtinPromptEntries.find((entry) => entry.id === id);
+  if (!builtin) throw new Error(`未注册的 Prompt ID：${id}`);
+  return builtin.content;
+}
+
+export function getPromptEntries(): PromptEntry[] {
+  const active = activePromptManager?.list() ?? [];
+  return active.length > 0 ? active : builtinPromptEntries.map((entry) => ({ ...entry }));
+}
+
+export function renderPromptText(id: string, values: Record<string, string | number>): string {
+  let content = getPromptText(id);
+  for (const [key, value] of Object.entries(values)) {
+    content = content.replaceAll(`{{${key}}}`, String(value));
+  }
+  return content;
 }
 
 export class PromptManager {
@@ -41,9 +68,21 @@ export class PromptManager {
   async initialize(defaults: readonly PromptEntry[] = []): Promise<void> {
     this.entries.clear();
     const stored = await this.store.list();
-    for (const entry of stored) this.entries.set(entry.id, { ...entry });
+    if (defaults.length === 0) {
+      // 未传宿主快照时保留通用管理器的持久化恢复能力（如单元测试或独立调用方）。
+      for (const entry of stored) this.entries.set(entry.id, { ...entry });
+      return;
+    }
+    // 宿主内置提示词以随宿主发布的快照为准；只清理旧版 assets 内置插件留下的记录，
+    // 其他通过 PromptManager.register() 注册的条目继续持久化。用户插件覆盖会在装配后重新应用。
+    for (const entry of stored) {
+      if (entry.source === 'prompt.core' || entry.source.startsWith('prompt.core@')) {
+        await this.store.remove(entry.id);
+      } else {
+        this.entries.set(entry.id, { ...entry });
+      }
+    }
     for (const entry of defaults) {
-      if (this.entries.has(entry.id)) continue;
       this.entries.set(entry.id, { ...entry });
       await this.store.put(entry);
     }
@@ -64,6 +103,20 @@ export class PromptManager {
       version: current.version + 1,
       updatedAt: Date.now(),
     });
+  }
+
+  /** 按顺序覆盖已存在的宿主 Prompt ID；后调用者自然覆盖先调用者。 */
+  async applyOverrides(
+    overrides: Readonly<Record<string, string>>,
+    source: string,
+  ): Promise<number> {
+    let applied = 0;
+    for (const [id, content] of Object.entries(overrides)) {
+      if (!this.entries.has(id)) continue; // 插件只能覆盖宿主已声明的 ID
+      await this.update(id, content, source);
+      applied++;
+    }
+    return applied;
   }
 
   async remove(id: string): Promise<void> {

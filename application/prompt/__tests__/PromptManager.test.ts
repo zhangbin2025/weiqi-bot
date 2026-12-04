@@ -1,7 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
-import bootstrap from '../bootstrap-prompts.json';
 import { PromptManager, type PromptEntry, type PromptStore } from '../PromptManager';
 
 class MemoryPromptStore implements PromptStore {
@@ -18,9 +15,9 @@ describe('PromptManager', () => {
     await manager.initialize();
     const created = await manager.register({ id: 'chat.base', name: '基础对话', content: 'v1', source: 'builtin' });
     expect(manager.get('chat.base')).toBe('v1');
-    const updated = await manager.update('chat.base', 'v2', 'prompt-plugin.core');
+    const updated = await manager.update('chat.base', 'v2', '用户插件：测试');
     expect(updated.version).toBe(created.version + 1);
-    expect(manager.getEntry('chat.base')?.source).toBe('prompt-plugin.core');
+    expect(manager.getEntry('chat.base')?.source).toBe('用户插件：测试');
     expect(manager.list()).toHaveLength(1);
     await manager.register({ id: 'test.template', name: '模板', content: 'hello {{name}} / {{unbound}}', source: 'test' });
     expect(manager.render('test.template', { name: '围棋' })).toBe('hello 围棋 / {{unbound}}');
@@ -28,6 +25,16 @@ describe('PromptManager', () => {
     expect(manager.list()).toHaveLength(1);
     await manager.remove('test.template');
     expect(manager.list()).toHaveLength(0);
+  });
+
+  it('未传宿主默认清单时从持久化存储恢复已注册提示词', async () => {
+    const store = new MemoryPromptStore();
+    const first = new PromptManager(store);
+    await first.initialize();
+    await first.register({ id: 'persisted.prompt', name: '持久化', content: '保存的内容', source: 'test' });
+    const second = new PromptManager(store);
+    await second.initialize();
+    expect(second.get('persisted.prompt')).toBe('保存的内容');
   });
 
   it('拒绝重复注册和读取不存在的 ID', async () => {
@@ -38,9 +45,30 @@ describe('PromptManager', () => {
     expect(() => manager.get('missing')).toThrow('未注册');
   });
 
-  it('启动用提示词快照与 weiqi-assets 发布源保持一致', () => {
-    const published = JSON.parse(readFileSync(resolve(process.cwd(), '../weiqi-assets/prompts/core/prompt.json'), 'utf8'));
-    expect(bootstrap).toEqual(published);
+  it('加载宿主内置清单时保留其他注册项并清理旧 assets 内置插件记录', async () => {
+    const store = new MemoryPromptStore();
+    await store.put({ id: 'extra.prompt', name: '额外提示词', content: '自定义注册项', source: 'custom', version: 1, updatedAt: 1 });
+    await store.put({ id: 'legacy.prompt', name: '旧内置插件项', content: '旧内容', source: 'prompt.core@1', version: 1, updatedAt: 1 });
+    const manager = new PromptManager(store);
+    await manager.initialize([{ id: 'chat.base', name: '基础对话', content: '宿主版本', source: '宿主内置', version: 1, updatedAt: 0 }]);
+    expect(manager.get('extra.prompt')).toBe('自定义注册项');
+    expect(manager.getEntry('legacy.prompt')).toBeUndefined();
+    expect(manager.get('chat.base')).toBe('宿主版本');
+  });
+
+  it('按调用顺序应用覆盖，最后一个插件生效且未知 ID 不会新增', async () => {
+    const store = new MemoryPromptStore();
+    const manager = new PromptManager(store);
+    const defaults = [{ id: 'chat.base', name: '基础对话', content: '内置', source: 'builtin', version: 1, updatedAt: 0 }];
+    await manager.initialize(defaults);
+    expect(await manager.applyOverrides({ 'chat.base': '插件 A', 'unknown.id': '忽略' }, '插件 A')).toBe(1);
+    expect(await manager.applyOverrides({ 'chat.base': '插件 B' }, '插件 B')).toBe(1);
+    expect(manager.get('chat.base')).toBe('插件 B');
+    expect(manager.getEntry('chat.base')?.source).toBe('插件 B');
+    expect(manager.getEntry('unknown.id')).toBeUndefined();
+    await manager.initialize(defaults);
+    expect(manager.get('chat.base')).toBe('内置');
+    expect(manager.getEntry('chat.base')?.source).toBe('builtin');
   });
 
 });

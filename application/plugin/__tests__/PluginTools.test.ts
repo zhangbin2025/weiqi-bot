@@ -104,6 +104,26 @@ describe('createPluginToolKit', () => {
   });
 });
 
+describe('提示词插件', () => {
+  it('plugin_write 可创建仅覆盖指定 Prompt ID 的插件，且默认停用', async () => {
+    const code = "function apply(input) { return { 'chat.conversation.system': '用户自定义提示词' }; }";
+    const h = harness({
+      runImpl: async () => ({
+        ok: true, output: { 'chat.conversation.system': '用户自定义提示词' }, logs: [], elapsedMs: 1,
+      }),
+    });
+    const result = await call(h, PLUGIN_TOOL_NAMES.write, {
+      pointId: 'prompt', name: '自定义对话提示词', intent: '覆盖默认对话提示词', code,
+    });
+    expect(result.ok).toBe(true);
+    const entries = await h.artifacts.list();
+    expect(entries).toHaveLength(1);
+    expect(entries[0]?.pointId).toBe('prompt');
+    expect(entries[0]?.enabled).toBe(false);
+    expect(entries[0]?.code).toBe(code);
+  });
+});
+
 describe('plugin_write：创建与迭代修订同构（核心）', () => {
   it('新建 → 第二版 → 第三版：同一个工具、同一条试算路径，版本链递增', async () => {
     const h = harness({

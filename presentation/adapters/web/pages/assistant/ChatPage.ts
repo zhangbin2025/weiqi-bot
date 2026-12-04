@@ -68,10 +68,10 @@ import {
 import { SkillCatalogSources, type SkillSource } from '../../../../../services/skill-catalog/SkillCatalogSources';
 import { clampTitle } from '../../../../../application/chat/SessionTitle';
 import { PromptManager, setActivePromptManager } from '../../../../../application/prompt/PromptManager';
+import { applyEnabledPromptPlugins } from '../../../../../application/prompt/PromptPluginService';
 import promptBootstrap from '../../../../../application/prompt/bootstrap-prompts.json';
 import { refreshConversationPrompts } from '../../../../../application/chat/ConversationPrompt';
 import { LocalPromptStore } from '../../../../../infrastructure/prompt/LocalPromptStore';
-import { PromptCatalogService } from '../../../../../services/prompt-catalog/PromptCatalogService';
 import { describeAttachment, type ChatAttachment } from '../../../../../application/chat/ChatAttachment';
 import { isChatAttachmentRef, type ChatAttachmentEntry } from '../../../../../application/chat/ChatAttachmentStore';
 import { OpenAIModelGateway } from '../../../../../infrastructure/llm/OpenAIModelGateway';
@@ -114,7 +114,7 @@ import {
  * 纯展示：不参与安装 / 兼容 / 激活判定，也不进 LLM 提示词。
  */
 export const EXTENSION_CATEGORIES = [
-  '排名', '算子', '围棋', '财经', '搜索', '生活', '开发', '未分类',
+  '排名', '算子', '提示词', '围棋', '财经', '搜索', '生活', '开发', '未分类',
 ] as const;
 export type ExtensionCategory = (typeof EXTENSION_CATEGORIES)[number];
 
@@ -126,6 +126,7 @@ export type CategoryFilter = ExtensionCategory | typeof CATEGORY_ALL;
 const PLUGIN_POINT_CATEGORY: Readonly<Record<string, ExtensionCategory>> = {
   ranking: '排名',
   'workflow-operator': '算子',
+  prompt: '提示词',
 };
 /** 技能 id 第一段 → 中文分类；键 = weiqi-assets 官方清单实际出现的命名空间 */
 const SKILL_NS_CATEGORY: Readonly<Record<string, ExtensionCategory>> = {
@@ -294,21 +295,17 @@ export class ChatPage {
     // 保证「全部 LLM 请求」都被记录；未装配的环境 emit 是空操作。
     installTokenUsageRecorder();
 
-    // 先恢复本地提示词，再按 weiqi-assets 的提示词插件更新；网络失败不影响已缓存版本。
+    // 内置提示词随宿主发布；用户插件在插件系统装配后按顺序覆盖。
     this.promptManager = new PromptManager(new LocalPromptStore());
     await this.promptManager.initialize(promptBootstrap.prompts.map((prompt) => ({
       ...prompt,
-      source: `${promptBootstrap.id}@${promptBootstrap.version}`,
+      source: `宿主内置 v${promptBootstrap.version}`,
       version: 1,
       updatedAt: 0,
     })));
-    const promptSync = await new PromptCatalogService(this.promptManager).sync(true);
     setActivePromptManager(this.promptManager);
     refreshConversationPrompts();
     refreshBrowserCapturePrompt();
-    if (promptSync.errors.length > 0) {
-      console.warn('[prompts] 在线提示词同步未完成：', promptSync.errors);
-    }
 
     const storage = new IndexedDBAdapter<{ id: string; category: string; key: string; createdAt: number }>(
       DB_NAME, DB_STORE,
@@ -347,7 +344,12 @@ export class ChatPage {
     // 插件系统作为「可选能力」装配：装上了也只在 plugin 角色下启用。
     // 任何装配异常都不阻塞对话页：降级为纯聊天是设计内的兜底，不是错误吞掉。
     try {
-      this.plugin = await createPluginSystem({ onArtifactChange: () => this.refreshOperatorRegistry() });
+      this.plugin = await createPluginSystem({
+        onArtifactChange: async () => {
+          await this.reloadPromptPlugins();
+          await this.refreshOperatorRegistry();
+        },
+      });
       // 在线平台与本地插件共用同一个工件服务 + 沙箱运行时：
       // 安装 = create（写前先 QuickJS 试跑）、更新 = revise，
       // 绝不绕过「默认停用」的人工闸门与 QuickJS 隔离。
@@ -360,6 +362,7 @@ export class ChatPage {
       this.plugin = undefined;
       this.catalog = undefined;
     }
+    await this.reloadPromptPlugins();
     // 网络工具依赖：代理地址由入口注入（三端分流，线上只给纯 Web），超时
     // 沿用已配置的 LLM timeoutMs —— 不引入任何新数值。chat 角色才用得到。
     const gateway = this.plugin?.gateway ?? new OpenAIModelGateway();
@@ -1774,6 +1777,32 @@ export class ChatPage {
     await this.renderer.renderMessage('当前会话已清空。', false, null, null, undefined, undefined, false, undefined, undefined, undefined, undefined, undefined, false);
   }
 
+  // ---------- 用户提示词插件 ----------
+
+  /** 已启用提示词插件按更新时间从早到晚执行，最后一个覆盖同 ID 的内容生效。 */
+  private async reloadPromptPlugins(): Promise<void> {
+    if (!this.promptManager) return;
+    await this.promptManager.initialize(promptBootstrap.prompts.map((prompt) => ({
+      ...prompt,
+      source: `宿主内置 v${promptBootstrap.version}`,
+      version: 1,
+      updatedAt: 0,
+    })));
+    if (!this.plugin) {
+      refreshConversationPrompts();
+      refreshBrowserCapturePrompt();
+      return;
+    }
+    try {
+      const result = await applyEnabledPromptPlugins(this.promptManager, this.plugin.artifacts, this.plugin.runtime);
+      for (const error of result.errors) console.warn('[prompts] 用户提示词插件：', error);
+    } catch (error) {
+      console.warn('[prompts] 读取用户提示词插件失败：', error);
+    }
+    refreshConversationPrompts();
+    refreshBrowserCapturePrompt();
+  }
+
   // ---------- 提示词列表（只读） ----------
 
   private async showPromptPanel(): Promise<void> {
@@ -1781,7 +1810,7 @@ export class ChatPage {
     void this.dialog.show({
       type: 'custom',
       title: '当前提示词（只读）',
-      content: '<div style="text-align:left"><button id="promptSyncBtn" type="button" style="margin-bottom:10px;padding:6px 12px">同步提示词插件</button><div id="promptPanelBody" style="max-height:60vh;overflow:auto"></div></div>',
+      content: '<div style="text-align:left"><div id="promptPanelBody" style="max-height:60vh;overflow:auto"></div></div>',
       buttons: [{ id: 'close', text: '关闭' }],
     });
     const body = document.getElementById('promptPanelBody');
@@ -1791,7 +1820,7 @@ export class ChatPage {
       const entries = this.promptManager?.list() ?? [];
       if (entries.length === 0) {
         const empty = document.createElement('p');
-        empty.textContent = '暂无已加载的提示词。请检查提示词插件资源是否可访问。';
+        empty.textContent = '暂无可用提示词。';
         body.appendChild(empty);
         return;
       }
@@ -1812,20 +1841,6 @@ export class ChatPage {
       }
     };
     render();
-    document.getElementById('promptSyncBtn')?.addEventListener('click', async () => {
-      const button = document.getElementById('promptSyncBtn') as HTMLButtonElement | null;
-      if (!button || !this.promptManager) return;
-      button.disabled = true;
-      button.textContent = '正在同步…';
-      const result = await new PromptCatalogService(this.promptManager).sync(true);
-      refreshConversationPrompts();
-      refreshBrowserCapturePrompt();
-      render();
-      button.disabled = false;
-      button.textContent = result.errors.length > 0
-        ? `同步完成（${result.errors.length} 项失败）`
-        : `同步完成（${result.updated} 项）`;
-    });
   }
 
   // ---------- 插件管理面板（人工确认闸门） ----------

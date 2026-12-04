@@ -7,17 +7,20 @@
  */
 
 import type { ExtensionPointBehaviorRegistry } from '@domain/plugin/ExtensionPointBehavior';
-import { RANKING_POINT_ID, WORKFLOW_OPERATOR_POINT_ID } from '@domain/plugin/types';
+import { RANKING_POINT_ID, WORKFLOW_OPERATOR_POINT_ID, PROMPT_POINT_ID } from '@domain/plugin/types';
 import { rankingBehavior } from './RankingBehavior';
 import { operatorBehavior } from './OperatorBehavior';
+import { promptBehavior } from './PromptBehavior';
 
 /** 返回一份新的按 pointId 索引的行为注册表 */
 export function createExtensionPointBehaviors(): ExtensionPointBehaviorRegistry {
   return {
     [RANKING_POINT_ID]: rankingBehavior,
     [WORKFLOW_OPERATOR_POINT_ID]: operatorBehavior,
+    [PROMPT_POINT_ID]: promptBehavior,
   };
 }
 
 export { rankingBehavior, RANKING_CONTRACT_LINES } from './RankingBehavior';
 export { operatorBehavior, OPERATOR_DEV_LINES, OPERATOR_CONTRACT_HINT } from './OperatorBehavior';
+export { promptBehavior } from './PromptBehavior';
