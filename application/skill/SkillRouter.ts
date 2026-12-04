@@ -19,6 +19,7 @@
 
 import type { IModelGateway, ModelMessage } from '../model/IModelGateway';
 import type { SkillRecipe } from './SkillTypes';
+import { getPromptText } from '../prompt/PromptManager';
 
 /** 路由结果：本轮建议激活的技能 id（已过滤为目录内且去重） */
 export interface SkillRouteResult {
@@ -37,18 +38,6 @@ export interface SkillRouteInput {
   /** 上一轮激活的技能 id，供「好的 / 确认」这类承接语判断 */
   previousSkillIds?: readonly string[];
 }
-
-const ROUTER_SYSTEM =
-  '你是技能路由器。根据用户消息与技能目录，判断本轮需要启用哪些技能。'
-  + '依据技能的「名称与路由词（若目录提供）」判断要不要启用，不要猜测目录外的能力。'
-  + '只输出严格 JSON：{"skillIds":["id",...]}。'
-  + '规则：'
-  + '1) skillIds 只能出现目录里列出的 id，绝不编造、绝不改写；'
-  + '2) 不需要任何技能就输出 {"skillIds":[]}，不要为了「有用」硬选；'
-  + '3) 用户消息只是承接上一轮（如「好的」「确认」「继续」「就这样」）且上下文信号里'
-  + '   给了上一轮技能，就保留那些技能；'
-  + '4) 上下文有图片或文件附件时，结合用户消息、附件文件名/MIME 类型与目录里每条技能提供的路由词判断是否需要启用技能；'
-  + '5) 只输出 JSON 对象本身，不写解释、不写 markdown、不写代码块。';
 
 /**
  * 目录文本：一条技能一行。
@@ -135,7 +124,7 @@ export async function routeSkills(
   ].join('\n');
 
   const messages: ModelMessage[] = [
-    { role: 'system', content: ROUTER_SYSTEM },
+    { role: 'system', content: getPromptText('skill.router.system') },
     { role: 'user', content: user },
   ];
 

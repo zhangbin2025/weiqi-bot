@@ -1,3 +1,4 @@
+import { getPromptText } from '@application/prompt/PromptManager';
 /**
  * Workflow-only storage operators backed by the existing KvService.
  *
@@ -54,11 +55,11 @@ function operator(
 export function createWorkflowStorageOperators(kv: KvService): OperatorSpec[] {
   const domainProperty = {
     type: 'string',
-    description: '已注册的存储域名称，例如 prefs',
+    get description() { return getPromptText('tool.desc.application.plugin.workflowstorageoperators.57'); },
   };
   const keyProperty = {
     type: 'string',
-    description: '存储键；遵循 KvService 现有键名规则',
+    get description() { return getPromptText('tool.desc.application.plugin.workflowstorageoperators.61'); },
   };
 
   return [
@@ -82,7 +83,7 @@ export function createWorkflowStorageOperators(kv: KvService): OperatorSpec[] {
       {
         domain: domainProperty,
         key: keyProperty,
-        value: { description: '要保存的 JSON 值' },
+        value: { get description() { return getPromptText('tool.desc.application.plugin.workflowstorageoperators.85'); } },
       },
       ['domain', 'key', 'value'],
       false,

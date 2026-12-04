@@ -1,16 +1,17 @@
+import { getPromptText } from '@application/prompt/PromptManager';
 import type { SkillPrimitive } from '@application/skill/SkillTypes';
 import type { OutputFormat, OutputService } from './OutputService';
 import { FormatConversionService } from './FormatConversionService';
 
 const definitions = [
-  { name: 'output_create', description: '创建一个长内容输出任务。先选择 markdown、json、csv 或 html（原样保存 HTML 源码，不做格式转换）。返回 taskId。随后分段调用 output_append，最后调用 output_finalize。每次只追加一个不超过 256KB 的内容分片。', parameters: { type: 'object', properties: { filename: { type: 'string' }, format: { type: 'string', enum: ['markdown', 'json', 'csv', 'html'] }, title: { type: 'string' } }, required: ['filename', 'format'], additionalProperties: false } },
-  { name: 'output_append', description: '向未完成的输出任务追加一个有序文本分片。分片会立即持久化；该操作是内容写入，不代表新的自主决策。', parameters: { type: 'object', properties: { taskId: { type: 'string' }, content: { type: 'string' } }, required: ['taskId', 'content'], additionalProperties: false } },
-  { name: 'output_finalize', description: '完成输出任务并组装文件。必须在所有内容分片写入后调用。文件将作为助手消息附件展示；Markdown 文件支持预览，所有文件均可下载。不会自动下载或转换格式。', parameters: { type: 'object', properties: { taskId: { type: 'string' } }, required: ['taskId'], additionalProperties: false } },
+  { name: 'output_create', get description() { return getPromptText('tool.desc.application.output.outputprimitives.6'); }, parameters: { type: 'object', properties: { filename: { type: 'string' }, format: { type: 'string', enum: ['markdown', 'json', 'csv', 'html'] }, title: { type: 'string' } }, required: ['filename', 'format'], additionalProperties: false } },
+  { name: 'output_append', get description() { return getPromptText('tool.desc.application.output.outputprimitives.7'); }, parameters: { type: 'object', properties: { taskId: { type: 'string' }, content: { type: 'string' } }, required: ['taskId', 'content'], additionalProperties: false } },
+  { name: 'output_finalize', get description() { return getPromptText('tool.desc.application.output.outputprimitives.8'); }, parameters: { type: 'object', properties: { taskId: { type: 'string' } }, required: ['taskId'], additionalProperties: false } },
 ] as const;
 
 export function createOutputPrimitives(service: OutputService): SkillPrimitive[] {
   const converter = new FormatConversionService(service);
-  const convertDefinition = { name: 'format_convert', description: '显式调用宿主格式转换。当前支持将已完成的 Markdown 输出任务转换为 A4 打印 HTML，使用 GFM Markdown 解析（含表格、任务列表、删除线和自动链接）；不会重新生成内容或执行 Markdown 内嵌 HTML。转换结果创建为新的输出任务文件并作为附件交付。', parameters: { type: 'object', properties: { sourceTaskId: { type: 'string' }, targetFormat: { type: 'string', enum: ['html'] }, filename: { type: 'string' }, title: { type: 'string' } }, required: ['sourceTaskId', 'targetFormat'], additionalProperties: false } } as const;
+  const convertDefinition = { name: 'format_convert', get description() { return getPromptText('tool.desc.application.output.outputprimitives.13'); }, parameters: { type: 'object', properties: { sourceTaskId: { type: 'string' }, targetFormat: { type: 'string', enum: ['html'] }, filename: { type: 'string' }, title: { type: 'string' } }, required: ['sourceTaskId', 'targetFormat'], additionalProperties: false } } as const;
   const base: SkillPrimitive[] = definitions.map((definition): SkillPrimitive => ({
     name: definition.name,
     definition: { name: definition.name, description: definition.description, parameters: definition.parameters },

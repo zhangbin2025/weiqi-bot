@@ -1,3 +1,4 @@
+import { getPromptText } from '@application/prompt/PromptManager';
 /**
  * 通用带凭据的 HTTP 直连原语
  * @module application/skill/primitives/AuthFetchPrimitives
@@ -52,22 +53,12 @@ export const SECRET_PROMPT_SCHEME = 'secret-prompt:';
 
 export const HTTP_FETCH_AUTH_TOOL: ModelToolDefinition = {
   name: HTTP_FETCH_AUTH_TOOL_NAME,
-  description:
-    '带凭据的 HTTPS 直连（GET 或 POST 由配方声明决定，缺省 GET）。只传 url 和 secretKey（配方里声明的凭据名）；'
-    + '允许访问哪些域名、请求头怎么拼、用哪个 HTTP 方法、POST body 的形状、哪些状态码算凭据失效，'
-    + '全部由宿主按已启用配方决定，模型不能指定。'
-    + 'POST 时把 url 的 query 参数按配方白名单搬进 JSON body（如 ?query=… → body.query），'
-    + '其余参数由配方写成固定值，模型改不了；url 里多余的 query 参数一律丢弃。'
-    + '认证由宿主自动完成，模型拿不到也传不了任何密钥、请求头或 body 字段。'
-    + '返回 HTTP 状态与正文预览；完整正文存入宿主缓存，用 web_cache_read（url 填本观察里的 URL，'
-    + 'mode=slice 分页 / mode=grep 查找）继续读，未显示的部分绝不能凭猜测补写。'
-    + '若凭据未配置或已失效，会返回一条配置链接：只把链接原样贴给用户并结束本轮，'
-    + '不要索要、猜测或复述任何密钥，也不要自己改 URL 重试。',
+  get description() { return getPromptText('tool.desc.application.skill.primitives.authfetchprimitives.array.56'); },
   parameters: {
     type: 'object',
     properties: {
-      url: { type: 'string', description: '要请求的 https 绝对 URL，host 必须在当前配方声明的允许列表内；POST 配方把 query 参数当搜索词输入（见配方说明）' },
-      secretKey: { type: 'string', description: '配方 secrets 里声明的凭据 key，如 github_token' },
+      url: { type: 'string', get description() { return getPromptText('tool.desc.application.skill.primitives.authfetchprimitives.69'); } },
+      secretKey: { type: 'string', get description() { return getPromptText('tool.desc.application.skill.primitives.authfetchprimitives.70'); } },
     },
     required: ['url', 'secretKey'],
     additionalProperties: false,
@@ -76,14 +67,11 @@ export const HTTP_FETCH_AUTH_TOOL: ModelToolDefinition = {
 
 export const SECRET_PROMPT_TOOL: ModelToolDefinition = {
   name: SECRET_PROMPT_TOOL_NAME,
-  description:
-    '当用户说要换 / 修改 / 重新配置某个凭据时调用，返回一条配置链接让用户录入新值。'
-    + '无论当前是否已配置都会弹框（修改场景）。只把返回的链接原样贴给用户，'
-    + '不要索要、猜测或复述任何密钥。',
+  get description() { return getPromptText('tool.desc.application.skill.primitives.authfetchprimitives.array.80'); },
   parameters: {
     type: 'object',
     properties: {
-      secretKey: { type: 'string', description: '配方 secrets 里声明的凭据 key' },
+      secretKey: { type: 'string', get description() { return getPromptText('tool.desc.application.skill.primitives.authfetchprimitives.86'); } },
     },
     required: ['secretKey'],
     additionalProperties: false,
@@ -379,16 +367,12 @@ const GITHUB_API_ROOT = 'https://api.github.com';
 
 export const ASSET_EXPORT_TOOL: ModelToolDefinition = {
   name: ASSET_EXPORT_TOOL_NAME,
-  description:
-    '导出一条本地自建技能（或 workflow 算子插件）成 weiqi-assets 的完整变更集，返回句柄与摘要。'
-    + '这是发布前的预览：只把句柄和摘要（将写哪些路径、各多少字节、是否含依赖算子插件）如实转述给用户，'
-    + '不要复述文件正文。带 workflow 的技能会自动连同它 call 的 <slug>.<method> 对应的算子插件一起纳入。'
-    + '本步不写任何外部状态；用户下一条消息明确确认后再调 github_publish_file 提交。',
+  get description() { return getPromptText('tool.desc.application.skill.primitives.authfetchprimitives.array.383'); },
   parameters: {
     type: 'object',
     properties: {
-      kind: { type: 'string', enum: ['skill', 'plugin'], description: '要导出的本地资源类型' },
-      id: { type: 'string', description: '资源 id：技能用 skill_list 里的 id；插件用 plugin_list 里的 artifactId' },
+      kind: { type: 'string', enum: ['skill', 'plugin'], get description() { return getPromptText('tool.desc.application.skill.primitives.authfetchprimitives.390'); } },
+      id: { type: 'string', get description() { return getPromptText('tool.desc.application.skill.primitives.authfetchprimitives.391'); } },
     },
     required: ['kind', 'id'],
     additionalProperties: false,
@@ -397,16 +381,12 @@ export const ASSET_EXPORT_TOOL: ModelToolDefinition = {
 
 export const GITHUB_PUBLISH_FILE_TOOL: ModelToolDefinition = {
   name: GITHUB_PUBLISH_FILE_TOOL_NAME,
-  description:
-    '把 asset_export 给的句柄对应变更集直接提交到 weiqi-assets 默认分支固定路径（不建分支、不发 PR，Pages 立即公开）。'
-    + '只在用户下一条消息明确确认发布后调用。凭据由宿主在本机 secrets 域读取，模型永远接触不到明文；'
-    + '首次 / 401 会回一条 secret-prompt:github_token 链接，只原样贴给用户并结束本轮。'
-    + '返回每个文件的 HTTP 状态与 commit，不含正文 / 不含凭据。',
+  get description() { return getPromptText('tool.desc.application.skill.primitives.authfetchprimitives.array.401'); },
   parameters: {
     type: 'object',
     properties: {
-      handle: { type: 'string', description: 'asset_export 返回的句柄' },
-      message: { type: 'string', description: '可选：一句意图明确的提交说明' },
+      handle: { type: 'string', get description() { return getPromptText('tool.desc.application.skill.primitives.authfetchprimitives.408'); } },
+      message: { type: 'string', get description() { return getPromptText('tool.desc.application.skill.primitives.authfetchprimitives.409'); } },
     },
     required: ['handle'],
     additionalProperties: false,

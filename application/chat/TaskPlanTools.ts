@@ -1,16 +1,17 @@
+import { getPromptText } from '@application/prompt/PromptManager';
 import type { ChatHistoryManager } from '../assistant/ChatHistoryManager';
 import type { ModelToolDefinition } from '../model/IModelGateway';
 import type { ToolKit, ToolOutcome } from './ToolLoop';
 
 const TASK_PLAN_SAVE_TOOL: ModelToolDefinition = {
   name: 'task_plan_save',
-  description: '开始一件新的工作。系统只有一个全局当前任务；保存新任务会立即替换旧任务并停止旧任务。当前任务的补充或继续不要重复调用。新任务保存后立即可以执行，无需用户确认。',
+  get description() { return getPromptText('tool.desc.application.chat.taskplantools.7'); },
   parameters: {
     type: 'object', additionalProperties: false,
     properties: {
-      title: { type: 'string', maxLength: 120, description: '简短任务标题' },
-      objective: { type: 'string', maxLength: 2000, description: '用户最终希望达成的目标' },
-      analysis: { type: 'string', maxLength: 4000, description: '关键判断、约束和方案说明' },
+      title: { type: 'string', maxLength: 120, get description() { return getPromptText('tool.desc.application.chat.taskplantools.11'); } },
+      objective: { type: 'string', maxLength: 2000, get description() { return getPromptText('tool.desc.application.chat.taskplantools.12'); } },
+      analysis: { type: 'string', maxLength: 4000, get description() { return getPromptText('tool.desc.application.chat.taskplantools.13'); } },
       steps: {
         type: 'array', minItems: 1, maxItems: 50,
         items: {
@@ -31,13 +32,13 @@ const TASK_PLAN_SAVE_TOOL: ModelToolDefinition = {
 
 const TASK_PLAN_STEP_UPDATE_TOOL: ModelToolDefinition = {
   name: 'task_plan_step_update',
-  description: '更新当前任务中某一步的真实执行状态。完成或失败一个步骤后调用；全部步骤完成后任务自动标记为完成。',
+  get description() { return getPromptText('tool.desc.application.chat.taskplantools.34'); },
   parameters: {
     type: 'object', additionalProperties: false,
     properties: {
       stepId: { type: 'string' },
       status: { type: 'string', enum: ['pending', 'in_progress', 'completed', 'failed'] },
-      result: { type: 'string', description: '该步骤的实际执行结果或失败原因' },
+      result: { type: 'string', get description() { return getPromptText('tool.desc.application.chat.taskplantools.40'); } },
     },
     required: ['stepId', 'status'],
   },

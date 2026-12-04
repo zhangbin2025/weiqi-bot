@@ -1,3 +1,4 @@
+import { getActivePromptManager, getPromptText } from '@application/prompt/PromptManager';
 /**
  * 「开发」角色的技能开发增量工具集
  * @module application/skill/dev/SkillDevTools
@@ -68,22 +69,18 @@ export interface SkillDevKit {
 
 const SKILL_LIST_TOOL: ModelToolDefinition = {
   name: 'skill_list',
-  description:
-    '列出本地已保存的所有技能（自建 + 在线安装），返回每条的 id、名称、版本、来源、启用状态与完整配方 JSON。'
-    + '修订前先用它拿到目标 id 和当前内容；只有来源为自建（source=custom）的条目可修订或改名。',
+  get description() { return getPromptText('tool.desc.application.skill.dev.skilldevtools.array.72'); },
   parameters: { type: 'object', properties: {}, additionalProperties: false },
 };
 
 const SKILL_RENAME_TOOL: ModelToolDefinition = {
   name: 'skill_rename',
-  description: '修改一条**自建**技能的 id（只换标识，不改配方 / 版本 / 启用状态）。'
-    + '用于把生成式 user. 前缀 id 换成发布用的可读 id；新 id 与 weiqi-assets 命名规则同形（'
-    + RESOURCE_ID_HINT + '），且不能与现有条目重名。在线安装条目只读，不能改名。',
+  get description() { return getActivePromptManager().render('skill.tool.rename.description', { resourceIdHint: RESOURCE_ID_HINT }); },
   parameters: {
     type: 'object',
     properties: {
-      fromId: { type: 'string', description: '当前技能 id（来自 skill_list）' },
-      newId: { type: 'string', description: '新的发布用 id（' + RESOURCE_ID_HINT + '）' },
+      fromId: { type: 'string', get description() { return getPromptText('tool.desc.application.skill.dev.skilldevtools.85'); } },
+      newId: { type: 'string', get description() { return getActivePromptManager().render('skill.tool.new-id.description', { resourceIdHint: RESOURCE_ID_HINT }); } },
     },
     required: ['fromId', 'newId'], additionalProperties: false,
   },
@@ -91,95 +88,62 @@ const SKILL_RENAME_TOOL: ModelToolDefinition = {
 
 const SKILL_WRITE_TOOL: ModelToolDefinition = {
   name: 'skill_write',
-  description:
-    '创建或修订一条本机自建技能配方（纯声明 JSON，不含任何代码）。散文技能保存即启用；'
-    + '带 workflow 的技能保存后处于「未启用（待验收）」，必须 run_workflow 传 debug:true '
-    + '整条 DAG 跑通后才由宿主启用，修订会重置这道闸门。'
-    + '新建时建议给一个发布用 id（与 weiqi-assets 命名规则同形，如 admin.publish）；'
-    + '不给则宿主按 name 生成 user. 前缀稳定 id；name 也可以省略，'
-    + '宿主先自动命名为「技能N」（按现有技能名排号、不撞车），再据此生成 id。'
-    + '修订时填 skill_list 查到的同一 id，并给出整份配方；'
-    + '改已有技能的 id 请用 skill_rename（只需两个 id）。'
-    + '在线安装的技能是只读的，不能改写或改名；primitives 只能引用系统提示里「可用原语」列出的名字。'
-    + '带 workflow 的配方是纯声明 DAG：primitives 可为空数组，能力声明在 workflow.steps[].call（引用当前算子表里的名字）。',
+  get description() { return getPromptText('tool.desc.application.skill.dev.skilldevtools.array.95'); },
   parameters: {
     type: 'object',
     properties: {
       id: {
         type: 'string',
-        description: '技能 id。新建时给一个发布用 id（' + RESOURCE_ID_HINT
-          + '）；不给则宿主按 name 生成 user. 前缀稳定 id。'
-          + '修订已有技能时填 skill_list 查到的同一 id。',
+        get description() { return getActivePromptManager().render('skill.tool.id.description', { resourceIdHint: RESOURCE_ID_HINT }); },
       },
-      name: { type: 'string', description: '展示名称；不给时宿主自动命名为「技能N」（不与其他技能撞车）' },
-      summary: { type: 'string', description: '一句话说明该技能做什么（命中后注入系统提示的执行说明）' },
+      name: { type: 'string', get description() { return getPromptText('tool.desc.application.skill.dev.skilldevtools.114'); } },
+      summary: { type: 'string', get description() { return getPromptText('tool.desc.application.skill.dev.skilldevtools.115'); } },
       routeHint: {
         type: 'array',
         items: { type: 'string' },
-        description: '可选路由词短语数组：由配方声明「用户说什么话时选这条」（如「用户说『查一下…』时」），'
-          + '每项是一行非空短语，只供路由目录判断要不要启用，不写参数 / 凭据 / 执行细节；'
-          + '不填则目录只给 id|name。宿主不内置任何词、不解析词义、不做包含匹配。',
+        get description() { return getPromptText('tool.desc.application.skill.dev.skilldevtools.array.120'); },
       },
       primitives: {
         type: 'array', items: { type: 'string' },
-        description: '引用的宿主原语名数组，必须来自「可用原语」清单；'
-          + '无 workflow 的散文配方至少 1 条，带 workflow 的配方允许空数组 []（能力由 workflow.steps 声明）',
+        get description() { return getPromptText('tool.desc.application.skill.dev.skilldevtools.array.126'); },
       },
       secrets: {
         type: 'array',
         items: { type: 'object' },
-        description: '可选。凭据规格数组：每项含 key / label / allowedHosts（纯域名数组）/ '
-          + 'header:{name,prefix}，可选 setupUrl / hint / reauthStatuses（默认 [401]）。'
-          + 'POST 配方还可声明 method:"POST"、bodyStatic（固定 JSON 字段）、bodyQueryParams（允许从 URL query 搬进 body 的键白名单）；'
-          + '不声明 method 即缺省 GET。仅当引用 http_fetch_auth / secret_prompt 时需要；'
-          + '宿主据此限定可发往的域名、请求头、方法与 body 形状，模型运行时只能给 url 和 secretKey。',
+        get description() { return getPromptText('tool.desc.application.skill.dev.skilldevtools.array.132'); },
       },
       category: {
         type: 'string',
-        description: '可选。分类标签，只用于面板筛选展示，不进模型提示词、不参与激活判定；'
-          + '不填时宿主按技能 id 自动归类，填了不认识的值也按自动归类处理。',
+        get description() { return getPromptText('tool.desc.application.skill.dev.skilldevtools.array.140'); },
       },
       prompt: {
         type: 'string',
-        description: '命中后追加给对话的自然语言指令（纯文本，不写代码、不写网址模板）',
+        get description() { return getPromptText('tool.desc.application.skill.dev.skilldevtools.144'); },
       },
       workflow: {
         type: 'object',
-        description: '可选。纯声明 DAG：{"steps":[{"id":"唯一节点id","call":"算子名","args":{...},'
-          + '"bindings":[{"from":"更靠前的节点id","path":"$ 或取值路径","as":"注入的参数名"}],"yield":true|false}]}。'
-          + 'steps 顺序即拓扑序；bindings.from 只能指向更靠前的真实节点（天然无环）；'
-          + 'call 引用「当前已启用算子」清单里的名字，含自建插件算子 <slug>.<method>；'
-          + '{{input.xxx}} 可在 args 里引用 inputs 声明的入参。零代码、无表达式/条件/循环。',
+        get description() { return getPromptText('tool.desc.application.skill.dev.skilldevtools.array.149'); },
       },
       inputs: {
         type: 'array',
         items: { type: 'object' },
-        description: '可选。run_workflow 入口的填参契约：每项 {name, type: string|number|integer|boolean|object|array,'
-          + ' required?: boolean, default?: 任意, enum?: 数组}；与 workflow 配套，name 在数组内唯一。',
+        get description() { return getPromptText('tool.desc.application.skill.dev.skilldevtools.array.158'); },
       },
       returnToLLM: {
         type: 'boolean',
-        description: '可选，默认 false。缺省 / false：正常调用只回「完成 + 句柄」，yield 汇总正文不进模型上下文；'
-          + 'true：正常模式的成功观察只回结果句柄与元信息，宿主按配方 llmProjection 投影 yield 汇总后写入结果缓存，'
-          + '模型用宿主内置 workflow_result_read 分段读到「已到正文末尾」后再做关系分析；'
-          + '用于需要据数据做关系分析、逐条给理由的技能；仅带 workflow 的配方有意义。'
-          + '与 workflow / inputs 配套：配方 returnToLLM:true 时，prompt 要授权模型据读全的数据做分析，'
-          + '不要复述原始 JSON、读全前不要下结论、不要编造。',
+        get description() { return getPromptText('tool.desc.application.skill.dev.skilldevtools.array.163'); },
       },
       llmProjection: {
         type: 'object',
         properties: {
           keep: {
             type: 'array', items: { type: 'string' },
-            description: '声明式字段白名单：只保留这些 yield 顶层段进 LLM 视图（按给定顺序）；'
-              + '出处：宿主 SkillRecipe.llmProjection，B3 契约 A1。',
+            get description() { return getPromptText('tool.desc.application.skill.dev.skilldevtools.array.175'); },
           },
         },
         required: ['keep'],
         additionalProperties: false,
-        description: '可选。声明式字段白名单：哪些 yield 顶层段进 LLM 视图；缺省 = B2 全量。'
-          + '出处：宿主 SkillRecipe.llmProjection（B3 契约 A1）。'
-          + '仅带 workflow 且 returnToLLM:true 有意义；宿主做无损紧凑行（columns/rows）后写入结果缓存。',
+        get description() { return getPromptText('tool.desc.application.skill.dev.skilldevtools.array.181'); },
       },
     },
     required: ['summary', 'primitives', 'prompt'],
@@ -232,72 +196,11 @@ function navigateAuthoringHint(primitives: ReadonlyMap<string, SkillPrimitive>):
 
 /** 开发角色追加到 system 的说明片段 */
 function buildSystemSuffix(primitives: ReadonlyMap<string, SkillPrimitive>): string {
-  return [
-    '【技能开发能力】',
-    '你是「技能开发」助手：既能像闲聊一样正常对话与使用网页/技能工具，也能在本机创建/修订「技能配方」。',
-    '技能是一条纯声明 JSON：LLM 路由根据「名称与可选路由词（若配方提供）」判断本轮是否启用；启用后给对话补一段提示并挂上若干宿主已有的「原语」工具。',
-    '技能不含、也绝不能写任何可执行代码；你只能组合下面这些宿主已有的原语。',
-    '',
-    '可用原语（primitives 只能从这里挑，填原语名）：',
-    renderPrimitives(primitives),
-    '',
-    '用 skill_list 查看本地技能（含 id、版本、来源、启用状态、完整配方）；用 skill_write 创建/修订自建技能。',
-    'skill_write 字段：name（可选；不给则宿主自动命名「技能N」，按现有技能名排号且不撞车）'
-      + ' / summary（命中后的执行说明：什么场景、做什么）'
-      + '/ routeHint（可选路由词，短语数组：每项声明「用户说什么话时选这条」，只供路由目录；不填则目录只给 id|name）'
-      + '/ primitives（原语名数组，至少 1 条，必须来自上表）'
-      + '/ prompt（启用后追加的自然语言指令，纯文本）；'
-      + 'id 建议显式给（发布用 id，' + RESOURCE_ID_HINT + '）；不给则按 name 生成 user. 前缀稳定 id。'
-      + '修订时填 skill_list 查到的同一 id；改已有技能的 id 用 skill_rename（只需两个 id），'
-      + '在线安装条目只读、不能改名。',
-    'secrets 可选：引用 http_fetch_auth / secret_prompt 的配方要声明凭据规格数组，'
-      + '每项 key / label / allowedHosts（纯域名）/ header:{name,prefix}，可选 setupUrl / hint。'
-      + '接口只支持 POST 时再声明 method:"POST"、bodyStatic（固定 JSON 字段）、'
-      + 'bodyQueryParams（允许从 URL query 搬进 body 的键白名单）；不声明 method 即缺省 GET。'
-      + '宿主据此限定凭据只能发往哪些域名、请求头怎么拼、用哪个方法、body 有哪些字段；'
-      + '模型调用时只给 url 和 secretKey，绝不传密钥、请求头或 body 字段，'
-      + '首次缺失时贴 secret-prompt 链接让用户在弹框录入并自动保存。',
-    '',
-    '【workflow 配方（纯声明 DAG，零代码）】',
-    '需要把多个算子串成固定流程时，用 skill_write 的 workflow 字段；此时 primitives 填 []，能力全部声明在 workflow.steps。',
-    '每个 step 形如 {id, call, args?, bindings?, yield?}：',
-    '- id：steps 内唯一；call：下面「当前已启用算子」清单里的名字（内置 snake_case 或自建插件算子 <slug>.<method>）；',
-    '- args：字面量参数对象；可用 {{input.xxx}} 引用 inputs 里声明的入参；',
-    '- bindings：从更靠前节点的 .value 取值注入本步参数，形如 {from:"上游id", path:"$", as:"参数名"}；'
-      + 'from 只能指向位置更靠前的真实 step id，天然无环，不许自引用；',
-    '- yield:true 的节点结果进宿主汇总；正常调用的成功观察只回「完成 + 句柄」，正文不回灌模型。',
-    '【调试带 workflow 的技能】验收或排查时，调用 run_workflow 带上 debug:true：',
-    '- 宿主会把每一步的实际入参（占位符替换 + bindings 注入后）、输出 value、本步 effects、失败点，'
-      + '以及最终交付给用户的展示块 / 动作链接 / yield 汇总一起回灌给你；',
-    '- 据此判断哪一步输出不对、最终结果对不对；定位后按同一 id 用 skill_write 给完整配方修订，'
-      + '再传 debug:true 复跑对照。调试信息只在本轮观察里，不落会话历史；',
-    '- 正常调用（不传 debug）保持「完成 + 句柄」，业务数据不进上下文；'
-      + '调试字段按既有单条消息上限均分裁剪，超长会标注截断，不要凭被截断的片段下结论。',
-    'inputs 是 run_workflow 入口的填参契约：{name, type, required?, default?, enum?}，type 取 string/number/integer/boolean/object/array。',
-    'returnToLLM 可选（默认 false，仅带 workflow 的配方有意义）：缺省 / false 时正常调用只回「完成 + 句柄」；'
-      + 'true 时正常模式也把 yield 汇总 values 回灌模型（按既有单条上限裁剪），'
-      + '配方要同时在 prompt 里授权模型据数据做分析、别复述原始 JSON、截断时只据可见部分、不编造。',
-    'llmProjection 可选（{ keep: 非空字符串数组 }）：声明哪些 yield 顶层段进 LLM 视图，'
-      + '缺省 = B2 全量；仅带 workflow 且 returnToLLM:true 有意义，出处见该技能 README。',
-    'workflow 配方仍要写 summary / prompt（默认只是展示说明，不进 model system；'
-      + '仅显式写 workflowPromptInChat:true 时 prompt 才进 chat system，用于「散文编排 + run_workflow」混合技能）；'
-      + 'name 可省略，宿主自动命名「技能N」。',
-    'call 不校验静态白名单：运行时由宿主 OperatorRegistry 按名精确查表，未注册会结构化报「未注册算子」。'
-      + '写之前先看下面清单，别编造算子名。',
-    '',
-    '硬性规则：',
-    '- 只写声明 JSON，绝不生成代码；primitives 出现上表以外的名字会被宿主拒绝；'
-      + 'secrets 写错形状同样会被 parseSkillRecipe 拒绝。',
-    '- 每次提交都是整份配方（不是 diff）；修订时把全部字段重新给全。',
-    '- 散文技能保存即启用，可让用户说一句触发词当场验收；不满意就按同一 id 再写一次修订。',
-    '- 带 workflow 的技能保存后**未启用（待验收）**：用 run_workflow 传 debug:true 真跑一遍，'
-      + '只有整条 DAG 成功才由宿主自动启用；失败就按同一 id 修订后再复跑，'
-      + '每次修订都会重置为未启用，避免没验收的新版本直接生效。',
-    '- 技能只保存在当前浏览器；在线技能要在 ⋮ →「🧠 技能」→「在线技能」里点安装，装进本地库后才会生效，模型不负责安装。',
-    '- skill_list 里来源为「在线安装」的条目只读，不要拿它当自建技能去 skill_write 修订；更新 / 删除由用户在面板操作。',
-    '- 自建技能可在同一面板里启停 / 删除 / 配置在线技能源。',
-    ...navigateAuthoringHint(primitives),
-  ].join('\n');
+  return getActivePromptManager().render('skill.dev.system', {
+    primitives: renderPrimitives(primitives),
+    resourceIdHint: RESOURCE_ID_HINT,
+    navigateHint: navigateAuthoringHint(primitives).join('\n'),
+  });
 }
 
 /** 构造挂到闲聊工具集上的增量片段（工具声明 + 执行器 + system 说明） */
@@ -523,7 +426,7 @@ export function createSkillDevKit(deps: SkillDevDeps): SkillDevKit {
       [SKILL_WRITE_TOOL.name]: writeExecutor,
       [SKILL_RENAME_TOOL.name]: renameExecutor,
     },
-    systemSuffix: buildSystemSuffix(primitives),
+    get systemSuffix() { return buildSystemSuffix(primitives); },
     ...(operatorSuffix !== undefined ? { operatorSuffix } : {}),
     workflowHooks: {
       // 含未启用条目：刚 skill_write 出来的 workflow 配方才能被同轮 debug 跑到。

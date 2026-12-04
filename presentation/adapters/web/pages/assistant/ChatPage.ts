@@ -39,6 +39,7 @@ import type { SkillPrimitive, SkillRecipe } from '../../../../../application/ski
 import { createBasicPrimitives } from '../../../../../application/skill/primitives/BasicPrimitives';
 import {
   createBrowserCapturePrimitives,
+  refreshBrowserCapturePrompt,
   type BrowserCaptureDeps,
 } from '../../../../../application/chat/BrowserCapture';
 import { AppSnifferProvider } from '../../../../../infrastructure/network/adapters/app/AppSnifferProvider';
@@ -66,6 +67,11 @@ import {
 } from '../../../../../services/skill-catalog/SkillCatalogService';
 import { SkillCatalogSources, type SkillSource } from '../../../../../services/skill-catalog/SkillCatalogSources';
 import { clampTitle } from '../../../../../application/chat/SessionTitle';
+import { PromptManager, setActivePromptManager } from '../../../../../application/prompt/PromptManager';
+import promptBootstrap from '../../../../../application/prompt/bootstrap-prompts.json';
+import { refreshConversationPrompts } from '../../../../../application/chat/ConversationPrompt';
+import { LocalPromptStore } from '../../../../../infrastructure/prompt/LocalPromptStore';
+import { PromptCatalogService } from '../../../../../services/prompt-catalog/PromptCatalogService';
 import { describeAttachment, type ChatAttachment } from '../../../../../application/chat/ChatAttachment';
 import { isChatAttachmentRef, type ChatAttachmentEntry } from '../../../../../application/chat/ChatAttachmentStore';
 import { OpenAIModelGateway } from '../../../../../infrastructure/llm/OpenAIModelGateway';
@@ -212,6 +218,8 @@ export class ChatPage {
   private readonly exporter = new WebFileExporter();
   private history!: ChatHistoryManager;
   private useCase!: ChatUseCase;
+  /** 全局提示词登记中心；独立于会话持久化，宿主 UI 只读展示。 */
+  private promptManager!: PromptManager;
   private plugin: PluginSystem | undefined;
   /** 在线插件平台：复用同一套工件服务与沙箱运行时，装配失败时降级为不可用 */
   private catalog: PluginCatalogService | undefined;
@@ -285,6 +293,22 @@ export class ChatPage {
     // Token 统计旁路装配（幂等）：与功能助手页入口共用同一注册器，
     // 保证「全部 LLM 请求」都被记录；未装配的环境 emit 是空操作。
     installTokenUsageRecorder();
+
+    // 先恢复本地提示词，再按 weiqi-assets 的提示词插件更新；网络失败不影响已缓存版本。
+    this.promptManager = new PromptManager(new LocalPromptStore());
+    await this.promptManager.initialize(promptBootstrap.prompts.map((prompt) => ({
+      ...prompt,
+      source: `${promptBootstrap.id}@${promptBootstrap.version}`,
+      version: 1,
+      updatedAt: 0,
+    })));
+    const promptSync = await new PromptCatalogService(this.promptManager).sync(true);
+    setActivePromptManager(this.promptManager);
+    refreshConversationPrompts();
+    refreshBrowserCapturePrompt();
+    if (promptSync.errors.length > 0) {
+      console.warn('[prompts] 在线提示词同步未完成：', promptSync.errors);
+    }
 
     const storage = new IndexedDBAdapter<{ id: string; category: string; key: string; createdAt: number }>(
       DB_NAME, DB_STORE,
@@ -676,6 +700,7 @@ export class ChatPage {
     document.getElementById('miExport')?.addEventListener('click', () => void this.exportCurrent());
     document.getElementById('miClear')?.addEventListener('click', () => void this.clearCurrent());
     document.getElementById('miPlugin')?.addEventListener('click', () => void this.showPluginPanel());
+    document.getElementById('miPrompts')?.addEventListener('click', () => void this.showPromptPanel());
     document.getElementById('miSkill')?.addEventListener('click', () => void this.showSkillPanel());
     document.getElementById('miToken')?.addEventListener('click', () => {
       this.toggleMenu(false);
@@ -1747,6 +1772,60 @@ export class ChatPage {
     this.syncRoleUI();
     this.syncReadyState();
     await this.renderer.renderMessage('当前会话已清空。', false, null, null, undefined, undefined, false, undefined, undefined, undefined, undefined, undefined, false);
+  }
+
+  // ---------- 提示词列表（只读） ----------
+
+  private async showPromptPanel(): Promise<void> {
+    this.toggleMenu(false);
+    void this.dialog.show({
+      type: 'custom',
+      title: '当前提示词（只读）',
+      content: '<div style="text-align:left"><button id="promptSyncBtn" type="button" style="margin-bottom:10px;padding:6px 12px">同步提示词插件</button><div id="promptPanelBody" style="max-height:60vh;overflow:auto"></div></div>',
+      buttons: [{ id: 'close', text: '关闭' }],
+    });
+    const body = document.getElementById('promptPanelBody');
+    if (!body) return;
+    const render = (): void => {
+      body.replaceChildren();
+      const entries = this.promptManager?.list() ?? [];
+      if (entries.length === 0) {
+        const empty = document.createElement('p');
+        empty.textContent = '暂无已加载的提示词。请检查提示词插件资源是否可访问。';
+        body.appendChild(empty);
+        return;
+      }
+      for (const entry of entries) {
+        const card = document.createElement('section');
+        card.style.cssText = 'border:1px solid #e5e7eb;border-radius:8px;padding:12px;margin:0 0 10px';
+        const heading = document.createElement('div');
+        heading.style.cssText = 'font-weight:600;margin-bottom:6px';
+        heading.textContent = `${entry.name} · ${entry.id}`;
+        const meta = document.createElement('div');
+        meta.style.cssText = 'font-size:12px;color:#888;margin-bottom:8px';
+        meta.textContent = `来源：${entry.source} · 版本：${entry.version}`;
+        const content = document.createElement('pre');
+        content.style.cssText = 'white-space:pre-wrap;overflow-wrap:anywhere;font:12px/1.6 inherit;margin:0';
+        content.textContent = entry.content;
+        card.append(heading, meta, content);
+        body.appendChild(card);
+      }
+    };
+    render();
+    document.getElementById('promptSyncBtn')?.addEventListener('click', async () => {
+      const button = document.getElementById('promptSyncBtn') as HTMLButtonElement | null;
+      if (!button || !this.promptManager) return;
+      button.disabled = true;
+      button.textContent = '正在同步…';
+      const result = await new PromptCatalogService(this.promptManager).sync(true);
+      refreshConversationPrompts();
+      refreshBrowserCapturePrompt();
+      render();
+      button.disabled = false;
+      button.textContent = result.errors.length > 0
+        ? `同步完成（${result.errors.length} 项失败）`
+        : `同步完成（${result.updated} 项）`;
+    });
   }
 
   // ---------- 插件管理面板（人工确认闸门） ----------

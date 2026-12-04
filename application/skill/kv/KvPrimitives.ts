@@ -1,3 +1,4 @@
+import { getActivePromptManager, getPromptText } from '@application/prompt/PromptManager';
 /**
  * Skill 本地数据层 —— 模型可见原语（工具集按能力并集动态生成）
  * @module application/skill/kv/KvPrimitives
@@ -38,7 +39,7 @@ export function renderDomains(domains: readonly KvDomainDescriptor[]): string {
 
 /** 所有工具共用的 domain 参数说明 */
 function domainProperty(): Record<string, unknown> {
-  return { type: 'string', description: '域名（见工具说明里的可用域清单），不是物理键' };
+  return { type: 'string', get description() { return getPromptText('tool.desc.application.skill.kv.kvprimitives.41'); } };
 }
 function keyProperty(desc = '键名，1~128 位字母数字 _ . -'): Record<string, unknown> {
   return { type: 'string', description: desc };
@@ -49,10 +50,7 @@ export const KV_FACTORS: Readonly<Record<KvCapability, KvToolFactor>> = {
   read: {
     definition: (domains) => ({
       name: KV_TOOL_NAMES.read,
-      description:
-        '从本地数据层按键读取一条值。只给 domain 与 key，物理存储位置由宿主决定。'
-        + '敏感域（opaque）永远不回显值，只回「存在 + 大小 + 更新时间」。'
-        + '\n可用域：\n' + domains,
+      description: getActivePromptManager().render('tool.kv.read.description', { domains }),
       parameters: {
         type: 'object',
         properties: { domain: domainProperty(), key: keyProperty() },
@@ -63,23 +61,14 @@ export const KV_FACTORS: Readonly<Record<KvCapability, KvToolFactor>> = {
   write: {
     definition: (domains) => ({
       name: KV_TOOL_NAMES.write,
-      description:
-        '把一条可 JSON 序列化的值保存到本地数据层（覆盖同键）。domain 只给逻辑名。'
-        + '仅「模型可读写」的域可写；宿主独占域（如 secrets 凭据）由宿主/用户面板维护，'
-        + '模型写入一律被拒绝，不要试图写到别的域绕过。'
-        + '每次模型响应只允许调用一次 kv_write；需要写多个分块时，必须一次写一个，等待工具回执后再请求下一块，禁止在同一响应中并发/批量发出多个 kv_write。'
-        + '大数组可分批写入多个键（每块 value 使用 {items:[...]}），最后写入清单对象：{$kvChunked:1,value:{普通字段...},arrays:{数组字段名:[分块key,...]}}。'
-        + '宿主 readRaw 会按清单顺序自动合并数组字段；分块 key 与清单 key 必须在同一 domain。'
-        + '\n可用域：\n' + domains,
+      description: getActivePromptManager().render('tool.kv.write.description', { domains }),
       parameters: {
         type: 'object',
         properties: {
           domain: domainProperty(),
           key: keyProperty(),
           value: {
-            description: '任意可 JSON 序列化的值（字符串 / 数字 / 数组 / 对象）。'
-              + '结构化交接域（见可用域清单）必须传原生对象本身，不要先转成 JSON 字符串；'
-              + '例如赛事草稿直接传 { "title": "...", "matches": [...] }，不要传 "{\"title\":...}"。',
+            get description() { return getPromptText('tool.desc.application.skill.kv.kvprimitives.array.81'); },
           },
         },
         required: ['domain', 'key', 'value'], additionalProperties: false,
@@ -89,9 +78,7 @@ export const KV_FACTORS: Readonly<Record<KvCapability, KvToolFactor>> = {
   remove: {
     definition: (domains) => ({
       name: KV_TOOL_NAMES.remove,
-      description:
-        '删除本地数据层里的一条。仅「模型可读写」的域可删；宿主独占域模型删除会被拒绝。'
-        + '\n可用域：\n' + domains,
+      description: getActivePromptManager().render('tool.kv.remove.description', { domains }),
       parameters: {
         type: 'object',
         properties: { domain: domainProperty(), key: keyProperty() },
@@ -102,10 +89,7 @@ export const KV_FACTORS: Readonly<Record<KvCapability, KvToolFactor>> = {
   list: {
     definition: (domains) => ({
       name: KV_TOOL_NAMES.list,
-      description:
-        '列出某个域的键名与元信息（大小 / 更新时间），**不返回值**。'
-        + '敏感域也可列，但只看得到键名。可用 prefix 做键名前缀过滤。'
-        + '\n可用域：\n' + domains,
+      description: getActivePromptManager().render('tool.kv.list.description', { domains }),
       parameters: {
         type: 'object',
         properties: { domain: domainProperty(), prefix: keyProperty('可选：键名前缀过滤') },
@@ -116,19 +100,14 @@ export const KV_FACTORS: Readonly<Record<KvCapability, KvToolFactor>> = {
   slice: {
     definition: (domains) => ({
       name: KV_TOOL_NAMES.slice,
-      description:
-        '大值分页读：把一条值按字符区间读出，用于长文本。'
-        + '不给 length 时按宿主单条观察上限自动推导；观察尾部会提示是否到末尾，'
-        + '未到末尾就用 offset 继续翻页，绝不凭预览编造后面的内容。'
-        + '敏感域不回显内容，只给元信息。'
-        + '\n可用域：\n' + domains,
+      description: getActivePromptManager().render('tool.kv.slice.description', { domains }),
       parameters: {
         type: 'object',
         properties: {
           domain: domainProperty(),
           key: keyProperty(),
-          offset: { type: 'number', description: '起始字符偏移（0 起），不传为 0' },
-          length: { type: 'number', description: '本次读多少字符；不传按观察上限推导' },
+          offset: { type: 'number', get description() { return getPromptText('tool.desc.application.skill.kv.kvprimitives.130'); } },
+          length: { type: 'number', get description() { return getPromptText('tool.desc.application.skill.kv.kvprimitives.131'); } },
         },
         required: ['domain', 'key'], additionalProperties: false,
       },
@@ -137,18 +116,15 @@ export const KV_FACTORS: Readonly<Record<KvCapability, KvToolFactor>> = {
   query: {
     definition: (domains) => ({
       name: KV_TOOL_NAMES.query,
-      description:
-        '检索本地数据层（语义由该域的驱动实现，如全文 / 标签 / 向量）。'
-        + '只有声明了检索能力的域可用；命中结果不含值，敏感域连片段都不回显。'
-        + '\n可用域：\n' + domains,
+      description: getActivePromptManager().render('tool.kv.query.description', { domains }),
       parameters: {
         type: 'object',
         properties: {
           domain: domainProperty(),
-          pattern: { type: 'string', description: '检索表达式，语义由域驱动解释' },
-          tags: { type: 'array', items: { type: 'string' }, description: '可选：标签过滤' },
-          skip: { type: 'number', description: '跳过前 N 条命中（翻页）' },
-          limit: { type: 'number', description: '本次最多回多少条命中' },
+          pattern: { type: 'string', get description() { return getPromptText('tool.desc.application.skill.kv.kvprimitives.148'); } },
+          tags: { type: 'array', items: { type: 'string' }, get description() { return getPromptText('tool.desc.application.skill.kv.kvprimitives.149'); } },
+          skip: { type: 'number', get description() { return getPromptText('tool.desc.application.skill.kv.kvprimitives.150'); } },
+          limit: { type: 'number', get description() { return getPromptText('tool.desc.application.skill.kv.kvprimitives.151'); } },
         },
         required: ['domain'], additionalProperties: false,
       },
@@ -157,17 +133,14 @@ export const KV_FACTORS: Readonly<Record<KvCapability, KvToolFactor>> = {
   blob: {
     definition: (domains) => ({
       name: KV_TOOL_NAMES.blob,
-      description:
-        '大文件能力（语义由该域的驱动实现，如分块上传 / 下载 / 列目录）。'
-        + '只有声明了文件能力的域可用；参数由驱动解释。'
-        + '\n可用域：\n' + domains,
+      description: getActivePromptManager().render('tool.kv.blob.description', { domains }),
       parameters: {
         type: 'object',
         properties: {
           domain: domainProperty(),
           key: keyProperty('文件路径 / 句柄名'),
-          action: { type: 'string', description: '动作，语义由域驱动解释' },
-          args: { type: 'object', description: '附加参数（由驱动解释）', additionalProperties: true },
+          action: { type: 'string', get description() { return getPromptText('tool.desc.application.skill.kv.kvprimitives.169'); } },
+          args: { type: 'object', get description() { return getPromptText('tool.desc.application.skill.kv.kvprimitives.170'); }, additionalProperties: true },
         },
         required: ['domain', 'action'], additionalProperties: false,
       },

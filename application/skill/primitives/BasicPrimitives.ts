@@ -1,3 +1,4 @@
+import { getPromptText } from '@application/prompt/PromptManager';
 /**
  * 宿主通用 Workflow 原语：web_fetch、web_cache_read、navigate_to 与 display。
  * JSON / regex 是独立的宿主 Workflow 算子，不作为模型工具暴露，也不进入 QuickJS 插件沙箱。
@@ -34,22 +35,15 @@ export const NAVIGATE_TO_TOOL_NAME = 'navigate_to';
 /** §7.7：站内绝对路径指路，不自动跳转 */
 export const NAVIGATE_TO_TOOL: ModelToolDefinition = {
   name: NAVIGATE_TO_TOOL_NAME,
-  description:
-    '指路到站内页面（不自动跳转）：只传站内绝对路径与可选的语义化 query 参数，' +
-    '真实链接由宿主直接渲染成按钮显示在这条回复下方，URL 编码也由宿主完成。' +
-    '模型永远不接触、也绝不能在回复里写任何链接 / 网址 / markdown 链接 / 括号里的地址；' +
-    '只写一句简短引导语然后停笔，不要编造域名（如 https://example.com/...）。' +
-    '需要给目标页传条件时用 query 传语义化键值对（键值都必须是字符串）。',
+  get description() { return getPromptText('tool.desc.application.skill.primitives.basicprimitives.array.38'); },
   parameters: {
     type: 'object',
     properties: {
-      path: { type: 'string', description: '站内绝对路径，如 /puzzle/index.html' },
-      label: { type: 'string', description: '链接显示文字' },
+      path: { type: 'string', get description() { return getPromptText('tool.desc.application.skill.primitives.basicprimitives.46'); } },
+      label: { type: 'string', get description() { return getPromptText('tool.desc.application.skill.primitives.basicprimitives.47'); } },
       query: {
         type: 'object',
-        description:
-          '可选：站内链接的查询参数，键与值都必须是字符串；宿主负责 URL 编码。' +
-          '例：{"type":"手筋","difficulty":"8K"}',
+        get description() { return getPromptText('tool.desc.application.skill.primitives.basicprimitives.array.51'); },
         additionalProperties: { type: 'string' },
       },
     },

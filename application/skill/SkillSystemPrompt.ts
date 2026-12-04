@@ -19,6 +19,7 @@
  */
 
 import type { SkillRecipe } from '@application/skill/SkillTypes';
+import { getPromptText } from '@application/prompt/PromptManager';
 
 /**
  * 固定尾句：强调技能只是提示、写操作必须先预览并等确认。
@@ -39,13 +40,6 @@ import type { SkillRecipe } from '@application/skill/SkillTypes';
  * 「记住 / 加入自选 / 删掉」发起的**本地偏好保存**，那条消息本身就是确认，
  * 按配方直接 kv_read → kv_write → 回执，不要再要求一次确认、也不要先只给预览。
  */
-const SKILL_FOOTER =
-  '技能只是提示，实际能力以本轮工具为准；改动业务库 / 外部状态的写操作必须先给预览、结束本轮回复，等用户下一条消息明确确认后再提交；'
-  + '用户点宿主链接或明确说「记住 / 加入自选 / 删掉」发起的本地偏好保存，那条消息本身就是确认，直接按技能说明读写并回执，不要再要一次确认。'
-  + '涉及指路 / 打开页面时，链接一律由宿主以按钮注入；回复正文里绝不自己写任何 http(s) 网址或外站链接（尤其不要编造域名），只写一句简短引导语。'
-  + '唯一例外：技能说明或工具观察里给出的宿主自定义 scheme markdown 链接（如 secret-prompt: / prefs-add: 开头，均非 http(s) 网址），'
-  + '必须把那一条链接原样贴给用户，不改写、不补域名、不索要参数；除此之外不写任何链接。';
-
 /** 每条技能的展示格式 */
 function renderSkill(skill: SkillRecipe): string {
   return `- 名称：${skill.summary}\n  使用提示：${skill.prompt}`;
@@ -61,6 +55,6 @@ export function buildSkillSystemPrompt(base: string, active: readonly SkillRecip
   const prose = active.filter((s) =>
     s.workflow === undefined || s.workflowPromptInChat === true);
   if (prose.length === 0) return base;
-  const lines = ['本轮可用技能：', ...prose.map(renderSkill), SKILL_FOOTER];
+  const lines = ['本轮可用技能：', ...prose.map(renderSkill), getPromptText('skill.footer')];
   return `${base}\n\n${lines.join('\n')}`;
 }

@@ -5,6 +5,7 @@
  * artifacts. They intentionally expose only JSON-compatible inputs/outputs.
  */
 import type { OperatorSpec } from '@domain/plugin/types';
+import { getActivePromptManager } from '@application/prompt/PromptManager';
 import { createRegexWorkerRunner } from '@infrastructure/workflow/RegexWorkerRuntime';
 
 const FORBIDDEN_KEYS = new Set(['__proto__', 'prototype', 'constructor']);
@@ -161,9 +162,11 @@ function jsonCall(method: string, raw: Record<string, unknown>): unknown {
     default: throw new Error(`不支持的 JSON action：${method}`);
   }
 }
-function operator(name: string, description: string, run: (args: Record<string, unknown>) => unknown | Promise<unknown>): OperatorSpec {
+function operator(name: string, description: string | (() => string), run: (args: Record<string, unknown>) => unknown | Promise<unknown>): OperatorSpec {
   return {
-    name, description, kind: 'pure', idempotent: true,
+    name,
+    get description() { return typeof description === 'function' ? description() : description; },
+    kind: 'pure', idempotent: true,
     inputSchema: OBJECT_SCHEMA, outputSchema: {},
     run: async (args) => ({ value: await run(args) }),
   };
@@ -180,7 +183,7 @@ export function createHostWorkflowOperators(options: HostWorkflowOperatorOptions
   const jsonMethods = ['parse', 'stringify', 'get', 'set', 'select', 'pluck', 'concat', 'unique', 'append', 'groupCount', 'sortBy', 'take', 'isEmpty', 'assert', 'flatten', 'toString'];
   const regexMethods = ['match', 'extract', 'replace'];
   return [
-    ...jsonMethods.map((method) => operator(`json.${method}`, `宿主 JSON 算子：${method}`, (args) => jsonCall(method, args))),
-    ...regexMethods.map((method) => operator(`regex.${method}`, `宿主正则算子（隔离 Worker）：${method}`, (args) => regexRunner(method, args))),
+    ...jsonMethods.map((method) => operator(`json.${method}`, () => getActivePromptManager().render('workflow.operator.json.description', { method }), (args) => jsonCall(method, args))),
+    ...regexMethods.map((method) => operator(`regex.${method}`, () => getActivePromptManager().render('workflow.operator.regex.description', { method }), (args) => regexRunner(method, args))),
   ];
 }

@@ -1,3 +1,4 @@
+import { getPromptText } from '@application/prompt/PromptManager';
 /**
  * 宿主通用 display 原语：展示任意 JSON 结构或 Markdown 文本。
  * 字符串按 Markdown 原样展示；数组自动生成列表/表格；对象按层级生成 Markdown。
@@ -15,21 +16,17 @@ export const DISPLAY_TOOL_NAME = 'display';
 
 export const DISPLAY_TOOL: ModelToolDefinition = {
   name: DISPLAY_TOOL_NAME,
-  description:
-    '把任意 JSON 数据或 Markdown 文本直接展示给用户（纯渲染，数据不进入模型上下文）。' +
-    '字符串按 Markdown 展示；数组自动生成列表或表格；对象按层级生成 Markdown；' +
-    '可用 format 和 fields 自定义数组展示形态。不读缓存、不联网、不做业务判断。' +
-    '工具返回后只写一句简短引导语并停笔：不要复述、归纳或读取数据。',
+  get description() { return getPromptText('tool.display.description'); },
   parameters: {
     type: 'object',
     properties: {
       value: {
-        description: '任意 JSON 值；字符串可直接提供 Markdown 文本。',
+        get description() { return getPromptText('tool.desc.application.skill.primitives.displayprimitive.27'); },
       },
       format: {
         type: 'string',
         enum: ['auto', 'markdown', 'list', 'table'],
-        description: '展示形态；省略时 auto 根据数据结构选择',
+        get description() { return getPromptText('tool.desc.application.skill.primitives.displayprimitive.32'); },
       },
       fields: {
         type: 'array',
@@ -39,25 +36,25 @@ export const DISPLAY_TOOL: ModelToolDefinition = {
           properties: {
             key: {
               type: 'string',
-              description: '从每条记录取值的属性名',
+              get description() { return getPromptText('tool.desc.application.skill.primitives.displayprimitive.42'); },
             },
             label: {
               type: 'string',
-              description: '可选：表头 / 多字段列表里的前缀显示名',
+              get description() { return getPromptText('tool.desc.application.skill.primitives.displayprimitive.46'); },
             },
             hrefKey: {
               type: 'string',
-              description: '可选：把本字段包成链接，链接地址取自同一条记录的这个属性',
+              get description() { return getPromptText('tool.desc.application.skill.primitives.displayprimitive.50'); },
             },
           },
           required: ['key'],
           additionalProperties: false,
         },
-        description: '要显示的字段与顺序，具体字段由调用方声明',
+        get description() { return getPromptText('tool.desc.application.skill.primitives.displayprimitive.56'); },
       },
       note: {
         type: 'string',
-        description: '可选：末尾一行说明文字（静态文案，由调用方声明）',
+        get description() { return getPromptText('tool.desc.application.skill.primitives.displayprimitive.60'); },
       },
     },
     required: ['value'],

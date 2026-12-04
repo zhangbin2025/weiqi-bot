@@ -23,6 +23,7 @@ import {
   type LLMStoredConfig,
 } from '../../infrastructure/llm/LLMCredentialStore';
 import { PUZZLE_FILTER_TYPES } from '../../services/game/providers/library/puzzleFilter';
+import { getActivePromptManager } from '../prompt/PromptManager';
 
 /** 特殊意图：不在 INTENT_CONFIG 里，但下游已支持 */
 const SPECIAL_INTENTS = ['help', 'unknown'] as const;
@@ -101,56 +102,12 @@ export function buildSystemPrompt(): string {
   lines.push(`- ${CHAT_INTENT} | 闲聊与知识问答 | 不要求打开/执行某个功能页面的自然语言提问与闲谈：包含围棋知识、棋手交战历史与趣闻、规则常识、赛事背景，以及任何与围棋无关的日常聊天（不含单纯打招呼） | 触发词: （无） | 允许参数: （无）`);
   lines.push(`- ${GREETING_INTENT} | 打招呼 | 用户只是单纯问候/打招呼（如 hi、你好、hello、早上好、在吗），没有提出任何具体问题或任务 | 触发词: （无） | 允许参数: （无）`);
 
-  return [
-    '你是「围棋 AI 助手」的意图解析器。把用户这句话解析成一个 JSON 对象，不要输出任何其它文字、不要包 markdown 代码块。',
-    '',
-    '可用意图（intent | 名称 | 说明 | 触发词 | 允许参数）:',
-    ...lines,
-    '',
-    '输出 JSON 结构:',
-    '{"intent":"<上述意图之一>","confidence":0.0~1.0,"params":{},"responseType":"foreground|background|periodic","alternatives":[],"reply":""}',
-    '',
-    '规则:',
-    '1. params 只能出现该 intent「允许参数」列出的键，值只能是字符串/数字/布尔值；没提取到就留空对象，不要编造参数。',
-    '2. responseType 默认 foreground。只有用户明确说「后台/后台执行」才用 background；明确说「每天/每周/定时/定期」才用 periodic。',
-    '3. alternatives 最多 3 项，每项 {"intent":...,"confidence":...}，用于表达「还可能是哪个意图」。不确定时可为空数组。',
-    `4. 当且仅当 intent 为 ${CHAT_INTENT} 时，reply 填你对用户的自然语言回答（中文，简洁）；其它意图（含 ${GREETING_INTENT}）reply 一律空字符串。`,
-    `5. 单纯打招呼（hi / 你好 / hello / 早上好 / 在吗 等，且没有附带任何具体问题或任务）一律用 ${GREETING_INTENT}，不要用 ${CHAT_INTENT}、不要用 unknown。`,
-    `6. 除打招呼以外，凡是不要求「打开/执行某个功能页面」的自然语言提问与闲谈，一律用 ${CHAT_INTENT} 并在 reply 里直接回答；包括围棋知识、棋手交战历史、规则常识、赛事背景等；不要用 unknown。`,
-    '7. 严禁在 params 里放 HTML、脚本、URL 伪协议；棋手名、赛事名等用原文。',
-    `8. ${CHAT_INTENT} 的 reply 必须是单行纯文本：严禁出现未转义的 ASCII 双引号 (")、换行、制表符。`,
-    '   引用术语请用中文引号「」或全角引号，不要嵌套英文引号；解释完直接收尾，不要追加第二个 JSON。',
-    `9. 区分「问答」与「功能调用」：单纯想知道某个信息（如棋手交战历史、什么是打吃、某届赛事背景）→ ${CHAT_INTENT} 直接回答；`,
-    '   明确要使用工具/打开页面（如「查查柯洁的等级分」「分析对手」「复盘这盘棋」「下棋」）→ 对应功能意图，不要判 chat。',
-    `10. start_puzzle 的 keyword 是题库筛选表达式，只能由题型（${puzzleTypes}）、难度（如 2D、15K）、and/or/括号组成；`,
-    '   严禁把用户输入的围棋术语或概念原词（如「双打吃」「双活」）直接当 keyword；这类概念题归到「棋理」或最贴近的题型，不确定就填「棋理」，否则题库会筛出 0 道题。',
-    '11. 触发词优先级（规则 6 的例外）：上表「触发词」列里的功能入口词（如「比赛」「赛事」「定式」「复盘」）',
-    '   单独出现、或只带「查查/看看/最近」等轻量修饰且未构成完整提问时，一律判成对应功能意图，',
-    '   不要判 chat / greeting / unknown；功能入口的孤词或短短语不是知识问答。',
-    '   明确的背景/历史提问（如「某届赛事的背景」「LG杯的历史」）仍按规则 6 归 chat。',
-    '',
-    '示例:',
-    '用户输入: 帮我查查柯洁的等级分',
-    '输出: {"intent":"query_player","confidence":0.95,"params":{"player":"柯洁"},"responseType":"foreground","alternatives":[],"reply":""}',
-    '用户输入: hi',
-    '输出: {"intent":"greeting","confidence":0.99,"params":{},"responseType":"foreground","alternatives":[],"reply":""}',
-    '用户输入: 你好呀',
-    '输出: {"intent":"greeting","confidence":0.99,"params":{},"responseType":"foreground","alternatives":[],"reply":""}',
-    '用户输入: 在吗',
-    '输出: {"intent":"greeting","confidence":0.97,"params":{},"responseType":"foreground","alternatives":[],"reply":""}',
-    '用户输入: 今天天气真不错，随便聊聊',
-    '输出: {"intent":"chat","confidence":0.95,"params":{},"responseType":"foreground","alternatives":[],"reply":"是呀，好天气正适合摆一盘棋，最近在研究什么定式？"}',
-    '用户输入: 柯洁和申真谞的交战历史',
-    '输出: {"intent":"chat","confidence":0.95,"params":{},"responseType":"foreground","alternatives":[],"reply":"两人是当今棋坛的顶尖对手，多次交手互有胜负；具体比分建议以官方赛事记录为准。"}',
-    '用户输入: 每天后台看看申真谞的棋谱',
-    '输出: {"intent":"analyze_opponent","confidence":0.9,"params":{"player":"申真谞"},"responseType":"periodic","alternatives":[],"reply":""}',
-    '用户输入: 来几道双打吃的题',
-    '输出: {"intent":"start_puzzle","confidence":0.9,"params":{"keyword":"棋理"},"responseType":"foreground","alternatives":[],"reply":""}',
-    '用户输入: 比赛',
-    '输出: {"intent":"search_event","confidence":0.95,"params":{},"responseType":"foreground","alternatives":[],"reply":""}',
-    '用户输入: 查查最近的比赛',
-    '输出: {"intent":"search_event","confidence":0.92,"params":{},"responseType":"foreground","alternatives":[],"reply":""}',
-  ].join('\n');
+  return getActivePromptManager().render('assistant.intent.system', {
+    intentLines: lines.join('\n'),
+    chatIntent: CHAT_INTENT,
+    greetingIntent: GREETING_INTENT,
+    puzzleTypes,
+  });
 }
 
 /** 尝试解析，失败返回 undefined（绝不把 V8 错误往外抛） */

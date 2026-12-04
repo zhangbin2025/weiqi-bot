@@ -1,3 +1,4 @@
+import { getPromptText } from '@application/prompt/PromptManager';
 /**
  * 宿主级工具：读取网络 PDF / 图片
  * @module application/chat/WebResourceTools
@@ -21,16 +22,12 @@ export const WEB_READ_IMAGE_TOOL_NAME = 'web_read_image';
 
 const urlParam = {
   type: 'string',
-  description: '公开资源的绝对 URL，必须是 http:// 或 https:// 开头',
+  get description() { return getPromptText('tool.desc.application.chat.webresourcetools.24'); },
 } as const;
 
 export const WEB_READ_PDF_TOOL: ModelToolDefinition = {
   name: WEB_READ_PDF_TOOL_NAME,
-  description:
-    '读取一个公开 PDF 并返回内容。默认 mode=text：在端侧抽取文字层，适合有文字的 PDF；' +
-    '扫描件、需要看版式 / 图表时用 mode=native，把整份 PDF 直接交给模型阅读' +
-    '（需要当前端点支持原生 PDF 输入，不支持时会明确失败）。' +
-    '只用于 GET；只传 http/https 绝对 URL。',
+  get description() { return getPromptText('tool.desc.application.chat.webresourcetools.array.30'); },
   parameters: {
     type: 'object',
     properties: {
@@ -38,7 +35,7 @@ export const WEB_READ_PDF_TOOL: ModelToolDefinition = {
       mode: {
         type: 'string',
         enum: ['text', 'native'],
-        description: 'text=端侧抽文字（默认）；native=整份 PDF 送模型',
+        get description() { return getPromptText('tool.desc.application.chat.webresourcetools.41'); },
       },
     },
     required: ['url'],
@@ -48,11 +45,7 @@ export const WEB_READ_PDF_TOOL: ModelToolDefinition = {
 
 export const WEB_READ_IMAGE_TOOL: ModelToolDefinition = {
   name: WEB_READ_IMAGE_TOOL_NAME,
-  description:
-    '读取一个公开图片（PNG/JPEG/GIF/WebP/BMP），把图片本身送入模型查看，' +
-    '适合识别图中文字、表格、截图等结构化内容。' +
-    '需要当前端点支持图片输入，不支持时会明确失败。' +
-    '只用于 GET；只传 http/https 绝对 URL。',
+  get description() { return getPromptText('tool.desc.application.chat.webresourcetools.array.52'); },
   parameters: {
     type: 'object',
     properties: { url: urlParam },

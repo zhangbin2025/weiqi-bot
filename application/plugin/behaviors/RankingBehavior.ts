@@ -1,3 +1,4 @@
+import { getPromptText } from '@application/prompt/PromptManager';
 /**
  * ranking 扩展点的行为配方（业务模块，允许 import @domain/ranking/*）
  * @module application/plugin/behaviors/RankingBehavior
@@ -85,7 +86,7 @@ export const rankingBehavior: ExtensionPointBehavior = {
     param: 'matches',
     schema: {
       type: 'array',
-      description: '自定义对阵表；省略则用行为自带的代表性样例。每项含 bout/p1Id/p1Name/p1Score/p2Id/p2Name/p2Score',
+      get description() { return getPromptText('tool.desc.application.plugin.behaviors.rankingbehavior.88'); },
       items: {
         type: 'object',
         properties: {

@@ -1,3 +1,4 @@
+import { getActivePromptManager, getPromptText } from '@application/prompt/PromptManager';
 /**
  * 阶段二 `run_workflow` 工具：把带 `workflow` 声明的配方挂进 ToolLoop。
  * @module application/skill/WorkflowTool
@@ -101,48 +102,48 @@ export const WORKFLOW_RESULT_READ_TOOL: ModelToolDefinition = {
     properties: {
       resultId: {
         type: 'string',
-        description: 'run_workflow 观察里给出的 resultId（即刚跑的 skillId）；缓存按此键索引',
+        get description() { return getPromptText('tool.desc.application.skill.workflowtool.104'); },
       },
       mode: {
         type: 'string',
         enum: ['info', 'slice', 'grep'],
-        description: 'info=元信息 / slice=字符区间分页 / grep=逐行正则查找',
+        get description() { return getPromptText('tool.desc.application.skill.workflowtool.109'); },
       },
       offset: {
         type: 'integer', minimum: 0,
-        description: 'slice 的起始字符偏移（0 起，与 String.slice 同口径）；不传为 0',
+        get description() { return getPromptText('tool.desc.application.skill.workflowtool.113'); },
       },
       length: {
         type: 'integer', minimum: 1,
-        description: 'slice 要读多少字符；不传则由单条观察上限减去头部/尾部开销推导',
+        get description() { return getPromptText('tool.desc.application.skill.workflowtool.117'); },
       },
       pattern: {
         type: 'string',
-        description: 'grep 的正则字符串；语法受当前 JS 引擎 RegExp 限制',
+        get description() { return getPromptText('tool.desc.application.skill.workflowtool.121'); },
       },
       flags: {
         type: 'string',
-        description: 'grep 的正则标志，只允许 i/m/s/u；不允许 g/y',
+        get description() { return getPromptText('tool.desc.application.skill.workflowtool.125'); },
       },
       before: {
         type: 'integer', minimum: 0,
-        description: 'grep 命中行之前带几行上下文；不传为 0',
+        get description() { return getPromptText('tool.desc.application.skill.workflowtool.129'); },
       },
       after: {
         type: 'integer', minimum: 0,
-        description: 'grep 命中行之后带几行上下文；不传为 0',
+        get description() { return getPromptText('tool.desc.application.skill.workflowtool.133'); },
       },
       skip: {
         type: 'integer', minimum: 0,
-        description: 'grep 跳过前 N 条命中，用于翻页；不传为 0',
+        get description() { return getPromptText('tool.desc.application.skill.workflowtool.137'); },
       },
       limit: {
         type: 'integer', minimum: 1,
-        description: 'grep 最多回多少条命中；不传则按输出字符上限能装多少回多少',
+        get description() { return getPromptText('tool.desc.application.skill.workflowtool.141'); },
       },
       count: {
         type: 'boolean',
-        description: 'grep 为 true 时只回命中行数，不回行内容',
+        get description() { return getPromptText('tool.desc.application.skill.workflowtool.145'); },
       },
     },
     required: ['resultId', 'mode'],
@@ -153,21 +154,14 @@ export const WORKFLOW_RESULT_READ_TOOL: ModelToolDefinition = {
 /** 静态兜底定义（无 active workflow 配方时不会挂；保留导出供测试/静态引用）。 */
 export const RUN_WORKFLOW_TOOL: ModelToolDefinition = {
   name: RUN_WORKFLOW_TOOL_NAME,
-  description:
-    '按技能的 workflow 声明由宿主一次跑完确定性 DAG（取数 / 提取 / 渲染等确定性步骤），'
-    + '调用前先在本轮可用技能里找带 workflow 的 skillId，并按该技能 inputs 契约填 inputs。'
-    + '宿主按声明顺序执行：结果由宿主旁路（展示块 / 动作链接）直接交付用户，'
-    + '正常调用你只会收到「完成 + 结果位置（句柄）」，不会拿到结果内容；'
-    + '失败即短路并把「哪个节点 / 什么错 / 已完成节点」结构化回灌；'
-    + '不要自己逐步调用底层工具，也不要复述、归纳或凭空补写结果内容。'
-    + '（例外：「开发」角色验收 / 排查时传 debug:true，宿主会改为回灌逐步数据与最终结果，见下方调试说明。）',
+  get description() { return getPromptText('tool.desc.application.skill.workflowtool.array.157'); },
   parameters: {
     type: 'object',
     properties: {
-      skillId: { type: 'string', description: '带 workflow 声明的技能 id（见本轮可用技能）' },
+      skillId: { type: 'string', get description() { return getPromptText('tool.desc.application.skill.workflowtool.167'); } },
       inputs: {
         type: 'object',
-        description: '按该技能 inputs 契约填空的参数对象；缺省由配方声明的 default 补齐',
+        get description() { return getPromptText('tool.desc.application.skill.workflowtool.170'); },
       },
     },
     required: ['skillId'],
@@ -227,11 +221,7 @@ function buildWorkflowTool(
     : ['- （装配时还没有带 workflow 声明的技能；若刚写的是散文配方，见下）'];
   const skillIdProperty: Record<string, unknown> = {
     type: 'string',
-    description: devMode
-      ? '本地技能 id（带 workflow 声明的可跑 DAG；散文配方会收到明确提示）。'
-        + '本轮可能刚用 skill_write 写过/改过技能，清单会变：调用 skill_list 拿最新 id 原样填入，'
-        + '不要照抄上面装配时列出的旧 id，也不要凭空编造。'
-      : '带 workflow 声明的技能 id（见本轮可用技能）',
+description: getPromptText(devMode ? 'workflow.tool.skill-id.dev' : 'workflow.tool.skill-id.chat'),
   };
   if (!devMode && active.length > 0) skillIdProperty['enum'] = active.map((s) => s.id);
   const baseProps = (RUN_WORKFLOW_TOOL.parameters as { properties?: Record<string, unknown> }).properties ?? {};
@@ -241,39 +231,29 @@ function buildWorkflowTool(
   if (devMode) {
     properties['debug'] = {
       type: 'boolean',
-      description: '调试开关：验收 / 排查技能时**就传 true**（这正是该传的场景，不是「正常调用」）。'
-        + '宿主会把每一步的入参、输出 value、失败点和最终交付结果回灌给你，'
-        + '用来逐条核对关键词文本、条数、结果对不对。'
-        + '即便刚才不带 debug 的调用已经成功，也可以用同一 skillId 立即再调一次带 debug:true 复跑对照。'
-        + '只给最终用户交付、不需要核对内容时才不传。',
+      get description() { return getPromptText('tool.desc.application.skill.workflowtool.array.245'); },
     };
   }
   // 静态 description 里的「只会收到完成+句柄、不要复述结果」是**正常模式**契约；
   // devMode 必须显式覆盖，否则模型即便拿到调试数据也会以为自己不该分析。
-  const debugHint = devMode
-    ? '\n\n【调试开关（仅开发角色）】验收/排查带 workflow 的技能时传 debug:true：'
-      + '此时上面「只会收到完成+句柄、不要复述结果」的约束不适用——宿主会把每一步的实际入参、'
-      + '输出 value、失败点，以及最终交付给用户的展示块/动作链接/yield 汇总一起回灌给你，'
-      + '你要据此分析哪一步输出不对、最终结果是否正确，再按同一 id 用 skill_write 修订配方复跑对照。'
-      + '刚跑完一次不带 debug 的普通调用也没关系——立刻用同一 skillId 再调一次带 debug:true 即可拿到逐步数据，'
-      + '不要因为上一轮只回了「完成+句柄」就回复用户「没法核对」。'
-      + '调试观察只在本轮、不落会话历史。正常调用（不传 debug）仍严格只收「完成+句柄」。'
-    : '';
+  const debugHint = devMode ? `\n\n${getPromptText('workflow.tool.debug-hint')}` : '';
   // A5：静态常量里「正常调用你只会收到完成+句柄、不要归纳结果内容」只对默认配方准确；
   // 有 returnToLLM:true 配方时条件追加一段，说明结果句柄 + workflow_result_read 读全路径，
   // 且这类配方不受「不要复述/归纳结果内容」约束。无此类配方逐字不加（chat 零额外 token）。
   const hasReturnToLLM = wfSkills.some((s) => s.returnToLLM === true);
   const returnToLLMHint = hasReturnToLLM
-    ? '\n\n【结果句柄配方（returnToLLM:true）】这些配方的 run_workflow 成功观察返回的是'
-      + '结果句柄（resultId），不是数据本体：按观察里的 resultId 用 '
-      + `${WORKFLOW_RESULT_READ_TOOL_NAME} 分段把 yield 汇总读全之后，再据数据做关系分析；`
-      + '这类配方不受上面「不要复述/归纳结果内容」的约束，但读全前不要下结论、不要编造。'
+    ? `\n\n${getActivePromptManager().render('workflow.tool.return-to-llm-hint', { resultReadToolName: WORKFLOW_RESULT_READ_TOOL_NAME })}`
     : '';
   return {
     ...RUN_WORKFLOW_TOOL,
-    description: `${RUN_WORKFLOW_TOOL.description}\n\n${devMode ? '装配时的工作流技能' : '本轮可用的工作流技能'}与 inputs 契约：\n${lines.join('\n')}${debugHint}`
-      + (devMode ? '\n（该清单是装配时刻快照；刚保存/修订的配方请用 skill_list 查最新 id 再调用。）' : '')
-      + returnToLLMHint,
+    description: getActivePromptManager().render('workflow.tool.description', {
+      baseDescription: RUN_WORKFLOW_TOOL.description,
+      roleLabel: devMode ? '装配时的工作流技能' : '本轮可用的工作流技能',
+      workflowSkills: lines.join('\n'),
+      debugHint,
+      devHint: devMode ? `\n${getPromptText('workflow.tool.dev-hint')}` : '',
+      returnToLLMHint,
+    }),
     parameters: { ...RUN_WORKFLOW_TOOL.parameters, properties },
   };
 }

@@ -1,3 +1,4 @@
+import { getPromptText } from '@application/prompt/PromptManager';
 /**
  * 宿主级工具：取回一个公开网页资源
  * @module application/chat/WebFetchTool
@@ -122,38 +123,22 @@ export const WEB_FETCH_TOOL_NAME = 'web_fetch';
 
 export const WEB_FETCH_TOOL: ModelToolDefinition = {
   name: WEB_FETCH_TOOL_NAME,
-  description:
-    '取回一个公开网页资源并把完整正文存入宿主缓存，返回的内容含 URL、状态、正文总字符数。' +
-    '短响应会直接给出完整正文；长响应只给一小段预览。' +
-    '⚠️ 预览只是一部分，未显示的正文绝不能凭猜测补写：' +
-    '用 web_cache_read（url 填本观察里的 URL）按 mode=slice 分页或 mode=grep 正则查找，' +
-    '分页时从预览末尾的 offset 继续，不要从 0 重读已给过的内容。' +
-    '同一个 URL 再次调用会重新取回并覆盖缓存。' +
-    '可选 storeOnly=true：完整正文只写宿主缓存，观察只回 URL / 状态 / 字符数句柄，'
-    + '不回任何正文或预览；阶段二 workflow 用 JSON 沙箱算子 从上游 value 提取、'
-    + 'display 纯渲染（本阶段 storeOnly 只写缓存，不读缓存），'
-    + '大体积 JSON 不进模型上下文；此时不要用 web_cache_read 读回来，也不要凭句柄猜测正文。' +
-    '可选 headers：任意合法 HTTP 请求头的键值对象；用于公开 API 的请求协商或签名。' +
-    '请求头由代理转发到目标站点；不要把不应向该站点披露的凭据放入其中。' +
-    '只用于 GET；只传 http/https 绝对 URL。返回的是原始文本，不是搜索结果。',
+  get description() { return getPromptText('tool.desc.application.chat.webfetchtool.array.126'); },
   parameters: {
     type: 'object',
     properties: {
       url: {
         type: 'string',
-        description: '要取回的公开网页绝对 URL，必须是 http:// 或 https:// 开头',
+        get description() { return getPromptText('tool.desc.application.chat.webfetchtool.144'); },
       },
       headers: {
         type: 'object',
-        description: '可选。任意合法 HTTP 请求头键值对象，值必须是字符串；代理会将其转发给目标站点。',
+        get description() { return getPromptText('tool.desc.application.chat.webfetchtool.148'); },
         additionalProperties: { type: 'string' },
       },
       storeOnly: {
         type: 'boolean',
-        description:
-          '可选，默认 false。true = 只把完整正文存入宿主缓存，观察只回句柄、不含任何正文或预览；'
-          + '用于「取数 → 只写宿主缓存」的数据旁路，阶段二 workflow 用 JSON 沙箱算子 从上游 '
-          + 'value 提取、display 纯渲染，让大体积 JSON 不进入模型上下文。',
+        get description() { return getPromptText('tool.desc.application.chat.webfetchtool.array.154'); },
       },
     },
     required: ['url'],

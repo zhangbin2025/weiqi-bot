@@ -22,19 +22,13 @@
  */
 
 import type { IModelGateway } from '../model/IModelGateway';
+import { getActivePromptManager } from '../prompt/PromptManager';
 
 /** 会话标题最大字符数（来源见模块注释：标题栏单行 UI 约定） */
 export const CHAT_TITLE_MAX_CHARS = 14;
 
 /** 标题任务标识：纯文本 chat completions，不挂任何工具 */
 export const CHAT_TITLE_TASK = 'chat.title' as const;
-
-const TITLE_SYSTEM_PROMPT = [
-  `你在为一段对话生成会话标题。把用户的话概括成不超过 ${CHAT_TITLE_MAX_CHARS} 个字符的中文短语。`,
-  '要求：只输出标题本身，不要引号、书名号、标点、编号、解释或代码块；',
-  '不要复述问题里的长度修饰，不要补充用户没提到的信息；',
-  '若用户只是问候，直接给一个自然得体的短标题。',
-].join('\n');
 
 /** 按 Unicode 码点截断，避免把 emoji / 代理对切成半个 */
 export function truncateChars(text: string, max: number): string {
@@ -97,7 +91,7 @@ export async function generateSessionTitle(
     const result = await gateway.execute({
       task: CHAT_TITLE_TASK,
       messages: [
-        { role: 'system', content: TITLE_SYSTEM_PROMPT },
+        { role: 'system', content: getActivePromptManager().render('chat.title.system', { maxChars: CHAT_TITLE_MAX_CHARS }) },
         { role: 'user', content: userText },
       ],
       options: { jsonMode: false },

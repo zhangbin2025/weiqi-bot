@@ -1,3 +1,4 @@
+import { getPromptText } from '@application/prompt/PromptManager';
 /**
  * web_fetch 取回正文的宿主缓存 + 内置读取工具
  * @module application/chat/WebFetchCache
@@ -35,71 +36,62 @@ export const WEB_CACHE_READ_TOOL_NAME = 'web_cache_read';
 
 export const WEB_CACHE_READ_TOOL: ModelToolDefinition = {
   name: WEB_CACHE_READ_TOOL_NAME,
-  description:
-    '读取 web_fetch 已缓存的完整正文。web_fetch 的观察只含一小段预览，' +
-    '未显示的部分必须用它读，绝不能凭预览猜测或编造。' +
-    'url 填 web_fetch 观察里给出的那个绝对 URL（缓存按 URL 索引）。' +
-    '四种 mode：info 看总字符数/行数；slice 按字符区间分页（不给 length 时自动按上下文上限推导）；' +
-    'grep 用正则逐行查找，可带 before/after 上下文行、skip/limit 翻页、count 只回计数；' +
-    'match 用带捕获组的正则对全文 global 匹配，只回捕获到的子串（一行一个、不回整行），' +
-    '可用 group 选捕获组、unique 去重、skip/limit 翻页、count 只回计数——压缩成单行的 HTML' +
-    '里抽图片 URL 用它一次拿清单，不用 grep 出整行再 slice。' +
-    '每次返回都控制在单条观察上限内，读不完就按提示继续翻页。',
+  get description() { return getPromptText('tool.desc.application.chat.webfetchcache.array.39'); },
   parameters: {
     type: 'object',
     properties: {
       url: {
         type: 'string',
-        description: 'web_fetch 观察里给出的绝对 URL，必须是 http/https 开头；缓存按此 URL 索引',
+        get description() { return getPromptText('tool.desc.application.chat.webfetchcache.53'); },
       },
       mode: {
         type: 'string',
         enum: ['info', 'slice', 'grep', 'match'],
-        description: 'info=元信息 / slice=字符区间分页 / grep=逐行正则查找 / match=只回捕获组子串',
+        get description() { return getPromptText('tool.desc.application.chat.webfetchcache.58'); },
       },
       offset: {
         type: 'integer', minimum: 0,
-        description: 'slice 的起始字符偏移（0 起，与 String.slice 同口径）；不传为 0',
+        get description() { return getPromptText('tool.desc.application.chat.webfetchcache.62'); },
       },
       length: {
         type: 'integer', minimum: 1,
-        description: 'slice 要读多少字符；不传则由 CONTEXT_LIMITS.maxCharsPerMessage 减去头部/尾部开销推导',
+        get description() { return getPromptText('tool.desc.application.chat.webfetchcache.66'); },
       },
       pattern: {
         type: 'string',
-        description: 'grep / match 的正则字符串；语法受当前 JS 引擎 RegExp 限制',
+        get description() { return getPromptText('tool.desc.application.chat.webfetchcache.70'); },
       },
       flags: {
         type: 'string',
-        description: 'grep / match 的正则标志，只允许 i/m/s/u；不允许 g/y（match 内部自加 g，模型不必也不能传）',
+        get description() { return getPromptText('tool.desc.application.chat.webfetchcache.74'); },
       },
       before: {
         type: 'integer', minimum: 0,
-        description: 'grep 命中行之前带几行上下文；不传为 0（不带上下文是语义，不是阈值）',
+        get description() { return getPromptText('tool.desc.application.chat.webfetchcache.78'); },
       },
       after: {
         type: 'integer', minimum: 0,
-        description: 'grep 命中行之后带几行上下文；不传为 0',
+        get description() { return getPromptText('tool.desc.application.chat.webfetchcache.82'); },
       },
       skip: {
         type: 'integer', minimum: 0,
-        description: 'grep 跳过前 N 条命中行 / match 跳过前 N 个捕获组结果，用于翻页；不传为 0',
+        get description() { return getPromptText('tool.desc.application.chat.webfetchcache.86'); },
       },
       limit: {
         type: 'integer', minimum: 1,
-        description: 'grep 最多回多少条命中行 / match 最多回多少个捕获组结果；不传则按输出字符上限能装多少回多少',
+        get description() { return getPromptText('tool.desc.application.chat.webfetchcache.90'); },
       },
       count: {
         type: 'boolean',
-        description: 'grep 为 true 时只回命中行数 / match 为 true 时只回捕获组结果数，不回内容',
+        get description() { return getPromptText('tool.desc.application.chat.webfetchcache.94'); },
       },
       group: {
         type: 'integer', minimum: 0,
-        description: 'match 专用：取第几个捕获组（0=整段匹配）；不传为 0，与宿主 regex.extract 同口径',
+        get description() { return getPromptText('tool.desc.application.chat.webfetchcache.98'); },
       },
       unique: {
         type: 'boolean',
-        description: 'match 专用：为 true 时按捕获到的子串去重（保持首次出现顺序），与 regex.extract 同口径',
+        get description() { return getPromptText('tool.desc.application.chat.webfetchcache.102'); },
       },
     },
     required: ['url', 'mode'],

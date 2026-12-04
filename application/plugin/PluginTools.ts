@@ -45,6 +45,7 @@ import { PluginValidator } from '@domain/plugin/PluginValidator';
 import { resolvePluginName } from './PluginNaming';
 import { isValidResourceId, normalizeResourceId, RESOURCE_ID_HINT } from '@application/skill/ResourceId';
 import { DEFAULT_PLUGIN_MAX_ATTEMPTS } from './PluginConfig';
+import { getActivePromptManager, getPromptText } from '@application/prompt/PromptManager';
 
 // ---------- 工具名 ----------
 
@@ -129,23 +130,6 @@ function trialInputParamsOf(behaviors: ExtensionPointBehaviorRegistry): Record<s
   return out;
 }
 
-const TOOL_GUIDE = [
-  '- plugin_list：查看当前全部插件（id / 名字 / 版本 / 启用状态 / 原始需求）。不确定改哪个时先调它。',
-  '- plugin_show：读某个插件的完整源码，可带 version 看历史版本。',
-  '- plugin_history：看某个插件的版本链摘要（版本号 / 触发 / 时间 / 反馈）。',
-  '- plugin_write：写入一份完整源码。不带 artifactId = 新建；带 artifactId = 修订该插件、',
-  '  自动产生新版本并追加快照。参数 code 是完整 JS 源码字符串，不是 diff、不是片段。',
-  '  宿主会按扩展点行为做确定性试算并把结果回填给你；试算失败则不落库。',
-  '  写工作流算子时另带 pointId:"workflow-operator" + exposes[] + smoke[]，宿主改跑自检样例。',
-  '- plugin_debug：对任意源码单独试算。可指定 artifactId(+version) 读已存插件、或直接给 code 试未落库的临时源码；',
-  '  matches 可自定义对阵表，不传则用内置样例。返回试算结果或明确错误诊断。',
-  '  调试 workflow-operator 时把 artifactId 指向算子工件，或给 code 并带 exposes[]/smoke[]；matches 不适用。',
-  '- plugin_toggle：启用/停用插件，enabled 省略则按当前状态翻转。',
-  '- plugin_delete：删除插件。',
-  '- plugin_apply：把某个已启用且支持页面口径的插件设为当前口径；省略 artifactId = 切回内置。',
-  '- plugin_rollback：让插件回到某个历史版本（产生一个新版本，旧快照都保留）。',
-].join('\n');
-
 /** 动态 system：清单实时来自工件存储，与会话历史无关 */
 async function buildSystemPrompt(
   snapshot: PluginContextProvider,
@@ -166,37 +150,11 @@ async function buildSystemPrompt(
     list = `（清单读取失败：${reason}；可再试 plugin_list）`;
   }
 
-  return [
-    '你是客户端里的可编程智能体，通过工具真实地查看、编写、修改、试算、启停插件。',
-    '插件是某个扩展点上的纯 JavaScript 计算函数，在沙箱里执行，无网络、无存储、无 DOM、无定时器，禁止 require/import/eval。',
-    '',
-    '【当前插件清单】',
-    list,
-    '',
-    '【沙箱契约】按扩展点分节，各扩展点只适用自己的那一段：',
-    contractLinesOf(behaviors),
-    '',
-    '【可用工具】',
-    TOOL_GUIDE,
-    '',
-    '【迭代开发】改插件就是再调一次 plugin_write 并带上 artifactId，和新建走完全相同的路径：',
-    '每次写入都会自动试算，观察里会按扩展点行为返回这一版的试算结果。看结果不满意、或用户提出新要求，',
-    '就调 plugin_show 读当前源码 → 按新要求改 → 再 plugin_write，如此反复直到收敛。',
-    '不要用会话记忆猜源码或 id：用 plugin_list / plugin_show 的真实观察。',
-    '需要验算特定对阵时用 plugin_debug 自定义 matches；调试工作流算子临时源码时给 pointId:"workflow-operator" 加 exposes/smoke；'
-    + '要对比/回退用 plugin_history / plugin_rollback。',
-    '',
-    '【状态变更铁律】查看/启停/删除/新建/修订都必须真的调用对应工具，不能只在回复里声称完成。',
-    '只有收到工具观察回执后，才能在最终回复里确认状态。用户说「启用」就调 plugin_toggle + enabled:true，',
-    '说「停用」就 enabled:false；不知道指哪个插件时先 plugin_list，不要凭记忆编 id。',
-    '新建/修订产生的候选默认停用，用户确认后才启用。',
-    '【命名】只有用户明确给插件起了名字时才传 name；否则省略，系统按「插件N」自动排号，不要自己编花哨名字。',
-    '写 workflow-operator 算子时给一个稳定 slug（小写字母/数字/下划线、不带点）：'
-    + '启用后算子名是 <slug>.<exposes[].name>，技能配方的 workflow.steps[].call 就引用它；'
-    + '新建漏给可以在修订时用 plugin_write 补 slug。',
-    '',
-    '【最终回复】用自然中文说明做了什么、试算结果如何、下一步建议；不要输出 JSON、不要贴整段源码。',
-  ].join('\n');
+  return getActivePromptManager().render('plugin.agent.system', {
+    pluginList: list,
+    contracts: contractLinesOf(behaviors),
+    toolGuide: getPromptText('plugin.agent.tool-guide'),
+  });
 }
 
 // ---------- 参数解析（失败一律变观察，不抛给 loop） ----------
@@ -371,8 +329,8 @@ async function requireArtifact(deps: PluginToolDeps, id: string): Promise<Plugin
 
 // ---------- 工具声明 ----------
 
-const ID_PARAM: Record<string, unknown> = { type: 'string', description: '插件 id（来自 plugin_list / 工具观察）' };
-const VERSION_PARAM: Record<string, unknown> = { type: 'number', description: '版本号（整数）；省略表示当前生效版本' };
+const ID_PARAM: Record<string, unknown> = { type: 'string', get description() { return getPromptText('tool.desc.application.plugin.plugintools.332'); } };
+const VERSION_PARAM: Record<string, unknown> = { type: 'number', get description() { return getPromptText('tool.desc.application.plugin.plugintools.333'); } };
 /**
  * 算子短名形状：逐字复用 SkillRecipe.PRIMITIVE_NAME_RE（宿主原语/算子共享同一命名口径），
  * 不带点是明说的约束 —— `<slug>.<method>` 用第一个点分隔命名空间与方法名。
@@ -386,12 +344,12 @@ function buildTools(behaviors: ExtensionPointBehaviorRegistry): ModelToolDefinit
   return [
   {
     name: PLUGIN_TOOL_NAMES.list,
-    description: '列出当前全部插件工件（id / 名字 / 版本 / 启用状态 / 原始需求 / 扩展点）。不确定操作对象时先调用。',
+    get description() { return getPromptText('tool.desc.application.plugin.plugintools.347'); },
     parameters: { type: 'object', properties: {}, additionalProperties: false },
   },
   {
     name: PLUGIN_TOOL_NAMES.show,
-    description: '读取一个插件的完整源码与元信息；可用 version 查看某个历史版本的源码。',
+    get description() { return getPromptText('tool.desc.application.plugin.plugintools.352'); },
     parameters: {
       type: 'object',
       properties: { artifactId: ID_PARAM, version: VERSION_PARAM },
@@ -400,7 +358,7 @@ function buildTools(behaviors: ExtensionPointBehaviorRegistry): ModelToolDefinit
   },
   {
     name: PLUGIN_TOOL_NAMES.history,
-    description: '查看一个插件的版本链摘要（版本号 / 触发方式 / 时间 / 结果 / 反馈），用于对比或挑选回滚目标。',
+    get description() { return getPromptText('tool.desc.application.plugin.plugintools.361'); },
     parameters: {
       type: 'object', properties: { artifactId: ID_PARAM },
       required: ['artifactId'], additionalProperties: false,
@@ -408,32 +366,23 @@ function buildTools(behaviors: ExtensionPointBehaviorRegistry): ModelToolDefinit
   },
   {
     name: PLUGIN_TOOL_NAMES.write,
-    description:
-      '写入一份完整插件源码，自动试算并落库。不带 artifactId = 新建；带 artifactId = 修订该插件并产生新版本。' +
-      '新建时可用 newId 指定一个发布用的可读 id（不给则宿主生成）；改已有插件的 id 用 plugin_rename。' +
-      '这是「创建」和「迭代修改」共用的唯一入口，可反复调用直到结果满意。code 必须是完整 JS 源码字符串。'
-      + `入口函数与附加参数由扩展点决定：${pointIdDescriptionOf(behaviors)}`,
+    get description() { return getActivePromptManager().render('plugin.tool.write.description', { pointIdDescription: pointIdDescriptionOf(behaviors) }); },
     parameters: {
       type: 'object',
       properties: {
-        code: { type: 'string', description: '完整 JS 源码（入口函数按所选扩展点的沙箱契约），不是 diff/片段' },
-        artifactId: { type: 'string', description: '要修订的插件 id；省略则新建' },
+        code: { type: 'string', get description() { return getPromptText('tool.desc.application.plugin.plugintools.377'); } },
+        artifactId: { type: 'string', get description() { return getPromptText('tool.desc.application.plugin.plugintools.378'); } },
         newId: {
           type: 'string',
-          description: '仅新建时有效：指定发布用 id（' + RESOURCE_ID_HINT + '）；'
-            + '不给则宿主生成。这条规则与 weiqi-assets 资源仓一致，发布时不会被校验拒收。'
-            + '与 artifactId 同时给出会被忽略（那是修订，id 不能改）。改已有插件的 id 请用 plugin_rename。',
+          get description() { return getActivePromptManager().render('plugin.tool.new-id.description', { resourceIdHint: RESOURCE_ID_HINT }); },
         },
-        intent: { type: 'string', description: '原始需求描述（新建时必填；修订时可省略，沿用原需求）' },
-        name: { type: 'string', description: '插件名；仅当用户明确起了名字时给，否则省略（宿主自动命名「插件N」）' },
+        intent: { type: 'string', get description() { return getPromptText('tool.desc.application.plugin.plugintools.385'); } },
+        name: { type: 'string', get description() { return getPromptText('tool.desc.application.plugin.plugintools.386'); } },
         slug: {
           type: 'string',
-          description: '可选但写 workflow 算子时强烈建议给：稳定的算子命名空间短名（小写字母开头，'
-            + '只允许小写字母/数字/下划线，与宿主原语名同一形状、不带点）。'
-            + 'exposes[] 的每个方法会注册成 <slug>.<method>，技能配方的 workflow.steps[].call 就引用这个名字；'
-            + '不给则用生成式工件 id，配方无法稳定引用。新建时定，修订时可补正；发布到 weiqi-assets 时映射为 workflow-operator.<slug>。',
+          get description() { return getPromptText('tool.desc.application.plugin.plugintools.array.389'); },
         },
-        feedback: { type: 'string', description: '本轮修改说明，会记进版本历史' },
+        feedback: { type: 'string', get description() { return getPromptText('tool.desc.application.plugin.plugintools.394'); } },
         pointId: { type: 'string', enum: pointIdEnum, description: pointIdDesc },
         ...extraParamsOf(behaviors),
       },
@@ -442,15 +391,13 @@ function buildTools(behaviors: ExtensionPointBehaviorRegistry): ModelToolDefinit
   },
   {
     name: PLUGIN_TOOL_NAMES.debug,
-    description:
-      '对一份源码单独试算：可用 artifactId(+version) 读已存插件，或直接给 code 试未落库的临时源码；' +
-      '自定义试算输入由扩展点声明（见对应参数说明），不传则用该扩展点自带的代表性样例。不修改任何工件。',
+    get description() { return getPromptText('tool.desc.application.plugin.plugintools.array.403'); },
     parameters: {
       type: 'object',
       properties: {
-        artifactId: { type: 'string', description: '已存插件 id；与 code 二选一' },
+        artifactId: { type: 'string', get description() { return getPromptText('tool.desc.application.plugin.plugintools.409'); } },
         version: VERSION_PARAM,
-        code: { type: 'string', description: '临时源码（未落库）；与 artifactId 二选一，优先于 artifactId' },
+        code: { type: 'string', get description() { return getPromptText('tool.desc.application.plugin.plugintools.411'); } },
         ...extraParamsOf(behaviors),
         pointId: { type: 'string', enum: pointIdEnum, description: pointIdDesc },
         ...trialInputParamsOf(behaviors),
@@ -460,16 +407,16 @@ function buildTools(behaviors: ExtensionPointBehaviorRegistry): ModelToolDefinit
   },
   {
     name: PLUGIN_TOOL_NAMES.toggle,
-    description: '启用或停用插件。enabled 省略则按当前状态翻转。',
+    get description() { return getPromptText('tool.desc.application.plugin.plugintools.421'); },
     parameters: {
       type: 'object',
-      properties: { artifactId: ID_PARAM, enabled: { type: 'boolean', description: 'true=启用，false=停用；省略则翻转' } },
+      properties: { artifactId: ID_PARAM, enabled: { type: 'boolean', get description() { return getPromptText('tool.desc.application.plugin.plugintools.424'); } } },
       required: ['artifactId'], additionalProperties: false,
     },
   },
   {
     name: PLUGIN_TOOL_NAMES.delete,
-    description: '删除一个插件工件（不可撤销，但在工具调用前请确认 id）。',
+    get description() { return getPromptText('tool.desc.application.plugin.plugintools.430'); },
     parameters: {
       type: 'object', properties: { artifactId: ID_PARAM },
       required: ['artifactId'], additionalProperties: false,
@@ -477,32 +424,30 @@ function buildTools(behaviors: ExtensionPointBehaviorRegistry): ModelToolDefinit
   },
   {
     name: PLUGIN_TOOL_NAMES.apply,
-    description: '把某个已启用且支持页面口径的插件设为当前口径；省略 artifactId = 切回内置。',
+    get description() { return getPromptText('tool.desc.application.plugin.plugintools.438'); },
     parameters: {
       type: 'object',
-      properties: { artifactId: { type: 'string', description: '要应用的插件 id；省略则回到内置' } },
+      properties: { artifactId: { type: 'string', get description() { return getPromptText('tool.desc.application.plugin.plugintools.441'); } } },
       additionalProperties: false,
     },
   },
   {
     name: PLUGIN_TOOL_NAMES.rollback,
-    description: '让插件回到某个历史版本的源码（产生一个新版本，所有旧快照保留）。用 plugin_history 先确认版本号。',
+    get description() { return getPromptText('tool.desc.application.plugin.plugintools.447'); },
     parameters: {
       type: 'object',
-      properties: { artifactId: ID_PARAM, version: { type: 'number', description: '要回到的历史版本号（整数）' } },
+      properties: { artifactId: ID_PARAM, version: { type: 'number', get description() { return getPromptText('tool.desc.application.plugin.plugintools.450'); } } },
       required: ['artifactId', 'version'], additionalProperties: false,
     },
   },
   {
     name: PLUGIN_TOOL_NAMES.rename,
-    description: '修改一件插件的 id（只换标识，不改源码 / 版本 / 启停 / 算子 slug）。'
-      + '用于把生成式随机 id 换成发布用的可读 id；新 id 必须 ' + RESOURCE_ID_HINT
-      + '，且不能与现有工件重名。在线安装件的 id 由资源仓维护，只读、不能改名。',
+    get description() { return getActivePromptManager().render('plugin.tool.rename.description', { resourceIdHint: RESOURCE_ID_HINT }); },
     parameters: {
       type: 'object',
       properties: {
-        artifactId: { type: 'string', description: '当前插件 id（来自 plugin_list）' },
-        newId: { type: 'string', description: '新的发布用 id（' + RESOURCE_ID_HINT + '）' },
+        artifactId: { type: 'string', get description() { return getPromptText('tool.desc.application.plugin.plugintools.462'); } },
+        newId: { type: 'string', get description() { return getActivePromptManager().render('plugin.tool.rename.new-id.description', { resourceIdHint: RESOURCE_ID_HINT }); } },
       },
       required: ['artifactId', 'newId'], additionalProperties: false,
     },

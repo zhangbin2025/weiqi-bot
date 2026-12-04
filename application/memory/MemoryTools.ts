@@ -1,15 +1,16 @@
+import { getPromptText } from '@application/prompt/PromptManager';
 import type { ModelToolDefinition } from '../model/IModelGateway';
 import type { ToolKit, ToolOutcome } from '../chat/ToolLoop';
 import type { MemoryPlugin } from './MemoryPlugin';
 
 const MEMORY_READ_TOOL: ModelToolDefinition = {
   name: 'memory_read',
-  description: '读取用户明确指定的记忆片段。query 必填；只有用户明确要求展示/加载全部记忆时才传 "*"。用户只说「加载记忆」但没有指定主题时，先询问要加载哪部分，不得默认读取全部。不得自行调用，也不得为了判断是否存在记忆而读取。',
+  get description() { return getPromptText('tool.desc.application.memory.memorytools.7'); },
   parameters: {
     type: 'object',
     additionalProperties: false,
     properties: {
-      query: { type: 'string', description: '必填。用户指定的项目、主题或研究关键词；只有用户明确要求全部记忆时传 *。' },
+      query: { type: 'string', get description() { return getPromptText('tool.desc.application.memory.memorytools.12'); } },
     },
     required: ['query'],
   },
@@ -17,13 +18,13 @@ const MEMORY_READ_TOOL: ModelToolDefinition = {
 
 const MEMORY_WRITE_TOOL: ModelToolDefinition = {
   name: 'memory_write',
-  description: '仅在用户明确要求保存，或用户同意你提出的保存建议后调用。保存内容可以是完整研究报告、项目知识、长期约定或关键决策；不要擅自摘要、截断用户要求完整保存的研究。默认 append 追加；replace 会替换整份记忆文档，只能在用户明确要求整体替换时使用。当前不提供单条删除/局部编辑接口；如果用户要求局部修改或删除，先说明需要读取并重写整份记忆，征得用户同意后再操作，必须保留其它内容。',
+  get description() { return getPromptText('tool.desc.application.memory.memorytools.20'); },
   parameters: {
     type: 'object',
     additionalProperties: false,
     properties: {
-      content: { type: 'string', description: '要保存的完整 Markdown 内容。每份独立记忆以一级标题开头，内部用二级/三级标题组织；可包含完整研究过程、架构说明、结论、决策与约定。不要截断完整研究。' },
-      mode: { type: 'string', enum: ['append', 'replace'], description: 'append 追加（默认）；replace 替换整份记忆。' },
+      content: { type: 'string', get description() { return getPromptText('tool.desc.application.memory.memorytools.25'); } },
+      mode: { type: 'string', enum: ['append', 'replace'], get description() { return getPromptText('tool.desc.application.memory.memorytools.26'); } },
     },
     required: ['content'],
   },
@@ -31,7 +32,7 @@ const MEMORY_WRITE_TOOL: ModelToolDefinition = {
 
 const MEMORY_CLEAR_TOOL: ModelToolDefinition = {
   name: 'memory_clear',
-  description: '清空全部记忆。只有用户明确要求清空全部记忆时才调用。',
+  get description() { return getPromptText('tool.desc.application.memory.memorytools.34'); },
   parameters: {
     type: 'object',
     additionalProperties: false,

@@ -1,3 +1,4 @@
+import { getPromptText } from '@application/prompt/PromptManager';
 /**
  * workflow-operator 扩展点的行为配方（业务模块）
  * @module application/plugin/behaviors/OperatorBehavior
@@ -62,12 +63,12 @@ export const operatorBehavior: ExtensionPointBehavior = {
   extraParams: {
     exposes: {
       type: 'array',
-      description: '算子方法白名单 [{name,description,inputSchema,outputSchema,kind,idempotent}]；全部必填',
+      get description() { return getPromptText('tool.desc.application.plugin.behaviors.operatorbehavior.65'); },
       items: { type: 'object' },
     },
     smoke: {
       type: 'array',
-      description: '算子自检样例 [{method?,args:[参数],expect}]；写工作流算子时必填',
+      get description() { return getPromptText('tool.desc.application.plugin.behaviors.operatorbehavior.70'); },
       items: { type: 'object' },
     },
   },
