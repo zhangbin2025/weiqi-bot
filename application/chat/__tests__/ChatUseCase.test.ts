@@ -109,6 +109,7 @@ function make(opts: {
   history?: ReturnType<typeof makeHistory>;
   renderer?: ReturnType<typeof makeRenderer>;
   webTools?: boolean;
+  loadSessionMemoryContext?: (sessionId: string) => Promise<string>;
 }) {
   const renderer = opts.renderer ?? makeRenderer();
   const history = opts.history ?? makeHistory();
@@ -118,6 +119,8 @@ function make(opts: {
     : undefined;
   const useCase = new ChatUseCase(
     gateway, history, renderer, opts.kit, role(opts.roleId ?? 'chat'), webTools,
+    undefined, undefined, undefined, undefined, undefined, undefined,
+    opts.loadSessionMemoryContext,
   );
   return { renderer, history, gateway, webTools, useCase };
 }
@@ -167,6 +170,32 @@ describe('ChatUseCase.send — 基础设施（两个角色共通）', () => {
     expect(req.messages[req.messages.length - 1]).toEqual({ role: 'user', content: '柯洁和申真谞谁厉害' });
     expect(h.renderer.showTyping).toHaveBeenCalledTimes(1);
     expect(h.renderer.hideTyping).toHaveBeenCalledTimes(1);
+  });
+
+  it('记忆推荐只允许模型从候选 ID 中选择，并过滤不存在的 ID', async () => {
+    const gateway = makeGateway();
+    gateway.execute.mockResolvedValue({ text: '{"memoryIds":["m2","not-a-candidate","m2","m1"]}', truncated: false });
+    const h = make({ gateway });
+    await expect(h.useCase.recommendMemoryIds('继续上个会话的项目', [
+      { id: 'm1', title: '项目约定', summary: '开发流程' },
+      { id: 'm2', title: '记忆设计', summary: '按需加载' },
+    ])).resolves.toEqual(['m2', 'm1']);
+    const request = gateway.execute.mock.calls[0]![0];
+    expect(request.task).toBe('memory.recommend');
+    expect(request.options).toMatchObject({ jsonMode: true, maxTokens: 512 });
+    expect(request.messages[1].content).toContain('继续上个会话的项目');
+  });
+
+  it('只把当前会话显式绑定的记忆注入后续模型请求', async () => {
+    const loadSessionMemoryContext = vi.fn(async (sessionId: string) =>
+      sessionId === 's1' ? '# 项目约定\n\n本地修改并运行测试' : '',
+    );
+    const h = make({ loadSessionMemoryContext });
+    await h.useCase.send('继续处理项目');
+    expect(loadSessionMemoryContext).toHaveBeenCalledWith('s1');
+    const messages = h.gateway.execute.mock.calls[0]![0].messages;
+    expect(messages[1]).toMatchObject({ role: 'system', content: expect.stringContaining('本地修改并运行测试') });
+    expect(messages[messages.length - 1]).toEqual({ role: 'user', content: '继续处理项目' });
   });
 
   it('多轮：第二句带上了前一轮历史（上下文不再一问一答）', async () => {

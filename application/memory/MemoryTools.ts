@@ -75,7 +75,10 @@ function textOf(content: unknown): string {
   return '';
 }
 
-export function createMemoryToolKit(memory: MemoryPlugin): ToolKit {
+export function createMemoryToolKit(
+  memory: MemoryPlugin,
+  onExplicitRead?: (query: string) => Promise<void>,
+): ToolKit {
   return {
     tools: [MEMORY_READ_TOOL, MEMORY_WRITE_TOOL, MEMORY_CLEAR_TOOL],
     executors: {
@@ -85,6 +88,7 @@ export function createMemoryToolKit(memory: MemoryPlugin): ToolKit {
           throw new Error('query 必须是非空字符串；读取全部记忆时传 *');
         }
         const content = await memory.read(args['query']);
+        if (content && onExplicitRead) await onExplicitRead(args['query']);
         return success(
           content ? `已读取记忆内容（${content.length.toLocaleString('zh-CN')} 字符）：\n\n${content}` : '没有找到匹配的记忆内容。',
           '读取用户指定的记忆',

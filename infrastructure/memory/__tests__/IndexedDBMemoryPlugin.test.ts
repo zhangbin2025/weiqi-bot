@@ -41,6 +41,16 @@ describe('IndexedDBMemoryPlugin', () => {
     expect(await plugin.read('not-present')).toBe('');
   });
 
+
+  it('lists independent entries with stable IDs and accurate Unicode character counts', async () => {
+    await plugin.write('# 围棋项目\n\n中文记忆 😀\n\n# 开发约定\n\nUse local commits.');
+    const entries = await plugin.listEntries();
+    expect(entries).toHaveLength(2);
+    expect(entries[0]).toMatchObject({ title: '围棋项目', characterCount: Array.from('# 围棋项目\n\n中文记忆 😀').length });
+    expect(entries[1]?.title).toBe('开发约定');
+    expect(await plugin.readEntries([entries[1]!.id])).toEqual([entries[1]]);
+  });
+
   it('exports and imports the complete memory document', async () => {
     await plugin.write('# Research\n\nFull research content');
     const exported = await plugin.exportData();

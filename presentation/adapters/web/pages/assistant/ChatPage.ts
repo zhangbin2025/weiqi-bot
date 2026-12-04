@@ -72,6 +72,7 @@ import { OpenAIModelGateway } from '../../../../../infrastructure/llm/OpenAIMode
 import { loadLLMConfig, DEFAULT_LLM_TIMEOUT_MS } from '../../../../../infrastructure/llm/LLMCredentialStore';
 import { RemoteMcpToolKitProvider, REMOTE_MCP_TOKEN_KEY } from '../../../../../infrastructure/mcp/RemoteMcpToolKitProvider';
 import { IndexedDBMemoryPlugin } from '../../../../../infrastructure/memory/IndexedDBMemoryPlugin';
+import { MemorySessionBindingStore } from '../../../../../infrastructure/memory/MemorySessionBindingStore';
 import { createMemoryToolKit } from '../../../../../application/memory/MemoryTools';
 import type { MemoryPlugin } from '../../../../../application/memory/MemoryPlugin';
 import { loadRemoteMcpConfig, saveRemoteMcpConfig } from '../../../../../application/plugin/RemoteMcpConfig';
@@ -236,7 +237,10 @@ export class ChatPage {
   private remoteToolKitProvider: RemoteMcpToolKitProvider | undefined;
   /** 默认纯前端记忆插件；内容仅按用户指令读写。 */
   private memoryPlugin: MemoryPlugin | undefined;
+  private memoryBindings: MemorySessionBindingStore | undefined;
   private memoryToolKit: ReturnType<typeof createMemoryToolKit> | undefined;
+  /** 记忆弹层异步推荐序号，防止旧会话的推荐结果覆盖新弹层。 */
+  private memoryPanelSeq = 0;
   /** 只有插件已启用且远程服务连接验证成功时，才向角色列表公开「远程」。 */
   private remoteAvailable = false;
   /**
@@ -302,10 +306,13 @@ export class ChatPage {
       const memory = new IndexedDBMemoryPlugin();
       await memory.initialize();
       this.memoryPlugin = memory;
+      this.memoryBindings = new MemorySessionBindingStore();
+      await this.memoryBindings.initialize();
       this.memoryToolKit = createMemoryToolKit(memory);
     } catch (error) {
       console.warn('[memory] 本地记忆插件初始化失败：', error);
       this.memoryPlugin = undefined;
+      this.memoryBindings = undefined;
       this.memoryToolKit = undefined;
     }
     this.renderer.setMessageActions({
@@ -508,6 +515,15 @@ export class ChatPage {
         ? () => this.remoteToolKitProvider!.getToolKit()
         : undefined,
       this.memoryToolKit,
+      (sessionId) => this.loadBoundMemoryContext(sessionId),
+      this.memoryPlugin ? (sessionId) => createMemoryToolKit(this.memoryPlugin!, async (query) => {
+        if (!this.memoryBindings) return;
+        const entries = await this.memoryPlugin!.listEntries();
+        const normalized = query.toLocaleLowerCase();
+        const terms = normalized === '*' ? [] : normalized.split(/[\s，,、；;：:。.!！?？]+/).filter(Boolean);
+        const matched = entries.filter((entry) => normalized === '*' || terms.some((term) => `${entry.title}\n${entry.content}`.toLocaleLowerCase().includes(term)));
+        await this.memoryBindings.bind(sessionId, matched.map((entry) => entry.id));
+      }) : undefined,
     );
 
     this.bindUI();
@@ -612,6 +628,7 @@ export class ChatPage {
       // dispose() 是异步的；卸载阶段无法 await，显式吞掉 rejection 避免 floating promise。
       void this.plugin?.dispose().catch(() => { /* 卸载阶段不抛 */ });
       void this.memoryPlugin?.dispose().catch(() => { /* 卸载阶段不抛 */ });
+      void this.memoryBindings?.dispose().catch(() => { /* 卸载阶段不抛 */ });
       void this.remoteToolKitProvider?.dispose().catch(() => { /* 卸载阶段不抛 */ });
     });
   }
@@ -620,6 +637,7 @@ export class ChatPage {
 
   private bindUI(): void {
     this.bindAttachUI();
+    document.getElementById('memoryBtn')?.addEventListener('click', () => void this.showMemoryPanel());
     const input = document.getElementById('userInput') as HTMLTextAreaElement | null;
     const sendBtn = document.getElementById('sendBtn') as HTMLButtonElement | null;
 
@@ -1627,6 +1645,7 @@ export class ChatPage {
    * 角色始终跟随实际打开的会话，避免用旧角色解释新会话。
    */
   private async afterSessionDeleted(sessionId: string, wasCurrent: boolean): Promise<void> {
+    await this.memoryBindings?.clearSession(sessionId);
     const list = document.querySelector('.session-list');
     const card = Array.from(document.querySelectorAll<HTMLElement>('.session-card'))
       .find((c) => c.getAttribute('data-session-id') === sessionId);
@@ -1987,7 +2006,176 @@ export class ChatPage {
     body.appendChild(this.buildMemoryBuiltinCard());
   }
 
-  /** 默认前端记忆插件：只提供数据导入/导出，不提供浏览管理界面。 */
+  /** 内置记忆插件卡片：负责导入/导出；条目浏览与会话绑定由 Chat 页记忆弹层管理。 */
+  private async loadBoundMemoryContext(sessionId: string): Promise<string> {
+    if (!this.memoryPlugin || !this.memoryBindings) return '';
+    const ids = await this.memoryBindings.list(sessionId);
+    const entries = await this.memoryPlugin.readEntries(ids);
+    return entries.map((entry) => entry.content).join('\n\n');
+  }
+
+  /** 根据当前会话内容对记忆条目做轻量相关性排序；推荐不等于绑定。 */
+  private async recommendMemoryEntries(sessionId: string): Promise<Array<{ id: string; title: string; summary: string; characterCount: number }>> {
+    if (!this.memoryPlugin) return [];
+    const session = this.history.getCurrentSession();
+    const messages = session?.sessionId === sessionId ? session.messages : [];
+    const query = messages.slice(-8).map((message) => message.content).join(' ').slice(-4000).toLocaleLowerCase();
+    const entries = await this.memoryPlugin.listEntries();
+    const segments = query.match(/[\p{Script=Han}]+|[a-z0-9_-]{3,}/giu) ?? [];
+    const terms = segments.flatMap((segment) => {
+      if (!/^[\p{Script=Han}]+$/u.test(segment)) return [segment];
+      if (segment.length === 1) return [segment];
+      return Array.from({ length: segment.length - 1 }, (_, index) => segment.slice(index, index + 2));
+    });
+    // 先用本地标题/摘要做候选召回，再让 LLM 从有限候选中排序；不发送记忆正文。
+    const scored = entries.map((entry) => {
+      const title = entry.title.toLocaleLowerCase();
+      const summary = entry.summary.toLocaleLowerCase();
+      const score = terms.reduce((total, term) => {
+        const normalized = term.toLocaleLowerCase();
+        return total + (title.includes(normalized) ? Math.min(term.length, 6) * 3
+          : summary.includes(normalized) ? Math.min(term.length, 6) : 0);
+      }, 0);
+      return { entry, score };
+    }).filter((item) => item.score > 0).sort((a, b) => b.score - a.score).slice(0, 20);
+
+    const recommendations = new Map(scored.map(({ entry }) => [entry.id, entry]));
+    // 上一个会话曾明确绑定的记忆也作为候选，适合用户开新会话继续此前话题；只推荐，不自动绑定。
+    if (query && this.memoryBindings) {
+      const previous = (await this.history.getAllSessions()).filter((item) => item.sessionId !== sessionId)
+        .sort((a, b) => b.data.updatedAt - a.data.updatedAt)[0];
+      if (previous) {
+        const previousIds = await this.memoryBindings.list(previous.sessionId);
+        const previousEntries = await this.memoryPlugin.readEntries(previousIds);
+        for (const entry of previousEntries) recommendations.set(entry.id, entry);
+      }
+    }
+    const candidates = [...recommendations.values()].slice(0, 30);
+    const candidateIds = await this.useCase.recommendMemoryIds(query, candidates.map(({ id, title, summary }) => ({ id, title, summary })));
+    const selectedIds = candidateIds ?? candidates.slice(0, 12).map((entry) => entry.id);
+    const byId = new Map(candidates.map((entry) => [entry.id, entry]));
+    return selectedIds.map((id) => byId.get(id)).filter((entry): entry is NonNullable<typeof entry> => Boolean(entry))
+      .map((entry) => ({ id: entry.id, title: entry.title, summary: entry.summary, characterCount: entry.characterCount }));
+  }
+
+  private async showMemoryPanel(): Promise<void> {
+    const panelSeq = ++this.memoryPanelSeq;
+    const sessionId = this.history.getCurrentSession()?.sessionId;
+    if (!sessionId || !this.memoryPlugin || !this.memoryBindings) {
+      await this.dialog.show({ type: 'alert', title: '记忆不可用', content: '当前记忆服务尚未就绪。' });
+      return;
+    }
+
+    let boundIds: string[];
+    let entries: Awaited<ReturnType<MemoryPlugin['listEntries']>>;
+    try {
+      [boundIds, entries] = await Promise.all([
+        this.memoryBindings.list(sessionId), this.memoryPlugin.listEntries(),
+      ]);
+    } catch (error) {
+      await this.dialog.show({ type: 'alert', title: '记忆读取失败', content: error instanceof Error ? error.message : '暂时无法读取记忆。' });
+      return;
+    }
+
+    const byId = new Map(entries.map((entry) => [entry.id, entry]));
+    const bound = boundIds.map((id) => byId.get(id)).filter((entry): entry is NonNullable<typeof entry> => Boolean(entry));
+    const memoryButton = document.getElementById('memoryBtn');
+    if (memoryButton) memoryButton.title = `管理当前会话记忆（已绑定 ${bound.length} 条）`;
+    const boundSet = new Set(boundIds);
+    let candidates: Array<{ id: string; title: string; summary: string; characterCount: number }> = [];
+
+    const renderEntry = (entry: { id: string; title: string; summary: string; characterCount: number }, kind: 'bound' | 'candidate'): string => {
+      const wrapper = kind === 'candidate' ? 'label' : 'div';
+      return `
+      <${wrapper} class="memory-entry">
+        ${kind === 'candidate' ? `<input type="checkbox" class="memory-select" value="${this.escapeHtml(entry.id)}">` : ''}
+        <span class="memory-entry__body"><strong>${this.escapeHtml(entry.title)}</strong>
+        <span class="memory-entry__summary">${this.escapeHtml(entry.summary)}</span>
+        <span class="memory-entry__count">${entry.characterCount.toLocaleString('zh-CN')} 字符</span></span>
+        ${kind === 'bound' ? `<button type="button" class="memory-unbind" data-memory-id="${this.escapeHtml(entry.id)}">解绑</button>` : ''}
+      </${wrapper}>`;
+    };
+
+    const content = `<div class="memory-panel">
+      <section><h4>已绑定记忆（${bound.length}）</h4>
+        ${bound.length ? bound.map((entry) => renderEntry(entry, 'bound')).join('') : '<p class="memory-empty">当前会话还没有绑定记忆</p>'}</section>
+      <section><h4>推荐记忆</h4><p class="memory-help">根据当前会话内容推荐；推荐不会自动加载。</p>
+        <div id="memory-recommendations"><p class="memory-empty">正在分析当前会话，查找相关记忆…</p></div></section>
+      <section><h4>从记忆库查找</h4><input id="memory-search" type="search" placeholder="输入项目名、主题或关键词"><div id="memory-search-results"></div></section>
+      <div class="memory-total">已选择 <span id="memory-selected-count">0</span> 条 · <span id="memory-selected-chars">0</span> 字符</div>
+    </div>`;
+    void this.dialog.show({ type: 'custom', title: '会话记忆', content, buttons: [{ id: 'close', text: '关闭' }, { id: 'bind', text: '确认绑定' }] });
+
+    const updateTotal = (): void => {
+      const panel = document.querySelector<HTMLElement>('.memory-panel');
+      if (!panel) return;
+      const selected = Array.from(panel.querySelectorAll<HTMLInputElement>('.memory-select:checked'));
+      const selectedEntries = [...new Set(selected.map((input) => input.value))]
+        .map((id) => byId.get(id)).filter((entry): entry is NonNullable<typeof entry> => Boolean(entry));
+      const count = panel.querySelector<HTMLElement>('#memory-selected-count');
+      const chars = panel.querySelector<HTMLElement>('#memory-selected-chars');
+      if (count) count.textContent = String(selectedEntries.length);
+      if (chars) chars.textContent = selectedEntries.reduce((sum, entry) => sum + entry.characterCount, 0).toLocaleString('zh-CN');
+      const bind = document.querySelector<HTMLButtonElement>('.web-dialog__btn[data-btn-id="bind"]');
+      if (bind) bind.disabled = selectedEntries.length === 0;
+    };
+
+    document.querySelectorAll<HTMLButtonElement>('.memory-unbind').forEach((button) => button.addEventListener('click', () => {
+      const id = button.dataset['memoryId'];
+      if (!id) return;
+      this.dialog.close();
+      void this.memoryBindings!.unbind(sessionId, id).then(() => this.showMemoryPanel());
+    }));
+
+    const search = document.getElementById('memory-search') as HTMLInputElement | null;
+    search?.addEventListener('input', () => {
+      const query = search.value.trim().toLocaleLowerCase();
+      const results = document.getElementById('memory-search-results');
+      if (!results) return;
+      results.textContent = '';
+      if (!query) return;
+      const recommendedIds = new Set(candidates.map((entry) => entry.id));
+      const searchTerms = query.match(/[\p{Script=Han}]{2,}|[a-z0-9_-]{3,}/giu) ?? [query];
+      const matches = entries.filter((entry) => !recommendedIds.has(entry.id)
+        && searchTerms.some((term) => `${entry.title} ${entry.summary}`.toLocaleLowerCase().includes(term)))
+        .filter((entry) => !boundSet.has(entry.id)).slice(0, 12);
+      for (const entry of matches) {
+        const label = document.createElement('label');
+        label.className = 'memory-entry memory-entry--search';
+        const checkbox = document.createElement('input'); checkbox.type = 'checkbox'; checkbox.className = 'memory-select'; checkbox.value = entry.id;
+        checkbox.addEventListener('change', updateTotal);
+        const body = document.createElement('span'); body.className = 'memory-entry__body';
+        const title = document.createElement('strong'); title.textContent = entry.title;
+        const summary = document.createElement('span'); summary.className = 'memory-entry__summary'; summary.textContent = entry.summary;
+        const count = document.createElement('span'); count.className = 'memory-entry__count'; count.textContent = `${entry.characterCount.toLocaleString('zh-CN')} 字符`;
+        body.append(title, summary, count); label.append(checkbox, body); results.append(label);
+      }
+    });
+
+    const bindButton = document.querySelector<HTMLButtonElement>('.web-dialog__btn[data-btn-id="bind"]');
+    bindButton?.addEventListener('click', () => {
+      const panel = document.querySelector<HTMLElement>('.memory-panel');
+      const ids = panel ? Array.from(panel.querySelectorAll<HTMLInputElement>('.memory-select:checked')).map((input) => input.value) : [];
+      void this.memoryBindings!.bind(sessionId, ids).then(async () => {
+        const count = (await this.memoryBindings!.list(sessionId)).length;
+        const button = document.getElementById('memoryBtn');
+        if (button) button.title = `管理当前会话记忆（已绑定 ${count} 条）`;
+      });
+    });
+    updateTotal();
+
+    // 弹层先打开，再异步请求模型推荐，避免模型响应时间阻塞用户查看/解绑已绑定记忆。
+    const recommendations = await this.recommendMemoryEntries(sessionId).catch(() => []);
+    const recommendationContainer = document.getElementById('memory-recommendations');
+    if (panelSeq !== this.memoryPanelSeq || !recommendationContainer) return; // 用户已关闭弹层或打开了更新的记忆弹层
+    candidates = recommendations.filter((entry) => !boundSet.has(entry.id));
+    recommendationContainer.innerHTML = candidates.length
+      ? candidates.map((entry) => renderEntry(entry, 'candidate')).join('')
+      : '<p class="memory-empty">暂未找到明显相关的记忆</p>';
+    recommendationContainer.querySelectorAll<HTMLInputElement>('.memory-select').forEach((input) => input.addEventListener('change', updateTotal));
+    updateTotal();
+  }
+
   private buildMemoryBuiltinCard(): HTMLElement {
     const card = document.createElement('section');
     card.className = 'plugin-card';

@@ -5,6 +5,8 @@ import type { MemoryPlugin } from '../MemoryPlugin';
 function memoryStub(): MemoryPlugin {
   return {
     read: vi.fn(async () => '# Project\n\nSaved research'),
+    listEntries: vi.fn(async () => []),
+    readEntries: vi.fn(async () => []),
     write: vi.fn(async () => undefined),
     clear: vi.fn(async () => undefined),
     exportData: vi.fn(async () => ({ format: 'weiqi-memory', version: 1, exportedAt: 1, content: '' })),
@@ -40,6 +42,15 @@ describe('Memory tools', () => {
     const result = await kit.executors['memory_read']!(JSON.stringify({ query: 'Project A' }));
     expect(memory.read).toHaveBeenCalledWith('Project A');
     expect(result.ok).toBe(true);
+  });
+
+
+  it('binds an explicitly requested memory read to the current session through the host callback', async () => {
+    const memory = memoryStub();
+    const onExplicitRead = vi.fn(async () => undefined);
+    const kit = createMemoryToolKit(memory, onExplicitRead);
+    await kit.executors['memory_read']!(JSON.stringify({ query: 'Project A' }));
+    expect(onExplicitRead).toHaveBeenCalledWith('Project A');
   });
 
   it('requires a query instead of silently loading all memory', async () => {

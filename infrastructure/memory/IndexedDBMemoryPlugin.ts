@@ -1,5 +1,5 @@
 import { IndexedDBAdapter } from '../storage/adapters/web/IndexedDBAdapter';
-import type { MemoryExportData, MemoryPlugin, MemoryWriteMode } from '../../application/memory/MemoryPlugin';
+import type { MemoryEntry, MemoryExportData, MemoryPlugin, MemoryWriteMode } from '../../application/memory/MemoryPlugin';
 
 interface MemoryDocument {
   id: string;
@@ -24,6 +24,28 @@ export class IndexedDBMemoryPlugin implements MemoryPlugin {
 
   async initialize(): Promise<void> {
     await this.storage.initialize();
+  }
+
+  async listEntries(): Promise<MemoryEntry[]> {
+    const document = await this.storage.findById(DOCUMENT_ID);
+    if (!document?.content.trim()) return [];
+    const occurrences = new Map<string, number>();
+    return splitMarkdownSections(document.content).map((content, index) => {
+      const title = content.split(/\r?\n/).find((line) => /^#\s+/.test(line))?.replace(/^#\s+/, '').trim()
+        || `记忆条目 ${index + 1}`;
+      const baseId = slug(title);
+      const occurrence = (occurrences.get(baseId) ?? 0) + 1;
+      occurrences.set(baseId, occurrence);
+      const id = occurrence === 1 ? baseId : `${baseId}-${occurrence}`;
+      const plain = content.replace(/^#{1,6}\s+/gm, '').replace(/[`*_>\[\]()-]/g, ' ').replace(/\s+/g, ' ').trim();
+      return { id, title, summary: plain.slice(0, 180), content, characterCount: Array.from(content).length };
+    });
+  }
+
+  async readEntries(ids: readonly string[]): Promise<MemoryEntry[]> {
+    if (!ids.length) return [];
+    const wanted = new Set(ids);
+    return (await this.listEntries()).filter((entry) => wanted.has(entry.id));
   }
 
   async read(query: string): Promise<string> {
@@ -101,6 +123,10 @@ export class IndexedDBMemoryPlugin implements MemoryPlugin {
 }
 
 /** 按一级 Markdown 标题切分独立记忆；二级/三级标题保留在同一份研究文档内。查询只返回命中的文档，不会在未命中时回退为全部内容。 */
+function slug(value: string): string {
+  return value.toLocaleLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '').slice(0, 48) || 'memory';
+}
+
 function splitMarkdownSections(content: string): string[] {
   const lines = content.split(/\r?\n/);
   const sections: string[] = [];

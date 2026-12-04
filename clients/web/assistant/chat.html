@@ -38,6 +38,19 @@
 
         /* 本地附件：按钮 + 待发送预览条（绝不显示 base64 正文） */
         .attach-btn { flex: 0 0 auto; }
+        .memory-btn { flex: 0 0 auto; position: relative; }
+        .memory-panel { width: min(420px, calc(100vw - 80px)); max-height: min(65vh, 620px); overflow-y: auto; }
+        .memory-panel section { margin: 0 0 16px; }
+        .memory-panel h4 { margin: 0 0 8px; font-size: 14px; }
+        .memory-help, .memory-empty { margin: 4px 0 8px; color: #777; font-size: 12px; }
+        .memory-entry { display: flex; align-items: flex-start; gap: 8px; padding: 9px 8px; border: 1px solid #e8e7ef; border-radius: 8px; margin: 6px 0; cursor: pointer; }
+        .memory-entry input { flex: 0 0 auto; margin-top: 3px; }
+        .memory-entry__body { display: flex; flex: 1; min-width: 0; flex-direction: column; gap: 3px; }
+        .memory-entry__body strong { font-size: 13px; color: #333; }
+        .memory-entry__summary { color: #777; font-size: 12px; line-height: 1.45; overflow-wrap: anywhere; }
+        .memory-entry__count { color: #8a86a8; font-size: 11px; }
+        .memory-unbind { flex: 0 0 auto; border: 0; background: transparent; color: #777; font-size: 12px; cursor: pointer; }
+        .memory-total { position: sticky; bottom: 0; padding: 10px 0 2px; border-top: 1px solid #e8e7ef; background: #fff; color: #555; font-size: 12px; }
         .attach-btn--on { background: #ecebff; border-color: #667eea; }
         #attachPreview { display: none; flex-wrap: wrap; gap: 6px; padding: 6px 12px 0; }
         #attachProgress { display: none; padding: 5px 12px 0; color: #667eea; font-size: 12px; }
@@ -578,6 +591,7 @@
         <div class="input-container">
             <!-- 选附件是纯本地行为，不依赖 LLM 配置；故意不带 disabled。
                  否则没配 /llm 时点它毫无反应，用户不知道是没配置还是按钮坏了。 -->
+            <button class="toolbar-btn memory-btn" id="memoryBtn" title="管理当前会话记忆" type="button">🧠</button>
             <button class="toolbar-btn attach-btn" id="attachBtn" title="附加 PDF / 图片 / CSV / 文本" type="button">📎</button>
             <input type="file" id="attachInput" accept="application/pdf,image/png,image/jpeg,image/gif,image/webp,image/bmp,.txt,.csv,.tsv,text/plain,text/csv,text/tab-separated-values" multiple hidden>
             <textarea class="input-textarea" id="userInput" placeholder="继续对话…" rows="1" disabled></textarea>

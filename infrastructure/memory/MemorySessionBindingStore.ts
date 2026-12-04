@@ -1,0 +1,49 @@
+import { IndexedDBAdapter } from '../storage/adapters/web/IndexedDBAdapter';
+
+interface SessionMemoryBindings {
+  id: string;
+  memoryIds: string[];
+  updatedAt: number;
+}
+
+/** 会话与记忆条目的持久化关联；解绑只修改关联，不触碰记忆正文。 */
+export class MemorySessionBindingStore {
+  private readonly storage: IndexedDBAdapter<SessionMemoryBindings>;
+
+  constructor(storage?: IndexedDBAdapter<SessionMemoryBindings>) {
+    this.storage = storage ?? new IndexedDBAdapter<SessionMemoryBindings>('weiqi-memory-session-bindings', 'bindings');
+  }
+
+  initialize(): Promise<void> { return this.storage.initialize(); }
+
+  async list(sessionId: string): Promise<string[]> {
+    return (await this.storage.findById(sessionId))?.memoryIds ?? [];
+  }
+
+  async bind(sessionId: string, memoryIds: readonly string[]): Promise<void> {
+    if (!sessionId) throw new Error('会话 ID 不能为空');
+    if (!memoryIds.length) return;
+    const existing = await this.storage.findById(sessionId);
+    const next: SessionMemoryBindings = {
+      id: sessionId,
+      memoryIds: [...new Set([...(existing?.memoryIds ?? []), ...memoryIds])],
+      updatedAt: Date.now(),
+    };
+    if (existing) await this.storage.update(sessionId, next);
+    else await this.storage.insert(next);
+  }
+
+  async clearSession(sessionId: string): Promise<void> {
+    await this.storage.delete(sessionId);
+  }
+
+  async unbind(sessionId: string, memoryId: string): Promise<void> {
+    const existing = await this.storage.findById(sessionId);
+    if (!existing) return;
+    const memoryIds = existing.memoryIds.filter((id) => id !== memoryId);
+    if (memoryIds.length) await this.storage.update(sessionId, { memoryIds, updatedAt: Date.now() });
+    else await this.storage.delete(sessionId);
+  }
+
+  async dispose(): Promise<void> { await this.storage.destroy(); }
+}
