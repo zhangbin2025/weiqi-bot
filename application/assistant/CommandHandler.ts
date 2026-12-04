@@ -27,6 +27,7 @@ export interface CommandHandlerConfig {
   storageBrowserService?: StorageBrowserService | undefined;
   performanceBrowserService?: PerformanceBrowserService | undefined;
   dialog?: IDialog | undefined;
+  openLLMConfigureDialog?: (() => void) | undefined;
 }
 
 /**
@@ -48,6 +49,7 @@ export class CommandHandler {
   private storageBrowserService: StorageBrowserService | undefined;
   private performanceBrowserService: PerformanceBrowserService | undefined;
   private dialog: IDialog | undefined;
+  private openLLMConfigureDialog: (() => void) | undefined;
 
   constructor(config: CommandHandlerConfig) {
     this.messageRenderer = config.messageRenderer;
@@ -58,6 +60,7 @@ export class CommandHandler {
     this.storageBrowserService = config.storageBrowserService;
     this.performanceBrowserService = config.performanceBrowserService;
     this.dialog = config.dialog;
+    this.openLLMConfigureDialog = config.openLLMConfigureDialog;
   }
 
   /**
@@ -67,11 +70,11 @@ export class CommandHandler {
    * @returns 是否处理了命令
    */
   async handleCommand(command: string): Promise<boolean> {
-    // /llm 必须在 toLowerCase 之前用原始字符串处理：URL 路径和 apiKey 大小写敏感。
-    // 且必须自行完成渲染+存历史（见 LLMCommand 顶部说明），不能走通用流程。
+    // /llm 在通用命令转小写前处理；命令模块负责敏感参数脱敏与历史消息。
     if (isLLMCommand(command)) {
       return await handleLLMCommand(command, {
         renderMessage: (content) => this.renderMessage(content),
+        openConfigureDialog: this.openLLMConfigureDialog,
         downloadFile: (filename, content, mimeType) => {
           const blob = new Blob([content], { type: mimeType });
           const url = URL.createObjectURL(blob);

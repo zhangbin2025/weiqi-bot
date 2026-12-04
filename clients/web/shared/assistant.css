@@ -810,3 +810,38 @@
         @keyframes spin {
             to { transform: rotate(360deg); }
         }
+
+/* LLM 配置弹层 */
+.llm-config-dialog {
+    width: min(520px, calc(100vw - 32px));
+    max-width: none;
+    max-height: min(88vh, 760px);
+    margin: auto;
+    padding: 0;
+    border: 0;
+    border-radius: 16px;
+    color: #29283a;
+    background: #fff;
+    box-shadow: 0 24px 80px rgba(0,0,0,.28);
+}
+.llm-config-dialog::backdrop { background: rgba(15, 16, 28, .62); }
+.llm-config-form { padding: 22px; }
+.llm-config-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 22px; }
+.llm-config-header h2 { font-size: 20px; font-weight: 650; }
+.llm-config-header p { margin-top: 6px; color: #77758a; font-size: 13px; line-height: 1.5; }
+.llm-config-close { flex: 0 0 auto; width: 32px; height: 32px; border: 0; border-radius: 8px; background: #f2f1f7; color: #5d5a70; font-size: 23px; cursor: pointer; }
+.llm-config-fields { display: grid; gap: 18px; }
+.llm-config-field { display: grid; gap: 7px; color: #333146; font-size: 14px; font-weight: 600; }
+.llm-config-field em { margin-left: 6px; color: #d65b63; font-size: 11px; font-style: normal; font-weight: 500; }
+.llm-config-field input { width: 100%; min-width: 0; padding: 11px 12px; border: 1px solid #dcdbe5; border-radius: 8px; outline: none; color: #29283a; background: #fff; font: inherit; font-size: 14px; }
+.llm-config-field input:focus { border-color: #7770d8; box-shadow: 0 0 0 3px rgba(119,112,216,.13); }
+.llm-config-field small { color: #77758a; font-size: 12px; font-weight: 400; line-height: 1.55; }
+.llm-config-field .llm-config-key-hint { color: #4b7c63; }
+.llm-config-error { min-height: 20px; margin-top: 12px; color: #c33f4b; font-size: 12px; line-height: 1.5; }
+.llm-config-actions { display: flex; justify-content: flex-end; gap: 9px; margin-top: 10px; }
+.llm-config-actions button { min-height: 38px; padding: 0 16px; border: 1px solid #dcdbe5; border-radius: 8px; background: #fff; color: #555267; font: inherit; font-size: 13px; cursor: pointer; }
+.llm-config-actions .llm-config-save { border-color: #6e67cf; background: #6e67cf; color: #fff; font-weight: 600; }
+@media (max-width: 480px) {
+    .llm-config-dialog { width: calc(100vw - 20px); border-radius: 13px; }
+    .llm-config-form { padding: 18px; }
+}

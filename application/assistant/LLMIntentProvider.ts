@@ -364,7 +364,7 @@ export class LLMIntentProvider {
     if (!config) throw new Error('尚未配置 LLM');
     const apiKey = loadApiKey();
     if (!apiKey) {
-      throw new Error('凭据已损坏，请重新 /llm <url> <apikey> <model>');
+      throw new Error('凭据已损坏，请重新 /llm configure');
     }
     const model = config.model || DEFAULT_LLM_MODEL;
     if (!model) {

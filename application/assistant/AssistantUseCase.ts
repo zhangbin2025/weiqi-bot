@@ -38,6 +38,7 @@ export interface AssistantUseCaseConfig {
   storageBrowserService?: StorageBrowserService; // 存储浏览服务(可选)
   performanceBrowserService?: PerformanceBrowserService; // 性能浏览服务(可选)
   dialog?: IDialog; // 对话框(可选)
+  openLLMConfigureDialog?: () => void;
 }
 /**
  * AI 助手用例
@@ -69,6 +70,7 @@ export class AssistantUseCase implements IAssistantUseCase {
       storageBrowserService: config.storageBrowserService,
       performanceBrowserService: config.performanceBrowserService,
       dialog: config.dialog,
+      openLLMConfigureDialog: config.openLLMConfigureDialog,
     });
   }
 
@@ -160,8 +162,8 @@ export class AssistantUseCase implements IAssistantUseCase {
       return;
     }
 
-    // ⚠️ /llm 配置命令含 apiKey：必须在通用「渲染+存历史」之前脱敏，
-    // 否则明文会进入 IndexedDB 并可能被 exportHistory 导出。
+    // ⚠️ /llm 旧式参数可能包含 API Key：必须在通用「渲染+存历史」之前脱敏，
+    // 防止用户仍按旧用法输入时，明文进入 IndexedDB 或 exportHistory。
     const isLlmCfg = isLLMCommand(text);
     const displayText = isLlmCfg ? redactCommand(text) : text;
 

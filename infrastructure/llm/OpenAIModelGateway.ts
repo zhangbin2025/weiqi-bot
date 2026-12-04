@@ -87,9 +87,9 @@ export class OpenAIModelGateway implements IModelGateway {
     }
 
     const config = loadLLMConfig();
-    if (!config) throw new Error('尚未配置 LLM，请到功能助手执行 /llm 配置');
+    if (!config) throw new Error('尚未配置 LLM，请到功能助手执行 /llm configure');
     const apiKey = loadApiKey();
-    if (!apiKey) throw new Error('凭据无法解密，请到功能助手重新执行 /llm 配置');
+    if (!apiKey) throw new Error('凭据无法解密，请到功能助手重新执行 /llm configure');
     const model = req.options?.model ?? config.model;
     if (!model) throw new Error('未指定模型，请到功能助手执行 /llm model <模型名>');
 

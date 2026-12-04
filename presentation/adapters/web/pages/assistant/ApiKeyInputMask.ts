@@ -2,14 +2,13 @@
  * 输入框 API Key 脱敏（显示脱敏 / 发送还原）
  * @module presentation/adapters/web/pages/assistant/ApiKeyInputMask
  *
- * 背景：用户常把 `/llm <baseUrl> <apiKey> <model>` 或一整串 key 复制粘贴
- * 到消息输入框。消息块与历史记录已有脱敏（AssistantUseCase.redactCommand），
- * 但输入框在发送前仍是明文，截图 / 肩窥会泄露。
+ * 背景：旧版曾允许把 API Key 作为 /llm 命令参数输入。该用法已移除，
+ * 这里保留输入层防护，避免误用旧格式时在发送前暴露密钥。消息块与历史记录也会脱敏。
  *
  * 做法：
  *  - maskApiKeysInText()：输入变化后把明文 key 换成 maskApiKey() 同款
  *    token（sk-***末 4 位），并返回按出现顺序的 token→原文 映射
- *  - restoreApiKeys()：发送前把 token 还原成原文，保证 /llm 配置可用
+ *  - restoreApiKeys()：发送前还原原文，由 AssistantUseCase 立即脱敏后拒绝旧格式
  *
  * 明文原文只存在调用方内存中的映射表，不写 DOM、不落盘、不进日志。
  * 用户编辑非 key 部分（baseUrl / 模型名 / 追加文字）不受影响，因为脱敏
@@ -67,8 +66,8 @@ function findKeySpans(text: string): Span[] {
     spans.push({ start: m.index, end: m.index + m[0].length, raw: m[0] });
   }
 
-  // 2) /llm 配置命令的第 3 段（apiKey），覆盖不带 sk- 前缀的 key。
-  //    /llm <baseUrl> <apiKey> [model]；子命令（model/status/off/...）跳过。
+  // 2) 旧版 /llm 参数形式的第二个参数之后可能是非 sk- 格式 API Key；
+  //    仅作输入安全兜底，命令处理层已不再接受该配置方式。
   if (isLLMCommand(text)) {
     const cm = text.match(/^(\s*\/llm\s+)(\S+)(\s+)(\S+)/i);
     if (cm) {

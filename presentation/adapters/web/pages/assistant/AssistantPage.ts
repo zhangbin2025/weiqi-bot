@@ -18,6 +18,7 @@ import { LocalStorageCacheAdapter } from '../../../../../infrastructure/storage/
 import { EntityExtractor } from '../../../../../domain/intent/EntityExtractor';
 import { AssistantRenderer } from './AssistantRenderer';
 import { UIController } from './UIController';
+import { LLMConfigureDialog } from './LLMConfigureDialog';
 import { TaskPollingManager } from './TaskPollingManager';
 import type { ChatMessage } from '../../../../../application/assistant/ChatHistoryManager';
 import { ExportService } from '../../../../../services/export/ExportService';
@@ -39,6 +40,9 @@ export class AssistantPage {
   private remoteBase: string = DEFAULT_REMOTE_BASE;
   private managementService: ManagementService; // 管理服务
   private taskPollingManager: TaskPollingManager; // 任务轮询管理器
+  private llmConfigureDialog = new LLMConfigureDialog(() => {
+    void this.handleSendMessage('/llm status');
+  });
   
   // 懒加载：待渲染的历史消息
   private pendingMessages: ChatMessage[] = [];
@@ -83,6 +87,7 @@ export class AssistantPage {
       performanceBrowserService, // 传入性能浏览服务
       exportService, // 传入导出服务
       dialog, // 传入对话框
+      openLLMConfigureDialog: () => this.llmConfigureDialog.open(),
     });
     this.uiController = new UIController({
       useCase: this.useCase,

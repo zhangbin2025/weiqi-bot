@@ -3,14 +3,12 @@
  * @module application/assistant/LLMCommand
  *
  * ⚠️ 安全要点
- * 1. 必须在通用 sendMessage 流程「之前」拦截：那里一进来就把原文渲染 + 存历史，
- *    会导致 apiKey 明文落盘（IndexedDB）并可被 exportHistory 导出。
- * 2. 不能使用 CommandHandler.handleCommand 里的 `toLowerCase()`：会把 URL 路径和
- *    apiKey 全部转小写。本模块直接拿原始字符串，只对主命令做小写比较。
+ * 1. 必须在通用 sendMessage 流程「之前」拦截：旧式参数可能包含 API Key，
+ *    必须先脱敏，避免明文进入 IndexedDB 或 exportHistory。
+ * 2. 只对命令关键字做大小写不敏感比较；Base URL、API Key、Model 由配置弹层处理。
  *
  * 用法:
- *   /llm <baseUrl> <apiKey> <model>   配置并启用（模型必填，各家 ID 不同）
- *   /llm model <name>                 仅改模型名
+ *   /llm configure                   打开图形化配置弹层
  *   /llm timeout <秒>                 调整请求超时（5~300 秒）
  *   /llm maxtokens <数>               调整 token 预算（512~16384，默认 4096）
  *   /llm thinking on|off              开启/关闭推理模型的思考过程（默认关闭）
@@ -29,10 +27,7 @@ import {
   loadLLMConfig,
   loadApiKey,
   clearLLMCredentials,
-  maskApiKey,
-  normalizeBaseUrl,
   buildChatCompletionsUrl,
-  DEFAULT_LLM_MODEL,
   DEFAULT_LLM_TIMEOUT_MS,
   MIN_LLM_TIMEOUT_MS,
   MAX_LLM_TIMEOUT_MS,
@@ -71,6 +66,8 @@ import {
 export interface LLMCommandDeps {
   /** 渲染并保存到历史（复用 CommandHandler 的既有行为） */
   renderMessage: (content: string) => Promise<void>;
+  /** 打开图形化 LLM 配置弹层。 */
+  openConfigureDialog?: (() => void) | undefined;
   /** 触发浏览器文件下载，不把日志正文塞进聊天历史。 */
   downloadFile?: (filename: string, content: string, mimeType: string) => void;
 }
@@ -86,8 +83,7 @@ function usage(): string {
     '',
     '| 命令 | 说明 |',
     '|---|---|',
-    '| `/llm <baseUrl> <apiKey> <model>` | 配置启用（模型必填） |',
-    '| `/llm model <name>` | 改模型名 |',
+    '| /llm configure | 打开配置弹层，填写 Base URL、API Key、Model |',
     '| `/llm timeout <秒>` | 请求超时（默认 300s） |',
     '| `/llm maxtokens <数>` | token 预算（默认 4096） |',
     '| `/llm thinking on\\|off` | 思考开关（默认 off） |',
@@ -106,9 +102,9 @@ function usage(): string {
   ].join('\n');
 }
 
-/** 已知子命令（这些命令的第二段是子命令名，不是 apiKey，不能脱敏） */
+/** 子命令关键字；model 仅供旧输入格式的脱敏器识别，命令处理层不再支持它。 */
 export const LLM_SUBCOMMANDS = new Set([
-  'model', 'status', 'off', 'timeout', 'maxtokens', 'thinking', 'repairs', 'retention', 'trace',
+  'configure', 'model', 'status', 'off', 'timeout', 'maxtokens', 'thinking', 'repairs', 'retention', 'trace',
   'workflow-loop', 'workflow-total', 'workflow-depth', 'proxy',
 ]);
 
@@ -127,16 +123,15 @@ function formatWorkflowLimit(value: number | null): string {
 /** 把用户输入的命令渲染成脱敏版本（主命令 + 参数名，不含 apiKey 明文） */
 export function redactCommand(raw: string): string {
   const parts = raw.trim().split(/\s+/).filter(Boolean);
-  const isConfig =
-    parts.length >= 3 &&
-    parts[0]?.toLowerCase() === '/llm' &&
-    !LLM_SUBCOMMANDS.has((parts[1] ?? '').toLowerCase());
-  if (isConfig) {
-    // 配置命令：/llm <baseUrl> <apiKey> <model>
-    const model = parts[3];
-    return `/llm ${parts[1]} ${maskApiKey(parts[2]!)}${model ? ` ${model}` : ''}`;
+  if (parts[0]?.toLowerCase() !== '/llm') return raw.trim();
+  const sub = (parts[1] ?? '').toLowerCase();
+  // 未知参数形式可能是旧式明文凭据命令，整体隐藏后再写入聊天历史。
+  if (!sub) return raw.trim();
+  if (sub === 'configure') {
+    return parts.length === 2 ? raw.trim() : '/llm [参数已隐藏，请使用 /llm configure]';
   }
-  return raw.trim();
+  if (sub !== 'model' && LLM_SUBCOMMANDS.has(sub)) return raw.trim();
+  return '/llm [参数已隐藏，请使用 /llm configure]';
 }
 
 /** 处理 /llm。返回 true 表示已消费该命令。 */
@@ -146,6 +141,20 @@ export async function handleLLMCommand(raw: string, deps: LLMCommandDeps): Promi
   if (main !== '/llm') return false;
 
   const sub = parts[1]?.toLowerCase();
+
+  // /llm configure：凭据只在弹层中输入，绝不经过命令文本。
+  if (sub === 'configure') {
+    if (parts.length !== 2) {
+      await deps.renderMessage('用法：/llm configure');
+      return true;
+    }
+    if (!deps.openConfigureDialog) {
+      await deps.renderMessage('当前页面暂不支持打开 LLM 配置弹层。');
+      return true;
+    }
+    deps.openConfigureDialog();
+    return true;
+  }
 
   // /llm trace [clear]：日志正文只导出文件，不显示在聊天窗口。
   if (sub === 'trace') {
@@ -214,7 +223,7 @@ export async function handleLLMCommand(raw: string, deps: LLMCommandDeps): Promi
   if (sub === 'status') {
     const config = loadLLMConfig();
     if (!config) {
-      await deps.renderMessage('ℹ️ 尚未配置 LLM。使用 `/llm <baseUrl> <apiKey> <model>` 接入。');
+      await deps.renderMessage('ℹ️ 尚未配置 LLM。使用 `/llm configure` 接入。');
       return true;
     }
     const usable = loadApiKey() !== null;
@@ -345,12 +354,12 @@ export async function handleLLMCommand(raw: string, deps: LLMCommandDeps): Promi
     }
     const config = loadLLMConfig();
     if (!config) {
-      await deps.renderMessage('❌ 尚未配置 LLM，请先执行 `/llm <baseUrl> <apiKey> <model>`');
+      await deps.renderMessage('❌ 尚未配置 LLM，请先执行 `/llm configure`');
       return true;
     }
     const apiKey = loadApiKey();
     if (!apiKey) {
-      await deps.renderMessage('❌ 现有凭据无法解密，请重新执行 `/llm <baseUrl> <apiKey> <model>`');
+      await deps.renderMessage('❌ 现有凭据无法解密，请重新执行 `/llm configure`');
       return true;
     }
     const ms = normalizeTimeoutMs(seconds * 1000);
@@ -379,12 +388,12 @@ export async function handleLLMCommand(raw: string, deps: LLMCommandDeps): Promi
     }
     const config = loadLLMConfig();
     if (!config) {
-      await deps.renderMessage('❌ 尚未配置 LLM，请先执行 `/llm <baseUrl> <apiKey> <model>`');
+      await deps.renderMessage('❌ 尚未配置 LLM，请先执行 `/llm configure`');
       return true;
     }
     const apiKey = loadApiKey();
     if (!apiKey) {
-      await deps.renderMessage('❌ 现有凭据无法解密，请重新执行 `/llm <baseUrl> <apiKey> <model>`');
+      await deps.renderMessage('❌ 现有凭据无法解密，请重新执行 `/llm configure`');
       return true;
     }
     const tokens = normalizeMaxTokens(n);
@@ -411,12 +420,12 @@ export async function handleLLMCommand(raw: string, deps: LLMCommandDeps): Promi
     }
     const config = loadLLMConfig();
     if (!config) {
-      await deps.renderMessage('❌ 尚未配置 LLM，请先执行 `/llm <baseUrl> <apiKey> <model>`');
+      await deps.renderMessage('❌ 尚未配置 LLM，请先执行 `/llm configure`');
       return true;
     }
     const apiKey = loadApiKey();
     if (!apiKey) {
-      await deps.renderMessage('❌ 现有凭据无法解密，请重新执行 `/llm <baseUrl> <apiKey> <model>`');
+      await deps.renderMessage('❌ 现有凭据无法解密，请重新执行 `/llm configure`');
       return true;
     }
     // off = 关闭思考 = disableThinking true
@@ -431,75 +440,13 @@ export async function handleLLMCommand(raw: string, deps: LLMCommandDeps): Promi
     return true;
   }
 
-  // /llm model <name>
-  if (sub === 'model') {
-    const model = parts[2];
-    if (!model) {
-      await deps.renderMessage('❌ 用法：`/llm model <模型名>`');
-      return true;
-    }
-    const config = loadLLMConfig();
-    if (!config) {
-      await deps.renderMessage('❌ 尚未配置 LLM，请先执行 `/llm <baseUrl> <apiKey> <model>`');
-      return true;
-    }
-    const apiKey = loadApiKey();
-    if (!apiKey) {
-      await deps.renderMessage('❌ 现有凭据无法解密，请重新执行 `/llm <baseUrl> <apiKey> <model>`');
-      return true;
-    }
-    // 保留已有超时与 maxtokens，不要被 saveLLMCredentials 的默认值覆盖
-    saveLLMCredentials(config.baseUrl, apiKey, model,
-      config.timeoutMs ?? DEFAULT_LLM_TIMEOUT_MS,
-      config.maxTokens ?? DEFAULT_LLM_MAX_TOKENS,
-      normalizeDisableThinking(config.disableThinking));
-    await deps.renderMessage(`✅ 模型已改为 \`${model.trim()}\``);
-    return true;
-  }
-
   // /llm （无参数）
   if (!sub) {
     await deps.renderMessage(usage());
     return true;
   }
 
-  // /llm <baseUrl> <apiKey> [model]
-  const baseUrl = parts[1]!;
-  const apiKey = parts[2];
-  const model = parts[3];
-  if (!apiKey) {
-    await deps.renderMessage(`❌ 缺少 apiKey。\n\n${usage()}`);
-    return true;
-  }
-  if (!model) {
-    await deps.renderMessage(
-      '⚠️ 未指定模型名，各家端点只认自己的模型 ID（腾讯云 lkeap 用 `tc-code-latest`）。\n' +
-      '请补上模型：`/llm ' + baseUrl + ' ' + maskApiKey(apiKey) + ' <model>`，或稍后 `/llm model <model>`。',
-    );
-    return true;
-  }
-
-  try {
-    const normalized = normalizeBaseUrl(baseUrl);
-    const config = saveLLMCredentials(normalized, apiKey, model);
-    const text = [
-      '✅ **LLM 已接入**',
-      '',
-      `- baseUrl：\`${config.baseUrl}\``,
-      `- 端点：\`${buildChatCompletionsUrl(config.baseUrl)}\``,
-      `- 模型：\`${config.model}\``,
-      `- 超时：${(config.timeoutMs ?? DEFAULT_LLM_TIMEOUT_MS) / 1000} 秒`,
-      `- token 预算：${config.maxTokens ?? DEFAULT_LLM_MAX_TOKENS}`,
-      `- 思考过程：${config.disableThinking ? '已关闭 ✅' : '已开启'}`,
-      `- apiKey：\`${config.keyHint}\`（已加密缓存到 localStorage）`,
-      '',
-      '后续自然语言将由 LLM 解析；命令（`/` 开头）仍本地处理。',
-      '现已接入 LLM，需要和我自由聊天吗？[进入模型对话](./chat.html)',
-    ].join('\n');
-    await deps.renderMessage(text);
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    await deps.renderMessage(`❌ 配置失败：${message}`);
-  }
+  // 凭据配置不再接受命令行参数，避免密钥进入聊天记录。
+  await deps.renderMessage('不再支持通过命令行配置 LLM。请使用 /llm configure 打开配置弹层。');
   return true;
 }
