@@ -637,7 +637,19 @@ export class ChatPage {
 
   private bindUI(): void {
     this.bindAttachUI();
-    document.getElementById('memoryBtn')?.addEventListener('click', () => void this.showMemoryPanel());
+    document.getElementById('memoryBtn')?.addEventListener('click', () => {
+      this.closeAddMessageMenu();
+      void this.showMemoryPanel();
+    });
+    const addMessageBtn = document.getElementById('addMessageBtn');
+    addMessageBtn?.addEventListener('click', (event) => {
+      event.stopPropagation();
+      this.toggleAddMessageMenu();
+    });
+    document.addEventListener('click', (event) => {
+      const target = event.target as HTMLElement | null;
+      if (target && !target.closest('#addMessageMenu') && !target.closest('#addMessageBtn')) this.closeAddMessageMenu();
+    });
     const input = document.getElementById('userInput') as HTMLTextAreaElement | null;
     const sendBtn = document.getElementById('sendBtn') as HTMLButtonElement | null;
 
@@ -698,6 +710,19 @@ export class ChatPage {
    * 附件绑定单独抽出、可重复调用（入口 + init 早期 + bindUI 各一次）。
    * 用 onclick / onchange 赋值而非 addEventListener：天然幂等，不会重复绑定。
    */
+  private toggleAddMessageMenu(force?: boolean): void {
+    const menu = document.getElementById('addMessageMenu');
+    const button = document.getElementById('addMessageBtn');
+    if (!menu || !button) return;
+    const open = force ?? !menu.classList.contains('is-open');
+    menu.classList.toggle('is-open', open);
+    button.setAttribute('aria-expanded', String(open));
+  }
+
+  private closeAddMessageMenu(): void {
+    this.toggleAddMessageMenu(false);
+  }
+
   private bindAttachUI(): void {
     const attachBtn = document.getElementById('attachBtn') as HTMLButtonElement | null;
     const attachInput = document.getElementById('attachInput') as HTMLInputElement | null;
@@ -2097,14 +2122,35 @@ export class ChatPage {
     };
 
     const content = `<div class="memory-panel">
-      <section><h4>已绑定记忆（${bound.length}）</h4>
-        ${bound.length ? bound.map((entry) => renderEntry(entry, 'bound')).join('') : '<p class="memory-empty">当前会话还没有绑定记忆</p>'}</section>
-      <section><h4>推荐记忆</h4><p class="memory-help">根据当前会话内容推荐；推荐不会自动加载。</p>
-        <div id="memory-recommendations"><p class="memory-empty">正在分析当前会话，查找相关记忆…</p></div></section>
-      <section><h4>从记忆库查找</h4><input id="memory-search" type="search" placeholder="输入项目名、主题或关键词"><div id="memory-search-results"></div></section>
+      <div class="memory-tabs" role="tablist" aria-label="记忆分类">
+        <button type="button" class="memory-tab is-active" data-memory-tab="bound" role="tab" aria-selected="true">已绑定（${bound.length}）</button>
+        <button type="button" class="memory-tab" data-memory-tab="recommended" role="tab" aria-selected="false">推荐记忆</button>
+        <button type="button" class="memory-tab" data-memory-tab="library" role="tab" aria-selected="false">记忆库</button>
+      </div>
+      <section class="memory-tab-panel is-active" data-memory-panel="bound" role="tabpanel">
+        ${bound.length ? bound.map((entry) => renderEntry(entry, 'bound')).join('') : '<p class="memory-empty">当前会话还没有绑定记忆</p>'}
+      </section>
+      <section class="memory-tab-panel" data-memory-panel="recommended" role="tabpanel">
+        <p class="memory-help">根据当前会话内容推荐；推荐不会自动加载。</p>
+        <div id="memory-recommendations"><p class="memory-empty">正在分析当前会话，查找相关记忆…</p></div>
+      </section>
+      <section class="memory-tab-panel" data-memory-panel="library" role="tabpanel">
+        <input id="memory-search" type="search" placeholder="输入项目名、主题或关键词"><div id="memory-search-results"></div>
+      </section>
       <div class="memory-total">已选择 <span id="memory-selected-count">0</span> 条 · <span id="memory-selected-chars">0</span> 字符</div>
     </div>`;
     void this.dialog.show({ type: 'custom', title: '会话记忆', content, buttons: [{ id: 'close', text: '关闭' }, { id: 'bind', text: '确认绑定' }] });
+    document.querySelectorAll<HTMLButtonElement>('.memory-tab').forEach((tab) => tab.addEventListener('click', () => {
+      const selectedTab = tab.dataset['memoryTab'];
+      document.querySelectorAll<HTMLButtonElement>('.memory-tab').forEach((item) => {
+        const active = item === tab;
+        item.classList.toggle('is-active', active);
+        item.setAttribute('aria-selected', String(active));
+      });
+      document.querySelectorAll<HTMLElement>('.memory-tab-panel').forEach((panel) => {
+        panel.classList.toggle('is-active', panel.dataset['memoryPanel'] === selectedTab);
+      });
+    }));
 
     const updateTotal = (): void => {
       const panel = document.querySelector<HTMLElement>('.memory-panel');
