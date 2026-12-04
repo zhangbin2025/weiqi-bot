@@ -21,6 +21,7 @@ import { DEFAULT_REMOTE_BASE } from '../../infrastructure/network/core/ServerCon
 import { buildArchiveUrl } from '../../domain/sgf/SGFUtils';
 import { checkRequiredParamsForBackground } from '../../domain/intent/BackgroundTaskChecker';
 import { isLLMCommand, redactCommand } from './LLMCommand';
+import { createMessageId } from './MessageId';
 /**
  * AI 助手用例配置
  */
@@ -45,6 +46,7 @@ export interface AssistantUseCaseConfig {
  * 协调意图识别、实体提取、跳转决策等模块
  */
 export class AssistantUseCase implements IAssistantUseCase {
+
   private messageRenderer: IMessageRenderer;
   private jumpDecision: IJumpDecision;
   private entityExtractor: IEntityExtractor;
@@ -53,6 +55,52 @@ export class AssistantUseCase implements IAssistantUseCase {
   private exportService: IExportService | undefined; // 导出服务(可选)
   private intentRecognizer: IntentRecognizer;
   private commandHandler: CommandHandler;
+
+  /** 渲染并落盘一条消息；DOM 删除标识与历史记录必须共用同一个 messageId。 */
+  private async renderAndStoreMessage(
+    text: string,
+    isUser: boolean,
+    options: {
+      intent?: string | null;
+      entities?: Record<string, any> | null;
+      actionUrl?: string;
+      actionText?: string;
+      useTypewriter?: boolean;
+      taskId?: string;
+      variant?: 'chat';
+      displayMarkdown?: string;
+      attachments?: any[];
+      showDeleteAction?: boolean;
+    } = {},
+  ): Promise<void> {
+    const messageId = createMessageId();
+    await this.messageRenderer.renderMessage(
+      text, isUser, options.intent, options.entities, options.actionUrl, options.actionText,
+      options.useTypewriter, options.taskId, undefined, options.variant, options.displayMarkdown,
+      options.attachments, options.showDeleteAction, messageId,
+    );
+    await this.chatHistoryManager.addMessage({
+      messageId,
+      role: isUser ? 'user' : 'assistant',
+      content: text,
+      ...(options.intent != null ? { intent: options.intent } : {}),
+      ...(options.entities != null ? { entities: options.entities } : {}),
+      ...(options.actionUrl !== undefined ? { actionUrl: options.actionUrl } : {}),
+      ...(options.actionText !== undefined ? { actionText: options.actionText } : {}),
+      ...(options.taskId !== undefined ? { taskId: options.taskId } : {}),
+      ...(options.variant !== undefined ? { variant: options.variant } : {}),
+      ...(options.displayMarkdown !== undefined ? { displayMarkdown: options.displayMarkdown } : {}),
+      ...(options.attachments !== undefined ? { attachments: options.attachments } : {}),
+    });
+  }
+
+  /** 仅渲染一条不进入历史、也不提供删除操作的临时提示。 */
+  private async renderTransientMessage(text: string): Promise<void> {
+    await this.messageRenderer.renderMessage(
+      text, false, null, null, undefined, undefined, false,
+      undefined, undefined, undefined, undefined, undefined, false,
+    );
+  }
   constructor(config: AssistantUseCaseConfig) {
     this.messageRenderer = config.messageRenderer;
     this.jumpDecision = config.jumpDecision;
@@ -148,11 +196,7 @@ export class AssistantUseCase implements IAssistantUseCase {
     }
 
     // 显示回复
-    await this.messageRenderer.renderMessage(responseText, false);
-    await this.chatHistoryManager.addMessage({
-      role: 'assistant',
-      content: responseText,
-    });
+    await this.renderAndStoreMessage(responseText, false);
   }
   /**
    * 发送消息
@@ -168,11 +212,7 @@ export class AssistantUseCase implements IAssistantUseCase {
     const displayText = isLlmCfg ? redactCommand(text) : text;
 
     // 添加用户消息(命令和普通消息都需要保存)
-    await this.messageRenderer.renderMessage(displayText, true);
-    await this.chatHistoryManager.addMessage({
-      role: 'user',
-      content: displayText,
-    });
+    await this.renderAndStoreMessage(displayText, true);
 
     // 检查是否是命令(以 "/" 开头)。命令永远本地处理，不走 LLM。
     if (text.trim().startsWith('/')) {
@@ -209,11 +249,7 @@ export class AssistantUseCase implements IAssistantUseCase {
       const responseText = `我识别到多个可能的意图,请选择:
 
 ${linksHtml}`;
-      await this.messageRenderer.renderMessage(responseText, false);
-      await this.chatHistoryManager.addMessage({
-        role: 'assistant',
-        content: responseText,
-      });
+      await this.renderAndStoreMessage(responseText, false);
       console.info('泛化词候选已显示:', params['candidates']);
       return;
     }
@@ -372,22 +408,14 @@ ${linksHtml}`;
     // 检查是否支持周期性任务
     if (!this.supportsPeriodicTask(intent)) {
       const text = `${config.name}不支持定时任务,只能立即执行`;
-      await this.messageRenderer.renderMessage(text, false);
-      await this.chatHistoryManager.addMessage({
-        role: 'assistant',
-        content: text,
-      });
+      await this.renderAndStoreMessage(text, false);
       return;
     }
 
     // 检查是否在 App 环境中
     if (!this.isAppEnvironment()) {
       const text = '抱歉,定时任务功能仅在 App 中可用';
-      await this.messageRenderer.renderMessage(text, false);
-      await this.chatHistoryManager.addMessage({
-        role: 'assistant',
-        content: text,
-      });
+      await this.renderAndStoreMessage(text, false);
       return;
     }
 
@@ -418,23 +446,13 @@ ${linksHtml}`;
       const timeDesc = ScheduleManager.getTimeDescription(scheduleConfig);
       const message = `✅ 已创建定时任务\n\n${timeDesc} 自动${config.name || '执行任务'}\n\n计划 ID: ${scheduleId}\n\n[▶️ 立即执行](schedule-run:${scheduleId})`;
 
-      await this.messageRenderer.renderMessage(message, false, intent, entities);
-      await this.chatHistoryManager.addMessage({
-        role: 'assistant',
-        content: message,
-        intent,
-        entities,
-      });
+      await this.renderAndStoreMessage(message, false, { intent, entities });
 
       console.log('[handlePeriodicTask] Schedule created:', scheduleId, scheduleConfig);
     } catch (error) {
       console.error('[handlePeriodicTask] Failed to create schedule:', error);
       const errorMessage = `❌ 创建定时任务失败\n\n${error instanceof Error ? error.message : '未知错误'}`;
-      await this.messageRenderer.renderMessage(errorMessage, false);
-      await this.chatHistoryManager.addMessage({
-        role: 'assistant',
-        content: errorMessage,
-      });
+      await this.renderAndStoreMessage(errorMessage, false);
     }
   }
   /**
@@ -471,13 +489,7 @@ ${linksHtml}`;
     }).join('');
     const responseText = `我识别到多个可能的意图,请选择:\n\n${linksHtml}`;
     // 添加消息并展示候选链接
-    await this.messageRenderer.renderMessage(responseText, false, intent, entities);
-    await this.chatHistoryManager.addMessage({
-      role: 'assistant',
-      content: responseText,
-      intent,
-      entities,
-    });
+    await this.renderAndStoreMessage(responseText, false, { intent, entities });
     console.info('检测到候选意图,已显示链接:', allIntents);
   }
   /**
@@ -540,15 +552,7 @@ ${linksHtml}`;
     }
     responseText += '。';
     // 添加回复消息
-    await this.messageRenderer.renderMessage(responseText, false, intent, entities, jumpUrl, actionText);
-    await this.chatHistoryManager.addMessage({
-      role: 'assistant',
-      content: responseText,
-      intent,
-      entities,
-      actionUrl: jumpUrl,
-      actionText,
-    });
+    await this.renderAndStoreMessage(responseText, false, { intent, entities, actionUrl: jumpUrl, actionText });
     console.info('AI 消息已渲染和保存');
     // 根据跳转决策执行跳转
     if (decision.shouldJump && decision.countdown > 0) {
@@ -606,22 +610,14 @@ ${linksHtml}`;
 ---
 
 💡 直接用自然语言告诉我您想做什么，我会自动识别您的意图！`;
-    await this.messageRenderer.renderMessage(helpText, false);
-    await this.chatHistoryManager.addMessage({
-      role: 'assistant',
-      content: helpText,
-    });
+    await this.renderAndStoreMessage(helpText, false);
   }
   /**
    * 处理未知意图
    */
   private async handleUnknown(): Promise<void> {
     const text = '抱歉,我不太理解您的意思,请换一种说法试试。';
-    await this.messageRenderer.renderMessage(text, false);
-    await this.chatHistoryManager.addMessage({
-      role: 'assistant',
-      content: text,
-    });
+    await this.renderAndStoreMessage(text, false);
   }
   /**
    * 新建会话
@@ -655,7 +651,7 @@ ${linksHtml}`;
       const sessions = await this.chatHistoryManager.getAllSessions();
       if (sessions.length === 0) {
         const msg = '暂无历史记录可导出';
-        await this.messageRenderer.renderMessage(msg, false);
+        await this.renderTransientMessage(msg);
         return;
       }
       // 收集所有会话和消息
@@ -678,7 +674,7 @@ ${linksHtml}`;
         
         if (!result.success) {
           const msg = `导出失败: ${result.error}`;
-          await this.messageRenderer.renderMessage(msg, false);
+          await this.renderTransientMessage(msg);
           return;
         }
       } else {
@@ -690,17 +686,17 @@ ${linksHtml}`;
         
         if (!result.success) {
           const msg = `导出失败: ${result.error}`;
-          await this.messageRenderer.renderMessage(msg, false);
+          await this.renderTransientMessage(msg);
           return;
         }
       }
       const msg = `已导出 ${sessions.length} 个会话记录`;
-      await this.messageRenderer.renderMessage(msg, false);
+      await this.renderTransientMessage(msg);
       console.info('已导出聊天历史');
     } catch (error) {
       console.error('导出历史记录失败:', error as Error);
       const msg = '导出历史记录失败,请稍后重试';
-      await this.messageRenderer.renderMessage(msg, false);
+      await this.renderTransientMessage(msg);
     }
   }
 
@@ -720,11 +716,7 @@ ${linksHtml}`;
     const isApp = typeof navigator !== 'undefined' && navigator.userAgent.includes('WeiqiApp');
 
     if (!isApp) {
-      await this.messageRenderer.renderMessage('抱歉,后台任务功能仅在 App 中可用', false);
-      await this.chatHistoryManager.addMessage({
-        role: 'assistant',
-        content: '抱歉,后台任务功能仅在 App 中可用',
-      });
+      await this.renderAndStoreMessage('抱歉,后台任务功能仅在 App 中可用', false);
       return;
     }
 
@@ -819,7 +811,7 @@ ${linksHtml}`;
       }
 
       // 显示回复(包含意图、参数、任务状态/结果)
-      await this.messageRenderer.renderMessage(responseText, false, intent, entities, undefined, undefined, true, taskId);
+      await this.renderAndStoreMessage(responseText, false, { intent, entities, useTypewriter: true, taskId });
 
       // 给最后一个消息块添加取消按钮（如果任务执行中）
       if (initialStatus && initialStatus.status !== 'completed') {
@@ -847,22 +839,11 @@ ${linksHtml}`;
         }
       }
 
-      await this.chatHistoryManager.addMessage({
-        role: 'assistant',
-        content: responseText,
-        intent,
-        entities,
-        taskId,  // 添加 taskId,用于后续更新
-      });
 
       console.info('后台任务已提交:', taskId);
     } catch (error) {
       const errorText = `提交后台任务失败: ${error instanceof Error ? error.message : '未知错误'}`;
-      await this.messageRenderer.renderMessage(errorText, false);
-      await this.chatHistoryManager.addMessage({
-        role: 'assistant',
-        content: errorText,
-      });
+      await this.renderAndStoreMessage(errorText, false);
       console.error('提交后台任务失败:', error);
     }
   }
@@ -891,8 +872,7 @@ ${linksHtml}`;
 
     if (!taskId) {
       const text = '请提供任务 ID';
-      await this.messageRenderer.renderMessage(text, false);
-      await this.chatHistoryManager.addMessage({ role: 'assistant', content: text });
+      await this.renderAndStoreMessage(text, false);
       return;
     }
 
@@ -904,8 +884,7 @@ ${linksHtml}`;
 
       if (!status) {
         const text = `任务 ${taskId} 不存在或已被删除`;
-        await this.messageRenderer.renderMessage(text, false);
-        await this.chatHistoryManager.addMessage({ role: 'assistant', content: text });
+        await this.renderAndStoreMessage(text, false);
         return;
       }
 
@@ -928,8 +907,7 @@ ${linksHtml}`;
         responseText += `\n\n提示: 点击任务 ID 可查看进度`;
       }
 
-      await this.messageRenderer.renderMessage(responseText, false);
-      await this.chatHistoryManager.addMessage({ role: 'assistant', content: responseText });
+      await this.renderAndStoreMessage(responseText, false);
 
       // 如果运行中,添加取消按钮
       if (status.status === 'running') {
@@ -943,8 +921,7 @@ ${linksHtml}`;
     } catch (error) {
       console.error('[handleQueryTaskProgress] 查询失败:', error);
       const text = `查询任务进度失败: ${error instanceof Error ? error.message : '未知错误'}`;
-      await this.messageRenderer.renderMessage(text, false);
-      await this.chatHistoryManager.addMessage({ role: 'assistant', content: text });
+      await this.renderAndStoreMessage(text, false);
     }
   }
 
@@ -956,8 +933,7 @@ ${linksHtml}`;
 
     if (!taskId) {
       const text = '请提供任务 ID';
-      await this.messageRenderer.renderMessage(text, false);
-      await this.chatHistoryManager.addMessage({ role: 'assistant', content: text });
+      await this.renderAndStoreMessage(text, false);
       return;
     }
 
@@ -966,12 +942,10 @@ ${linksHtml}`;
 
     if (success) {
       const text = `任务 ${taskId} 已取消`;
-      await this.messageRenderer.renderMessage(text, false);
-      await this.chatHistoryManager.addMessage({ role: 'assistant', content: text });
+      await this.renderAndStoreMessage(text, false);
     } else {
       const text = `取消任务失败`;
-      await this.messageRenderer.renderMessage(text, false);
-      await this.chatHistoryManager.addMessage({ role: 'assistant', content: text });
+      await this.renderAndStoreMessage(text, false);
     }
   }
 

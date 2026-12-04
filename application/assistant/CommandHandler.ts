@@ -13,6 +13,7 @@ import type { IDialog } from '../../presentation/core/interfaces/IDialog';
 import { DEFAULT_REMOTE_BASE, buildRemoteUrl } from '../../infrastructure/network/core/ServerConfig';
 import { isLLMCommand, handleLLMCommand } from './LLMCommand';
 import { isProxyCommand, handleProxyCommand } from './ProxyCommand';
+import { createMessageId } from './MessageId';
 
 /**
  * 命令处理器配置
@@ -844,9 +845,14 @@ export class CommandHandler {
    * 渲染消息并保存历史
    */
   private async renderMessage(content: string, actionUrl?: string, actionText?: string): Promise<void> {
-    await this.messageRenderer.renderMessage(content, false, null, null, actionUrl, actionText);
+    const messageId = createMessageId();
+    await this.messageRenderer.renderMessage(
+      content, false, null, null, actionUrl, actionText, undefined, undefined, undefined,
+      undefined, undefined, undefined, true, messageId,
+    );
     
     const message: any = {
+      messageId,
       role: 'assistant',
       content,
     };

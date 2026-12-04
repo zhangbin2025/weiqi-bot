@@ -160,11 +160,14 @@ describe('AssistantRenderer 聊天意图标识', () => {
   it('删除按钮调用持久化回调，成功后移除对应消息块', async () => {
     const onDelete = vi.fn(async () => true);
     renderer.setMessageActions({ onDelete });
-    await renderer.renderMessage('待删除消息', true, null, null, undefined, undefined, false, undefined, 123);
+    await renderer.renderMessage(
+      '待删除消息', true, null, null, undefined, undefined, false,
+      undefined, 123, undefined, undefined, undefined, true, 'msg:stable',
+    );
     const message = firstMessage();
     (message.querySelector('.message-action-delete') as HTMLButtonElement).click();
     await vi.waitFor(() => expect(onDelete).toHaveBeenCalledWith(
-      'user', '待删除消息', 123, expect.stringMatching(/^msg:/),
+      'user', '待删除消息', 123, 'msg:stable',
     ));
     await vi.waitFor(() => expect(document.querySelector('#chatContainer .message')).toBeNull());
   });

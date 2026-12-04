@@ -5,6 +5,7 @@
 import { AssistantUseCase } from '../../../../../application/assistant/AssistantUseCase';
 import { JumpDecision } from '../../../../../application/assistant/JumpDecision';
 import { ChatHistoryManager } from '../../../../../application/assistant/ChatHistoryManager';
+import { createMessageId } from '../../../../../application/assistant/MessageId';
 import { FavoriteService } from '../../../../../services/favorite/FavoriteService';
 import { SessionService } from '../../../../../services/session/SessionService';
 import { ManagementService } from '../../../../../services/management/ManagementService';
@@ -32,6 +33,7 @@ import type { IStorageService } from '../../../../../services/storage/IStorageSe
  * 组合各模块，初始化应用
  */
 export class AssistantPage {
+
   private useCase: AssistantUseCase;
   private renderer: AssistantRenderer;
   private uiController: UIController;
@@ -48,7 +50,18 @@ export class AssistantPage {
   private pendingMessages: ChatMessage[] = [];
   private readonly INITIAL_RENDER_COUNT = 30; // 默认显示最后 30 条
   private readonly LOAD_MORE_BATCH = 20; // 每次向上滚动加载 20 条
+
   private isLoadingMore = false;
+
+  /** 渲染并落盘一条页面级消息；DOM 删除标识与历史记录共用 messageId。 */
+  private async renderAndStoreMessage(message: string): Promise<void> {
+    const messageId = createMessageId();
+    await this.renderer.renderMessage(
+      message, false, null, null, undefined, undefined, false, undefined, undefined,
+      undefined, undefined, undefined, true, messageId,
+    );
+    await this.chatHistoryManager.addMessage({ messageId, role: 'assistant', content: message });
+  }
   
   constructor() {
     this.renderer = new AssistantRenderer();
@@ -278,19 +291,16 @@ export class AssistantPage {
       if (schedule && schedule.lastResult) {
         // 显示执行结果
         const message = `✅ ${schedule.lastResult.title || '任务完成'}\n\n${schedule.lastResult.message || '任务已成功完成'}`;
-        await this.renderer.renderMessage(message, false);
-        await this.chatHistoryManager.addMessage({ role: 'assistant', content: message });
+        await this.renderAndStoreMessage(message);
       } else {
         // 没有执行结果
         const message = '暂无执行结果';
-        await this.renderer.renderMessage(message, false);
-        await this.chatHistoryManager.addMessage({ role: 'assistant', content: message });
+        await this.renderAndStoreMessage(message);
       }
     } catch (error) {
       console.error(`[AssistantPage] 查询周期性任务失败:`, error);
       const message = `查询周期性任务失败: ${error instanceof Error ? error.message : '未知错误'}`;
-      await this.renderer.renderMessage(message, false);
-      await this.chatHistoryManager.addMessage({ role: 'assistant', content: message });
+      await this.renderAndStoreMessage(message);
     }
     
     // 去掉 URL 参数，避免返回时重复触发
@@ -388,7 +398,7 @@ export class AssistantPage {
               false,
               msg.taskId,
               msg.timestamp,
-              msg.variant
+              msg.variant, undefined, undefined, true, msg.messageId
             );
           }
           
@@ -473,7 +483,7 @@ export class AssistantPage {
         msg.actionText,
         msg.taskId,
         msg.timestamp,
-        msg.variant
+        msg.variant, msg.messageId
       );
     }
     

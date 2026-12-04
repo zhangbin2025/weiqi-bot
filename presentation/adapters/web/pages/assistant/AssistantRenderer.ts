@@ -90,7 +90,6 @@ export class AssistantRenderer implements IMessageRenderer {
     ) => Promise<boolean>;
   };
   private attachmentDownloadHandler?: (blob: Blob, filename: string) => Promise<void> | void;
-  private messageIdSeed = 0;
 
   setMessageActions(actions: {
     onDelete: (
@@ -103,11 +102,6 @@ export class AssistantRenderer implements IMessageRenderer {
     this.messageActions = actions;
   }
 
-  /** 生成页面内稳定的删除标识；只用于 DOM 与历史记录之间的定位，不写进会话文本。 */
-  private nextMessageId(): string {
-    this.messageIdSeed += 1;
-    return `msg:${Date.now()}:${this.messageIdSeed}:${Math.random().toString(36).slice(2, 8)}`;
-  }
 
   /** 把删除所需的原始字段绑定到消息节点，避免从渲染后的 innerText 反推历史 content。 */
   private bindDeleteIdentity(
@@ -117,8 +111,10 @@ export class AssistantRenderer implements IMessageRenderer {
     timestamp?: number,
     messageId?: string,
   ): void {
-    const id = messageId ?? this.nextMessageId();
-    messageDiv.dataset['messageId'] = id;
+    // 老会话没有 messageId 时不要生成临时 id：否则 deleteMessage 会按这个不存在的 id 精确查找，
+    // 反而跳过 content/timestamp 的兼容回退。
+    if (messageId) messageDiv.dataset['messageId'] = messageId;
+    else delete messageDiv.dataset['messageId'];
     messageDiv.dataset['messageRole'] = isUser ? 'user' : 'assistant';
     messageDiv.dataset['messageContent'] = content;
     if (timestamp !== undefined) messageDiv.dataset['messageTimestamp'] = String(timestamp);
