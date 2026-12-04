@@ -1,6 +1,7 @@
 import { getPromptEntries, getPromptText, renderPromptText } from '../../prompt/PromptManager';
 import type { ContractCheck } from '../../../domain/plugin/types';
 import { PROMPT_POINT_ID } from '../../../domain/plugin/types';
+import { isToolPromptBundleId, validateToolPromptBundle } from '../../prompt/ToolPromptContract';
 import type {
   ExtensionPointBehavior, ExtensionPointTrialCase, ExtensionPointTrialContext,
   TrialCaseBuildResult,
@@ -16,15 +17,17 @@ function validatePromptMap(output: unknown): ContractCheck {
     return { entryFound: false, outputIsArray: false, missingFields: ['plugin.prompt.empty-map'] };
   }
   const knownIds = new Set(getPromptEntries().map((entry) => entry.id));
-  const invalid = entries.filter(([id, content]) =>
-    !/^[a-z0-9][a-z0-9._-]*$/.test(id) || !knownIds.has(id) || typeof content !== 'string' || !content.trim());
-  return {
-    entryFound: invalid.length === 0,
-    outputIsArray: false,
-    missingFields: invalid.map(([id]) => knownIds.has(id)
-      ? `plugin.prompt.invalid-entry:${id}`
-      : `plugin.prompt.unknown-id:${id}`),
-  };
+  const invalid: string[] = [];
+  for (const [id, value] of entries) {
+    if (!/^[a-z0-9][a-z0-9._-]*$/.test(id) || !knownIds.has(id)) {
+      invalid.push(`plugin.prompt.unknown-id:${id}`);
+    } else if (isToolPromptBundleId(id)) {
+      invalid.push(...validateToolPromptBundle(id, value).map(() => `plugin.prompt.invalid-entry:${id}`));
+    } else if (typeof value !== 'string' || !value.trim()) {
+      invalid.push(`plugin.prompt.invalid-entry:${id}`);
+    }
+  }
+  return { entryFound: invalid.length === 0, outputIsArray: false, missingFields: [...new Set(invalid)] };
 }
 
 export const promptBehavior: ExtensionPointBehavior = {

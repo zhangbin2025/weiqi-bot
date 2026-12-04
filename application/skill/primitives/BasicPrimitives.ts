@@ -1,4 +1,5 @@
 import { getPromptText } from '@application/prompt/PromptManager';
+import { withToolPromptSurface } from '@application/prompt/ToolPromptBundles';
 /**
  * 宿主通用 Workflow 原语：web_fetch、web_cache_read、navigate_to 与 display。
  * JSON / regex 是独立的宿主 Workflow 算子，不作为模型工具暴露，也不进入 QuickJS 插件沙箱。
@@ -31,6 +32,9 @@ import { createDisplayPrimitive } from './DisplayPrimitive';
 
 /** navigate_to 工具名（与 definition.name 一致） */
 export const NAVIGATE_TO_TOOL_NAME = 'navigate_to';
+
+const WEB_FETCH_WORKFLOW_TOOL = withToolPromptSurface(WEB_FETCH_TOOL, 'tool.web_fetch', 'workflow');
+const WEB_CACHE_READ_WORKFLOW_TOOL = withToolPromptSurface(WEB_CACHE_READ_TOOL, 'tool.web_cache_read', 'workflow');
 
 /** §7.7：站内绝对路径指路，不自动跳转 */
 export const NAVIGATE_TO_TOOL: ModelToolDefinition = {
@@ -81,7 +85,7 @@ export function createBasicPrimitives(webDeps: WebFetchToolDeps): SkillPrimitive
   return [
     {
       name: WEB_FETCH_TOOL_NAME,
-      definition: WEB_FETCH_TOOL,
+      definition: WEB_FETCH_WORKFLOW_TOOL,
       idempotent: true,
       outputSchema: {},
       kind: 'io',
@@ -89,7 +93,7 @@ export function createBasicPrimitives(webDeps: WebFetchToolDeps): SkillPrimitive
     },
     {
       name: WEB_CACHE_READ_TOOL_NAME,
-      definition: WEB_CACHE_READ_TOOL,
+      definition: WEB_CACHE_READ_WORKFLOW_TOOL,
       idempotent: true,
       outputSchema: {},
       kind: 'io',

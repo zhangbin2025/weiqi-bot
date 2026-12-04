@@ -1,4 +1,4 @@
-import { getPromptText } from '@application/prompt/PromptManager';
+import { getToolPromptSurface } from '@application/prompt/ToolPromptBundles';
 /**
  * 宿主级工具：取回一个公开网页资源
  * @module application/chat/WebFetchTool
@@ -123,22 +123,22 @@ export const WEB_FETCH_TOOL_NAME = 'web_fetch';
 
 export const WEB_FETCH_TOOL: ModelToolDefinition = {
   name: WEB_FETCH_TOOL_NAME,
-  get description() { return getPromptText('tool.desc.application.chat.webfetchtool.array.126'); },
+  get description() { return getToolPromptSurface('tool.web_fetch', 'model').description; },
   parameters: {
     type: 'object',
     properties: {
       url: {
         type: 'string',
-        get description() { return getPromptText('tool.desc.application.chat.webfetchtool.144'); },
+        get description() { return getToolPromptSurface('tool.web_fetch', 'model').parameters['url']; },
       },
       headers: {
         type: 'object',
-        get description() { return getPromptText('tool.desc.application.chat.webfetchtool.148'); },
+        get description() { return getToolPromptSurface('tool.web_fetch', 'model').parameters['headers']; },
         additionalProperties: { type: 'string' },
       },
       storeOnly: {
         type: 'boolean',
-        get description() { return getPromptText('tool.desc.application.chat.webfetchtool.array.154'); },
+        get description() { return getToolPromptSurface('tool.web_fetch', 'model').parameters['storeOnly']; },
       },
     },
     required: ['url'],

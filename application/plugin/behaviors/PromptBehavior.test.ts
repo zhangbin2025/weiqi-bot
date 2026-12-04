@@ -23,6 +23,7 @@ describe('promptBehavior', () => {
     try {
       expect(promptBehavior.label).toBe('提示词插件');
       expect(promptBehavior.contractLines).toContain('function apply(input)');
+      expect(promptBehavior.contractLines).toContain('tool.web_fetch');
     } finally {
       setActivePromptManager(active);
     }
@@ -31,9 +32,10 @@ describe('promptBehavior', () => {
   it('模型可见的插件说明从 PromptManager 按 ID 读取', () => {
     expect(promptBehavior.label).toBe('提示词插件');
     expect(promptBehavior.contractLines).toContain('function apply(input)');
-    expect(promptBehavior.pointIdDescription).toContain('Prompt ID');
+    expect(promptBehavior.contractLines).toContain('tool.web_fetch');
+    expect(promptBehavior.pointIdDescription).toContain('稳定工具接口 ID');
     expect(promptBehavior.contractHint({ entryFound: false, outputIsArray: false, missingFields: ['plugin.prompt.invalid-object'] }))
-      .toContain('返回值必须是 Prompt ID 到正文的对象');
+      .toContain('稳定提示词接口 ID');
   });
 
   it('使用 apply 入口并以空对象作为试算输入', () => {

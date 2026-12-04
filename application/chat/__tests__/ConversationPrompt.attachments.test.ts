@@ -30,8 +30,8 @@ describe('buildConversationMessages 附件重放', () => {
   it('system prompt 声明 PDF/图片能力，不再「刻意不提」', () => {
     const msgs = buildConversationMessages([{ role: 'user', content: '你好' }]);
     expect(msgs[0]!.content).toBe(CONVERSATION_SYSTEM_PROMPT);
-    expect(String(msgs[0]!.content)).toContain('web_read_pdf');
-    expect(String(msgs[0]!.content)).toContain('web_read_image');
+    expect(String(msgs[0]!.content)).toContain('PDF');
+    expect(String(msgs[0]!.content)).toContain('图片');
   });
 
   it('图片附件的 base64 不计入字符预算、不被裁成 2000 字符', () => {

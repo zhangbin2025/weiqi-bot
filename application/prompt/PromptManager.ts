@@ -1,4 +1,6 @@
 import promptBootstrap from './bootstrap-prompts.json';
+import { validateToolPromptBundle } from './ToolPromptContract';
+import type { ToolPromptBundle } from './ToolPromptContract';
 
 /**
  * LLM 非用户消息的统一登记中心。
@@ -103,6 +105,23 @@ export class PromptManager {
       version: current.version + 1,
       updatedAt: Date.now(),
     });
+  }
+
+  /** 整体覆盖一个或多个工具提示词包；每个包必须完整符合宿主接口。 */
+  async applyToolPromptOverrides(
+    overrides: Readonly<Record<string, ToolPromptBundle>>,
+    source: string,
+  ): Promise<number> {
+    const entries = Object.entries(overrides);
+    const errors = entries.flatMap(([id, bundle]) => validateToolPromptBundle(id, bundle));
+    if (errors.length) throw new Error(errors.join('；'));
+    for (const [id, bundle] of entries) {
+      if (!this.entries.has(id)) throw new Error(`宿主未注册工具提示词接口：${id}`);
+    }
+    for (const [id, bundle] of entries) {
+      await this.update(id, JSON.stringify(bundle, null, 2), source);
+    }
+    return entries.length;
   }
 
   /** 按顺序覆盖已存在的宿主 Prompt ID；后调用者自然覆盖先调用者。 */

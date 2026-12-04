@@ -1,4 +1,4 @@
-import { getPromptText } from '@application/prompt/PromptManager';
+import { getToolPromptSurface } from '@application/prompt/ToolPromptBundles';
 /**
  * web_fetch 取回正文的宿主缓存 + 内置读取工具
  * @module application/chat/WebFetchCache
@@ -35,54 +35,54 @@ export const WEB_CACHE_READ_TOOL_NAME = 'web_cache_read';
 
 export const WEB_CACHE_READ_TOOL: ModelToolDefinition = {
   name: WEB_CACHE_READ_TOOL_NAME,
-  get description() { return getPromptText('tool.desc.application.chat.webfetchcache.array.39'); },
+  get description() { return getToolPromptSurface('tool.web_cache_read', 'model').description; },
   parameters: {
     type: 'object',
     properties: {
       url: {
         type: 'string',
-        get description() { return getPromptText('tool.desc.application.chat.webfetchcache.53'); },
+        get description() { return getToolPromptSurface('tool.web_cache_read', 'model').parameters['url']; },
       },
       mode: {
         type: 'string',
         enum: ['info', 'slice', 'match'],
-        get description() { return getPromptText('tool.desc.application.chat.webfetchcache.58'); },
+        get description() { return getToolPromptSurface('tool.web_cache_read', 'model').parameters['mode']; },
       },
       offset: {
         type: 'integer', minimum: 0,
-        get description() { return getPromptText('tool.desc.application.chat.webfetchcache.62'); },
+        get description() { return getToolPromptSurface('tool.web_cache_read', 'model').parameters['offset']; },
       },
       length: {
         type: 'integer', minimum: 1,
-        get description() { return getPromptText('tool.desc.application.chat.webfetchcache.66'); },
+        get description() { return getToolPromptSurface('tool.web_cache_read', 'model').parameters['length']; },
       },
       pattern: {
         type: 'string',
-        get description() { return getPromptText('tool.desc.application.chat.webfetchcache.70'); },
+        get description() { return getToolPromptSurface('tool.web_cache_read', 'model').parameters['pattern']; },
       },
       flags: {
         type: 'string',
-        get description() { return getPromptText('tool.desc.application.chat.webfetchcache.74'); },
+        get description() { return getToolPromptSurface('tool.web_cache_read', 'model').parameters['flags']; },
       },
       skip: {
         type: 'integer', minimum: 0,
-        get description() { return getPromptText('tool.desc.application.chat.webfetchcache.86'); },
+        get description() { return getToolPromptSurface('tool.web_cache_read', 'model').parameters['skip']; },
       },
       limit: {
         type: 'integer', minimum: 1,
-        get description() { return getPromptText('tool.desc.application.chat.webfetchcache.90'); },
+        get description() { return getToolPromptSurface('tool.web_cache_read', 'model').parameters['limit']; },
       },
       count: {
         type: 'boolean',
-        get description() { return getPromptText('tool.desc.application.chat.webfetchcache.94'); },
+        get description() { return getToolPromptSurface('tool.web_cache_read', 'model').parameters['count']; },
       },
       group: {
         type: 'integer', minimum: 0,
-        get description() { return getPromptText('tool.desc.application.chat.webfetchcache.98'); },
+        get description() { return getToolPromptSurface('tool.web_cache_read', 'model').parameters['group']; },
       },
       unique: {
         type: 'boolean',
-        get description() { return getPromptText('tool.desc.application.chat.webfetchcache.102'); },
+        get description() { return getToolPromptSurface('tool.web_cache_read', 'model').parameters['unique']; },
       },
     },
     required: ['url', 'mode'],
