@@ -671,6 +671,10 @@ export class ChatPage {
     const addMessageBtn = document.getElementById('addMessageBtn');
     addMessageBtn?.addEventListener('click', (event) => {
       event.stopPropagation();
+      if (this.activeResponseController) {
+        this.activeResponseController.abort();
+        return;
+      }
       this.toggleAddMessageMenu();
     });
     document.addEventListener('click', (event) => {
@@ -811,10 +815,21 @@ export class ChatPage {
     const ready = this.useCase.isReady();
     const input = document.getElementById('userInput') as HTMLTextAreaElement | null;
     const banner = document.getElementById('notReady');
+    const responding = Boolean(this.activeResponseController);
     if (input) {
-      input.disabled = !ready || Boolean(this.activeResponseController);
+      input.disabled = !ready || responding;
       // placeholder 跟着角色走（不能用写死的「继续对话…」把角色专属提示冲掉）
       input.placeholder = ready ? getRole(this.currentRole).placeholder : '请先到功能助手配置 LLM';
+    }
+    // 空闲时「＋」打开附件/记忆菜单；响应期间复用同一位置作为停止按钮。
+    const addMessageBtn = document.getElementById('addMessageBtn') as HTMLButtonElement | null;
+    if (addMessageBtn) {
+      addMessageBtn.textContent = responding ? '■' : '+';
+      addMessageBtn.title = responding ? '停止响应' : '附加消息';
+      addMessageBtn.setAttribute('aria-label', responding ? '停止响应' : '附加消息');
+      addMessageBtn.setAttribute('aria-expanded', 'false');
+      addMessageBtn.classList.toggle('add-message-btn--stop', responding);
+      if (responding) this.closeAddMessageMenu();
     }
     // 📎 故意不管 ready：选文件是纯本地行为，不该被 LLM 配置挡住。
     // 未就绪时仍可选；发送链路不再做实时连通性探测，由远程工具装配自行降级。

@@ -16,6 +16,7 @@ function harness() {
     <input type="file" id="attachInput" hidden multiple>
     <div id="attachPreview"></div>
     <textarea id="userInput" disabled></textarea>
+    <button id="addMessageBtn" title="附加消息">+</button><div id="addMessageMenu"></div>
     <button id="sendBtn" disabled></button><div id="notReady"></div>`;
   const page = Object.create(ChatPage.prototype) as ChatPage & Record<string, unknown>;
   page['pendingFiles'] = [];
@@ -162,5 +163,40 @@ describe('ChatPage 附件按钮早期绑定', () => {
     expect((doc.getElementById('userInput') as HTMLTextAreaElement).disabled).toBe(true);
     expect((doc.getElementById('sendBtn') as HTMLButtonElement).disabled).toBe(true);
     expect(btn.disabled).toBe(false);
+  });
+
+  it('响应期间将＋切换为停止按钮，结束后恢复＋', () => {
+    const { doc, page } = harness();
+    page['useCase'] = { isReady: () => true };
+    const button = doc.getElementById('addMessageBtn') as HTMLButtonElement;
+    (page['syncReadyState'] as () => void).call(page);
+    expect(button.textContent).toBe('+');
+    expect(button.classList.contains('add-message-btn--stop')).toBe(false);
+
+    page['activeResponseController'] = new AbortController();
+    (page['syncReadyState'] as () => void).call(page);
+    expect(button.textContent).toBe('■');
+    expect(button.title).toBe('停止响应');
+    expect(button.getAttribute('aria-label')).toBe('停止响应');
+    expect(button.classList.contains('add-message-btn--stop')).toBe(true);
+    expect((doc.getElementById('userInput') as HTMLTextAreaElement).disabled).toBe(true);
+
+    page['activeResponseController'] = null;
+    (page['syncReadyState'] as () => void).call(page);
+    expect(button.textContent).toBe('+');
+    expect(button.title).toBe('附加消息');
+    expect(button.classList.contains('add-message-btn--stop')).toBe(false);
+  });
+
+  it('点击响应期间的停止按钮会中止当前响应，而不是打开附件菜单', () => {
+    const { doc, page } = harness();
+    page['useCase'] = { isReady: () => true };
+    const controller = new AbortController();
+    page['activeResponseController'] = controller;
+    (page['bindUI'] as () => void).call(page);
+
+    (doc.getElementById('addMessageBtn') as HTMLButtonElement).click();
+    expect(controller.signal.aborted).toBe(true);
+    expect(doc.getElementById('addMessageMenu')!.classList.contains('is-open')).toBe(false);
   });
 });
