@@ -25,7 +25,7 @@
  */
 
 import type { IModelGateway, ModelMessage, ModelToolDefinition } from '../model/IModelGateway';
-import { getActivePromptManager } from '../prompt/PromptManager';
+import { getActivePromptManager, getPromptText } from '../prompt/PromptManager';
 import type { ChatHistoryManager } from '../assistant/ChatHistoryManager';
 import type { IMessageRenderer } from '../assistant/IMessageRenderer';
 import type { ChatAttachment } from './ChatAttachment';
@@ -744,6 +744,8 @@ export class ChatUseCase {
     // 本轮绑定任务身份。新任务创建后更新为新身份；旧轮次的迟到工具调用会被拒绝。
     let turnTaskId: string | null = taskPlan && isResumableTaskPlan(taskPlan) ? taskPlan.id : null;
     let taskCreatedThisTurn = false;
+    let autoTaskCreatedThisTurn = false;
+    let autoTaskStepId: string | null = null;
     for (const [name, execute] of Object.entries(kit.executors)) {
       guardedExecutors[name] = async (argsJson) => {
         const current = await readCurrentTaskPlan();
@@ -799,10 +801,59 @@ export class ChatUseCase {
             await appendEvent.call(this.history, { planId: turnTaskId, toolName: name, success: outcome.ok, detail: outcome.detail });
           }
         },
+        onAutoTaskUpgrade: async (decisionCount) => {
+          // 已经处于任务模式的请求直接沿用当前任务，绝不创建新任务覆盖它。
+          if (turnTaskId) return;
+          const savePlan = (this.history as ChatHistoryManager & {
+            saveTaskPlan?: (draft: { title: string; objective: string; analysis?: string; steps: Array<{ description: string }>; verification?: string[] }) => Promise<TaskPlan>;
+          }).saveTaskPlan;
+          if (typeof savePlan !== 'function') return;
+          const latestUserMessage = [...currentHistory].reverse().find((message) => message.role === 'user');
+          const objective = (latestUserMessage?.content ?? '继续完成当前请求').trim().slice(0, 2000) || '继续完成当前请求';
+          const plan = await savePlan.call(this.history, {
+            title: `自动升级任务：${objective.slice(0, 42)}`,
+            objective,
+            analysis: `本次请求先以 Direct ToolLoop 执行，达到 ${decisionCount} 次实质模型决策后仍需继续，因此宿主自动升级为持久化任务。当前 ToolLoop 的完整上下文继续保留，不重放已完成的工具调用。`,
+            steps: [{ description: getPromptText('chat.task-plan.auto-upgrade.step') }],
+            verification: ['完成用户请求', '检查执行结果并向用户汇报'],
+          });
+          turnTaskId = plan.id;
+          taskCreatedThisTurn = true;
+          autoTaskCreatedThisTurn = true;
+          autoTaskStepId = plan.steps[0]?.id ?? null;
+          const updateStep = (this.history as ChatHistoryManager & {
+            updateCurrentTaskPlanStep?: (stepId: string, status: 'in_progress') => Promise<TaskPlan | null>;
+          }).updateCurrentTaskPlanStep;
+          if (typeof updateStep === 'function' && autoTaskStepId) {
+            try { await updateStep.call(this.history, autoTaskStepId, 'in_progress'); } catch { /* 任务已创建，状态更新失败不阻断当前 ToolLoop */ }
+          }
+          const appendEvent = (this.history as ChatHistoryManager & {
+            appendTaskExecutionEvent?: (event: { planId: string; toolName: string; success: boolean; detail: string }) => Promise<void>;
+          }).appendTaskExecutionEvent;
+          if (typeof appendEvent === 'function') {
+            try {
+              await appendEvent.call(this.history, {
+                planId: plan.id, toolName: 'auto_task_upgrade', success: true,
+                detail: `Direct 达到 ${decisionCount} 次实质决策，自动升级为 Task 模式`,
+              });
+            } catch { /* 执行记录失败不影响已创建任务和当前 ToolLoop */ }
+          }
+          return getActivePromptManager().render('chat.task-plan.auto-upgrade', {
+            decisionCount, taskTitle: plan.title, taskId: plan.id,
+          });
+        },
         ...(onTextReset ? { onTextReset } : {}),
         ...(signal ? { signal } : {}),
       },
     );
+    if (autoTaskCreatedThisTurn && autoTaskStepId && !result.exhausted) {
+      const completeStep = (this.history as ChatHistoryManager & {
+        updateCurrentTaskPlanStep?: (stepId: string, status: 'completed', result?: string) => Promise<TaskPlan | null>;
+      }).updateCurrentTaskPlanStep;
+      if (typeof completeStep === 'function') {
+        try { await completeStep.call(this.history, autoTaskStepId, 'completed', result.reply); } catch { /* 最终回复已完成，任务状态更新失败不覆盖回复 */ }
+      }
+    }
     const latestTask = await readCurrentTaskPlan();
     const taskWasReplaced = turnTaskId
       ? latestTask?.id !== turnTaskId

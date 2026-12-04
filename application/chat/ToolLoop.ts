@@ -120,6 +120,8 @@ export interface ToolLoopDeps {
   rethrow?: (error: unknown) => boolean;
 }
 
+export const AUTO_TASK_UPGRADE_DECISIONS = 50;
+
 export interface ToolLoopRequest {
   /** 已含 system + 历史 + 当前句的完整消息数组 */
   messages: ModelMessage[];
@@ -129,6 +131,8 @@ export interface ToolLoopRequest {
   onToolCallProgress?: (name: string, argumentsSoFar: string) => void;
   /** 工具真实执行完成后回调；可用于持久化任务执行记录。 */
   onToolResult?: (name: string, argumentsJson: string, outcome: ToolOutcome) => Promise<void> | void;
+  /** Direct 达到统一决策阈值且仍需继续时，由宿主创建持久化任务；返回注入给模型的说明。 */
+  onAutoTaskUpgrade?: (decisionCount: number) => Promise<string | void> | string | void;
   /** 当前模型响应最终转为工具调用时，撤销该轮可能已输出的临时文本。 */
   onTextReset?: () => void;
   /** 用户结束当前消息响应；正在执行的工具完成后不再启动后续工具/模型请求。 */
@@ -337,6 +341,7 @@ export async function runToolLoop(
   // 只熔断同一轮内连续、成功且结果完全相同的重复调用。
   let lastSuccessfulTool: { signature: string; observationSignature: string; observation: string; repeats: number } | undefined;
   let repeatGuardPending: string | undefined;
+  let autoTaskUpgradeAttempted = false;
 
   while (decisions < maxTurns) {
     throwIfAborted();
@@ -540,6 +545,26 @@ export async function runToolLoop(
     }
     if (!allContinuation) decisions++;
     appendLLMTrace(traceId, { type: 'decision_accounting', modelCall: modelCalls, decision: decisionNo, counted: !allContinuation, decisionsAfter: decisions, continuationReason: allContinuation ? 'all_tools_are_repair_or_preparatory' : 'at_least_one_substantive_tool' });
+    // 所有角色 / 技能共用同一升级规则：Direct 默认运行；达到 50 次实质决策且
+    // 当前轮仍需继续时，由宿主创建任务。纯延续轮不计数，已有任务不重复升级（由宿主判断）。
+    if (!autoTaskUpgradeAttempted && decisions >= AUTO_TASK_UPGRADE_DECISIONS && decisions < maxTurns && req.onAutoTaskUpgrade) {
+      throwIfAborted();
+      autoTaskUpgradeAttempted = true;
+      try {
+        const upgradeNotice = await req.onAutoTaskUpgrade(decisions);
+        if (upgradeNotice?.trim()) {
+          messages.push({ role: 'user', content: upgradeNotice });
+          appendLLMTrace(traceId, { type: 'auto_task_upgrade', decisions, threshold: AUTO_TASK_UPGRADE_DECISIONS, upgraded: true });
+          push(decisionNo, 'observe', true, `Direct 已达到 ${AUTO_TASK_UPGRADE_DECISIONS} 次决策，自动转入任务模式`);
+        } else {
+          appendLLMTrace(traceId, { type: 'auto_task_upgrade', decisions, threshold: AUTO_TASK_UPGRADE_DECISIONS, upgraded: false });
+        }
+      } catch (error) {
+        const reason = error instanceof Error ? error.message : String(error);
+        appendLLMTrace(traceId, { type: 'auto_task_upgrade', decisions, threshold: AUTO_TASK_UPGRADE_DECISIONS, upgraded: false, error: reason });
+        push(decisionNo, 'observe', false, `自动创建任务失败，继续 Direct：${reason}`);
+      }
+    }
     // 延续轮：decisions 不动，观察已回填，下一轮模型可继续调工具或给最终答复。
   }
 

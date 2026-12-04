@@ -186,6 +186,47 @@ describe('runToolLoop KV 分片单调用约束', () => {
   });
 });
 
+describe('runToolLoop Direct 自动升级任务模式', () => {
+  it('达到 50 次实质决策且仍需继续时只升级一次，并保留当前上下文', async () => {
+    const toolDecisions = Array.from({ length: 50 }, (_, index) => ({
+      text: '', truncated: false,
+      toolCalls: [{ id: `auto-${index}`, name: 'echo', arguments: JSON.stringify({ text: String(index) }) }],
+    }));
+    const gw = gatewayWith([...toolDecisions, { text: '全部完成', truncated: false }]);
+    const upgrade = vi.fn(async (count: number) => `宿主已升级为任务模式，当前决策数：${count}`);
+    const result = await runToolLoop(
+      { gateway: gw, ...echoKit(), source: 'web', maxTurns: 60 },
+      { messages: baseMessages(), onAutoTaskUpgrade: upgrade },
+    );
+
+    expect(result.reply).toBe('全部完成');
+    expect(result.turns).toBe(51);
+    expect(upgrade).toHaveBeenCalledTimes(1);
+    expect(upgrade).toHaveBeenCalledWith(50);
+    const finalRequest = gw.calls.at(-1) as { messages: ModelMessage[] };
+    expect(finalRequest.messages.some((message) =>
+      message.role === 'user' && typeof message.content === 'string' && message.content.includes('升级为任务模式'),
+    )).toBe(true);
+  });
+
+  it('第 50 次模型决策直接给出最终答复时不升级', async () => {
+    const toolDecisions = Array.from({ length: 49 }, (_, index) => ({
+      text: '', truncated: false,
+      toolCalls: [{ id: `direct-${index}`, name: 'echo', arguments: '{}' }],
+    }));
+    const gw = gatewayWith([...toolDecisions, { text: '已完成', truncated: false }]);
+    const upgrade = vi.fn();
+    const result = await runToolLoop(
+      { gateway: gw, ...echoKit(), source: 'web', maxTurns: 60 },
+      { messages: baseMessages(), onAutoTaskUpgrade: upgrade },
+    );
+
+    expect(result.reply).toBe('已完成');
+    expect(result.turns).toBe(50);
+    expect(upgrade).not.toHaveBeenCalled();
+  });
+});
+
 describe('runToolLoop 基本循环', () => {
   it('工具调用轮次撤销临时文本，只保留最终回答的流式输出', async () => {
     let call = 0;
