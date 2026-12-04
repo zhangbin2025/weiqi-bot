@@ -1386,8 +1386,8 @@ export class AssistantRenderer implements IMessageRenderer {
         event.stopPropagation();
         if (upgradeButton!.disabled) return;
         upgradeButton!.disabled = true;
-        upgradeButton!.textContent = '✓';
-        upgradeButton!.title = '已请求升级';
+        upgradeButton!.textContent = '…';
+        upgradeButton!.title = '升级请求已发送，等待宿主处理';
         try { onTaskUpgrade(); } catch {
           upgradeButton!.disabled = false;
           upgradeButton!.textContent = '↗';
@@ -1418,10 +1418,22 @@ export class AssistantRenderer implements IMessageRenderer {
     return true;
   }
 
+  private updateUpgradeButtonState(step: PluginTraceStep, button: HTMLButtonElement | null): void {
+    if (step.phase !== 'observe' || button?.textContent !== '…') return;
+    if (step.ok && (step.detail.includes('宿主已创建任务') || step.detail.includes('已经处于任务模式'))) {
+      button.textContent = '✓';
+      button.title = step.detail.includes('已经处于任务模式') ? '当前已是任务模式' : '已升级为任务';
+    } else if (!step.ok && step.detail.includes('任务升级失败')) {
+      button.textContent = '!';
+      button.title = `升级失败：${step.detail}`;
+    }
+  }
+
   /** 实时追加一步；没有开启过程块时静默忽略（纯展示，不抛错） */
   appendPluginTraceStep(step: PluginTraceStep): void {
     const view = this.pluginTraceView;
     if (!view || !view.wrapper.isConnected) return;
+    this.updateUpgradeButtonState(step, view.upgradeButton);
     const row = this.buildTraceStepRow(step);
     view.list.appendChild(row);
     // 复制按钮复用既有 clipboard / execCommand 兜底逻辑（只绑定新行）
@@ -1439,6 +1451,7 @@ export class AssistantRenderer implements IMessageRenderer {
     const view = this.pluginTraceView;
     const previous = view?.list.lastElementChild as HTMLElement | null | undefined;
     if (!view || !previous || !view.wrapper.isConnected) return;
+    this.updateUpgradeButtonState(step, view.upgradeButton);
     if (previous.classList.contains('plugin-trace__step--fail')) view.failed--;
     const row = this.buildTraceStepRow({ ...step, status: 'complete' });
     previous.replaceWith(row);
@@ -1457,7 +1470,13 @@ export class AssistantRenderer implements IMessageRenderer {
     const details = view.wrapper.querySelector('details');
     if (details) details.open = false;
     this.setTraceSummary(view, false, canceled);
-    if (view.upgradeButton) view.upgradeButton.disabled = true;
+    if (view.upgradeButton) {
+      view.upgradeButton.disabled = true;
+      if (view.upgradeButton.textContent === '…') {
+        view.upgradeButton.textContent = '!';
+        view.upgradeButton.title = '升级请求未完成';
+      }
+    }
     if (canceled) view.wrapper.classList.add('plugin-trace--cancelled');
     else if (!ok) view.wrapper.classList.add('plugin-trace--failed');
     this.pluginTraceView = null;

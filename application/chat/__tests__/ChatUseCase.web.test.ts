@@ -221,7 +221,31 @@ describe('ChatUseCase: chat 角色的网络智能体接线', () => {
     ]);
     await make(gw, r, h).send('读取这个网页 https://example.com/');
     expect(webTools.fetchImpl).toHaveBeenCalledTimes(1);
+    const request = (gw.execute as ReturnType<typeof vi.fn>).mock.calls[0]![0] as { messages: Array<{ content: string }> };
+    expect(request.messages.some((message) => message.content.includes('当前唯一任务'))).toBe(false);
+    expect(h.getTaskPlan()?.id).toBe(pendingPlan.id);
     expect(h.manager.setCurrentTaskPlanStatus).not.toHaveBeenCalled();
+  });
+
+  it('独立请求默认不继承旧任务，点击升级后宿主仍能创建新任务并继续当前上下文', async () => {
+    const r = renderer();
+    r.beginPluginTrace.mockImplementation((...args: unknown[]) => {
+      const onUpgrade = args[1] as (() => void) | undefined;
+      onUpgrade?.();
+      return true;
+    });
+    const h = history(pendingPlan);
+    const gw = gateway([
+      { text: '', toolCalls: [{ id: 'fetch', name: WEB_FETCH_TOOL_NAME, arguments: '{"url":"https://example.com/"}' }] },
+      { text: '查询完成，已按任务模式继续。' },
+    ]);
+    await make(gw, r, h).send('查询这个网页的标题');
+    expect(h.manager.saveTaskPlan).toHaveBeenCalledOnce();
+    expect(h.getTaskPlan()?.id).not.toBe(pendingPlan.id);
+    const requests = (gw.execute as ReturnType<typeof vi.fn>).mock.calls.map((call) => call[0] as { messages: Array<{ role: string; content: string }> });
+    expect(requests[0]!.messages.some((message) => message.content.includes('当前唯一任务'))).toBe(false);
+    expect(requests[1]!.messages.some((message) => message.content.includes('宿主已创建全局任务')), JSON.stringify(requests[1]!.messages)).toBe(true);
+    expect(webTools.fetchImpl).toHaveBeenCalledTimes(1);
   });
 
   it('已完成的任务不会阻止后续新查询调用工具', async () => {

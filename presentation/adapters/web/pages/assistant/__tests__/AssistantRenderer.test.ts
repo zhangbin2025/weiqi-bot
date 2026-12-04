@@ -330,7 +330,12 @@ describe('AssistantRenderer 实时过程日志（逐步输出）', () => {
     button.click();
     expect(onTaskUpgrade).toHaveBeenCalledOnce();
     expect(button.disabled).toBe(true);
+    expect(button.textContent).toBe('…');
+    expect(button.title).toContain('等待宿主处理');
+    renderer.appendPluginTraceStep(step({ phase: 'observe', detail: 'web_fetch：正在执行…' }));
+    renderer.updateLastPluginTraceStep(step({ phase: 'observe', detail: '用户已明确要求升级，宿主已创建任务并保留当前上下文' }));
     expect(button.textContent).toBe('✓');
+    expect(button.title).toBe('已升级为任务');
     expect(details.open).toBe(true);
   });
 

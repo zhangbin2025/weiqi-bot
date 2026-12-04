@@ -78,6 +78,13 @@ export function isSlashCommand(text: string): boolean {
   return text.trim().startsWith('/');
 }
 
+/** 只有用户明确表达继续/恢复当前任务时，才把全局任务上下文绑定到本轮。 */
+export function explicitlyContinuesCurrentTask(text: string): boolean {
+  const normalized = text.trim();
+  if (!normalized) return false;
+  return /(?:继续|接着|恢复|续做|按(?:照)?(?:原|当前|这个)?计划|沿着(?:当前|原来)?(?:任务|计划)|从(?:上次|之前|未完成)的?步骤继续|当前任务)/u.test(normalized);
+}
+
 /**
  * 在线技能配方的可选装配（ChatUseCase 第 7 个构造参数）。
  *
@@ -685,12 +692,17 @@ export class ChatUseCase {
       const reader = (this.history as ChatHistoryManager & { getCurrentTaskPlan?: () => Promise<TaskPlan | null> }).getCurrentTaskPlan;
       return typeof reader === 'function' ? reader.call(this.history) : null;
     };
-    let taskPlan = await readCurrentTaskPlan();
+    const currentTaskPlan = await readCurrentTaskPlan();
+    const latestUserText = [...currentHistory].reverse().find((message) => message.role === 'user')?.content ?? '';
+    // 当前任务是全局单例，但绝不自动污染每条新消息。只有明确要求继续时才绑定本轮。
+    const resumeCurrentTask = isResumableTaskPlan(currentTaskPlan)
+      && explicitlyContinuesCurrentTask(latestUserText);
+    let taskPlan = resumeCurrentTask ? currentTaskPlan : null;
     if (taskPlan?.status === 'failed') {
       const setStatus = (this.history as ChatHistoryManager & { setCurrentTaskPlanStatus?: (status: TaskPlan['status']) => Promise<TaskPlan | null> }).setCurrentTaskPlanStatus;
       if (typeof setStatus === 'function') taskPlan = await setStatus.call(this.history, 'running') ?? taskPlan;
     }
-    if (taskPlan && isResumableTaskPlan(taskPlan)) {
+    if (taskPlan) {
       const readTrace = (this.history as ChatHistoryManager & { getCurrentTaskExecutionTrace?: () => Promise<TaskExecutionEvent[]> }).getCurrentTaskExecutionTrace;
       const executionTrace = typeof readTrace === 'function' ? await readTrace.call(this.history) : [];
       messages.splice(1, 0, { role: 'system', content: buildTaskExecutionContext(taskPlan, executionTrace) });
@@ -745,7 +757,8 @@ export class ChatUseCase {
 
     const guardedExecutors: Record<string, ToolExecutor> = {};
     // 本轮绑定任务身份。新任务创建后更新为新身份；旧轮次的迟到工具调用会被拒绝。
-    let turnTaskId: string | null = taskPlan && isResumableTaskPlan(taskPlan) ? taskPlan.id : null;
+    let turnTaskId: string | null = taskPlan?.id ?? null;
+    const observedTaskId = currentTaskPlan?.id ?? null;
     let taskCreatedThisTurn = false;
     let taskUpgradeCreatedThisTurn = false;
     let taskUpgradeStepId: string | null = null;
@@ -755,7 +768,7 @@ export class ChatUseCase {
         if (turnTaskId && current?.id !== turnTaskId) {
           return { observation: '当前任务已被新任务替换，本次旧任务工具调用已停止。', ok: false, detail: '任务已被替换' };
         }
-        if (!turnTaskId && current && isResumableTaskPlan(current) && name !== 'task_plan_save') {
+        if (!turnTaskId && (current?.id ?? null) !== observedTaskId && current && isResumableTaskPlan(current) && name !== 'task_plan_save') {
           return { observation: '本轮执行期间已有新任务启动，旧请求的后续工具调用已停止。', ok: false, detail: '执行期间出现新任务' };
         }
         if (turnTaskId && current?.id === turnTaskId && current.status !== 'running' && name !== 'task_plan_save') {
@@ -807,11 +820,13 @@ export class ChatUseCase {
         isTaskUpgradeRequested: () => isTaskUpgradeRequested?.() === true,
         onTaskUpgrade: async () => {
           // 用户点击过程块升级按钮后，由宿主创建任务；模型不参与升级判断。
-          if (turnTaskId) return;
+          if (turnTaskId) {
+            return '当前请求已经处于任务模式，继续沿现有任务执行，无需重复升级。';
+          }
           const savePlan = (this.history as ChatHistoryManager & {
             saveTaskPlan?: (draft: { title: string; objective: string; analysis?: string; steps: Array<{ description: string }>; verification?: string[] }) => Promise<TaskPlan>;
           }).saveTaskPlan;
-          if (typeof savePlan !== 'function') return;
+          if (typeof savePlan !== 'function') throw new Error('当前宿主不支持创建任务计划');
           const latestUserMessage = [...currentHistory].reverse().find((message) => message.role === 'user');
           const objective = (latestUserMessage?.content ?? '继续完成当前请求').trim().slice(0, 2000) || '继续完成当前请求';
           const plan = await savePlan.call(this.history, {
@@ -842,9 +857,10 @@ export class ChatUseCase {
               });
             } catch { /* 执行记录失败不影响已创建任务 */ }
           }
-          return getActivePromptManager().render('chat.task-plan.upgrade-notice', {
+          const notice = getActivePromptManager().render('chat.task-plan.upgrade-notice', {
             taskTitle: plan.title, taskId: plan.id,
           });
+          return notice.trim() || `【宿主通知：本轮已切换为任务模式】宿主已创建任务「${plan.title}」（${plan.id}）。保留当前上下文和已完成的工具结果，直接从当前位置继续，不要重放已完成的工具调用。`;
         },
         ...(onTextReset ? { onTextReset } : {}),
         ...(signal ? { signal } : {}),
@@ -861,7 +877,7 @@ export class ChatUseCase {
     const latestTask = await readCurrentTaskPlan();
     const taskWasReplaced = turnTaskId
       ? latestTask?.id !== turnTaskId
-      : Boolean(latestTask && isResumableTaskPlan(latestTask));
+      : (latestTask?.id ?? null) !== observedTaskId;
     if (taskWasReplaced) {
       const { actionLink: _actionLink, displayMarkdown: _displayMarkdown, ...safeResult } = result;
       return { ...safeResult, reply: '当前任务已被新任务替换，本轮执行已停止。' };

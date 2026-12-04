@@ -344,7 +344,10 @@ export async function runToolLoop(
     if (!notice?.trim()) return false;
     messages.push({ role: 'user', content: notice });
     appendLLMTrace(traceId, { type: 'user_task_upgrade', modelCalls, decisions, upgraded: true });
-    push(attempt, 'observe', true, '用户已明确要求升级，宿主已创建任务并保留当前上下文');
+    const alreadyInTaskMode = notice.includes('当前请求已经处于任务模式');
+    push(attempt, 'observe', true, alreadyInTaskMode
+      ? '当前请求已经处于任务模式，无需重复升级'
+      : '用户已明确要求升级，宿主已创建任务并保留当前上下文');
     return true;
   };
 
