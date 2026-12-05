@@ -2441,6 +2441,19 @@ ${plan.steps.map((step, index) => `${index + 1}. [${step.status}] ${step.descrip
     }));
   }
 
+  /** 每次搜索都从持久化存储读取，避免记忆写入后继续使用打开面板时的旧列表。 */
+  private async searchMemoryEntries(
+    query: string,
+    excludedIds: ReadonlySet<string>,
+  ): Promise<{ entries: Awaited<ReturnType<MemoryPlugin['listEntries']>>; matches: Awaited<ReturnType<MemoryPlugin['listEntries']>> }> {
+    if (!this.memoryPlugin) return { entries: [], matches: [] };
+    const entries = await this.memoryPlugin.listEntries();
+    const searchTerms = query.match(/[\p{Script=Han}]{2,}|[a-z0-9_-]{3,}/giu) ?? [query];
+    const matches = entries.filter((entry) => !excludedIds.has(entry.id)
+      && searchTerms.some((term) => `${entry.title} ${entry.summary}`.toLocaleLowerCase().includes(term)));
+    return { entries, matches };
+  }
+
   private async showMemoryPanel(): Promise<void> {
     const panelSeq = ++this.memoryPanelSeq;
     const sessionId = this.history.getCurrentSession()?.sessionId;
@@ -2540,28 +2553,35 @@ ${plan.steps.map((step, index) => `${index + 1}. [${step.status}] ${step.descrip
     }));
 
     const search = document.getElementById('memory-search') as HTMLInputElement | null;
+    let searchSeq = 0;
     search?.addEventListener('input', () => {
       const query = search.value.trim().toLocaleLowerCase();
       const results = document.getElementById('memory-search-results');
       if (!results) return;
+      const currentSeq = ++searchSeq;
       results.textContent = '';
       if (!query) return;
-      const recommendedIds = new Set(candidates.map((entry) => entry.id));
-      const searchTerms = query.match(/[\p{Script=Han}]{2,}|[a-z0-9_-]{3,}/giu) ?? [query];
-      const matches = entries.filter((entry) => !recommendedIds.has(entry.id)
-        && searchTerms.some((term) => `${entry.title} ${entry.summary}`.toLocaleLowerCase().includes(term)))
-        .filter((entry) => !boundSet.has(entry.id)).slice(0, 12);
-      for (const entry of matches) {
-        const label = document.createElement('label');
-        label.className = 'memory-entry memory-entry--search';
-        const checkbox = document.createElement('input'); checkbox.type = 'checkbox'; checkbox.className = 'memory-select'; checkbox.value = entry.id;
-        checkbox.addEventListener('change', updateTotal);
-        const body = document.createElement('span'); body.className = 'memory-entry__body';
-        const title = document.createElement('strong'); title.textContent = entry.title;
-        const summary = document.createElement('span'); summary.className = 'memory-entry__summary'; summary.textContent = entry.summary;
-        const count = document.createElement('span'); count.className = 'memory-entry__count'; count.textContent = `${entry.characterCount.toLocaleString('zh-CN')} 字符`;
-        body.append(title, summary, count); label.append(checkbox, body); results.append(label);
-      }
+      const excludedIds = new Set([...candidates.map((entry) => entry.id), ...boundSet]);
+      void this.searchMemoryEntries(query, excludedIds).then(({ entries: latestEntries, matches }) => {
+        if (currentSeq !== searchSeq || !results.isConnected) return;
+        byId.clear();
+        latestEntries.forEach((entry) => byId.set(entry.id, entry));
+        for (const entry of matches.slice(0, 12)) {
+          const label = document.createElement('label');
+          label.className = 'memory-entry memory-entry--search';
+          const checkbox = document.createElement('input'); checkbox.type = 'checkbox'; checkbox.className = 'memory-select'; checkbox.value = entry.id;
+          checkbox.addEventListener('change', updateTotal);
+          const body = document.createElement('span'); body.className = 'memory-entry__body';
+          const title = document.createElement('strong'); title.textContent = entry.title;
+          const summary = document.createElement('span'); summary.className = 'memory-entry__summary'; summary.textContent = entry.summary;
+          const count = document.createElement('span'); count.className = 'memory-entry__count'; count.textContent = `${entry.characterCount.toLocaleString('zh-CN')} 字符`;
+          body.append(title, summary, count); label.append(checkbox, body); results.append(label);
+        }
+        updateTotal();
+      }).catch((error: unknown) => {
+        if (currentSeq !== searchSeq || !results.isConnected) return;
+        results.textContent = error instanceof Error ? `读取记忆失败：${error.message}` : '读取记忆失败';
+      });
     });
 
     const bindButton = document.querySelector<HTMLButtonElement>('.web-dialog__btn[data-btn-id="bind"]');

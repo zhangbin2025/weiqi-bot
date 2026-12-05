@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { ChatPage } from '../ChatPage';
 
 type RecentPage = ChatPage & {
@@ -69,5 +69,23 @@ describe('ChatPage memory recent tab', () => {
     });
     const recent = await (page as unknown as { recentMemoryEntries(sessionId: string): Promise<unknown[]> }).recentMemoryEntries('current');
     expect(recent).toEqual([]);
+  });
+
+  it('queries the latest persisted entries on every library search', async () => {
+    let entries = [makeEntry('old')];
+    const listEntries = vi.fn(async () => entries);
+    const page = Object.create(ChatPage.prototype) as ChatPage & {
+      memoryPlugin: { listEntries: typeof listEntries };
+      searchMemoryEntries(query: string, excludedIds: ReadonlySet<string>): Promise<{ entries: ReturnType<typeof makeEntry>[]; matches: ReturnType<typeof makeEntry>[] }>;
+    };
+    page.memoryPlugin = { listEntries };
+
+    const first = await page.searchMemoryEntries('new', new Set());
+    expect(first.matches).toEqual([]);
+
+    entries = [...entries, makeEntry('new')];
+    const second = await page.searchMemoryEntries('new', new Set());
+    expect(second.matches.map((entry) => entry.id)).toEqual(['new']);
+    expect(listEntries).toHaveBeenCalledTimes(2);
   });
 });
