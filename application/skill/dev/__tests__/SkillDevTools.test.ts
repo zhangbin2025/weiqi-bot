@@ -153,6 +153,16 @@ describe('createSkillDevKit', () => {
     expect((await users.list())[0]?.enabled).toBe(false);
   });
 
+  it('skill_write 兼容把 workflow JSON 对象误传为字符串的模型调用', async () => {
+    const { exec, users } = kit();
+    const out = await exec('skill_write', {
+      name: '字符串工作流', summary: '抓取数据', primitives: [], prompt: '展示结果',
+      workflow: JSON.stringify({ steps: [{ id: 'fetch', call: 'web_fetch' }] }),
+    });
+    expect(out.ok).toBe(true);
+    expect((await users.list())[0]?.recipe.workflow?.steps).toHaveLength(1);
+  });
+
   it('skill_write 修订：显式 user. id 命中同一条，版本 +1', async () => {
     const { exec, users } = kit();
     const first = await exec('skill_write', {

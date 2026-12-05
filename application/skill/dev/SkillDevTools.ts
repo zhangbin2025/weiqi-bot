@@ -123,6 +123,10 @@ const SKILL_WRITE_TOOL: ModelToolDefinition = {
       },
       workflow: {
         type: 'object',
+        properties: {
+          steps: { type: 'array', items: { type: 'object' } },
+        },
+        required: ['steps'],
         get description() { return getToolPromptSurface('tool.skill_write', 'model').parameters['workflow']; },
       },
       inputs: {
@@ -349,6 +353,17 @@ export function createSkillDevKit(deps: SkillDevDeps): SkillDevKit {
       }
     }
 
+    // 部分模型/兼容层会把嵌套 JSON 对象误编码成字符串；workflow 是声明对象，
+    // 在入口处做一次宽容解码，仍由唯一解析器执行完整结构校验，不放宽 DSL 本身。
+    let workflow = args['workflow'];
+    if (typeof workflow === 'string') {
+      try {
+        workflow = JSON.parse(workflow) as unknown;
+      } catch {
+        // 保留原值，让 parseSkillRecipe 给出统一、明确的字段类型错误。
+      }
+    }
+
     // 结构校验复用唯一解析器：宿主补齐结构字段，模型不写 version / schemaVersion
     const parsed = parseSkillRecipe({
       schemaVersion: 1,
@@ -360,7 +375,7 @@ export function createSkillDevKit(deps: SkillDevDeps): SkillDevKit {
       primitives: args['primitives'],
       ...(args['secrets'] !== undefined ? { secrets: args['secrets'] } : {}),
       ...(args['category'] !== undefined ? { category: args['category'] } : {}),
-      ...(args['workflow'] !== undefined ? { workflow: args['workflow'] } : {}),
+      ...(workflow !== undefined ? { workflow } : {}),
       ...(args['inputs'] !== undefined ? { inputs: args['inputs'] } : {}),
       ...(args['returnToLLM'] !== undefined ? { returnToLLM: args['returnToLLM'] } : {}),
       ...(args['llmProjection'] !== undefined ? { llmProjection: args['llmProjection'] } : {}),
