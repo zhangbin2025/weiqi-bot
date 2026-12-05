@@ -15,6 +15,7 @@ describe('promptBehavior', () => {
     expect(promptBehavior.validateOutput({ 'bad id': '正文' }, {}).entryFound).toBe(false);
     expect(promptBehavior.validateOutput({ 'valid.id': '  ' }, {}).entryFound).toBe(false);
     expect(promptBehavior.validateOutput({ 'not.registered': '正文' }, {}).entryFound).toBe(false);
+    expect(promptBehavior.validateOutput({ 'plugin.prompt.behavior': 'not-json' }, {}).entryFound).toBe(false);
   });
 
   it('没有活动 PromptManager 时仍可读取宿主内置提示词', () => {
@@ -34,8 +35,19 @@ describe('promptBehavior', () => {
     expect(promptBehavior.contractLines).toContain('function apply(input)');
     expect(promptBehavior.contractLines).toContain('tool.web_fetch');
     expect(promptBehavior.pointIdDescription).toContain('稳定工具接口 ID');
-    expect(promptBehavior.contractHint({ entryFound: false, outputIsArray: false, missingFields: ['plugin.prompt.invalid-object'] }))
+    expect(promptBehavior.contractHint({ entryFound: false, outputIsArray: false, missingFields: ['invalid-object'] }))
       .toContain('稳定提示词接口 ID');
+    expect(promptBehavior.contractHint({ entryFound: false, outputIsArray: false, missingFields: ['unknown-id:missing.id'] }))
+      .toContain('missing.id');
+    expect(promptBehavior.formatResult([{ 'tool.web_fetch': {} }])).toContain('tool.web_fetch');
+    expect(promptBehavior.formatResult([])).toContain('未返回');
+    expect(promptBehavior.trialScopeLabel()).toBe('空输入');
+  });
+
+  it('将插件行为文案集中在一个稳定 Prompt ID 中', () => {
+    const entries = getActivePromptManager()?.list() ?? [];
+    const ids = entries.filter((entry) => entry.id.startsWith('plugin.prompt.')).map((entry) => entry.id);
+    expect(ids).toEqual(['plugin.prompt.behavior']);
   });
 
   it('使用 apply 入口并以空对象作为试算输入', () => {

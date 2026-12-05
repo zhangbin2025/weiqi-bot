@@ -2,7 +2,7 @@
   "id": "builtin",
   "name": "宿主内置提示词",
   "type": "prompt",
-  "version": 27,
+  "version": 28,
   "prompts": [
     {
       "id": "chat.conversation.system",
@@ -149,121 +149,9 @@
       "loadPolicy": "always"
     },
     {
-      "id": "plugin.prompt.label",
-      "name": "提示词插件名称",
-      "content": "提示词插件",
-      "module": "plugin",
-      "level": "help",
-      "loadPolicy": "on_demand"
-    },
-    {
-      "id": "plugin.prompt.result-label",
-      "name": "提示词插件试算结果名称",
-      "content": "提示词覆盖项",
-      "module": "plugin",
-      "level": "help",
-      "loadPolicy": "on_demand"
-    },
-    {
-      "id": "plugin.prompt.revision-result-label",
-      "name": "提示词插件修订结果名称",
-      "content": "本版提示词覆盖项",
-      "module": "plugin",
-      "level": "help",
-      "loadPolicy": "on_demand"
-    },
-    {
-      "id": "plugin.prompt.point-id-description",
-      "name": "提示词插件扩展点说明",
-      "content": "“prompt”（提示词插件）：入口 apply(input)，返回稳定工具接口 ID 到完整提示词包的对象，例如 tool.web_fetch。",
-      "module": "plugin",
-      "level": "help",
-      "loadPolicy": "on_demand"
-    },
-    {
-      "id": "plugin.prompt.contract-lines",
-      "name": "提示词插件开发规范",
-      "content": "- 提示词插件的 pointId 固定为 \"prompt\"，入口函数为 apply(input)。\n- 返回普通对象，键为宿主公布的稳定工具接口 ID；工具提示词接口的值必须是完整对象，不能返回字符串。\n- 工具提示词包结构：{ contractVersion: 1, model?: { description, parameters, templates? }, workflow?: { description, parameters, templates? } }。\n- 只填写接口清单声明的调用面；model-only 只填 model，workflow-only 只填 workflow，同时供两种路径使用的工具必须两面都填。\n- 每个调用面都要完整覆盖 description 和全部必需 parameters；参数名必须与接口清单完全一致；嵌套字段用点路径表示，例如 fields.key 或 llmProjection.keep。optional 参数仅在清单标注时允许省略。\n- 若接口声明 templates，必须提供全部模板键；模板中的 {{变量名}} 由宿主运行时填入。\n- 每个工具接口整体覆盖；不能只覆盖某个调用面或个别参数。一个插件可以实现多个接口，也可以只实现其中一个。\n- contractVersion 不兼容、字段缺失或参数不匹配时，该插件本次输出整体不生效；宿主继续使用默认提示词包。\n- 只能使用下方宿主公布的稳定接口 ID；不要使用源码行号或旧版 tool.desc.* ID。\n- 插件默认停用；多个插件按加载顺序执行，后执行者整体覆盖先执行者。停用或删除后恢复宿主默认内容。\n- 不要访问网络、浏览器、存储或任何宿主 API。\n- 最小示例：function apply(input) { return { \"tool.web_fetch\": { contractVersion: 1, model: { description: \"...\", parameters: { url: \"...\", headers: \"...\", storeOnly: \"...\" } }, workflow: { description: \"...\", parameters: { url: \"...\", headers: \"...\", storeOnly: \"...\" } } } }; }",
-      "module": "plugin",
-      "level": "help",
-      "loadPolicy": "on_demand"
-    },
-    {
-      "id": "plugin.prompt.contract-hint",
-      "name": "提示词插件输出错误说明",
-      "content": "提示词插件输出不合法：{{issues}}",
-      "module": "plugin",
-      "level": "help",
-      "loadPolicy": "on_demand"
-    },
-    {
-      "id": "plugin.prompt.format-result",
-      "name": "提示词插件试算结果模板",
-      "content": "已生成 {{count}} 个提示词覆盖项：{{ids}}",
-      "module": "plugin",
-      "level": "help",
-      "loadPolicy": "on_demand"
-    },
-    {
-      "id": "plugin.prompt.trial-label",
-      "name": "提示词插件试算用例名称",
-      "content": "提示词覆盖映射",
-      "module": "plugin",
-      "level": "help",
-      "loadPolicy": "on_demand"
-    },
-    {
-      "id": "plugin.prompt.trial-scope",
-      "name": "提示词插件试算范围名称",
-      "content": "空输入",
-      "module": "plugin",
-      "level": "help",
-      "loadPolicy": "on_demand"
-    },
-    {
-      "id": "plugin.prompt.empty-result",
-      "name": "提示词插件空结果说明",
-      "content": "未返回提示词覆盖项",
-      "module": "plugin",
-      "level": "help",
-      "loadPolicy": "on_demand"
-    },
-    {
-      "id": "plugin.prompt.invalid-object",
-      "name": "提示词插件无效对象反馈",
-      "content": "返回值必须是稳定提示词接口 ID 到完整提示词包/提示词正文的对象",
-      "module": "plugin",
-      "level": "help",
-      "loadPolicy": "on_demand"
-    },
-    {
-      "id": "plugin.prompt.empty-map",
-      "name": "提示词插件空映射反馈",
-      "content": "至少覆盖一个 Prompt ID",
-      "module": "plugin",
-      "level": "help",
-      "loadPolicy": "on_demand"
-    },
-    {
-      "id": "plugin.prompt.invalid-entry",
-      "name": "提示词插件无效条目反馈",
-      "content": "提示词接口 {{id}} 的内容不完整或不符合宿主接口",
-      "module": "plugin",
-      "level": "help",
-      "loadPolicy": "on_demand"
-    },
-    {
-      "id": "plugin.prompt.contract-fallback",
-      "name": "提示词插件契约兜底反馈",
-      "content": "必须返回非空对象，键为 Prompt ID，值为非空提示词正文",
-      "module": "plugin",
-      "level": "help",
-      "loadPolicy": "on_demand"
-    },
-    {
-      "id": "plugin.prompt.unknown-id",
-      "name": "提示词插件未知 ID 反馈",
-      "content": "未知的 Prompt ID：{{id}}",
+      "id": "plugin.prompt.behavior",
+      "name": "提示词插件行为文案与开发规范",
+      "content": "{\n  \"label\": \"提示词插件\",\n  \"resultLabel\": \"提示词覆盖项\",\n  \"revisionResultLabel\": \"本版提示词覆盖项\",\n  \"pointIdDescription\": \"“prompt”（提示词插件）：入口 apply(input)，返回稳定工具接口 ID 到完整提示词包的对象，例如 tool.web_fetch。\",\n  \"contractLines\": \"- 提示词插件的 pointId 固定为 \\\"prompt\\\"，入口函数为 apply(input)。\\n- 返回普通对象，键为宿主公布的稳定工具接口 ID；工具提示词接口的值必须是完整对象，不能返回字符串。\\n- 工具提示词包结构：{ contractVersion: 1, model?: { description, parameters, templates? }, workflow?: { description, parameters, templates? } }。\\n- 只填写接口清单声明的调用面；model-only 只填 model，workflow-only 只填 workflow，同时供两种路径使用的工具必须两面都填。\\n- 每个调用面都要完整覆盖 description 和全部必需 parameters；参数名必须与接口清单完全一致；嵌套字段用点路径表示，例如 fields.key 或 llmProjection.keep。optional 参数仅在清单标注时允许省略。\\n- 若接口声明 templates，必须提供全部模板键；模板中的 {{变量名}} 由宿主运行时填入。\\n- 每个工具接口整体覆盖；不能只覆盖某个调用面或个别参数。一个插件可以实现多个接口，也可以只实现其中一个。\\n- contractVersion 不兼容、字段缺失或参数不匹配时，该插件本次输出整体不生效；宿主继续使用默认提示词包。\\n- 只能使用下方宿主公布的稳定接口 ID；不要使用源码行号或旧版 tool.desc.* ID。\\n- 插件默认停用；多个插件按加载顺序执行，后执行者整体覆盖先执行者。停用或删除后恢复宿主默认内容。\\n- 不要访问网络、浏览器、存储或任何宿主 API。\\n- 最小示例：function apply(input) { return { \\\"tool.web_fetch\\\": { contractVersion: 1, model: { description: \\\"...\\\", parameters: { url: \\\"...\\\", headers: \\\"...\\\", storeOnly: \\\"...\\\" } }, workflow: { description: \\\"...\\\", parameters: { url: \\\"...\\\", headers: \\\"...\\\", storeOnly: \\\"...\\\" } } } }; }\",\n  \"trialLabel\": \"提示词覆盖映射\",\n  \"trialScope\": \"空输入\",\n  \"contractHint\": \"提示词插件输出不合法：{{issues}}\",\n  \"formatResult\": \"已生成 {{count}} 个提示词覆盖项：{{ids}}\",\n  \"emptyResult\": \"未返回提示词覆盖项\",\n  \"invalidObject\": \"返回值必须是稳定提示词接口 ID 到完整提示词包/提示词正文的对象\",\n  \"emptyMap\": \"至少覆盖一个 Prompt ID\",\n  \"invalidEntry\": \"提示词接口 {{id}} 的内容不完整或不符合宿主接口\",\n  \"contractFallback\": \"必须返回非空对象，键为 Prompt ID，值为非空提示词正文\",\n  \"unknownId\": \"未知的 Prompt ID：{{id}}\"\n}",
       "module": "plugin",
       "level": "help",
       "loadPolicy": "on_demand"
