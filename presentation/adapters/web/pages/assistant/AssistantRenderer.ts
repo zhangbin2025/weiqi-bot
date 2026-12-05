@@ -1437,10 +1437,12 @@ export class AssistantRenderer implements IMessageRenderer {
   }
 
   /**
-   * 过程块更新后的自动跟随：优先锚到过程块之后的等待/进度提示条。
-   * 直接滚动到步骤行会把「正在准备回复」挤出视口；没有提示条时才回退到步骤行。
+   * 过程块更新后的自动跟随：过程块内部滚到底部，外层仍保持等待/进度提示条可见。
+   * 两层滚动互不替代：只滚步骤行会挤掉提示条，只滚提示条则看不到最新步骤。
    */
-  private scrollAfterPluginTraceUpdate(row: HTMLElement): void {
+  private scrollAfterPluginTraceUpdate(view: { list: HTMLElement }, row: HTMLElement): void {
+    // .plugin-trace__list 自身有 max-height + overflow-y:auto，先把最新步骤带进它的可视区
+    view.list.scrollTop = view.list.scrollHeight;
     const chatContainer = document.getElementById('chatContainer');
     const anchor = ['outputProgressIndicator', 'typingIndicator']
       .map((id) => document.getElementById(id))
@@ -1462,7 +1464,7 @@ export class AssistantRenderer implements IMessageRenderer {
     this.setTraceSummary(view, true);
     // 只在用户没有手动折叠时自动滚动，避免打断查看历史步骤
     const details = view.wrapper.querySelector('details');
-    if (details?.open) this.scrollAfterPluginTraceUpdate(row);
+    if (details?.open) this.scrollAfterPluginTraceUpdate(view, row);
   }
 
   /** 将最后一条执行中步骤替换为最终结果，不额外增加步骤计数。 */
@@ -1479,7 +1481,7 @@ export class AssistantRenderer implements IMessageRenderer {
     if (!step.ok) view.failed++;
     this.setTraceSummary(view, true);
     const details = view.wrapper.querySelector('details');
-    if (details?.open) this.scrollAfterPluginTraceUpdate(row);
+    if (details?.open) this.scrollAfterPluginTraceUpdate(view, row);
   }
 
   /** 收尾：标题定稿、默认折叠回去（保留可展开）、进行中标记清除 */

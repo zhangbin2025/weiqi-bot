@@ -434,19 +434,24 @@ describe('AssistantRenderer 实时过程日志（逐步输出）', () => {
     expect(traceIdx).toBeLessThan(typingIdx);
   });
 
-  it('过程步骤追加/更新时滚动到「正在准备回复」，不锚到过程块底部', () => {
+  it('过程步骤追加/更新时过程块滚到底部，同时保持「正在准备回复」可见', () => {
     const scrollIntoView = vi.fn();
     Element.prototype.scrollIntoView = scrollIntoView;
     renderer.showTyping();
     scrollIntoView.mockClear();
     renderer.beginPluginTrace('访问过程');
     const typing = document.getElementById('typingIndicator')!;
+    const list = document.querySelector<HTMLElement>('.plugin-trace__list')!;
+    Object.defineProperty(list, 'scrollHeight', { configurable: true, value: 480 });
     renderer.appendPluginTraceStep(step({ detail: 'web_fetch：正在执行…', status: 'running' }));
+    expect(list.scrollTop).toBe(480);
     expect(scrollIntoView).toHaveBeenCalledTimes(1);
     expect(scrollIntoView.mock.instances[0]).toBe(typing);
     expect(scrollIntoView).toHaveBeenLastCalledWith({ behavior: 'smooth', block: 'end' });
 
+    Object.defineProperty(list, 'scrollHeight', { configurable: true, value: 720 });
     renderer.updateLastPluginTraceStep(step({ detail: 'web_fetch：读取完成' }));
+    expect(list.scrollTop).toBe(720);
     expect(scrollIntoView).toHaveBeenCalledTimes(2);
     expect(scrollIntoView.mock.instances[1]).toBe(typing);
     expect(document.querySelector('.plugin-trace__step')!.contains(typing)).toBe(false);
@@ -480,10 +485,13 @@ describe('AssistantRenderer 实时过程日志（逐步输出）', () => {
     Element.prototype.scrollIntoView = scrollIntoView;
     renderer.showTyping();
     renderer.beginPluginTrace('访问过程');
+    const list = document.querySelector<HTMLElement>('.plugin-trace__list')!;
+    Object.defineProperty(list, 'scrollHeight', { configurable: true, value: 480 });
     (document.querySelector('details.plugin-trace__details') as HTMLDetailsElement).open = false;
     scrollIntoView.mockClear();
     renderer.appendPluginTraceStep(step());
     expect(scrollIntoView).not.toHaveBeenCalled();
+    expect(list.scrollTop).toBe(0);
   });
 
   it('连续两轮：第二次 begin 会先收尾上一轮，不残留「进行中」', () => {
