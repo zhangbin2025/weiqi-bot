@@ -110,7 +110,7 @@
         .msg-attachment-preview { display: block; width: 100%; padding: 0; border: 0; cursor: zoom-in; background: #f5f5f8; }
         .msg-attachment-preview img { display: block; width: 100%; max-height: 170px; object-fit: contain; }
         .chat-image-lightbox { position: fixed; inset: 0; z-index: 10000; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: calc(20px + env(safe-area-inset-top)) 20px calc(20px + env(safe-area-inset-bottom)); background: rgba(0,0,0,.88); }
-        .chat-image-lightbox-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 16px; width: min(100%, 1100px); color: #fff; }
+        .chat-image-lightbox-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 16px; width: min(100%, 520px); color: #fff; }
         .chat-image-lightbox-filename { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
         .chat-image-lightbox-controls { display: flex; flex: 0 0 auto; align-items: center; gap: 7px; }
         .chat-image-lightbox-control, .chat-image-lightbox-close { min-width: 34px; padding: 7px 10px; border: 1px solid rgba(255,255,255,.55); border-radius: 7px; color: #fff; background: rgba(255,255,255,.12); cursor: pointer; }
@@ -128,7 +128,7 @@
         .chat-markdown-preview-dialog::backdrop { background: rgba(0,0,0,.88); }
         .chat-markdown-preview-toolbar {
             position: relative; z-index: 1; display: flex; flex: 0 0 auto; align-items: center;
-            justify-content: space-between; gap: 16px; width: min(100%, 1280px); box-sizing: border-box;
+            justify-content: space-between; gap: 16px; width: min(100%, 520px); box-sizing: border-box;
             padding: 0; color: #fff; background: transparent;
         }
         .chat-markdown-preview-filename {
@@ -136,7 +136,7 @@
         }
         .chat-markdown-preview-toolbar .chat-image-lightbox-close { flex: 0 0 auto; }
         .chat-markdown-preview-stage {
-            display: block; flex: 1 1 auto; min-height: 0; width: min(100%, 1280px); overflow: auto;
+            display: block; flex: 1 1 auto; min-height: 0; width: min(100%, 520px); overflow: auto;
             box-sizing: border-box; padding: 28px max(28px, env(safe-area-inset-right)) calc(28px + env(safe-area-inset-bottom)) max(28px, env(safe-area-inset-left));
             color: #222; background: #fff; border-radius: 8px; overscroll-behavior: contain;
         }
@@ -284,7 +284,7 @@
 
         .plugin-trace-modal { display: none; position: fixed; inset: 0; z-index: 3000; align-items: center; justify-content: center; padding: 18px; background: rgba(0,0,0,.68); }
         .plugin-trace-modal.is-open { display: flex; }
-        .plugin-trace-modal__panel { width: min(860px, 100%); max-height: min(86vh, 900px); display: flex; flex-direction: column; overflow: hidden; border-radius: 12px; background: #fff; color: #242235; box-shadow: 0 18px 60px rgba(0,0,0,.28); }
+        .plugin-trace-modal__panel { width: min(520px, 100%); max-height: min(86vh, 900px); display: flex; flex-direction: column; overflow: hidden; border-radius: 12px; background: #fff; color: #242235; box-shadow: 0 18px 60px rgba(0,0,0,.28); }
         .plugin-trace-modal__header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 16px; border-bottom: 1px solid #e7e5ef; font-weight: 700; }
         .plugin-trace-modal__subtitle { margin-top: 3px; color: #77738b; font: 12px monospace; font-weight: 400; overflow-wrap: anywhere; }
         .plugin-trace-modal__header-right { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; justify-content: flex-end; }

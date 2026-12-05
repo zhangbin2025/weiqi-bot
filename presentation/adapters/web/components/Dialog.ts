@@ -23,7 +23,7 @@ export class WebDialog implements IDialog {
     // 300px 是 content-box 硬下限，叠加 40px padding 后实为 340px，会在 <340px 视口溢出。
     this.dialog.style.cssText = `
       background: white; padding: 20px; border-radius: 8px;
-      min-width: min(300px, calc(100vw - 80px)); max-width: 500px;
+      min-width: min(300px, calc(100vw - 80px)); max-width: min(500px, calc(100vw - 40px));
     `;
     this.contentContainer = document.createElement('div');
     this.contentContainer.className = 'web-dialog__content';
