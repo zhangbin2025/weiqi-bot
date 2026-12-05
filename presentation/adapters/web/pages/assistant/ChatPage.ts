@@ -2234,7 +2234,6 @@ export class ChatPage {
     ]);
     const sessionById = new Map(sessions.map((session) => [session.sessionId, session]));
     const entryById = new Map(entries.map((entry) => [entry.id, entry]));
-    const boundIds = new Set(await this.memoryBindings.list(sessionId));
     const seen = new Set<string>();
     const recent: Array<{ id: string; title: string; summary: string; characterCount: number; sourceTitle: string; updatedAt: number }> = [];
     for (const binding of bindings) {
@@ -2242,7 +2241,7 @@ export class ChatPage {
       const sourceTitle = sessionById.get(binding.sessionId)?.data.title || '未命名会话';
       for (const id of binding.memoryIds) {
         const entry = entryById.get(id);
-        if (!entry || boundIds.has(id) || seen.has(id)) continue;
+        if (!entry || seen.has(id)) continue;
         seen.add(id);
         recent.push({ id: entry.id, title: entry.title, summary: entry.summary, characterCount: entry.characterCount, sourceTitle, updatedAt: binding.updatedAt });
       }
@@ -2482,12 +2481,13 @@ ${plan.steps.map((step, index) => `${index + 1}. [${step.status}] ${step.descrip
 
     const renderEntry = (entry: { id: string; title: string; summary: string; characterCount: number }, kind: 'bound' | 'candidate', meta?: string): string => {
       const wrapper = kind === 'candidate' ? 'label' : 'div';
+      const isBound = boundSet.has(entry.id);
       return `
       <${wrapper} class="memory-entry">
-        ${kind === 'candidate' ? `<input type="checkbox" class="memory-select" value="${this.escapeHtml(entry.id)}">` : ''}
+        ${kind === 'candidate' ? `<input type="checkbox" class="memory-select" value="${this.escapeHtml(entry.id)}" ${isBound ? 'disabled' : ''}>` : ''}
         <span class="memory-entry__body"><strong>${this.escapeHtml(entry.title)}</strong>
         <span class="memory-entry__summary">${this.escapeHtml(entry.summary)}</span>
-        <span class="memory-entry__count">${entry.characterCount.toLocaleString('zh-CN')} 字符${meta ? ` · ${this.escapeHtml(meta)}` : ''}</span></span>
+        <span class="memory-entry__count">${entry.characterCount.toLocaleString('zh-CN')} 字符${meta ? ` · ${this.escapeHtml(meta)}` : ''}${isBound ? ' · 已绑定' : ''}</span></span>
         ${kind === 'bound' ? `<button type="button" class="memory-unbind" data-memory-id="${this.escapeHtml(entry.id)}">解绑</button>` : ''}
       </${wrapper}>`;
     };
@@ -2561,8 +2561,8 @@ ${plan.steps.map((step, index) => `${index + 1}. [${step.status}] ${step.descrip
       const currentSeq = ++searchSeq;
       results.textContent = '';
       if (!query) return;
-      const excludedIds = new Set([...candidates.map((entry) => entry.id), ...boundSet]);
-      void this.searchMemoryEntries(query, excludedIds).then(({ entries: latestEntries, matches }) => {
+      // 各入口允许重复展示；已绑定状态在条目上标识。
+      void this.searchMemoryEntries(query, new Set()).then(({ entries: latestEntries, matches }) => {
         if (currentSeq !== searchSeq || !results.isConnected) return;
         byId.clear();
         latestEntries.forEach((entry) => byId.set(entry.id, entry));
@@ -2570,11 +2570,12 @@ ${plan.steps.map((step, index) => `${index + 1}. [${step.status}] ${step.descrip
           const label = document.createElement('label');
           label.className = 'memory-entry memory-entry--search';
           const checkbox = document.createElement('input'); checkbox.type = 'checkbox'; checkbox.className = 'memory-select'; checkbox.value = entry.id;
+          const isBound = boundSet.has(entry.id); checkbox.disabled = isBound;
           checkbox.addEventListener('change', updateTotal);
           const body = document.createElement('span'); body.className = 'memory-entry__body';
           const title = document.createElement('strong'); title.textContent = entry.title;
           const summary = document.createElement('span'); summary.className = 'memory-entry__summary'; summary.textContent = entry.summary;
-          const count = document.createElement('span'); count.className = 'memory-entry__count'; count.textContent = `${entry.characterCount.toLocaleString('zh-CN')} 字符`;
+          const count = document.createElement('span'); count.className = 'memory-entry__count'; count.textContent = `${entry.characterCount.toLocaleString('zh-CN')} 字符${isBound ? ' · 已绑定' : ''}`;
           body.append(title, summary, count); label.append(checkbox, body); results.append(label);
         }
         updateTotal();
@@ -2608,7 +2609,8 @@ ${plan.steps.map((step, index) => `${index + 1}. [${step.status}] ${step.descrip
       ? recent.map((entry) => renderEntry(entry, 'candidate', `${entry.sourceTitle} · ${this.formatTime(entry.updatedAt)}`)).join('')
       : '<p class="memory-empty">暂无其他会话最近使用过的记忆</p>';
     recentContainer.querySelectorAll<HTMLInputElement>('.memory-select').forEach((input) => input.addEventListener('change', updateTotal));
-    candidates = recommendations.filter((entry) => !boundSet.has(entry.id));
+    // 推荐列表优先展示未绑定条目；已绑定条目仍保留在列表中。
+    candidates = [...recommendations].sort((a, b) => Number(boundSet.has(a.id)) - Number(boundSet.has(b.id)));
     recommendationContainer.innerHTML = candidates.length
       ? candidates.map((entry) => renderEntry(entry, 'candidate')).join('')
       : '<p class="memory-empty">暂未找到明显相关的记忆</p>';

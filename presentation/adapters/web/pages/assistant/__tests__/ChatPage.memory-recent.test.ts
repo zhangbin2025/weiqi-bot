@@ -43,7 +43,7 @@ describe('ChatPage memory recent tab', () => {
         { sessionId: 'newest', memoryIds: ['m-new', 'm-shared'], updatedAt: 300 },
         { sessionId: 'current', memoryIds: ['m-current'], updatedAt: 999 },
         { sessionId: 'deleted', memoryIds: ['m-deleted'], updatedAt: 250 },
-        { sessionId: 'older', memoryIds: ['m-old', 'm-shared', 'm-missing'], updatedAt: 200 },
+        { sessionId: 'older', memoryIds: ['m-old', 'm-shared', 'm-missing', 'm-bound'], updatedAt: 200 },
       ],
       sessions: ['current', 'newest', 'older'],
       entries: ['m-new', 'm-shared', 'm-current', 'm-deleted', 'm-old', 'm-bound'],
@@ -54,6 +54,7 @@ describe('ChatPage memory recent tab', () => {
       { id: 'm-new', sourceTitle: '会话 newest', updatedAt: 300 },
       { id: 'm-shared', sourceTitle: '会话 newest', updatedAt: 300 },
       { id: 'm-old', sourceTitle: '会话 older', updatedAt: 200 },
+      { id: 'm-bound', sourceTitle: '会话 older', updatedAt: 200 },
     ]);
   });
 
@@ -71,8 +72,8 @@ describe('ChatPage memory recent tab', () => {
     expect(recent).toEqual([]);
   });
 
-  it('queries the latest persisted entries on every library search', async () => {
-    let entries = [makeEntry('old')];
+  it('queries the latest persisted entries including bound memories', async () => {
+    let entries = [makeEntry('old'), makeEntry('bound')];
     const listEntries = vi.fn(async () => entries);
     const page = Object.create(ChatPage.prototype) as ChatPage & {
       memoryPlugin: { listEntries: typeof listEntries };
@@ -86,6 +87,7 @@ describe('ChatPage memory recent tab', () => {
     entries = [...entries, makeEntry('new')];
     const second = await page.searchMemoryEntries('new', new Set());
     expect(second.matches.map((entry) => entry.id)).toEqual(['new']);
+    expect(second.entries.map((entry) => entry.id)).toContain('bound');
     expect(listEntries).toHaveBeenCalledTimes(2);
   });
 });
