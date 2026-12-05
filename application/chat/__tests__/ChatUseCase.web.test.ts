@@ -44,16 +44,16 @@ function history(initialPlan: TaskPlan | null = null) {
       return saved;
     }),
     setCurrentSessionTitle: vi.fn().mockResolvedValue(undefined),
-    getCurrentSession: vi.fn(() => null),
-    getCurrentTaskPlan: vi.fn(async () => taskPlan),
+    getCurrentSession: vi.fn(() => ({ sessionId: 'session-1', messages: store })),
+    getCurrentTaskPlan: vi.fn(async (sessionId?: string) => taskPlan && taskPlan.sessionId === sessionId ? taskPlan : null),
     replacePlan: (plan: TaskPlan) => { taskPlan = plan; },
     setCurrentTaskPlanStatus: vi.fn(async (status: TaskPlan['status']) => {
       if (taskPlan) taskPlan = { ...taskPlan, status };
       return taskPlan;
     }),
-    saveTaskPlan: vi.fn(async (draft: { title: string; objective: string; analysis?: string; steps: TaskPlan['steps']; verification?: string[] }) => {
+    saveTaskPlan: vi.fn(async (draft: { title: string; objective: string; analysis?: string; steps: TaskPlan['steps']; verification?: string[] }, sessionId?: string) => {
       taskPlan = {
-        id: `task-saved-${(taskPlan?.version ?? 0) + 1}`, version: 1,
+        id: `task-saved-${(taskPlan?.version ?? 0) + 1}`, ...(sessionId ? { sessionId } : {}), version: 1,
         title: draft.title, objective: draft.objective, analysis: draft.analysis ?? '',
         steps: draft.steps.map((step) => ({ ...step, status: 'pending' as const })),
         verification: draft.verification ?? [], status: 'running', createdAt: 1, updatedAt: 2,
@@ -193,27 +193,27 @@ describe('ChatUseCase: chat 角色的网络智能体接线', () => {
     expect(names).toContain('task_plan_save');
     expect(names).toContain('task_plan_step_update');
     expect(req.messages[0].content).toContain('你是插件开发智能体');
-    expect(req.messages[0].content).toContain('系统只有一个全局当前任务');
+    expect(req.messages[0].content).toContain('同一时刻最多只有一个任务处于 running');
   });
 
   const pendingPlan: TaskPlan = {
-    id: 'task-1', version: 1, title: '修改项目', objective: '完成代码改造', analysis: '先检查再修改',
+    id: 'task-1', sessionId: 'session-1', version: 1, title: '修改项目', objective: '完成代码改造', analysis: '先检查再修改',
     steps: [{ id: 'inspect', description: '检查代码', status: 'pending' }],
     verification: ['运行单测'], status: 'running', createdAt: 1, updatedAt: 1,
   };
 
-  it('跨消息继续全局当前任务时注入任务状态，不需要确认', async () => {
+  it('跨消息继续当前会话绑定的任务时注入任务状态，不需要确认', async () => {
     const r = renderer();
     const h = history(pendingPlan);
     const gw = gateway([{ text: '从未完成步骤继续。' }]);
     await make(gw, r, h).send('继续检查');
     const request = (gw.execute as ReturnType<typeof vi.fn>).mock.calls[0]![0] as { messages: Array<{ content: string }> };
-    expect(request.messages[1]!.content).toContain('当前唯一任务');
+    expect(request.messages[1]!.content).toContain('当前执行任务');
     expect(request.messages[1]!.content).toContain('修改项目');
     expect(h.manager.setCurrentTaskPlanStatus).not.toHaveBeenCalled();
   });
 
-  it('当前任务不会阻止新消息执行只读查询', async () => {
+  it('当前会话绑定的任务上下文不会阻止只读查询', async () => {
     const r = renderer();
     const h = history(pendingPlan);
     const gw = gateway([
@@ -223,12 +223,12 @@ describe('ChatUseCase: chat 角色的网络智能体接线', () => {
     await make(gw, r, h).send('读取这个网页 https://example.com/');
     expect(webTools.fetchImpl).toHaveBeenCalledTimes(1);
     const request = (gw.execute as ReturnType<typeof vi.fn>).mock.calls[0]![0] as { messages: Array<{ content: string }> };
-    expect(request.messages.some((message) => message.content.includes('当前唯一任务'))).toBe(false);
+    expect(request.messages.some((message) => message.content.includes('当前执行任务'))).toBe(true);
     expect(h.getTaskPlan()?.id).toBe(pendingPlan.id);
     expect(h.manager.setCurrentTaskPlanStatus).not.toHaveBeenCalled();
   });
 
-  it('独立请求默认不继承旧任务，点击升级后由模型生成并保存完整计划，再沿当前上下文继续', async () => {
+  it('当前会话保留任务绑定，用户升级独立请求后创建新任务并沿当前上下文继续', async () => {
     const r = renderer();
     r.beginPluginTrace.mockImplementation((...args: unknown[]) => {
       const onUpgrade = args[1] as (() => void) | undefined;
@@ -249,7 +249,7 @@ describe('ChatUseCase: chat 角色的网络智能体接线', () => {
     expect(h.getTaskPlan()?.id).not.toBe(pendingPlan.id);
     expect(h.getTaskPlan()?.steps).toHaveLength(2);
     const requests = (gw.execute as ReturnType<typeof vi.fn>).mock.calls.map((call) => call[0] as { messages: Array<{ role: string; content: string }> });
-    expect(requests[0]!.messages.some((message) => message.content.includes('当前唯一任务'))).toBe(false);
+    expect(requests[0]!.messages.some((message) => message.content.includes('当前执行任务'))).toBe(true);
     expect(requests[1]!.messages.some((message) => message.content.includes('必须调用 task_plan_save')), JSON.stringify(requests[1]!.messages)).toBe(true);
     expect(requests[2]!.messages.some((message) => message.role === 'tool' && message.content.includes('共 2 步'))).toBe(true);
     expect(gw.execute.mock.invocationCallOrder[1]).toBeLessThan(h.manager.saveTaskPlan.mock.invocationCallOrder[0]!);
@@ -291,14 +291,14 @@ describe('ChatUseCase: chat 角色的网络智能体接线', () => {
     await make(gw, r, h).send('继续访问');
 
     const request = (gw.execute as ReturnType<typeof vi.fn>).mock.calls[0]![0] as { messages: Array<{ content: string }> };
-    expect(request.messages.some((message) => message.content.includes('当前唯一任务'))).toBe(true);
+    expect(request.messages.some((message) => message.content.includes('当前执行任务'))).toBe(true);
     expect(r.appendPluginTraceStep).toHaveBeenCalledWith(expect.objectContaining({
       phase: 'observe',
       detail: '已经处于任务模式，正在恢复当前任务',
     }));
   });
 
-  it('兼容旧版未记录会话 ID 的任务，在原始请求时间附近恢复', async () => {
+  it('旧版没有会话绑定的任务不会自动进入新会话', async () => {
     const r = renderer();
     const h = history({ ...pendingPlan, createdAt: 2 });
     h.manager.getCurrentSession = vi.fn(() => ({ sessionId: 'legacy-session' } as never));
@@ -307,18 +307,18 @@ describe('ChatUseCase: chat 角色的网络智能体接线', () => {
     await make(gw, r, h).send('原始任务请求');
 
     const request = (gw.execute as ReturnType<typeof vi.fn>).mock.calls[0]![0] as { messages: Array<{ content: string }> };
-    expect(request.messages.some((message) => message.content.includes('当前唯一任务'))).toBe(true);
+    expect(request.messages.some((message) => message.content.includes('当前执行任务'))).toBe(false);
   });
 
-  it('新会话读取同一个全局当前任务，不调用会话迁移逻辑', async () => {
+  it('新会话不会自动读取旧会话的未完成任务', async () => {
     const r = renderer();
     const h = history({ ...pendingPlan, status: 'running' });
+    h.manager.getCurrentSession = vi.fn(() => ({ sessionId: 'session-2', messages: [] } as never));
     const gw = gateway([{ text: '继续执行当前任务。' }]);
     await make(gw, r, h).send('继续当前任务');
     const request = (gw.execute as ReturnType<typeof vi.fn>).mock.calls[0]![0] as { messages: Array<{ content: string }> };
-    expect(request.messages[1]!.content).toContain('当前唯一任务');
-    expect(r.appendPluginTraceStep).toHaveBeenCalledWith(expect.objectContaining({
-      phase: 'observe',
+    expect(request.messages.some((message) => message.content.includes('当前执行任务'))).toBe(false);
+    expect(r.appendPluginTraceStep).not.toHaveBeenCalledWith(expect.objectContaining({
       detail: '已经处于任务模式，正在恢复当前任务',
     }));
   });

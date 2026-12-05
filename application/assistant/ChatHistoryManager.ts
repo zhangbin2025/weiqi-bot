@@ -208,14 +208,159 @@ export class ChatHistoryManager {
     return fullMessage;
   }
 
-  /** 当前任务是全局单例，与会话及聊天记录解耦。 */
-  async getCurrentTaskPlan(_sessionId?: string): Promise<TaskPlan | null> {
-    const favorite = await this.favoriteService.getFavorite('chat-active-task', 'current');
-    const data = favorite?.data as { taskPlan?: TaskPlan } | undefined;
-    return data?.taskPlan ?? null;
+  /** 任务记录独立保存；active 仅指向当前在线任务，不代表任务记录只有一条。 */
+  private async readTaskRecord(taskId: string): Promise<{ taskPlan: TaskPlan; taskExecutionTrace: TaskExecutionEvent[] } | null> {
+    const favorite = await this.favoriteService.getFavorite('chat-task', taskId);
+    const data = favorite?.data as { taskPlan?: TaskPlan; taskExecutionTrace?: TaskExecutionEvent[] } | undefined;
+    return data?.taskPlan ? { taskPlan: data.taskPlan, taskExecutionTrace: data.taskExecutionTrace ?? [] } : null;
   }
 
-  /** 新任务替换唯一的当前任务；旧会话聊天记录保持不变。 */
+  private async writeTaskRecord(plan: TaskPlan, trace: TaskExecutionEvent[]): Promise<void> {
+    await this.favoriteService.addFavorite('chat-task', plan.id, { taskPlan: plan, taskExecutionTrace: trace });
+  }
+
+  private async getActiveTaskId(): Promise<string | null> {
+    const active = await this.favoriteService.getFavorite('chat-active-task', 'current');
+    const taskId = active?.data?.['taskId'];
+    if (typeof taskId === 'string') return taskId;
+    // 兼容旧版单条 current 记录：首次读取时迁移为独立任务记录。
+    const legacy = active?.data as { taskPlan?: TaskPlan; taskExecutionTrace?: TaskExecutionEvent[] } | undefined;
+    if (legacy?.taskPlan) {
+      await this.writeTaskRecord(legacy.taskPlan, legacy.taskExecutionTrace ?? []);
+      await this.favoriteService.addFavorite('chat-active-task', 'current', { taskId: legacy.taskPlan.id });
+      return legacy.taskPlan.id;
+    }
+    return null;
+  }
+
+  async getCurrentTaskPlan(sessionId?: string): Promise<TaskPlan | null> {
+    const taskId = await this.getActiveTaskId();
+    if (!taskId) return null;
+    if (sessionId && !(await this.getSessionTaskIds(sessionId)).includes(taskId)) return null;
+    return (await this.readTaskRecord(taskId))?.taskPlan ?? null;
+  }
+
+  async getTaskPlan(taskId: string): Promise<TaskPlan | null> {
+    return (await this.readTaskRecord(taskId))?.taskPlan ?? null;
+  }
+
+  async getAllTaskPlans(): Promise<TaskPlan[]> {
+    await this.getActiveTaskId(); // 兼容迁移旧版 current 单条任务记录
+    const favorites = await this.favoriteService.getFavorites({ category: 'chat-task' });
+    return favorites.map((item) => (item.data as { taskPlan?: TaskPlan } | undefined)?.taskPlan)
+      .filter((plan): plan is TaskPlan => Boolean(plan))
+      .sort((a, b) => b.createdAt - a.createdAt);
+  }
+
+  async getSessionTaskPlans(sessionId: string): Promise<TaskPlan[]> {
+    const ids = await this.getSessionTaskIds(sessionId);
+    const plans = await Promise.all(ids.map((id) => this.getTaskPlan(id)));
+    return plans.filter((plan): plan is TaskPlan => Boolean(plan)).sort((a, b) => b.createdAt - a.createdAt);
+  }
+
+  async getSessionTaskIds(sessionId: string): Promise<string[]> {
+    const favorite = await this.favoriteService.getFavorite('chat-task-session-binding', sessionId);
+    const ids = favorite?.data?.['taskIds'];
+    return Array.isArray(ids) ? ids.filter((id): id is string => typeof id === 'string') : [];
+  }
+
+  async bindTasksToSession(sessionId: string, taskIds: readonly string[]): Promise<void> {
+    if (!sessionId) throw new Error('会话 ID 不能为空');
+    const requestedIds = [...new Set(taskIds)];
+    const existing = await this.getSessionTaskIds(sessionId);
+    const known = new Set(await this.getAllTaskPlans().then((plans) => plans.map((plan) => plan.id)));
+    const next = [...new Set([...existing, ...requestedIds.filter((id) => known.has(id))])];
+    await this.favoriteService.addFavorite('chat-task-session-binding', sessionId, { taskIds: next });
+  }
+
+  async setSessionTaskBindings(sessionId: string, taskIds: readonly string[]): Promise<void> {
+    if (!sessionId) throw new Error('会话 ID 不能为空');
+    const known = new Set(await this.getAllTaskPlans().then((plans) => plans.map((plan) => plan.id)));
+    const next = [...new Set(taskIds)].filter((id) => known.has(id));
+    const existing = await this.favoriteService.getFavorite('chat-task-session-binding', sessionId);
+    if (!next.length) {
+      if (existing) await this.favoriteService.removeFavorite(existing.id);
+      return;
+    }
+    await this.favoriteService.addFavorite('chat-task-session-binding', sessionId, { taskIds: next });
+  }
+
+  async clearSessionTaskBindings(sessionId: string): Promise<void> {
+    const favorite = await this.favoriteService.getFavorite('chat-task-session-binding', sessionId);
+    if (favorite) await this.favoriteService.removeFavorite(favorite.id);
+  }
+
+  async unbindTaskFromSession(sessionId: string, taskId: string): Promise<void> {
+    const next = (await this.getSessionTaskIds(sessionId)).filter((id) => id !== taskId);
+    if (next.length) await this.favoriteService.addFavorite('chat-task-session-binding', sessionId, { taskIds: next });
+    else {
+      const favorite = await this.favoriteService.getFavorite('chat-task-session-binding', sessionId);
+      if (favorite) await this.favoriteService.removeFavorite(favorite.id);
+    }
+  }
+
+  /** 用户显式选择一个已绑定任务作为当前执行任务。 */
+  async activateTask(taskId: string, sessionId: string): Promise<TaskPlan> {
+    if (!(await this.getSessionTaskIds(sessionId)).includes(taskId)) throw new Error('请先将任务绑定到当前会话');
+    const target = await this.readTaskRecord(taskId);
+    if (!target) throw new Error('任务不存在');
+    if (!['pending', 'failed', 'running'].includes(target.taskPlan.status)) throw new Error('已完成任务不能继续执行');
+    const current = await this.getCurrentTaskPlan();
+    if (current && current.id !== taskId && current.status === 'running') {
+      const currentRecord = await this.readTaskRecord(current.id);
+      if (currentRecord) await this.writeTaskRecord({ ...current, status: 'pending', updatedAt: Date.now() }, currentRecord.taskExecutionTrace);
+    }
+    const plan = { ...target.taskPlan, status: 'running' as const, updatedAt: Date.now() };
+    await this.writeTaskRecord(plan, target.taskExecutionTrace);
+    await this.favoriteService.addFavorite('chat-active-task', 'current', { taskId });
+    return plan;
+  }
+
+  async deleteTask(taskId: string): Promise<void> {
+    const favorite = await this.favoriteService.getFavorite('chat-task', taskId);
+    if (!favorite) return;
+    await this.favoriteService.removeFavorite(favorite.id);
+    if (await this.getActiveTaskId() === taskId) {
+      const active = await this.favoriteService.getFavorite('chat-active-task', 'current');
+      if (active) await this.favoriteService.removeFavorite(active.id);
+    }
+    const bindings = await this.favoriteService.getFavorites({ category: 'chat-task-session-binding' });
+    for (const binding of bindings) {
+      const ids = (binding.data?.['taskIds'] as string[] | undefined) ?? [];
+      const next = ids.filter((id) => id !== taskId);
+      if (next.length) await this.favoriteService.addFavorite('chat-task-session-binding', binding.key, { taskIds: next });
+      else await this.favoriteService.removeFavorite(binding.id);
+    }
+  }
+
+  async deleteTasksOlderThan(days: number): Promise<number> {
+    if (!Number.isFinite(days) || days < 0) throw new Error('天数必须是非负数');
+    const cutoff = Date.now() - days * 24 * 60 * 60 * 1000;
+    const tasks = await this.getAllTaskPlans();
+    const activeId = await this.getActiveTaskId();
+    const removed = tasks.filter((plan) => plan.createdAt < cutoff);
+    for (const plan of removed) {
+      const favorite = await this.favoriteService.getFavorite('chat-task', plan.id);
+      if (favorite) await this.favoriteService.removeFavorite(favorite.id);
+    }
+    if (activeId && removed.some((plan) => plan.id === activeId)) {
+      const active = await this.favoriteService.getFavorite('chat-active-task', 'current');
+      if (active) await this.favoriteService.removeFavorite(active.id);
+    }
+    if (removed.length) {
+      const removedIds = new Set(removed.map((plan) => plan.id));
+      const bindings = await this.favoriteService.getFavorites({ category: 'chat-task-session-binding' });
+      for (const binding of bindings) {
+        const data = binding.data as { taskIds?: string[] } | undefined;
+        const next = (data?.taskIds ?? []).filter((id) => !removedIds.has(id));
+        if (next.length) await this.favoriteService.addFavorite('chat-task-session-binding', binding.key, { taskIds: next });
+        else await this.favoriteService.removeFavorite(binding.id);
+      }
+    }
+    return removed.length;
+  }
+
+  /** 新任务成为当前在线任务；旧任务转为 pending，但记录和会话绑定均保留。 */
   async saveTaskPlan(draft: TaskPlanDraft, sessionId?: string): Promise<TaskPlan> {
     if (!draft.title.trim() || !draft.objective.trim() || draft.steps.length === 0 || draft.steps.length > 50
       || draft.steps.some((step) => !step.description.trim())) {
@@ -223,6 +368,12 @@ export class ChatHistoryManager {
     }
     const stepIds = draft.steps.map((step, index) => step.id?.trim() || `step-${index + 1}`);
     if (new Set(stepIds).size !== stepIds.length) throw new Error('任务计划步骤 ID 不能重复');
+    const previous = await this.getCurrentTaskPlan();
+    if (previous?.status === 'running') {
+      const pending = { ...previous, status: 'pending' as const, updatedAt: Date.now() };
+      const previousRecord = await this.readTaskRecord(previous.id);
+      await this.writeTaskRecord(pending, previousRecord?.taskExecutionTrace ?? []);
+    }
     const now = Date.now();
     const plan: TaskPlan = {
       id: `task:${now}:${Math.random().toString(36).slice(2, 8)}`,
@@ -239,26 +390,27 @@ export class ChatHistoryManager {
       verification: (draft.verification ?? []).slice(0, 30).map((item) => item.slice(0, 500)),
       status: 'running', createdAt: now, updatedAt: now,
     };
-    await this.favoriteService.addFavorite('chat-active-task', 'current', {
-      taskPlan: plan, taskExecutionTrace: [],
-    });
+    await this.writeTaskRecord(plan, []);
+    await this.favoriteService.addFavorite('chat-active-task', 'current', { taskId: plan.id });
+    if (sessionId) await this.bindTasksToSession(sessionId, [plan.id]);
     return plan;
   }
 
   async setCurrentTaskPlanStatus(status: TaskPlanStatus, _sessionId?: string): Promise<TaskPlan | null> {
-    const favorite = await this.favoriteService.getFavorite('chat-active-task', 'current');
-    const data = favorite?.data as { taskPlan?: TaskPlan; taskExecutionTrace?: TaskExecutionEvent[] } | undefined;
-    if (!data?.taskPlan) return null;
-    const plan = { ...data.taskPlan, status, updatedAt: Date.now() };
-    await this.favoriteService.addFavorite('chat-active-task', 'current', { ...data, taskPlan: plan });
+    const current = await this.getCurrentTaskPlan();
+    if (!current) return null;
+    const record = await this.readTaskRecord(current.id);
+    if (!record) return null;
+    const plan = { ...current, status, updatedAt: Date.now() };
+    await this.writeTaskRecord(plan, record.taskExecutionTrace);
     return plan;
   }
 
   async updateCurrentTaskPlanStep(stepId: string, status: TaskStepStatus, result?: string, _sessionId?: string): Promise<TaskPlan | null> {
-    const favorite = await this.favoriteService.getFavorite('chat-active-task', 'current');
-    const data = favorite?.data as { taskPlan?: TaskPlan; taskExecutionTrace?: TaskExecutionEvent[] } | undefined;
-    const current = data?.taskPlan;
+    const current = await this.getCurrentTaskPlan();
     if (!current || current.status !== 'running') return null;
+    const record = await this.readTaskRecord(current.id);
+    if (!record) return null;
     const matchedStep = current.steps.find((step) => step.id === stepId);
     const ordinal = !matchedStep && /^[1-9]\d*$/.test(stepId) ? Number(stepId) - 1 : -1;
     const targetStepId = matchedStep?.id ?? (ordinal >= 0 && ordinal < current.steps.length ? current.steps[ordinal]!.id : null);
@@ -271,25 +423,27 @@ export class ChatHistoryManager {
     const allCompleted = steps.length > 0 && steps.every((step) => step.status === 'completed');
     const hasFailure = steps.some((step) => step.status === 'failed');
     const plan: TaskPlan = { ...current, steps, status: allCompleted ? 'completed' : hasFailure ? 'failed' : 'running', updatedAt: Date.now() };
-    await this.favoriteService.addFavorite('chat-active-task', 'current', { ...data, taskPlan: plan });
+    await this.writeTaskRecord(plan, record.taskExecutionTrace);
     return plan;
   }
 
   async appendTaskExecutionEvent(event: Omit<TaskExecutionEvent, 'id' | 'timestamp'>, _sessionId?: string): Promise<void> {
-    const favorite = await this.favoriteService.getFavorite('chat-active-task', 'current');
-    const data = favorite?.data as { taskPlan?: TaskPlan; taskExecutionTrace?: TaskExecutionEvent[] } | undefined;
-    if (!data?.taskPlan || data.taskPlan.id !== event.planId || data.taskPlan.status !== 'running') return;
-    const trace = [...(data.taskExecutionTrace ?? []), {
+    const record = await this.readTaskRecord(event.planId);
+    if (!record || record.taskPlan.status !== 'running') return;
+    const trace = [...record.taskExecutionTrace, {
       ...event, id: `exec:${Date.now()}:${Math.random().toString(36).slice(2, 7)}`, timestamp: Date.now(),
       detail: event.detail.slice(0, 1000),
     }].slice(-200);
-    await this.favoriteService.addFavorite('chat-active-task', 'current', { ...data, taskExecutionTrace: trace });
+    await this.writeTaskRecord(record.taskPlan, trace);
+  }
+
+  async getTaskExecutionTrace(taskId: string): Promise<TaskExecutionEvent[]> {
+    return (await this.readTaskRecord(taskId))?.taskExecutionTrace ?? [];
   }
 
   async getCurrentTaskExecutionTrace(_sessionId?: string): Promise<TaskExecutionEvent[]> {
-    const favorite = await this.favoriteService.getFavorite('chat-active-task', 'current');
-    const data = favorite?.data as { taskExecutionTrace?: TaskExecutionEvent[] } | undefined;
-    return data?.taskExecutionTrace ?? [];
+    const taskId = await this.getActiveTaskId();
+    return taskId ? this.getTaskExecutionTrace(taskId) : [];
   }
 
   private async readCurrentSessionData(): Promise<ChatSessionData> {

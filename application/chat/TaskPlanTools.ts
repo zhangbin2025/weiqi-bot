@@ -77,7 +77,7 @@ export function createTaskPlanToolKit(history: ChatHistoryManager, sessionId?: s
         ...(Array.isArray(args['verification']) ? { verification: args['verification'].filter((v): v is string => typeof v === 'string') } : {}),
       }, sessionId);
       return {
-        observation: `新任务已成为唯一当前任务：${plan.title}（${plan.id}），共 ${plan.steps.length} 步。此前任务已停止，不得继续执行。步骤 ID：\n${plan.steps.map((step, index) => `${index + 1}. stepId=\`${step.id}\`：${step.description}`).join('\n')}\n任务状态为 running，可以立即开始执行，无需用户确认。`,
+        observation: `新任务已创建并开始执行：${plan.title}（${plan.id}），共 ${plan.steps.length} 步。此前正在执行的任务已转为未完成状态并保留记录。步骤 ID：\n${plan.steps.map((step, index) => `${index + 1}. stepId=\`${step.id}\`：${step.description}`).join('\n')}\n任务状态为 running，可以立即开始执行，无需用户确认。`,
         ok: true,
         detail: `创建并切换当前任务 ${plan.title}`,
       };

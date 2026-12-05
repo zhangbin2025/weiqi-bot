@@ -12,7 +12,7 @@ function makeManager() {
     },
     async getFavorite(category: string, key: string) { return store.get(`${category}:${key}`) ?? null; },
     async getFavorites({ category }: { category: string }) { return [...store.values()].filter((item) => item.category === category); },
-    async updateNote() {}, async removeFavorite() {}, async clear() {}, async count() { return store.size; },
+    async updateNote() {}, async removeFavorite(id: string) { for (const [key, value] of store) if (value.id === id) store.delete(key); }, async clear() {}, async count() { return store.size; },
   };
   return { history: new ChatHistoryManager(api as never, 'task-plan-test'), store };
 }
@@ -23,8 +23,8 @@ const draft = {
   verification: ['运行单测'],
 };
 
-describe('全局单例 Task 生命周期', () => {
-  it('新任务替换唯一当前任务，旧聊天记录保留且不建立任务历史', async () => {
+describe('任务记录与在线单例', () => {
+  it('新任务保留旧任务记录，旧聊天记录也保持不变', async () => {
     const { history } = makeManager();
     const firstSession = await history.createSession('会话一');
     await history.addMessage({ role: 'user', content: '旧任务的聊天记录' });
@@ -36,13 +36,15 @@ describe('全局单例 Task 生命周期', () => {
     expect(second.id).not.toBe(first.id);
     expect(second.status).toBe('running');
     expect((await history.getCurrentTaskPlan())?.id).toBe(second.id);
+    expect((await history.getTaskPlan(first.id))?.status).toBe('pending');
+    expect((await history.getAllTaskPlans()).map((plan) => plan.id)).toEqual(expect.arrayContaining([first.id, second.id]));
     expect(await history.getCurrentTaskExecutionTrace()).toEqual([]);
     const oldSession = (await history.getAllSessions()).find((item) => item.sessionId === firstSession);
     expect(oldSession?.data.messages.map((message) => message.content)).toEqual(['旧任务的聊天记录']);
     expect(oldSession?.data).not.toHaveProperty('taskPlan');
   });
 
-  it('不同会话共享同一个任务，执行记录与步骤状态也共享', async () => {
+  it('任务记录与执行记录跨会话保留', async () => {
     const { history } = makeManager();
     await history.createSession('会话一');
     const plan = await history.saveTaskPlan(draft);
@@ -77,4 +79,58 @@ describe('全局单例 Task 生命周期', () => {
     expect((await history.getCurrentTaskPlan())?.id).toBe(current.id);
     expect(await history.getCurrentTaskExecutionTrace()).toEqual([]);
   });
+  it('任务可以绑定到多个会话，解绑不删除任务记录', async () => {
+    const { history } = makeManager();
+    const firstSession = await history.createSession('会话一');
+    const plan = await history.saveTaskPlan(draft, firstSession);
+    const secondSession = await history.createSession('会话二');
+    await history.bindTasksToSession(secondSession, [plan.id]);
+    expect(await history.getSessionTaskIds(firstSession)).toContain(plan.id);
+    expect(await history.getSessionTaskIds(secondSession)).toContain(plan.id);
+    expect((await history.getSessionTaskPlans(secondSession)).map((item) => item.id)).toEqual([plan.id]);
+    await history.unbindTaskFromSession(firstSession, plan.id);
+    expect(await history.getSessionTaskIds(firstSession)).toEqual([]);
+    expect(await history.getTaskPlan(plan.id)).not.toBeNull();
+  });
+
+  it('用户删除任务后清除会话绑定和在线指针', async () => {
+    const { history } = makeManager();
+    const sessionId = await history.createSession();
+    const plan = await history.saveTaskPlan(draft, sessionId);
+    await history.deleteTask(plan.id);
+    expect(await history.getTaskPlan(plan.id)).toBeNull();
+    expect(await history.getCurrentTaskPlan()).toBeNull();
+    expect(await history.getSessionTaskIds(sessionId)).toEqual([]);
+  });
+
+  it('用户可以从已绑定的多个未完成任务中选择当前执行任务', async () => {
+    const { history } = makeManager();
+    const sessionId = await history.createSession();
+    const first = await history.saveTaskPlan(draft, sessionId);
+    const second = await history.saveTaskPlan({ ...draft, title: '第二个任务' }, sessionId);
+    await history.bindTasksToSession(sessionId, [first.id]);
+    const activated = await history.activateTask(first.id, sessionId);
+    expect(activated.id).toBe(first.id);
+    expect(activated.status).toBe('running');
+    expect((await history.getTaskPlan(second.id))?.status).toBe('pending');
+    expect((await history.getCurrentTaskPlan(sessionId))?.id).toBe(first.id);
+  });
+
+  it('首次读取时迁移旧版 current 单条任务，计划和执行记录都保留', async () => {
+    const { history, store } = makeManager();
+    const legacyPlan = {
+      id: 'legacy-task', version: 1, title: '旧任务', objective: '保留旧数据', analysis: '',
+      steps: [{ id: 'one', description: '旧步骤', status: 'pending' as const }],
+      verification: [], status: 'running' as const, createdAt: 100, updatedAt: 100,
+    };
+    const event = { id: 'legacy-event', planId: legacyPlan.id, timestamp: 101, toolName: 'file_read', success: true, detail: '旧执行记录' };
+    store.set('chat-active-task:current', {
+      id: 'legacy-active', category: 'chat-active-task', key: 'current',
+      data: { taskPlan: legacyPlan, taskExecutionTrace: [event] },
+    });
+    expect((await history.getAllTaskPlans()).map((plan) => plan.id)).toEqual(['legacy-task']);
+    expect((await history.getCurrentTaskPlan())?.id).toBe('legacy-task');
+    expect(await history.getCurrentTaskExecutionTrace()).toEqual([event]);
+  });
+
 });

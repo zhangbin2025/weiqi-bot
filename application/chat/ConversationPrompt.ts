@@ -19,7 +19,7 @@ export function ensureTaskPlanSystemPrompt(systemPrompt: string): string {
   const additions: string[] = [];
   const taskRules = getPromptText('chat.task-plan.core');
   const memoryRules = getPromptText('chat.memory.rules');
-  if (!systemPrompt.includes('系统只有一个全局当前任务')) additions.push(taskRules);
+  if (!systemPrompt.includes('同一时刻最多只有一个任务处于 running')) additions.push(taskRules);
   if (!systemPrompt.includes('记忆由用户完全控制')) additions.push(memoryRules);
   return [systemPrompt, ...additions].filter(Boolean).join('\n\n');
 }

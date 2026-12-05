@@ -62,6 +62,16 @@
         .memory-entry__summary { color: #777; font-size: 12px; line-height: 1.45; overflow-wrap: anywhere; }
         .memory-entry__count { color: #8a86a8; font-size: 11px; }
         .memory-unbind { flex: 0 0 auto; border: 0; background: transparent; color: #777; font-size: 12px; cursor: pointer; }
+        .task-panel { width: min(520px, calc(100vw - 80px)); max-height: min(72vh, 680px); display: flex; flex-direction: column; }
+        .task-entry { display: flex; align-items: flex-start; gap: 8px; padding: 10px 8px; border: 1px solid #e8e7ef; border-radius: 8px; margin: 6px 0; }
+        .task-entry__body { display: flex; flex: 1; min-width: 0; flex-direction: column; gap: 4px; }
+        .task-entry__body strong { font-size: 13px; color: #333; }
+        .task-entry__meta { color: #777; font-size: 11px; }
+        .task-entry__detail { color: #666; font-size: 12px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+        .task-entry__actions { display: flex; flex-direction: column; gap: 5px; }
+        .task-entry button { border: 0; background: transparent; color: #666; font-size: 12px; cursor: pointer; white-space: nowrap; }
+        .task-cleanup { display: flex; align-items: center; gap: 8px; padding: 8px 0; border-top: 1px solid #e8e7ef; font-size: 12px; color: #666; }
+        .task-cleanup input { width: 64px; }
         .memory-total { position: sticky; bottom: 0; padding: 10px 0 2px; border-top: 1px solid #e8e7ef; background: #fff; color: #555; font-size: 12px; }
         .attach-btn--on { background: #ecebff; border-color: #667eea; }
         #attachPreview { display: none; flex-wrap: wrap; gap: 6px; padding: 6px 12px 0; }
@@ -614,6 +624,7 @@
             <div class="add-message-menu" id="addMessageMenu" role="menu">
                 <button class="attach-btn" id="attachBtn" title="附加 PDF / 图片 / CSV / 文本" type="button" role="menuitem"><span class="add-menu-icon" aria-hidden="true">📎</span><span>附加文件</span></button>
                 <button class="memory-btn" id="memoryBtn" title="管理当前会话记忆" type="button" role="menuitem"><span class="add-menu-icon" aria-hidden="true">🧠</span><span>附加记忆</span></button>
+                <button class="task-btn" id="taskBtn" title="管理和附加任务" type="button" role="menuitem"><span class="add-menu-icon" aria-hidden="true">📋</span><span>附加任务</span></button>
             </div>
             <input type="file" id="attachInput" accept="application/pdf,image/png,image/jpeg,image/gif,image/webp,image/bmp,.txt,.csv,.tsv,text/plain,text/csv,text/tab-separated-values" multiple hidden>
         </div>

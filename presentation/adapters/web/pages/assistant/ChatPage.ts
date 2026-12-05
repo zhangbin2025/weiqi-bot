@@ -250,6 +250,8 @@ export class ChatPage {
   private memoryToolKit: ReturnType<typeof createMemoryToolKit> | undefined;
   /** 记忆弹层异步推荐序号，防止旧会话的推荐结果覆盖新弹层。 */
   private memoryPanelSeq = 0;
+  /** 任务资源弹层异步刷新序号。 */
+  private taskPanelSeq = 0;
   /** 只有插件已启用且远程服务连接验证成功时，才向角色列表公开「远程」。 */
   private remoteAvailable = false;
   /**
@@ -667,6 +669,10 @@ export class ChatPage {
     document.getElementById('memoryBtn')?.addEventListener('click', () => {
       this.closeAddMessageMenu();
       void this.showMemoryPanel();
+    });
+    document.getElementById('taskBtn')?.addEventListener('click', () => {
+      this.closeAddMessageMenu();
+      void this.showTaskPanel();
     });
     const addMessageBtn = document.getElementById('addMessageBtn');
     addMessageBtn?.addEventListener('click', (event) => {
@@ -1701,6 +1707,7 @@ export class ChatPage {
    */
   private async afterSessionDeleted(sessionId: string, wasCurrent: boolean): Promise<void> {
     await this.memoryBindings?.clearSession(sessionId);
+    await this.history.clearSessionTaskBindings(sessionId);
     const list = document.querySelector('.session-list');
     const card = Array.from(document.querySelectorAll<HTMLElement>('.session-card'))
       .find((c) => c.getAttribute('data-session-id') === sessionId);
@@ -2215,6 +2222,126 @@ export class ChatPage {
     const byId = new Map(candidates.map((entry) => [entry.id, entry]));
     return selectedIds.map((id) => byId.get(id)).filter((entry): entry is NonNullable<typeof entry> => Boolean(entry))
       .map((entry) => ({ id: entry.id, title: entry.title, summary: entry.summary, characterCount: entry.characterCount }));
+  }
+
+  /** 任务是用户资源：历史记录长期保留，绑定只影响当前会话，不删除任务正文。 */
+  private async showTaskPanel(): Promise<void> {
+    const panelSeq = ++this.taskPanelSeq;
+    const sessionId = this.history.getCurrentSession()?.sessionId;
+    if (!sessionId) {
+      await this.dialog.show({ type: 'alert', title: '任务不可用', content: '请先创建或打开一个会话。' });
+      return;
+    }
+    let plans: Awaited<ReturnType<ChatHistoryManager['getAllTaskPlans']>>;
+    let boundIds: string[];
+    try {
+      [plans, boundIds] = await Promise.all([
+        this.history.getAllTaskPlans(), this.history.getSessionTaskIds(sessionId),
+      ]);
+    } catch (error) {
+      await this.dialog.show({ type: 'alert', title: '任务读取失败', content: error instanceof Error ? error.message : '暂时无法读取任务。' });
+      return;
+    }
+    const byId = new Map(plans.map((plan) => [plan.id, plan]));
+    const bound = boundIds.map((id) => byId.get(id)).filter((plan): plan is NonNullable<typeof plan> => Boolean(plan));
+    const statusText: Record<string, string> = { pending: '未完成', running: '执行中', completed: '已完成', failed: '失败' };
+    const renderEntry = (plan: typeof plans[number], kind: 'bound' | 'history'): string => {
+      const checked = boundIds.includes(plan.id) ? ' checked' : '';
+      const control = kind === 'history'
+        ? `<input type="checkbox" class="task-select" value="${this.escapeHtml(plan.id)}"${checked} aria-label="绑定任务 ${this.escapeHtml(plan.title)}">`
+        : '';
+      const activate = ['pending', 'failed', 'running'].includes(plan.status)
+        ? `<button type="button" class="task-activate" data-task-id="${this.escapeHtml(plan.id)}">设为当前</button>` : '';
+      const actions = kind === 'bound'
+        ? `${activate}<button type="button" class="task-unbind" data-task-id="${this.escapeHtml(plan.id)}">解绑</button>`
+        : '';
+      return `<article class="task-entry" data-task-id="${this.escapeHtml(plan.id)}">${control}
+        <div class="task-entry__body"><strong>${this.escapeHtml(plan.title)}</strong>
+          <span class="task-entry__meta">${statusText[plan.status] ?? plan.status} · ${new Date(plan.createdAt).toLocaleString('zh-CN')} · ${plan.steps.filter((step) => step.status === 'completed').length}/${plan.steps.length} 步完成</span>
+          <details><summary>查看任务内容与执行过程</summary>
+            <div class="task-entry__detail">${this.escapeHtml(plan.objective)}
+
+${plan.steps.map((step, index) => `${index + 1}. [${step.status}] ${step.description}${step.result ? `\n   ${step.result}` : ''}`).join(String.fromCharCode(10))}
+
+验证：${this.escapeHtml(plan.verification.join('；') || '未设置')}</div>
+            <div class="task-trace" data-task-trace="${this.escapeHtml(plan.id)}">加载执行记录…</div>
+          </details>
+        </div><div class="task-entry__actions">${actions}<button type="button" class="task-delete" data-task-id="${this.escapeHtml(plan.id)}">删除</button></div>
+      </article>`;
+    };
+    const content = `<div class="task-panel">
+      <div class="memory-tabs" role="tablist" aria-label="任务资源">
+        <button type="button" class="memory-tab is-active" data-task-tab="bound" role="tab" aria-selected="true">已绑定（${bound.length}）</button>
+        <button type="button" class="memory-tab" data-task-tab="history" role="tab" aria-selected="false">历史（${plans.length}）</button>
+      </div>
+      <section class="memory-tab-panel is-active" data-task-panel="bound" role="tabpanel">
+        ${bound.length ? bound.map((plan) => renderEntry(plan, 'bound')).join('') : '<p class="memory-empty">当前会话还没有绑定任务</p>'}
+      </section>
+      <section class="memory-tab-panel" data-task-panel="history" role="tabpanel">
+        <p class="memory-help">任务创建后就会保留在历史中；未完成只是任务状态。勾选任务后可附加到当前会话。</p>
+        ${plans.length ? plans.map((plan) => renderEntry(plan, 'history')).join('') : '<p class="memory-empty">还没有创建过任务</p>'}
+      </section>
+      <div class="task-cleanup"><label for="task-cleanup-days">删除创建时间早于</label><input id="task-cleanup-days" type="number" min="0" step="1" value="90"><span>天的任务</span><button type="button" id="task-cleanup-button">删除</button></div>
+    </div>`;
+    void this.dialog.show({ type: 'custom', title: '会话任务', content, buttons: [{ id: 'close', text: '关闭' }, { id: 'bind', text: '保存绑定' }] });
+    document.querySelectorAll<HTMLButtonElement>('.memory-tab[data-task-tab]').forEach((tab) => tab.addEventListener('click', () => {
+      const selected = tab.dataset['taskTab'];
+      document.querySelectorAll<HTMLButtonElement>('.memory-tab[data-task-tab]').forEach((item) => {
+        const active = item === tab; item.classList.toggle('is-active', active); item.setAttribute('aria-selected', String(active));
+      });
+      document.querySelectorAll<HTMLElement>('[data-task-panel]').forEach((panel) => panel.classList.toggle('is-active', panel.dataset['taskPanel'] === selected));
+    }));
+    document.querySelectorAll<HTMLButtonElement>('.task-activate').forEach((button) => button.addEventListener('click', () => {
+      const id = button.dataset['taskId']; if (!id) return;
+      void this.history.activateTask(id, sessionId).then(() => { this.dialog.close(); return this.showTaskPanel(); });
+    }));
+    document.querySelectorAll<HTMLButtonElement>('.task-unbind').forEach((button) => button.addEventListener('click', () => {
+      const id = button.dataset['taskId']; if (!id) return;
+      this.dialog.close(); void this.history.unbindTaskFromSession(sessionId, id).then(() => this.showTaskPanel());
+    }));
+    document.querySelectorAll<HTMLButtonElement>('.task-delete').forEach((button) => button.addEventListener('click', () => {
+      const id = button.dataset['taskId']; if (!id) return;
+      const plan = byId.get(id); if (!plan || !window.confirm(`确定删除任务“${plan.title}”？聊天记录不会删除。`)) return;
+      void (async () => {
+        const current = await this.history.getCurrentTaskPlan();
+        if (current?.id === id) this.activeResponseController?.abort();
+        await this.history.deleteTask(id);
+        this.dialog.close(); await this.showTaskPanel();
+      })();
+    }));
+    const bindButton = document.querySelector<HTMLButtonElement>('.web-dialog__btn[data-btn-id="bind"]');
+    bindButton?.addEventListener('click', () => {
+      const panel = document.querySelector<HTMLElement>('.task-panel');
+      const ids = panel ? Array.from(panel.querySelectorAll<HTMLInputElement>('.task-select:checked')).map((input) => input.value) : [];
+      void this.history.setSessionTaskBindings(sessionId, ids).then(() => {
+        const button = document.getElementById('taskBtn');
+        if (button) button.title = `管理当前会话任务（已绑定 ${ids.length} 项）`;
+      });
+    });
+    document.getElementById('task-cleanup-button')?.addEventListener('click', () => {
+      const input = document.getElementById('task-cleanup-days') as HTMLInputElement | null;
+      const rawDays = input?.value.trim() ?? '';
+      const days = Number(rawDays);
+      if (!rawDays || !Number.isInteger(days) || days < 0 || !window.confirm(`确定删除创建时间早于 ${days} 天的所有任务？此操作不可撤销。`)) return;
+      void (async () => {
+        const active = await this.history.getCurrentTaskPlan();
+        if (active && active.createdAt < Date.now() - days * 24 * 60 * 60 * 1000) this.activeResponseController?.abort();
+        return this.history.deleteTasksOlderThan(days);
+      })().then((count) => {
+        this.dialog.close(); return this.dialog.show({ type: 'alert', title: '任务清理完成', content: `已删除 ${count} 条任务记录。` });
+      }).then(() => this.showTaskPanel());
+    });
+    // 执行记录按需展开加载，不阻塞任务列表首屏。
+    document.querySelectorAll<HTMLDetailsElement>('.task-entry details').forEach((details) => details.addEventListener('toggle', () => {
+      if (!details.open) return;
+      const container = details.querySelector<HTMLElement>('.task-trace');
+      const id = container?.dataset['taskTrace']; if (!container || !id || container.dataset['loaded']) return;
+      container.dataset['loaded'] = 'true';
+      void this.history.getTaskExecutionTrace(id).then((events) => {
+        if (panelSeq !== this.taskPanelSeq || !container.isConnected) return;
+        container.textContent = events.length ? events.map((event) => `${new Date(event.timestamp).toLocaleString('zh-CN')} · ${event.success ? '成功' : '失败'} · ${event.toolName}：${event.detail}`).join(String.fromCharCode(10)) : '暂无执行记录';
+      });
+    }));
   }
 
   private async showMemoryPanel(): Promise<void> {

@@ -7,8 +7,8 @@ import {
 describe('buildConversationMessages — 完整历史，不压缩不裁剪', () => {
 
   it('动态插件 system 已包含任务规则时，仍补齐用户控制的记忆规则', () => {
-    const system = ensureTaskPlanSystemPrompt('系统只有一个全局当前任务。插件自定义规则。');
-    expect(system).toContain('系统只有一个全局当前任务');
+    const system = ensureTaskPlanSystemPrompt('同一时刻最多只有一个任务处于 running。插件自定义规则。');
+    expect(system).toContain('同一时刻最多只有一个任务处于 running');
     expect(system).toContain('记忆由用户完全控制');
     expect(ensureTaskPlanSystemPrompt(system)).toBe(system);
   });

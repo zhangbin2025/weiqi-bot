@@ -47,7 +47,7 @@ import type { WebFetchToolDeps } from './WebFetchTool';
 import { safeReply } from './safeReply';
 import { createTaskPlanToolKit } from './TaskPlanTools';
 import { shouldMountMemoryTools } from '../memory/MemoryTools';
-import { buildTaskExecutionContext, isResumableTaskPlan } from './TaskPlan';
+import { buildTaskExecutionContext, buildTaskResourcesContext, isResumableTaskPlan } from './TaskPlan';
 import type { TaskPlan, TaskExecutionEvent } from './TaskPlan';
 import { ensureTaskPlanSystemPrompt } from './ConversationPrompt';
 import type { SkillPrimitive, SkillRecipe } from '../skill/SkillTypes';
@@ -76,13 +76,6 @@ const SKILL_ROUTE_RECENT_USER_MESSAGES = 20;
 
 export function isSlashCommand(text: string): boolean {
   return text.trim().startsWith('/');
-}
-
-/** 只有用户明确表达继续/恢复当前任务时，才把全局任务上下文绑定到本轮。 */
-export function explicitlyContinuesCurrentTask(text: string): boolean {
-  const normalized = text.trim();
-  if (!normalized) return false;
-  return /(?:继续|接着|恢复|续做|按(?:照)?(?:原|当前|这个)?计划|沿着(?:当前|原来)?(?:任务|计划)|从(?:上次|之前|未完成)的?步骤继续|当前任务)/u.test(normalized);
 }
 
 /**
@@ -689,24 +682,22 @@ export class ChatUseCase {
       }
     }
     const readCurrentTaskPlan = async (): Promise<TaskPlan | null> => {
-      const reader = (this.history as ChatHistoryManager & { getCurrentTaskPlan?: () => Promise<TaskPlan | null> }).getCurrentTaskPlan;
-      return typeof reader === 'function' ? reader.call(this.history) : null;
+      const reader = (this.history as ChatHistoryManager & { getCurrentTaskPlan?: (sessionId?: string) => Promise<TaskPlan | null> }).getCurrentTaskPlan;
+      return typeof reader === 'function' ? reader.call(this.history, turnSessionId) : null;
     };
     const currentTaskPlan = await readCurrentTaskPlan();
-    const latestUserMessage = [...currentHistory].reverse().find((message) => message.role === 'user');
-    const latestUserText = latestUserMessage?.content ?? '';
-    // 同一会话中断后恢复时，原始用户请求未必包含“继续/恢复”等关键词。
-    // 新计划用 sessionId 精确识别；兼容旧版未记录 sessionId 的计划时，只有当前会话
-    // 最近一条用户消息紧邻计划创建时间（且早于计划）才认定为原始任务会话。
-    const belongsToCurrentSession = Boolean(turnSessionId && currentTaskPlan?.sessionId === turnSessionId);
-    const userMessageTime = typeof latestUserMessage?.timestamp === 'number' ? latestUserMessage.timestamp : undefined;
-    const legacyPlanBelongsToCurrentSession = Boolean(
-      !currentTaskPlan?.sessionId && userMessageTime !== undefined && currentTaskPlan
-      && userMessageTime < currentTaskPlan.createdAt
-      && currentTaskPlan.createdAt - userMessageTime <= 15 * 60 * 1000,
-    );
-    const resumeCurrentTask = isResumableTaskPlan(currentTaskPlan)
-      && (belongsToCurrentSession || legacyPlanBelongsToCurrentSession || explicitlyContinuesCurrentTask(latestUserText));
+    const readSessionTaskPlans = (this.history as ChatHistoryManager & {
+      getSessionTaskPlans?: (sessionId: string) => Promise<TaskPlan[]>;
+    }).getSessionTaskPlans;
+    if (turnSessionId && typeof readSessionTaskPlans === 'function') {
+      const boundPlans = await readSessionTaskPlans.call(this.history, turnSessionId);
+      const resourceContext = buildTaskResourcesContext(boundPlans.filter((plan) => plan.id !== currentTaskPlan?.id));
+      if (resourceContext.trim()) messages.splice(1, 0, { role: 'system', content: resourceContext });
+    }
+    // 任务是否进入本轮上下文，只看当前会话的显式绑定；新会话不会因用户说“继续”而自动接管。
+    // readCurrentTaskPlan 已按当前会话绑定过滤；只要返回任务，就表示用户已将其附加到本会话。
+    const belongsToCurrentSession = Boolean(turnSessionId && currentTaskPlan);
+    const resumeCurrentTask = isResumableTaskPlan(currentTaskPlan) && belongsToCurrentSession;
     let taskPlan = resumeCurrentTask ? currentTaskPlan : null;
     if (taskPlan?.status === 'failed') {
       const setStatus = (this.history as ChatHistoryManager & { setCurrentTaskPlanStatus?: (status: TaskPlan['status']) => Promise<TaskPlan | null> }).setCurrentTaskPlanStatus;
@@ -834,9 +825,6 @@ export class ChatUseCase {
         isTaskUpgradeRequested: () => isTaskUpgradeRequested?.() === true,
         onTaskUpgrade: async () => {
           // 宿主只确认用户授权并保留当前上下文；完整计划必须由模型结合上下文生成并通过 task_plan_save 保存。
-          if (turnTaskId) {
-            return '当前请求已经处于任务模式，继续沿现有任务执行，无需重复升级。';
-          }
           const notice = getActivePromptManager().render('chat.task-plan.upgrade-notice', {});
           return notice.trim() || '【宿主通知：用户已明确授权升级为任务】请结合当前对话、已完成的工具结果和剩余工作，先生成完整任务计划并调用 task_plan_save 保存；保存成功后再继续执行，不要重放已完成的工具调用。';
         },

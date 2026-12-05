@@ -30,6 +30,7 @@ function makeHarness(currentId: string | null, sessions: Array<{ sessionId: stri
   page['history'] = {
     getCurrentSession: () => current ? { sessionId: current, messages: [] } : null,
     getAllSessions: async () => store.filter((s) => !deleted.includes(s.sessionId)),
+    clearSessionTaskBindings: async () => {},
     deleteSession: async (id: string) => {
       deleted.push(id);
       if (current === id) current = null;

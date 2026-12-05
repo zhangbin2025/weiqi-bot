@@ -1,7 +1,7 @@
 import { getActivePromptManager, getPromptText } from '../prompt/PromptManager';
 
-/** 全局唯一当前任务及其执行记录；与聊天会话解耦。 */
-export type TaskPlanStatus = 'running' | 'completed' | 'failed';
+/** 用户任务记录；同一时刻最多一个任务处于 running。 */
+export type TaskPlanStatus = 'pending' | 'running' | 'completed' | 'failed';
 export type TaskStepStatus = 'pending' | 'in_progress' | 'completed' | 'failed';
 
 export interface TaskPlanStep {
@@ -45,7 +45,17 @@ export interface TaskPlanDraft {
 }
 
 export function isResumableTaskPlan(plan: TaskPlan | null | undefined): plan is TaskPlan {
-  return Boolean(plan && (plan.status === 'running' || plan.status === 'failed'));
+  return Boolean(plan && (plan.status === 'pending' || plan.status === 'running' || plan.status === 'failed'));
+}
+
+/** 当前会话附加的任务资源摘要；完整执行上下文只为当前执行任务单独注入。 */
+export function buildTaskResourcesContext(plans: readonly TaskPlan[]): string {
+  if (!plans.length) return '';
+  const tasks = plans.map((plan, index) => {
+    const completed = plan.steps.filter((step) => step.status === 'completed').length;
+    return `${index + 1}. ${plan.title}（${plan.status}，${completed}/${plan.steps.length} 步完成）\n目标：${plan.objective}\n步骤：${plan.steps.map((step, stepIndex) => `${stepIndex + 1}. [${step.status}] ${step.description}`).join('；')}`;
+  }).join('\n\n');
+  return getActivePromptManager().render('task.session.resources', { tasks });
 }
 
 export function buildTaskExecutionContext(
