@@ -32,6 +32,7 @@ export const TOOL_PROMPT_CONTRACTS: Readonly<Record<string, ToolPromptContract>>
   'tool.memory_clear': { surfaces: ['model'], parameters: [] },
   'tool.task_plan_save': { surfaces: ['model'], parameters: ['title', 'objective', 'analysis', 'steps', 'verification'] },
   'tool.task_plan_step_update': { surfaces: ['model'], parameters: ['stepId', 'status', 'result'] },
+  'tool.task_resource_read': { surfaces: ['model'], parameters: ['taskId', 'mode', 'offset'] },
   'tool.display': { surfaces: ['workflow'], parameters: ['value', 'format', 'fields', 'note', 'fields.key', 'fields.label', 'fields.hrefKey'] },
   'tool.navigate_to': { surfaces: ['workflow'], parameters: ['path', 'label', 'query'] },
   'tool.http_fetch_auth': { surfaces: ['workflow'], parameters: ['url', 'secretKey'] },

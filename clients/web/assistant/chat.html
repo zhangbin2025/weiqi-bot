@@ -48,7 +48,7 @@
         .add-message-menu button:hover { background: #f3f2f8; }
         .add-message-menu .add-menu-icon { flex: 0 0 22px; width: 22px; text-align: center; }
         .memory-panel { width: min(460px, calc(100vw - 80px)); max-height: min(68vh, 640px); display: flex; flex-direction: column; }
-        .memory-tabs { display: flex; gap: 4px; padding-bottom: 10px; border-bottom: 1px solid #e8e7ef; }
+        .memory-tabs { display: flex; flex-wrap: wrap; gap: 4px; padding-bottom: 10px; border-bottom: 1px solid #e8e7ef; }
         .memory-tab { flex: 1; min-width: 0; padding: 8px 5px; border: 0; border-radius: 8px; background: #f4f3f8; color: #666; font-size: 12px; cursor: pointer; }
         .memory-tab.is-active { background: #e9e8ff; color: #514bb2; font-weight: 600; }
         .memory-tab-panel { display: none; overflow-y: auto; min-height: 150px; max-height: min(48vh, 440px); padding: 8px 2px; }
@@ -62,14 +62,26 @@
         .memory-entry__summary { color: #777; font-size: 12px; line-height: 1.45; overflow-wrap: anywhere; }
         .memory-entry__count { color: #8a86a8; font-size: 11px; }
         .memory-unbind { flex: 0 0 auto; border: 0; background: transparent; color: #777; font-size: 12px; cursor: pointer; }
-        .task-panel { width: min(520px, calc(100vw - 80px)); max-height: min(72vh, 680px); display: flex; flex-direction: column; }
-        .task-entry { display: flex; align-items: flex-start; gap: 8px; padding: 10px 8px; border: 1px solid #e8e7ef; border-radius: 8px; margin: 6px 0; }
-        .task-entry__body { display: flex; flex: 1; min-width: 0; flex-direction: column; gap: 4px; }
-        .task-entry__body strong { font-size: 13px; color: #333; }
-        .task-entry__meta { color: #777; font-size: 11px; }
-        .task-entry__detail { color: #666; font-size: 12px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
-        .task-entry__actions { display: flex; flex-direction: column; gap: 5px; }
-        .task-entry button { border: 0; background: transparent; color: #666; font-size: 12px; cursor: pointer; white-space: nowrap; }
+        .task-panel { width: 440px; min-width: 0; max-width: 100%; max-height: min(72vh, 680px); display: flex; flex-direction: column; box-sizing: border-box; overflow: hidden; }
+        .task-panel .memory-tabs, .task-panel .memory-tab-panel { min-width: 0; max-width: 100%; box-sizing: border-box; }
+        .task-panel .memory-tabs { flex: 0 0 auto; }
+        .task-panel .memory-tab { min-width: 0; overflow-wrap: anywhere; }
+        .task-panel .memory-tab-panel { width: 100%; min-height: 0; flex: 1 1 auto; overflow-x: hidden; overflow-y: auto; }
+        .task-entry { display: flex; min-width: 0; max-width: 100%; box-sizing: border-box; align-items: flex-start; gap: 10px; padding: 13px 12px; border: 1px solid #ecebf2; border-radius: 10px; margin: 8px 0; background: #fff; }
+        .task-entry > input { flex: 0 0 auto; margin: 3px 0 0; accent-color: #6758c8; }
+        .task-entry__body { display: flex; flex: 1; min-width: 0; flex-direction: column; gap: 7px; }
+        .task-entry__body strong { font-size: 14px; line-height: 1.4; color: #282638; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .task-entry__meta { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; color: #92909d; font-size: 11px; }
+        .task-status { color: #777; }
+        .task-status--running { color: #6758c8; }
+        .task-status--completed { color: #39856b; }
+        .task-status--failed { color: #c45b5b; }
+        .task-entry__summary { margin: 0; color: #666473; font-size: 12px; line-height: 1.55; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+        .task-entry__detail { color: #666; font-size: 12px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; padding-top: 6px; }
+        .task-entry details summary { color: #817e91; font-size: 11px; cursor: pointer; }
+        .task-entry__actions { display: flex; flex: 0 0 auto; flex-direction: column; align-items: flex-end; gap: 6px; }
+        .task-entry button { border: 0; padding: 2px 0; background: transparent; color: #777; font-size: 11px; cursor: pointer; white-space: nowrap; }
+        .task-entry button:hover { color: #5546a8; }
         .task-cleanup { display: flex; align-items: center; gap: 8px; padding: 8px 0; border-top: 1px solid #e8e7ef; font-size: 12px; color: #666; }
         .task-cleanup input { width: 64px; }
         .memory-total { position: sticky; bottom: 0; padding: 10px 0 2px; border-top: 1px solid #e8e7ef; background: #fff; color: #555; font-size: 12px; }

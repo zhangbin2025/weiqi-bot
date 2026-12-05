@@ -70,6 +70,46 @@ describe('任务记录与在线单例', () => {
     expect((await history.getCurrentTaskPlan())?.id).toBe(plan.id);
   });
 
+  it('已完成任务不可重新激活、改状态、改步骤或追加执行记录', async () => {
+    const { history } = makeManager();
+    const sessionId = await history.createSession();
+    const plan = await history.saveTaskPlan(draft, sessionId);
+    await history.updateCurrentTaskPlanStep('inspect', 'completed', '检查完成');
+    await history.updateCurrentTaskPlanStep('implement', 'completed', '实施完成');
+    expect((await history.getTaskPlan(plan.id))?.status).toBe('completed');
+
+    await expect(history.activateTask(plan.id, sessionId)).rejects.toThrow('已完成任务不能继续执行');
+    await expect(history.setCurrentTaskPlanStatus('pending')).rejects.toThrow('已完成任务只读');
+    await expect(history.setCurrentTaskPlanStatus('failed')).rejects.toThrow('已完成任务只读');
+    expect(await history.updateCurrentTaskPlanStep('inspect', 'failed', '试图覆盖结果')).toBeNull();
+    await history.appendTaskExecutionEvent({
+      planId: plan.id, toolName: 'late_tool', success: true, detail: '迟到的执行结果',
+    });
+
+    const unchanged = await history.getTaskPlan(plan.id);
+    expect(unchanged).toEqual(expect.objectContaining({
+      status: 'completed',
+      steps: expect.arrayContaining([
+        expect.objectContaining({ id: 'inspect', status: 'completed', result: '检查完成' }),
+        expect.objectContaining({ id: 'implement', status: 'completed', result: '实施完成' }),
+      ]),
+    }));
+    expect(await history.getTaskExecutionTrace(plan.id)).toEqual([]);
+  });
+
+  it('新建任务不会修改此前已完成任务的档案', async () => {
+    const { history } = makeManager();
+    await history.createSession();
+    const completed = await history.saveTaskPlan(draft);
+    await history.updateCurrentTaskPlanStep('inspect', 'completed', '检查完成');
+    await history.updateCurrentTaskPlanStep('implement', 'completed', '实施完成');
+    const snapshot = await history.getTaskResource(completed.id);
+
+    const next = await history.saveTaskPlan({ ...draft, title: '后续新任务' });
+    expect(next.id).not.toBe(completed.id);
+    expect(await history.getTaskResource(completed.id)).toEqual(snapshot);
+  });
+
   it('替换任务后，旧任务的迟到执行记录不会写入新任务', async () => {
     const { history } = makeManager();
     await history.createSession();
@@ -103,17 +143,27 @@ describe('任务记录与在线单例', () => {
     expect(await history.getSessionTaskIds(sessionId)).toEqual([]);
   });
 
-  it('用户可以从已绑定的多个未完成任务中选择当前执行任务', async () => {
+  it('一个会话只绑定一个未完成任务，但可以同时绑定多个已完成任务', async () => {
     const { history } = makeManager();
-    const sessionId = await history.createSession();
-    const first = await history.saveTaskPlan(draft, sessionId);
-    const second = await history.saveTaskPlan({ ...draft, title: '第二个任务' }, sessionId);
-    await history.bindTasksToSession(sessionId, [first.id]);
-    const activated = await history.activateTask(first.id, sessionId);
-    expect(activated.id).toBe(first.id);
+    const sessionId = await history.createSession('任务会话');
+    const completed = await history.saveTaskPlan(draft, sessionId);
+    await history.setCurrentTaskPlanStatus('completed');
+    const pending = await history.saveTaskPlan({ ...draft, title: '待执行任务' }, sessionId);
+    expect(await history.getSessionTaskIds(sessionId)).toEqual([completed.id, pending.id]);
+
+    const otherSession = await history.createSession('另一个会话');
+    const replacement = await history.saveTaskPlan({ ...draft, title: '替换任务' }, otherSession);
+    await history.bindTasksToSession(sessionId, [replacement.id]);
+    expect(await history.getSessionTaskIds(sessionId)).toEqual([completed.id, replacement.id]);
+    expect((await history.getTaskPlan(pending.id))?.status).toBe('pending');
+
+    // 直接批量设置也必须遵守约束，按传入顺序保留第一个未完成任务。
+    await history.setSessionTaskBindings(sessionId, [completed.id, pending.id, replacement.id]);
+    expect(await history.getSessionTaskIds(sessionId)).toEqual([completed.id, pending.id]);
+    const activated = await history.activateTask(pending.id, sessionId);
+    expect(activated.id).toBe(pending.id);
     expect(activated.status).toBe('running');
-    expect((await history.getTaskPlan(second.id))?.status).toBe('pending');
-    expect((await history.getCurrentTaskPlan(sessionId))?.id).toBe(first.id);
+    expect(await history.getSessionTaskIds(sessionId)).toEqual([completed.id, pending.id]);
   });
 
   it('首次读取时迁移旧版 current 单条任务，计划和执行记录都保留', async () => {

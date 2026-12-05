@@ -216,6 +216,10 @@ export class ChatHistoryManager {
   }
 
   private async writeTaskRecord(plan: TaskPlan, trace: TaskExecutionEvent[]): Promise<void> {
+    const existing = await this.readTaskRecord(plan.id);
+    if (existing?.taskPlan.status === 'completed') {
+      throw new Error('已完成任务只读，不能修改；如需继续工作，请新建任务');
+    }
     await this.favoriteService.addFavorite('chat-task', plan.id, { taskPlan: plan, taskExecutionTrace: trace });
   }
 
@@ -244,6 +248,31 @@ export class ChatHistoryManager {
     return (await this.readTaskRecord(taskId))?.taskPlan ?? null;
   }
 
+  /** 读取任务档案的全部结构化内容；原会话消息作为任务背景一并归档读取。 */
+  async getTaskResource(taskId: string): Promise<{
+    taskPlan: TaskPlan;
+    taskExecutionTrace: TaskExecutionEvent[];
+    messages: ChatMessage[];
+  } | null> {
+    const record = await this.readTaskRecord(taskId);
+    if (!record) return null;
+    const messages = record.taskPlan.sessionId
+      ? await this.getSessionMessages(record.taskPlan.sessionId)
+      : [];
+    const resourceMessages = this.attachmentStore
+      ? await Promise.all(messages.map(async (message) => ({
+        ...message,
+        ...(message.attachments ? {
+          attachments: await Promise.all(message.attachments.map(async (entry) => {
+            if (!isChatAttachmentRef(entry)) return entry;
+            try { return await this.attachmentStore!.load(entry); } catch { return entry; }
+          })),
+        } : {}),
+      })))
+      : messages;
+    return { ...record, messages: resourceMessages };
+  }
+
   async getAllTaskPlans(): Promise<TaskPlan[]> {
     await this.getActiveTaskId(); // 兼容迁移旧版 current 单条任务记录
     const favorites = await this.favoriteService.getFavorites({ category: 'chat-task' });
@@ -268,21 +297,34 @@ export class ChatHistoryManager {
     if (!sessionId) throw new Error('会话 ID 不能为空');
     const requestedIds = [...new Set(taskIds)];
     const existing = await this.getSessionTaskIds(sessionId);
-    const known = new Set(await this.getAllTaskPlans().then((plans) => plans.map((plan) => plan.id)));
-    const next = [...new Set([...existing, ...requestedIds.filter((id) => known.has(id))])];
-    await this.favoriteService.addFavorite('chat-task-session-binding', sessionId, { taskIds: next });
+    const plans = await this.getAllTaskPlans();
+    const byId = new Map(plans.map((plan) => [plan.id, plan]));
+    const next = [...new Set([...existing, ...requestedIds.filter((id) => byId.has(id))])];
+    // 一个会话只保留一个未完成任务；本次新绑定的未完成任务优先，已完成任务不受限制。
+    const resumable = next.filter((id) => {
+      const status = byId.get(id)?.status;
+      return status === 'pending' || status === 'running' || status === 'failed';
+    });
+    const keep = [...requestedIds].reverse().find((id) => resumable.includes(id)) ?? resumable[0];
+    const limited = next.filter((id) => !resumable.includes(id) || id === keep);
+    await this.favoriteService.addFavorite('chat-task-session-binding', sessionId, { taskIds: limited });
   }
 
   async setSessionTaskBindings(sessionId: string, taskIds: readonly string[]): Promise<void> {
     if (!sessionId) throw new Error('会话 ID 不能为空');
-    const known = new Set(await this.getAllTaskPlans().then((plans) => plans.map((plan) => plan.id)));
-    const next = [...new Set(taskIds)].filter((id) => known.has(id));
+    const plans = await this.getAllTaskPlans();
+    const byId = new Map(plans.map((plan) => [plan.id, plan]));
+    const next = [...new Set(taskIds)].filter((id) => byId.has(id));
+    // UI 勾选列表按创建时间倒序，优先保留最靠前（最新）的未完成任务。
+    const resumable = next.filter((id) => ['pending', 'running', 'failed'].includes(byId.get(id)?.status ?? ''));
+    const keep = resumable[0];
+    const limited = next.filter((id) => !resumable.includes(id) || id === keep);
     const existing = await this.favoriteService.getFavorite('chat-task-session-binding', sessionId);
-    if (!next.length) {
+    if (!limited.length) {
       if (existing) await this.favoriteService.removeFavorite(existing.id);
       return;
     }
-    await this.favoriteService.addFavorite('chat-task-session-binding', sessionId, { taskIds: next });
+    await this.favoriteService.addFavorite('chat-task-session-binding', sessionId, { taskIds: limited });
   }
 
   async clearSessionTaskBindings(sessionId: string): Promise<void> {
@@ -305,6 +347,12 @@ export class ChatHistoryManager {
     const target = await this.readTaskRecord(taskId);
     if (!target) throw new Error('任务不存在');
     if (!['pending', 'failed', 'running'].includes(target.taskPlan.status)) throw new Error('已完成任务不能继续执行');
+    // 设为当前时同步收敛会话绑定：其它未完成任务解绑，已完成任务仍保留。
+    const sessionIds = await this.getSessionTaskIds(sessionId);
+    const plans = await Promise.all(sessionIds.map((id) => this.getTaskPlan(id)));
+    const retained = sessionIds.filter((id, index) => id === taskId || plans[index]?.status === 'completed');
+    if (!retained.includes(taskId)) retained.push(taskId);
+    await this.setSessionTaskBindings(sessionId, retained);
     const current = await this.getCurrentTaskPlan();
     if (current && current.id !== taskId && current.status === 'running') {
       const currentRecord = await this.readTaskRecord(current.id);
@@ -419,7 +467,7 @@ export class ChatHistoryManager {
       throw new Error(`计划中不存在步骤 ${stepId}。请使用有效步骤序号或 stepId：${available}`);
     }
     const steps = current.steps.map((step) => step.id === targetStepId
-      ? { ...step, status, ...(result !== undefined ? { result: result.slice(0, 2000) } : {}) } : step);
+      ? { ...step, status, ...(result !== undefined ? { result } : {}) } : step);
     const allCompleted = steps.length > 0 && steps.every((step) => step.status === 'completed');
     const hasFailure = steps.some((step) => step.status === 'failed');
     const plan: TaskPlan = { ...current, steps, status: allCompleted ? 'completed' : hasFailure ? 'failed' : 'running', updatedAt: Date.now() };
@@ -432,8 +480,7 @@ export class ChatHistoryManager {
     if (!record || record.taskPlan.status !== 'running') return;
     const trace = [...record.taskExecutionTrace, {
       ...event, id: `exec:${Date.now()}:${Math.random().toString(36).slice(2, 7)}`, timestamp: Date.now(),
-      detail: event.detail.slice(0, 1000),
-    }].slice(-200);
+    }];
     await this.writeTaskRecord(record.taskPlan, trace);
   }
 

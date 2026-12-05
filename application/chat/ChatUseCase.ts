@@ -45,10 +45,10 @@ import { runToolLoop, type ToolKit, type ToolLoopResult, type ToolExecutor, type
 import { createWebToolKit } from './WebToolLoop';
 import type { WebFetchToolDeps } from './WebFetchTool';
 import { safeReply } from './safeReply';
-import { createTaskPlanToolKit } from './TaskPlanTools';
+import { createTaskPlanToolKit, createTaskResourceToolKit } from './TaskPlanTools';
 import { shouldMountMemoryTools } from '../memory/MemoryTools';
-import { buildTaskExecutionContext, buildTaskResourcesContext, isResumableTaskPlan } from './TaskPlan';
-import type { TaskPlan, TaskExecutionEvent } from './TaskPlan';
+import { buildTaskResourcesContext, isResumableTaskPlan } from './TaskPlan';
+import type { TaskPlan } from './TaskPlan';
 import { ensureTaskPlanSystemPrompt } from './ConversationPrompt';
 import type { SkillPrimitive, SkillRecipe } from '../skill/SkillTypes';
 import type { SkillDevKit } from '../skill/dev/SkillDevTools';
@@ -691,7 +691,7 @@ export class ChatUseCase {
     }).getSessionTaskPlans;
     if (turnSessionId && typeof readSessionTaskPlans === 'function') {
       const boundPlans = await readSessionTaskPlans.call(this.history, turnSessionId);
-      const resourceContext = buildTaskResourcesContext(boundPlans.filter((plan) => plan.id !== currentTaskPlan?.id));
+      const resourceContext = buildTaskResourcesContext(boundPlans);
       if (resourceContext.trim()) messages.splice(1, 0, { role: 'system', content: resourceContext });
     }
     // 任务是否进入本轮上下文，只看当前会话的显式绑定；新会话不会因用户说“继续”而自动接管。
@@ -704,9 +704,6 @@ export class ChatUseCase {
       if (typeof setStatus === 'function') taskPlan = await setStatus.call(this.history, 'running') ?? taskPlan;
     }
     if (taskPlan) {
-      const readTrace = (this.history as ChatHistoryManager & { getCurrentTaskExecutionTrace?: () => Promise<TaskExecutionEvent[]> }).getCurrentTaskExecutionTrace;
-      const executionTrace = typeof readTrace === 'function' ? await readTrace.call(this.history) : [];
-      messages.splice(1, 0, { role: 'system', content: buildTaskExecutionContext(taskPlan, executionTrace) });
       // 本轮已明确绑定并恢复当前任务：过程块应显示已升级状态，而不是再次邀请升级。
       onTrace?.({
         source: (usePlugin || remoteMode) ? 'plugin' : 'web', attempt: 1, phase: 'observe', ok: true,
@@ -753,6 +750,13 @@ export class ChatUseCase {
     } else {
       kit = createWebToolKit(this.webTools!);
     }
+    // 所有角色共用同一个只读任务档案入口；已完成与未完成任务没有资源差异。
+    const taskResources = await createTaskResourceToolKit(this.history, turnSessionId);
+    kit = {
+      ...kit,
+      tools: [...kit.tools, ...taskResources.tools.filter((tool) => !kit.tools.some((item) => item.name === tool.name))],
+      executors: { ...kit.executors, ...taskResources.executors },
+    };
     const source: PluginTraceStep['source'] = (usePlugin || remoteMode) ? 'plugin' : 'web';
     console.info('[wf-diag] runTurn() final kit -> ToolLoop', {
       source, usePlugin, remoteMode, devMode,

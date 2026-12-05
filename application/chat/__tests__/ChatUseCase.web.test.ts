@@ -61,6 +61,10 @@ function history(initialPlan: TaskPlan | null = null) {
       return taskPlan;
     }),
     getCurrentTaskExecutionTrace: vi.fn(async () => []),
+    getSessionTaskPlans: vi.fn(async (sessionId: string) => taskPlan?.sessionId === sessionId ? [taskPlan] : []),
+    getSessionTaskIds: vi.fn(async (sessionId: string) => taskPlan?.sessionId === sessionId ? [taskPlan.id] : []),
+    getTaskResource: vi.fn(async (taskId: string) => taskPlan?.id === taskId
+      ? { taskPlan, taskExecutionTrace: [], messages: [] } : null),
     appendTaskExecutionEvent: vi.fn(async () => undefined),
   };
   return { manager: manager as unknown as ChatHistoryManager, getTaskPlan: () => taskPlan };
@@ -208,7 +212,8 @@ describe('ChatUseCase: chat 角色的网络智能体接线', () => {
     const gw = gateway([{ text: '从未完成步骤继续。' }]);
     await make(gw, r, h).send('继续检查');
     const request = (gw.execute as ReturnType<typeof vi.fn>).mock.calls[0]![0] as { messages: Array<{ content: string }> };
-    expect(request.messages[1]!.content).toContain('当前执行任务');
+    expect(request.messages[1]!.content).toContain('当前会话附加了以下任务档案');
+    expect(request.messages[1]!.content).toContain('task-1');
     expect(request.messages[1]!.content).toContain('修改项目');
     expect(h.manager.setCurrentTaskPlanStatus).not.toHaveBeenCalled();
   });
@@ -223,7 +228,7 @@ describe('ChatUseCase: chat 角色的网络智能体接线', () => {
     await make(gw, r, h).send('读取这个网页 https://example.com/');
     expect(webTools.fetchImpl).toHaveBeenCalledTimes(1);
     const request = (gw.execute as ReturnType<typeof vi.fn>).mock.calls[0]![0] as { messages: Array<{ content: string }> };
-    expect(request.messages.some((message) => message.content.includes('当前执行任务'))).toBe(true);
+    expect(request.messages.some((message) => message.content.includes('当前会话附加了以下任务档案'))).toBe(true);
     expect(h.getTaskPlan()?.id).toBe(pendingPlan.id);
     expect(h.manager.setCurrentTaskPlanStatus).not.toHaveBeenCalled();
   });
@@ -249,7 +254,7 @@ describe('ChatUseCase: chat 角色的网络智能体接线', () => {
     expect(h.getTaskPlan()?.id).not.toBe(pendingPlan.id);
     expect(h.getTaskPlan()?.steps).toHaveLength(2);
     const requests = (gw.execute as ReturnType<typeof vi.fn>).mock.calls.map((call) => call[0] as { messages: Array<{ role: string; content: string }> });
-    expect(requests[0]!.messages.some((message) => message.content.includes('当前执行任务'))).toBe(true);
+    expect(requests[0]!.messages.some((message) => message.content.includes('当前会话附加了以下任务档案'))).toBe(true);
     expect(requests[1]!.messages.some((message) => message.content.includes('必须调用 task_plan_save')), JSON.stringify(requests[1]!.messages)).toBe(true);
     expect(requests[2]!.messages.some((message) => message.role === 'tool' && message.content.includes('共 2 步'))).toBe(true);
     expect(gw.execute.mock.invocationCallOrder[1]).toBeLessThan(h.manager.saveTaskPlan.mock.invocationCallOrder[0]!);
@@ -291,7 +296,7 @@ describe('ChatUseCase: chat 角色的网络智能体接线', () => {
     await make(gw, r, h).send('继续访问');
 
     const request = (gw.execute as ReturnType<typeof vi.fn>).mock.calls[0]![0] as { messages: Array<{ content: string }> };
-    expect(request.messages.some((message) => message.content.includes('当前执行任务'))).toBe(true);
+    expect(request.messages.some((message) => message.content.includes('当前会话附加了以下任务档案'))).toBe(true);
     expect(r.appendPluginTraceStep).toHaveBeenCalledWith(expect.objectContaining({
       phase: 'observe',
       detail: '已经处于任务模式，正在恢复当前任务',
