@@ -760,8 +760,6 @@ export class ChatUseCase {
     let turnTaskId: string | null = taskPlan?.id ?? null;
     const observedTaskId = currentTaskPlan?.id ?? null;
     let taskCreatedThisTurn = false;
-    let taskUpgradeCreatedThisTurn = false;
-    let taskUpgradeStepId: string | null = null;
     for (const [name, execute] of Object.entries(kit.executors)) {
       guardedExecutors[name] = async (argsJson) => {
         const current = await readCurrentTaskPlan();
@@ -819,61 +817,17 @@ export class ChatUseCase {
         },
         isTaskUpgradeRequested: () => isTaskUpgradeRequested?.() === true,
         onTaskUpgrade: async () => {
-          // 用户点击过程块升级按钮后，由宿主创建任务；模型不参与升级判断。
+          // 宿主只确认用户授权并保留当前上下文；完整计划必须由模型结合上下文生成并通过 task_plan_save 保存。
           if (turnTaskId) {
             return '当前请求已经处于任务模式，继续沿现有任务执行，无需重复升级。';
           }
-          const savePlan = (this.history as ChatHistoryManager & {
-            saveTaskPlan?: (draft: { title: string; objective: string; analysis?: string; steps: Array<{ description: string }>; verification?: string[] }) => Promise<TaskPlan>;
-          }).saveTaskPlan;
-          if (typeof savePlan !== 'function') throw new Error('当前宿主不支持创建任务计划');
-          const latestUserMessage = [...currentHistory].reverse().find((message) => message.role === 'user');
-          const objective = (latestUserMessage?.content ?? '继续完成当前请求').trim().slice(0, 2000) || '继续完成当前请求';
-          const plan = await savePlan.call(this.history, {
-            title: `任务：${objective.slice(0, 42)}`,
-            objective,
-            analysis: '用户在访问过程中明确要求切换为任务模式。当前 Direct ToolLoop 的完整上下文继续保留，从当前位置继续，不重放已完成的工具调用。',
-            steps: [{ description: getPromptText('chat.task-plan.upgrade-step') }],
-            verification: ['完成用户请求', '检查执行结果并向用户汇报'],
-          });
-          turnTaskId = plan.id;
-          taskCreatedThisTurn = true;
-          taskUpgradeCreatedThisTurn = true;
-          taskUpgradeStepId = plan.steps[0]?.id ?? null;
-          const updateStep = (this.history as ChatHistoryManager & {
-            updateCurrentTaskPlanStep?: (stepId: string, status: 'in_progress') => Promise<TaskPlan | null>;
-          }).updateCurrentTaskPlanStep;
-          if (typeof updateStep === 'function' && taskUpgradeStepId) {
-            try { await updateStep.call(this.history, taskUpgradeStepId, 'in_progress'); } catch { /* 已创建任务，不阻断当前执行 */ }
-          }
-          const appendEvent = (this.history as ChatHistoryManager & {
-            appendTaskExecutionEvent?: (event: { planId: string; toolName: string; success: boolean; detail: string }) => Promise<void>;
-          }).appendTaskExecutionEvent;
-          if (typeof appendEvent === 'function') {
-            try {
-              await appendEvent.call(this.history, {
-                planId: plan.id, toolName: 'user_task_upgrade', success: true,
-                detail: '用户点击访问过程升级按钮，宿主切换为任务模式',
-              });
-            } catch { /* 执行记录失败不影响已创建任务 */ }
-          }
-          const notice = getActivePromptManager().render('chat.task-plan.upgrade-notice', {
-            taskTitle: plan.title, taskId: plan.id,
-          });
-          return notice.trim() || `【宿主通知：本轮已切换为任务模式】宿主已创建任务「${plan.title}」（${plan.id}）。保留当前上下文和已完成的工具结果，直接从当前位置继续，不要重放已完成的工具调用。`;
+          const notice = getActivePromptManager().render('chat.task-plan.upgrade-notice', {});
+          return notice.trim() || '【宿主通知：用户已明确授权升级为任务】请结合当前对话、已完成的工具结果和剩余工作，先生成完整任务计划并调用 task_plan_save 保存；保存成功后再继续执行，不要重放已完成的工具调用。';
         },
         ...(onTextReset ? { onTextReset } : {}),
         ...(signal ? { signal } : {}),
       },
     );
-    if (taskUpgradeCreatedThisTurn && taskUpgradeStepId && !result.exhausted) {
-      const completeStep = (this.history as ChatHistoryManager & {
-        updateCurrentTaskPlanStep?: (stepId: string, status: 'completed', result?: string) => Promise<TaskPlan | null>;
-      }).updateCurrentTaskPlanStep;
-      if (typeof completeStep === 'function') {
-        try { await completeStep.call(this.history, taskUpgradeStepId, 'completed', result.reply); } catch { /* 最终回复已完成，任务状态更新失败不覆盖回复 */ }
-      }
-    }
     const latestTask = await readCurrentTaskPlan();
     const taskWasReplaced = turnTaskId
       ? latestTask?.id !== turnTaskId

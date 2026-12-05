@@ -1387,7 +1387,7 @@ export class AssistantRenderer implements IMessageRenderer {
         if (upgradeButton!.disabled) return;
         upgradeButton!.disabled = true;
         upgradeButton!.textContent = '…';
-        upgradeButton!.title = '升级请求已发送，等待宿主处理';
+        upgradeButton!.title = '升级请求已发送，等待模型生成并保存计划';
         try { onTaskUpgrade(); } catch {
           upgradeButton!.disabled = false;
           upgradeButton!.textContent = '↗';
@@ -1420,12 +1420,15 @@ export class AssistantRenderer implements IMessageRenderer {
 
   private updateUpgradeButtonState(step: PluginTraceStep, button: HTMLButtonElement | null): void {
     if (step.phase !== 'observe' || button?.textContent !== '…') return;
-    if (step.ok && (step.detail.includes('宿主已创建任务') || step.detail.includes('已经处于任务模式'))) {
+    if (step.detail.includes('已经处于任务模式')) {
       button.textContent = '✓';
-      button.title = step.detail.includes('已经处于任务模式') ? '当前已是任务模式' : '已升级为任务';
-    } else if (!step.ok && step.detail.includes('任务升级失败')) {
+      button.title = '当前已是任务模式';
+    } else if (step.toolName === 'task_plan_save' && step.ok) {
+      button.textContent = '✓';
+      button.title = '任务计划已生成并保存';
+    } else if ((step.toolName === 'task_plan_save' && !step.ok) || (!step.ok && step.detail.includes('任务升级失败'))) {
       button.textContent = '!';
-      button.title = `升级失败：${step.detail}`;
+      button.title = `任务计划保存失败：${step.detail}`;
     }
   }
 

@@ -347,7 +347,7 @@ export async function runToolLoop(
     const alreadyInTaskMode = notice.includes('当前请求已经处于任务模式');
     push(attempt, 'observe', true, alreadyInTaskMode
       ? '当前请求已经处于任务模式，无需重复升级'
-      : '用户已明确要求升级，宿主已创建任务并保留当前上下文');
+      : '用户已授权升级，等待模型生成并保存完整任务计划');
     return true;
   };
 

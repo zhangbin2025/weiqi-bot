@@ -204,6 +204,7 @@ describe('runToolLoop 用户主动升级任务模式', () => {
     );
     expect(result.reply).toBe('已在任务模式下完成');
     expect(onTaskUpgrade).toHaveBeenCalledOnce();
+    expect(result.trace.some((step) => step.detail.includes('等待模型生成并保存完整任务计划'))).toBe(true);
     const nextRequest = gw.calls[1] as { messages: ModelMessage[] };
     const roles = nextRequest.messages.map((message) => message.role);
     expect(roles).toContain('tool');

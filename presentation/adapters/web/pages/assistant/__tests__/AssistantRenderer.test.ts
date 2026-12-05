@@ -307,7 +307,7 @@ describe('AssistantRenderer 实时过程日志（逐步输出）', () => {
     renderer = new AssistantRenderer();
   });
 
-  const step = (over: Partial<{ attempt: number; phase: string; ok: boolean; detail: string; code: string }> = {}) => ({
+  const step = (over: Partial<{ attempt: number; phase: string; ok: boolean; detail: string; code: string; toolName: string }> = {}) => ({
     source: 'plugin' as const, attempt: 1, phase: 'decision', ok: true, detail: '调用模型', ...over,
   });
 
@@ -331,11 +331,13 @@ describe('AssistantRenderer 实时过程日志（逐步输出）', () => {
     expect(onTaskUpgrade).toHaveBeenCalledOnce();
     expect(button.disabled).toBe(true);
     expect(button.textContent).toBe('…');
-    expect(button.title).toContain('等待宿主处理');
+    expect(button.title).toContain('等待模型生成并保存计划');
     renderer.appendPluginTraceStep(step({ phase: 'observe', detail: 'web_fetch：正在执行…' }));
-    renderer.updateLastPluginTraceStep(step({ phase: 'observe', detail: '用户已明确要求升级，宿主已创建任务并保留当前上下文' }));
+    renderer.updateLastPluginTraceStep(step({ phase: 'observe', detail: '用户已授权升级，等待模型生成并保存完整任务计划' }));
+    expect(button.textContent).toBe('…');
+    renderer.appendPluginTraceStep(step({ phase: 'observe', toolName: 'task_plan_save', detail: '创建并切换当前任务 查询网页标题' }));
     expect(button.textContent).toBe('✓');
-    expect(button.title).toBe('已升级为任务');
+    expect(button.title).toBe('任务计划已生成并保存');
     expect(details.open).toBe(true);
   });
 

@@ -11,6 +11,7 @@ import type { IModelGateway } from '../../model/IModelGateway';
 import type { IMessageRenderer } from '../../assistant/IMessageRenderer';
 import type { ChatHistoryManager } from '../../assistant/ChatHistoryManager';
 import type { TaskPlan } from '../TaskPlan';
+import type { ChatRoleId } from '../ChatRole';
 
 function renderer() {
   return {
@@ -82,8 +83,8 @@ function gateway(steps: Array<{ text: string; toolCalls?: Array<{ id: string; na
   } as unknown as IModelGateway;
 }
 
-function make(gw: IModelGateway, r: ReturnType<typeof renderer>, h = history()) {
-  return new ChatUseCase(gw, h.manager, r, undefined, () => 'chat', webTools);
+function make(gw: IModelGateway, r: ReturnType<typeof renderer>, h = history(), role: ChatRoleId = 'chat') {
+  return new ChatUseCase(gw, h.manager, r, undefined, () => role, webTools);
 }
 
 const memoryKit: ToolKit = {
@@ -227,7 +228,7 @@ describe('ChatUseCase: chat 角色的网络智能体接线', () => {
     expect(h.manager.setCurrentTaskPlanStatus).not.toHaveBeenCalled();
   });
 
-  it('独立请求默认不继承旧任务，点击升级后宿主仍能创建新任务并继续当前上下文', async () => {
+  it('独立请求默认不继承旧任务，点击升级后由模型生成并保存完整计划，再沿当前上下文继续', async () => {
     const r = renderer();
     r.beginPluginTrace.mockImplementation((...args: unknown[]) => {
       const onUpgrade = args[1] as (() => void) | undefined;
@@ -237,14 +238,21 @@ describe('ChatUseCase: chat 角色的网络智能体接线', () => {
     const h = history(pendingPlan);
     const gw = gateway([
       { text: '', toolCalls: [{ id: 'fetch', name: WEB_FETCH_TOOL_NAME, arguments: '{"url":"https://example.com/"}' }] },
-      { text: '查询完成，已按任务模式继续。' },
+      { text: '', toolCalls: [{ id: 'save-plan', name: 'task_plan_save', arguments: JSON.stringify({
+        title: '查询网页标题', objective: '读取网页并提取标题', analysis: '网页读取已完成，接下来整理标题并核对结果。',
+        steps: [{ description: '提取网页标题' }, { description: '核对标题并汇报' }], verification: ['标题来自目标网页'],
+      }) }] },
+      { text: '查询完成，已按任务计划继续。' },
     ]);
-    await make(gw, r, h).send('查询这个网页的标题');
+    await make(gw, r, h, 'dev').send('查询这个网页的标题');
     expect(h.manager.saveTaskPlan).toHaveBeenCalledOnce();
     expect(h.getTaskPlan()?.id).not.toBe(pendingPlan.id);
+    expect(h.getTaskPlan()?.steps).toHaveLength(2);
     const requests = (gw.execute as ReturnType<typeof vi.fn>).mock.calls.map((call) => call[0] as { messages: Array<{ role: string; content: string }> });
     expect(requests[0]!.messages.some((message) => message.content.includes('当前唯一任务'))).toBe(false);
-    expect(requests[1]!.messages.some((message) => message.content.includes('宿主已创建全局任务')), JSON.stringify(requests[1]!.messages)).toBe(true);
+    expect(requests[1]!.messages.some((message) => message.content.includes('必须调用 task_plan_save')), JSON.stringify(requests[1]!.messages)).toBe(true);
+    expect(requests[2]!.messages.some((message) => message.role === 'tool' && message.content.includes('共 2 步'))).toBe(true);
+    expect(gw.execute.mock.invocationCallOrder[1]).toBeLessThan(h.manager.saveTaskPlan.mock.invocationCallOrder[0]!);
     expect(webTools.fetchImpl).toHaveBeenCalledTimes(1);
   });
 
