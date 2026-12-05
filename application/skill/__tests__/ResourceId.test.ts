@@ -12,9 +12,9 @@ describe('ResourceId', () => {
     expect(RESOURCE_ID_RE.source).toBe('^[a-z0-9][a-z0-9._-]*$');
   });
 
-  it('接受可读发布用 id', () => {
+  it('接受可读资源库兼容 id', () => {
     for (const id of [
-      'admin.publish', 'ranking.by-wins', 'weiqi-photo', 'user.a1b2c3',
+      'skill.example', 'ranking.by-wins', 'weiqi-photo', 'user.a1b2c3',
       'a', '0', 'a.b_c-d', 'workflow-operator.x',
     ]) expect(isValidResourceId(id)).toBe(true);
   });
@@ -29,8 +29,8 @@ describe('ResourceId', () => {
   });
 
   it('去首尾空白后校验，非字符串一律拒绝', () => {
-    expect(isValidResourceId('  admin.publish  ')).toBe(true);
-    expect(normalizeResourceId('  admin.publish  ')).toBe('admin.publish');
+    expect(isValidResourceId('  skill.example  ')).toBe(true);
+    expect(normalizeResourceId('  skill.example  ')).toBe('skill.example');
     expect(isValidResourceId(123)).toBe(false);
     expect(isValidResourceId(null)).toBe(false);
     expect(isValidResourceId(undefined)).toBe(false);

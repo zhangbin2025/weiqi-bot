@@ -23,7 +23,7 @@ import { getToolPromptSurface } from '@application/prompt/ToolPromptBundles';
  * - 带 workflow 的配方保存后**未启用**，必须 dev 角色 run_workflow(debug:true)
  *   整条 DAG 跑通才由宿主翻转启用（「调试通过才启用」）；修订会重置闸门。
  *
- * id 生成：新建时可由模型给一个合法的发布用 id（如 `admin.publish`）；不给时
+ * id 生成：新建时可由模型给一个合法的资源库兼容 id（如 `skill.example`）；不给时
  * 由宿主按 name 确定性地生成 `user.` 前缀 id。FNV-1a 32bit（标准具名算法：
  * offset basis 2166136261 / prime 16777619，转 base36）+ 一段可读 ASCII slug；
  * 它只是稳定标识符，不是阈值 / 打分 / tunable 数值。
@@ -279,7 +279,7 @@ export function createSkillDevKit(deps: SkillDevDeps): SkillDevKit {
         observation:
           `已把自建技能 id 从 ${oldId} 改为 ${newId}：${renamed.recipe.name}，`
           + `v${renamed.recipe.version}，${renamed.enabled ? '已启用' : '停用'}。\n`
-          + '配方内容、版本号与启用状态都没变；只换了发布用 id。'
+          + '配方内容、版本号与启用状态都没变；只换了资源库兼容 id。'
           + (renamed.recipe.workflow !== undefined
             ? '已验收的 workflow 配方仍保持原状态，不需要重跑 debug:true。' : ''),
         ok: true, detail: `技能改名 ${oldId} → ${newId}`,
@@ -321,7 +321,7 @@ export function createSkillDevKit(deps: SkillDevDeps): SkillDevKit {
       name = prior?.recipe.name ?? nextNumberedName('技能', entries.map((e) => e.recipe.name));
     }
 
-    // id：显式给发布用 id 优先；不给则按 name 生成 user. 前缀稳定 id。
+    // id：显式给资源库兼容 id 优先；不给则按 name 生成 user. 前缀稳定 id。
     let id: string;
     if (explicitId !== undefined) {
       if (!isValidResourceId(explicitId)) {

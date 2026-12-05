@@ -38,8 +38,6 @@ export const TOOL_PROMPT_CONTRACTS: Readonly<Record<string, ToolPromptContract>>
   'tool.navigate_to': { surfaces: ['workflow'], parameters: ['path', 'label', 'query'] },
   'tool.http_fetch_auth': { surfaces: ['workflow'], parameters: ['url', 'secretKey'] },
   'tool.secret_prompt': { surfaces: ['workflow'], parameters: ['secretKey'] },
-  'tool.asset_export': { surfaces: ['workflow'], parameters: ['kind', 'id'] },
-  'tool.github_publish_file': { surfaces: ['workflow'], parameters: ['handle', 'message'] },
   'tool.kv.read': { surfaces: ['workflow'], parameters: ['domain', 'key'] },
   'tool.kv.write': { surfaces: ['workflow'], parameters: ['domain', 'key', 'value'] },
   'tool.kv.remove': { surfaces: ['workflow'], parameters: ['domain', 'key'] },

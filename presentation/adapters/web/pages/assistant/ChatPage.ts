@@ -48,7 +48,7 @@ import { getKvKit } from '../../../../../application/skill/kv/KvKit';
 import type { KvKit } from '../../../../../application/skill/kv/KvKit';
 import { collectSecretSpecs } from '../../../../../application/skill/SecretSpec';
 import {
-  createAuthFetchPrimitives, createSecretSpecRegistry, createPublishPrimitives,
+  createAuthFetchPrimitives, createSecretSpecRegistry,
   SECRET_PROMPT_SCHEME,
 } from '../../../../../application/skill/primitives/AuthFetchPrimitives';
 import { openSecretPromptDialog } from './SecretPromptDialog';
@@ -410,15 +410,6 @@ export class ChatPage {
       ...createAuthFetchPrimitives({
         kv: kvKit.service,
         specs: secretSpecs,
-        timeoutMs: webTools.timeoutMs,
-      }),
-      // 发布是独立管理者技能的两个宿主原子接口：读本地资源 / 写 GitHub。
-      // 不命中 admin.publish 时这两个原语只是注册表里多两项，零污染。
-      ...createPublishPrimitives({
-        kv: kvKit.service,
-        specs: secretSpecs,
-        userSkills,
-        ...(this.plugin?.artifacts !== undefined ? { artifacts: this.plugin.artifacts } : {}),
         timeoutMs: webTools.timeoutMs,
       }),
     ]);

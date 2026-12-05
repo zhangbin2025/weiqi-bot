@@ -8,11 +8,11 @@ import { openSecretPromptDialog } from '../SecretPromptDialog';
 import type { SecretSpec } from '../../../../../application/skill/SecretSpec';
 
 const GH: SecretSpec = {
-  key: 'github_token',
-  label: 'GitHub Personal Access Token',
-  setupUrl: 'https://github.com/settings/tokens',
+  key: 'service_token',
+  label: 'Service API Token',
+  setupUrl: 'https://example.com/tokens',
   hint: '需 repo 权限',
-  allowedHosts: ['api.github.com'],
+  allowedHosts: ['api.example.com'],
   header: { name: 'Authorization', prefix: 'Bearer ' },
 };
 
@@ -37,8 +37,8 @@ afterEach(() => {
 describe('openSecretPromptDialog', () => {
   it('按 spec 渲染 label / setupUrl / hint，标题不写死某个 API', () => {
     openSecretPromptDialog(fakeKv(), GH, () => {});
-    expect(document.body.textContent).toContain('配置 GitHub Personal Access Token');
-    expect(document.body.textContent).toContain('https://github.com/settings/tokens');
+    expect(document.body.textContent).toContain('配置 Service API Token');
+    expect(document.body.textContent).toContain('https://example.com/tokens');
     expect(document.body.textContent).toContain('需 repo 权限');
     expect(q<HTMLInputElement>('input').type).toBe('password');
     // 安全边界如实标注，不夸大
@@ -49,7 +49,7 @@ describe('openSecretPromptDialog', () => {
     const kv = fakeKv('ghp_OLD_SECRET_1234');
     openSecretPromptDialog(kv, GH, () => {});
     await new Promise((r) => setTimeout(r, 0));
-    expect(kv.readRaw).toHaveBeenCalledWith('secrets', 'github_token');
+    expect(kv.readRaw).toHaveBeenCalledWith('secrets', 'service_token');
     expect(document.body.textContent).toContain('••••1234');
     expect(document.body.textContent).toContain('保存会覆盖');
     expect(document.body.textContent).not.toContain('ghp_OLD_SECRET_1234');
@@ -66,7 +66,7 @@ describe('openSecretPromptDialog', () => {
       .find((b) => b.textContent === '保存并继续')!;
     save.click();
     await new Promise((r) => setTimeout(r, 0));
-    expect(kv.put).toHaveBeenCalledWith('secrets', 'github_token', token);
+    expect(kv.put).toHaveBeenCalledWith('secrets', 'service_token', token);
     expect(onSaved).toHaveBeenCalledTimes(1);
     expect(document.getElementById('secretPromptDialogOverlay')).toBeNull();
     expect(document.body.textContent).not.toContain(token);
@@ -117,7 +117,7 @@ describe('openSecretPromptDialog', () => {
     const kv = fakeKv();
     openSecretPromptDialog(kv, other, () => {});
     expect(document.body.textContent).toContain('配置 GitLab Token');
-    expect(document.body.textContent).not.toContain('GitHub Personal Access Token');
+    expect(document.body.textContent).not.toContain('Service API Token');
     q<HTMLInputElement>('input').value = 'glpat_FAKE_TOKEN_123456';
     [...document.querySelectorAll<HTMLButtonElement>('#secretPromptDialogOverlay button')]
       .find((b) => b.textContent === '保存并继续')!.click();

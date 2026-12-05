@@ -55,9 +55,9 @@ describe('createSkillDevKit', () => {
     for (const signature of ['json.select', 'where', '算子：set', 'nextValue', '：extract', 'withIndex', '：replace', 'replacement']) {
       expect(operatorHelp).toContain(signature);
     }
-    // 改名工具与发布用 id 规则要写进开发 system，否则模型不知道能把随机 id 改干净
+    // 改名工具与资源库兼容 id 规则要写进开发 system，否则模型不知道能把随机 id 改干净
     expect(dev.systemSuffix).toContain('skill_rename');
-    expect(dev.systemSuffix).toContain('发布用 id');
+    expect(dev.systemSuffix).toContain('资源库兼容 id');
   });
 
   it('回归：引用 navigate_to 时，写配方指引把「宿主注入链接 / 绝不写网址」契约前移到开发 system', () => {
@@ -99,7 +99,7 @@ describe('createSkillDevKit', () => {
       id: 'puzzle.tsumego', name: '想改', summary: 's', 
       primitives: ['web_fetch'], prompt: 'p',
     });
-    // 发布用 id 现在合法（不再强制 user. 前缀）；在线条目只读由 UserSkillStore.save 第二道保护兜底
+    // 资源库兼容 id 现在合法（不再强制 user. 前缀）；在线条目只读由 UserSkillStore.save 第二道保护兜底
     expect(writeOut.ok).toBe(false);
     expect(writeOut.observation).toContain('只读');
     const stored = await users.list();
@@ -193,14 +193,14 @@ describe('createSkillDevKit', () => {
     expect(await users.list()).toEqual([]);
   });
 
-  it('新建可指定发布用 id（不再强制 user. 前缀），非法 id 仍拒绝', async () => {
+  it('新建可指定资源库兼容 id（不再强制 user. 前缀），非法 id 仍拒绝', async () => {
     const { exec, users } = kit();
     const ok = await exec('skill_write', {
-      id: 'admin.publish', name: 'x', summary: 's',
+      id: 'skill.example', name: 'x', summary: 's',
       primitives: ['web_fetch'], prompt: 'p',
     });
     expect(ok.ok).toBe(true);
-    expect(ok.observation).toContain('admin.publish');
+    expect(ok.observation).toContain('skill.example');
     const bad = await exec('skill_write', {
       id: 'Bad:中文 空格', name: 'y', summary: 's',
       primitives: ['web_fetch'], prompt: 'p',
@@ -273,15 +273,15 @@ describe('skill_write 未指定 name 时自动命名', () => {
 
 describe('secrets 声明（通用 http_fetch_auth 配方的自建路径）', () => {
   const spec = {
-    key: 'github_token',
-    label: 'GitHub Token',
-    setupUrl: 'https://github.com/settings/tokens',
-    allowedHosts: ['api.github.com'],
+    key: 'service_token',
+    label: 'Service Token',
+    setupUrl: 'https://example.com/tokens',
+    allowedHosts: ['api.example.com'],
     header: { name: 'Authorization', prefix: 'Bearer ' },
   };
   const args = {
-    name: 'GitHub 查询',
-    summary: '查 GitHub REST API',
+    name: '服务 API 查询',
+    summary: '查询服务 API',
     primitives: ['http_fetch_auth', 'secret_prompt'],
     secrets: [spec],
     prompt: '用 http_fetch_auth 查询。',
@@ -310,7 +310,7 @@ describe('secrets 声明（通用 http_fetch_auth 配方的自建路径）', () 
     const { users, exec } = kitWithAuth();
     const r = await exec(args);
     expect(r.ok).toBe(true);
-    expect(r.observation).toContain('api.github.com');
+    expect(r.observation).toContain('api.example.com');
     const saved = await users.list();
     expect(saved[0]!.recipe.secrets).toEqual([spec]);
     const list = await kitWithAuth().dev.executors['skill_list']!('{}');
@@ -419,11 +419,11 @@ describe('skill_write 可选 routeHint', () => {
     expect(saved.ok).toBe(true);
     const before = (await users.list())[0]!;
     const oldId = before.recipe.id;
-    const r = await exec('skill_rename', { fromId: oldId, newId: 'admin.publish' });
+    const r = await exec('skill_rename', { fromId: oldId, newId: 'skill.example' });
     expect(r.ok).toBe(true);
-    expect(r.observation).toContain('只换了发布用 id');
+    expect(r.observation).toContain('只换了资源库兼容 id');
     const after = (await users.list())[0]!;
-    expect(after.recipe.id).toBe('admin.publish');
+    expect(after.recipe.id).toBe('skill.example');
     expect(after.recipe.version).toBe(before.recipe.version);
     expect(after.recipe.name).toBe(before.recipe.name);
     expect(after.enabled).toBe(before.enabled);
@@ -441,7 +441,7 @@ describe('skill_write 可选 routeHint', () => {
     });
     const custom = (await users.list()).find((e) => e.source === 'custom')!;
 
-    const ro = await exec('skill_rename', { fromId: 'online.readonly', newId: 'admin.publish' });
+    const ro = await exec('skill_rename', { fromId: 'online.readonly', newId: 'skill.example' });
     expect(ro.ok).toBe(false);
     expect(ro.observation).toContain('只读');
 
@@ -453,7 +453,7 @@ describe('skill_write 可选 routeHint', () => {
     expect(bad.ok).toBe(false);
     expect(bad.observation).toContain('不合法');
 
-    const missing = await exec('skill_rename', { fromId: 'nope', newId: 'admin.publish' });
+    const missing = await exec('skill_rename', { fromId: 'nope', newId: 'skill.example' });
     expect(missing.ok).toBe(false);
     const same = await exec('skill_rename', { fromId: custom.recipe.id, newId: custom.recipe.id });
     expect(same.ok).toBe(true);

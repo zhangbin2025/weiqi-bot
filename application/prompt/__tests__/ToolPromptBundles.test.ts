@@ -19,7 +19,7 @@ describe('稳定工具提示词包', () => {
       'tool.browser_capture', 'tool.browser_capture_read', 'tool.browser_capture_list',
       'tool.help', 'tool.memory_read', 'tool.memory_write', 'tool.memory_clear',
       'tool.task_plan_save', 'tool.task_plan_step_update', 'tool.display', 'tool.navigate_to',
-      'tool.http_fetch_auth', 'tool.secret_prompt', 'tool.asset_export', 'tool.github_publish_file',
+      'tool.http_fetch_auth', 'tool.secret_prompt',
       'tool.kv.read', 'tool.kv.write', 'tool.kv.remove', 'tool.kv.list', 'tool.kv.slice', 'tool.kv.query', 'tool.kv.blob',
       'tool.output_create', 'tool.output_append', 'tool.output_finalize', 'tool.format_convert',
       'tool.workflow_result_read', 'tool.run_workflow', 'tool.storage.get', 'tool.storage.set', 'tool.storage.delete',
