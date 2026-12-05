@@ -1211,6 +1211,10 @@ export class AssistantRenderer implements IMessageRenderer {
 
   /** 当前弹层正在查看的步骤；同一工具步骤完成时原位刷新详情。 */
   private activeTraceDetailKey: string | null = null;
+  /** 当前弹层可浏览的步骤（仅所属过程块内）与当前位置。 */
+  private traceDetailSteps: PluginTraceStep[] = [];
+  private traceDetailIndex = -1;
+  private traceDetailList: HTMLElement | null = null;
 
   private traceDetailKey(step: PluginTraceStep): string {
     return `${step.source}:${step.attempt}:${step.phase}:${step.toolName ?? ''}`;
@@ -1242,9 +1246,45 @@ export class AssistantRenderer implements IMessageRenderer {
     argsSection.hidden = !step.arguments;
     resultSection.hidden = !step.observation;
     codeSection.hidden = !step.code;
+    this.updateTraceDetailNavigation();
   }
 
-  private openTraceDetail(step: PluginTraceStep): void {
+  private isTraceDetailOpen(): boolean {
+    return document.getElementById('pluginTraceDetailModal')?.classList.contains('is-open') ?? false;
+  }
+
+  private closeTraceDetail(): void {
+    document.getElementById('pluginTraceDetailModal')?.classList.remove('is-open');
+    this.activeTraceDetailKey = null;
+    this.traceDetailSteps = [];
+    this.traceDetailIndex = -1;
+    this.traceDetailList = null;
+  }
+
+  /** 同步上一条/下一条按钮、位置计数；切换详情后内容区回到顶部。 */
+  private updateTraceDetailNavigation(): void {
+    const modal = document.getElementById('pluginTraceDetailModal');
+    if (!modal) return;
+    const prev = modal.querySelector<HTMLButtonElement>('[data-trace-detail-prev]');
+    const next = modal.querySelector<HTMLButtonElement>('[data-trace-detail-next]');
+    const position = modal.querySelector<HTMLElement>('[data-trace-detail-position]');
+    const total = this.traceDetailSteps.length;
+    if (prev) prev.disabled = this.traceDetailIndex <= 0;
+    if (next) next.disabled = this.traceDetailIndex < 0 || this.traceDetailIndex >= total - 1;
+    if (position) position.textContent = total > 0 ? `${this.traceDetailIndex + 1} / ${total}` : '';
+  }
+
+  private showTraceDetailAt(index: number): void {
+    const step = this.traceDetailSteps[index];
+    if (!step) return;
+    this.traceDetailIndex = index;
+    this.activeTraceDetailKey = this.traceDetailKey(step);
+    this.renderTraceDetail(step);
+    const body = document.querySelector<HTMLElement>('#pluginTraceDetailModal .plugin-trace-modal__body');
+    if (body) body.scrollTop = 0;
+  }
+
+  private openTraceDetail(step: PluginTraceStep, list?: HTMLElement): void {
     let modal = document.getElementById('pluginTraceDetailModal');
     if (!modal) {
       modal = document.createElement('div');
@@ -1254,7 +1294,7 @@ export class AssistantRenderer implements IMessageRenderer {
         <section class="plugin-trace-modal__panel" role="dialog" aria-modal="true" aria-labelledby="pluginTraceDetailHeading">
           <header class="plugin-trace-modal__header">
             <div><div id="pluginTraceDetailHeading">访问详情</div><div class="plugin-trace-modal__subtitle" data-trace-detail-title></div><div class="plugin-trace-modal__subtitle" data-trace-detail-tool></div></div>
-            <div class="plugin-trace-modal__header-right"><span data-trace-detail-status></span><button type="button" class="plugin-trace-modal__close" aria-label="关闭详情">×</button></div>
+            <div class="plugin-trace-modal__header-right"><span data-trace-detail-status></span><div class="plugin-trace-modal__nav"><button type="button" class="plugin-trace-modal__nav-btn" data-trace-detail-prev aria-label="上一条详情" title="上一条详情"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg></button><span class="plugin-trace-modal__position" data-trace-detail-position></span><button type="button" class="plugin-trace-modal__nav-btn" data-trace-detail-next aria-label="下一条详情" title="下一条详情"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg></button></div><button type="button" class="plugin-trace-modal__close" aria-label="关闭详情">×</button></div>
           </header>
           <div class="plugin-trace-modal__body">
             <section><h4>执行说明</h4><pre data-trace-detail-description></pre></section>
@@ -1264,20 +1304,31 @@ export class AssistantRenderer implements IMessageRenderer {
           </div>
         </section>`;
       document.body.appendChild(modal);
-      const close = (): void => {
-        modal!.classList.remove('is-open');
-        this.activeTraceDetailKey = null;
-      };
+      const close = (): void => this.closeTraceDetail();
       modal.addEventListener('click', (event) => { if (event.target === modal) close(); });
       modal.querySelector('.plugin-trace-modal__close')?.addEventListener('click', close);
+      modal.querySelector('[data-trace-detail-prev]')?.addEventListener('click', () => {
+        this.showTraceDetailAt(this.traceDetailIndex - 1);
+      });
+      modal.querySelector('[data-trace-detail-next]')?.addEventListener('click', () => {
+        this.showTraceDetailAt(this.traceDetailIndex + 1);
+      });
       document.addEventListener('keydown', (event) => {
         if (event.key === 'Escape' && modal?.classList.contains('is-open')) close();
       });
     }
-    this.activeTraceDetailKey = this.traceDetailKey(step);
-    this.renderTraceDetail(step);
+    const rows = list ? Array.from(list.querySelectorAll<HTMLElement>('.plugin-trace__step')) : [];
+    const clickedIndex = rows.findIndex((row) => this.traceStepByRow.get(row) === step);
+    this.traceDetailList = clickedIndex >= 0 ? list ?? null : null;
+    this.traceDetailSteps = clickedIndex >= 0
+      ? rows.map((row) => this.traceStepByRow.get(row)).filter((item): item is PluginTraceStep => Boolean(item))
+      : [step];
+    this.showTraceDetailAt(clickedIndex >= 0 ? clickedIndex : 0);
     modal.classList.add('is-open');
   }
+
+  /** 步骤行 → 最新步骤数据；弹层翻页与执行中步骤完成后同步刷新共用。 */
+  private traceStepByRow = new WeakMap<HTMLElement, PluginTraceStep>();
 
   /** 生成一行步骤 DOM（实时与全量两种模式共用） */
   private buildTraceStepRow(step: PluginTraceStep): HTMLElement {
@@ -1286,14 +1337,19 @@ export class AssistantRenderer implements IMessageRenderer {
     row.tabIndex = 0;
     row.setAttribute('role', 'button');
     row.setAttribute('aria-label', `查看 ${step.toolName ?? step.phase} 详情`);
+    const open = (): void => {
+      const current = this.traceStepByRow.get(row) ?? step;
+      this.openTraceDetail(current, row.closest<HTMLElement>('.plugin-trace__list') ?? undefined);
+    };
     row.addEventListener('click', (event) => {
       if ((event.target as HTMLElement).closest('button, .plugin-trace__code')) return;
-      this.openTraceDetail(step);
+      open();
     });
     row.addEventListener('keydown', (event) => {
       if (event.target !== row) return;
-      if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); this.openTraceDetail(step); }
+      if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); open(); }
     });
+    this.traceStepByRow.set(row, step);
 
     const head = document.createElement('div');
     head.className = 'plugin-trace__head';
@@ -1361,6 +1417,8 @@ export class AssistantRenderer implements IMessageRenderer {
     if (!chatContainer) return false;
     // 上一轮遗留的块先收尾，避免同页出现两个进行中状态
     if (this.pluginTraceView) this.finishPluginTrace(true);
+    // 新一轮过程块开始，旧弹层的浏览列表不再对应当前块
+    this.closeTraceDetail();
 
     const wrapper = document.createElement('div');
     wrapper.className = 'plugin-trace';
@@ -1466,6 +1524,10 @@ export class AssistantRenderer implements IMessageRenderer {
     this.updateUpgradeButtonState(step, view.upgradeButton);
     const row = this.buildTraceStepRow(step);
     view.list.appendChild(row);
+    if (this.isTraceDetailOpen() && this.traceDetailList === view.list) {
+      this.traceDetailSteps.push(step);
+      this.updateTraceDetailNavigation();
+    }
     // 复制按钮复用既有 clipboard / execCommand 兜底逻辑（只绑定新行）
     this.bindCopyButtons(row);
     view.count++;
@@ -1483,10 +1545,19 @@ export class AssistantRenderer implements IMessageRenderer {
     if (!view || !previous || !view.wrapper.isConnected) return;
     this.updateUpgradeButtonState(step, view.upgradeButton);
     if (previous.classList.contains('plugin-trace__step--fail')) view.failed--;
-    const row = this.buildTraceStepRow({ ...step, status: 'complete' });
+    const completed = { ...step, status: 'complete' as const };
+    const row = this.buildTraceStepRow(completed);
     previous.replaceWith(row);
     this.bindCopyButtons(row);
-    if (this.activeTraceDetailKey === this.traceDetailKey(step)) this.renderTraceDetail({ ...step, status: 'complete' });
+    if (this.isTraceDetailOpen() && this.traceDetailList === view.list) {
+      const index = view.list.querySelectorAll('.plugin-trace__step').length - 1;
+      if (index >= 0 && index < this.traceDetailSteps.length) {
+        this.traceDetailSteps[index] = completed;
+        if (index === this.traceDetailIndex) this.renderTraceDetail(completed);
+      }
+    } else if (this.activeTraceDetailKey === this.traceDetailKey(step)) {
+      this.renderTraceDetail(completed);
+    }
     if (!step.ok) view.failed++;
     this.setTraceSummary(view, true);
     const details = view.wrapper.querySelector('details');
@@ -1585,6 +1656,7 @@ export class AssistantRenderer implements IMessageRenderer {
   clearMessages(): void {
     this.lastRenderedMessage = null;
     this.activeStreamingMessage = null;
+    this.closeTraceDetail();
     const chatContainer = document.getElementById('chatContainer');
     if (chatContainer) {
       // 保留状态提示

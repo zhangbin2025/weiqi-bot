@@ -383,6 +383,92 @@ describe('AssistantRenderer 实时过程日志（逐步输出）', () => {
     expect(modal.querySelector('[data-trace-detail-result]')?.textContent).toContain('Example Domain');
   });
 
+  it('详情弹层可在当前过程块内上一条/下一条切换，首末条按钮禁用', () => {
+    renderer.beginPluginTrace('访问过程');
+    renderer.appendPluginTraceStep(step({ phase: 'decision', detail: '第 1 步：决策' }));
+    renderer.appendPluginTraceStep(step({ phase: 'observe', detail: '第 2 步：读取', toolName: 'web_fetch' }));
+    renderer.appendPluginTraceStep(step({ phase: 'sandbox', detail: '第 3 步：试算' }));
+    const rows = document.querySelectorAll<HTMLElement>('.plugin-trace__step');
+    rows[1]!.click();
+    const modal = document.getElementById('pluginTraceDetailModal')!;
+    const prev = modal.querySelector<HTMLButtonElement>('[data-trace-detail-prev]')!;
+    const next = modal.querySelector<HTMLButtonElement>('[data-trace-detail-next]')!;
+    const position = modal.querySelector<HTMLElement>('[data-trace-detail-position]')!;
+    expect(modal.classList.contains('is-open')).toBe(true);
+    expect(position.textContent).toBe('2 / 3');
+    expect(prev.disabled).toBe(false);
+    expect(next.disabled).toBe(false);
+    expect(modal.querySelector('[data-trace-detail-description]')?.textContent).toBe('第 2 步：读取');
+    prev.click();
+    expect(position.textContent).toBe('1 / 3');
+    expect(prev.disabled).toBe(true);
+    expect(modal.querySelector('[data-trace-detail-description]')?.textContent).toBe('第 1 步：决策');
+    next.click();
+    next.click();
+    expect(position.textContent).toBe('3 / 3');
+    expect(next.disabled).toBe(true);
+    expect(modal.querySelector('[data-trace-detail-description]')?.textContent).toBe('第 3 步：试算');
+  });
+
+  it('只有一条步骤时详情弹层两个翻页按钮都禁用', () => {
+    renderer.beginPluginTrace('访问过程');
+    renderer.appendPluginTraceStep(step({ detail: '唯一一步' }));
+    (document.querySelector('.plugin-trace__step') as HTMLElement).click();
+    const modal = document.getElementById('pluginTraceDetailModal')!;
+    expect(modal.querySelector<HTMLButtonElement>('[data-trace-detail-prev]')!.disabled).toBe(true);
+    expect(modal.querySelector<HTMLButtonElement>('[data-trace-detail-next]')!.disabled).toBe(true);
+    expect(modal.querySelector('[data-trace-detail-position]')?.textContent).toBe('1 / 1');
+  });
+
+  it('翻页后执行中步骤完成，翻回仍显示最新结果', () => {
+    renderer.beginPluginTrace('访问过程');
+    renderer.appendPluginTraceStep(step({ phase: 'decision', detail: '第 1 步：决策' }));
+    renderer.appendPluginTraceStep(step({
+      phase: 'observe', detail: 'web_fetch：正在执行…', status: 'running',
+      toolName: 'web_fetch', arguments: '{"url":"https://example.com"}',
+    }));
+    const rows = document.querySelectorAll<HTMLElement>('.plugin-trace__step');
+    rows[1]!.click();
+    const modal = document.getElementById('pluginTraceDetailModal')!;
+    const prev = modal.querySelector<HTMLButtonElement>('[data-trace-detail-prev]')!;
+    const next = modal.querySelector<HTMLButtonElement>('[data-trace-detail-next]')!;
+    prev.click();
+    renderer.updateLastPluginTraceStep(step({
+      phase: 'observe', detail: 'web_fetch：读取完成', toolName: 'web_fetch',
+      arguments: '{"url":"https://example.com"}', observation: '页面标题：Example Domain', durationMs: 1250,
+    }));
+    next.click();
+    expect(modal.querySelector('[data-trace-detail-status]')?.textContent).toContain('1.25 秒');
+    expect(modal.querySelector('[data-trace-detail-result]')?.textContent).toContain('Example Domain');
+  });
+
+  it('详情弹层切换步骤后内容区回到顶部', () => {
+    renderer.beginPluginTrace('访问过程');
+    renderer.appendPluginTraceStep(step({ detail: '第 1 步' }));
+    renderer.appendPluginTraceStep(step({ detail: '第 2 步' }));
+    (document.querySelector('.plugin-trace__step') as HTMLElement).click();
+    const modal = document.getElementById('pluginTraceDetailModal')!;
+    const body = modal.querySelector<HTMLElement>('.plugin-trace-modal__body')!;
+    body.scrollTop = 120;
+    modal.querySelector<HTMLButtonElement>('[data-trace-detail-next]')!.click();
+    expect(body.scrollTop).toBe(0);
+  });
+
+  it('详情弹层翻页范围不跨过程块，且动态文本仍只作文本', () => {
+    renderer.beginPluginTrace('第一轮');
+    renderer.appendPluginTraceStep(step({ detail: '第一轮第 1 步' }));
+    renderer.appendPluginTraceStep(step({ detail: '第一轮第 2 步' }));
+    renderer.finishPluginTrace(true);
+    renderer.beginPluginTrace('第二轮');
+    renderer.appendPluginTraceStep(step({ detail: '<img src=x onerror=alert(1)>' }));
+    const secondRows = document.querySelectorAll<HTMLElement>('.plugin-trace')[1]!.querySelectorAll<HTMLElement>('.plugin-trace__step');
+    secondRows[0]!.click();
+    const modal = document.getElementById('pluginTraceDetailModal')!;
+    expect(modal.querySelector('[data-trace-detail-position]')?.textContent).toBe('1 / 1');
+    expect(modal.querySelector('[data-trace-detail-description]')?.textContent).toBe('<img src=x onerror=alert(1)>');
+    expect(modal.querySelector('img')).toBeNull();
+  });
+
   it('实时追加的代码步骤也带完整源码与复制按钮', () => {
     renderer.beginPluginTrace();
     renderer.appendPluginTraceStep(step({ phase: 'llm', code: 'function rank(p){return p}' }));
