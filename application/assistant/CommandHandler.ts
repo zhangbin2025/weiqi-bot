@@ -757,12 +757,9 @@ export class CommandHandler {
         return;
       }
     } else {
-      // fallback: 如果没有 dialog，使用浏览器 confirm
-      const confirmed = confirm('导入会清空现有数据，是否继续？');
-      if (!confirmed) {
-        await this.renderMessage('❌ 导入已取消');
-        return;
-      }
+      // 没有宿主对话框时安全取消，不退回浏览器原生弹窗。
+      await this.renderMessage('当前环境无法显示确认对话框，已取消导入。');
+      return;
     }
     
     const result = await this.storageBrowserService.importUserData();

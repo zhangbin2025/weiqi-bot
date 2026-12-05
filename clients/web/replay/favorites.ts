@@ -5,6 +5,7 @@
  */
 
 import { WebBootstrap } from '../shared/Bootstrap';
+import { Dialog } from '../shared/ui/Dialog';
 import { BoardCanvasRenderer } from '../shared/print/BoardCanvasRenderer';
 import { PrintManager } from '../shared/print/PrintManager';
 import type { IFavoriteItem } from '../../../services/favorite/IFavoriteService';
@@ -391,7 +392,9 @@ async function main() {
   /** 删除选中的 */
   async function deleteSelected() {
     if (selectedIds.size === 0) return;
-    if (!confirm('确定删除选中的 ' + selectedIds.size + ' 个收藏？')) return;
+    if (!await Dialog.confirm('确定删除选中的 ' + selectedIds.size + ' 个收藏？', {
+      title: '删除收藏', confirmText: '删除', cancelText: '取消', danger: true,
+    })) return;
     const ids = Array.from(selectedIds);
     for (const id of ids) {
       await ctx.favoriteService.removeFavorite(id);

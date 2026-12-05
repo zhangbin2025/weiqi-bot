@@ -894,11 +894,16 @@ export class ChatPage {
     // 纯附件无文字时补一句明确的问题，不让模型对着一张图猜用户要什么
     if (!text && files.length === 0) return;
     const selectPdfPages = async (pageCount: number, limit: number): Promise<string | null> => {
-      const value = window.prompt(
-        `PDF 共 ${pageCount} 页，默认自动转换上限为 ${limit} 页。\n请输入要转换的页码范围（例如：1-20,25,30-${pageCount}）；取消则跳过该 PDF。`,
-        `1-${limit}`,
-      );
-      return value;
+      const value = await this.dialog.show({
+        type: 'prompt',
+        title: '选择 PDF 转换页码',
+        content: `PDF 共 ${pageCount} 页，默认自动转换上限为 ${limit} 页。请输入要转换的页码范围（例如：1-20,25,30-${pageCount}）；取消则跳过该 PDF。`,
+        inputPlaceholder: `1-${limit}`,
+        inputDefaultValue: `1-${limit}`,
+        confirmText: '转换',
+        cancelText: '跳过',
+      });
+      return typeof value === 'string' ? value : null;
     };
     input.value = '';
     this.autoResize(input);
@@ -2380,9 +2385,14 @@ ${plan.steps.map((step, index) => `${index + 1}. [${step.status}] ${step.descrip
       const id = button.dataset['taskId']; if (!id) return;
       this.dialog.close(); void this.history.unbindTaskFromSession(sessionId, id).then(() => this.showTaskPanel());
     }));
-    document.querySelectorAll<HTMLButtonElement>('.task-delete').forEach((button) => button.addEventListener('click', () => {
+    document.querySelectorAll<HTMLButtonElement>('.task-delete').forEach((button) => button.addEventListener('click', async () => {
       const id = button.dataset['taskId']; if (!id) return;
-      const plan = byId.get(id); if (!plan || !window.confirm(`确定删除任务“${plan.title}”？聊天记录不会删除。`)) return;
+      const plan = byId.get(id);
+      if (!plan || !await this.dialog.show({
+        type: 'confirm', title: '删除任务',
+        content: `确定删除任务“${this.escapeHtml(plan.title)}”？聊天记录不会删除。`,
+        confirmText: '删除', cancelText: '取消',
+      })) return;
       void (async () => {
         const current = await this.history.getCurrentTaskPlan();
         if (current?.id === id) this.activeResponseController?.abort();
@@ -2399,11 +2409,17 @@ ${plan.steps.map((step, index) => `${index + 1}. [${step.status}] ${step.descrip
         if (button) button.title = `管理当前会话任务（已绑定 ${ids.length} 项）`;
       });
     });
-    document.getElementById('task-cleanup-button')?.addEventListener('click', () => {
+    document.getElementById('task-cleanup-button')?.addEventListener('click', async () => {
       const input = document.getElementById('task-cleanup-days') as HTMLInputElement | null;
       const rawDays = input?.value.trim() ?? '';
       const days = Number(rawDays);
-      if (!rawDays || !Number.isInteger(days) || days < 0 || !window.confirm(`确定删除创建时间早于 ${days} 天的所有任务？此操作不可撤销。`)) return;
+      if (!rawDays || !Number.isInteger(days) || days < 0) return;
+      const confirmed = await this.dialog.show({
+        type: 'confirm', title: '清理历史任务',
+        content: `确定删除创建时间早于 ${days} 天的所有任务？此操作不可撤销。`,
+        confirmText: '删除', cancelText: '取消',
+      });
+      if (!confirmed) return;
       void (async () => {
         const active = await this.history.getCurrentTaskPlan();
         if (active && active.createdAt < Date.now() - days * 24 * 60 * 60 * 1000) this.activeResponseController?.abort();
@@ -2647,7 +2663,11 @@ ${plan.steps.map((step, index) => `${index + 1}. [${step.status}] ${step.descrip
         let data: unknown;
         try { data = JSON.parse(raw) as unknown; }
         catch { throw new Error('文件不是有效的 JSON'); }
-        const confirmed = window.confirm('导入记忆将替换当前浏览器中的全部记忆，建议先导出备份。确定继续吗？');
+        const confirmed = await this.dialog.show({
+          type: 'confirm', title: '导入记忆',
+          content: '导入记忆将替换当前浏览器中的全部记忆，建议先导出备份。确定继续吗？',
+          confirmText: '替换并导入', cancelText: '取消',
+        });
         if (!confirmed) {
           feedback.textContent = '已取消导入。';
           return;
