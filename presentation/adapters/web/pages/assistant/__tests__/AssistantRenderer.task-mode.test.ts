@@ -27,4 +27,12 @@ describe('AssistantRenderer 任务模式升级状态', () => {
     expect(button.title).toBe('当前已是任务模式');
     expect(button.disabled).toBe(true);
   });
+
+  it('恢复访问过程绑定任务计划后直接显示任务模式', () => {
+    renderer.beginPluginTrace('访问过程', () => undefined);
+    renderer.setPluginTraceTaskMode();
+    const button = document.querySelector<HTMLButtonElement>('.plugin-trace__upgrade')!;
+    expect(button.textContent).toBe('✓');
+    expect(button.disabled).toBe(true);
+  });
 });

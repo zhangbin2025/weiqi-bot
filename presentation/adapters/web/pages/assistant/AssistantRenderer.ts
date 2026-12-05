@@ -1418,6 +1418,15 @@ export class AssistantRenderer implements IMessageRenderer {
     return true;
   }
 
+  setPluginTraceTaskMode(): void {
+    const button = this.pluginTraceView?.upgradeButton;
+    if (!button) return;
+    button.disabled = true;
+    button.textContent = '✓';
+    button.title = '当前已是任务模式';
+    button.setAttribute('aria-label', '当前已是任务模式');
+  }
+
   private updateUpgradeButtonState(step: PluginTraceStep, button: HTMLButtonElement | null): void {
     if (step.phase !== 'observe' || !button) return;
     if (step.detail.includes('已经处于任务模式')) {

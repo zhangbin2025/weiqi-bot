@@ -721,6 +721,7 @@ export class ChatUseCase {
         source: (usePlugin || remoteMode) ? 'plugin' : 'web', attempt: 1, phase: 'observe', ok: true,
         detail: '已经处于任务模式，正在恢复当前任务',
       });
+      this.renderer.setPluginTraceTaskMode?.();
     }
 
     // chat 角色没装网络工具依赖时退回单次纯文本调用（精简装配场景）。

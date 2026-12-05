@@ -108,6 +108,7 @@ export interface IMessageRenderer {
    * @param title 过程块标题。不传则用默认的「插件调试过程」。
    */
   beginPluginTrace?(title?: string, onTaskUpgrade?: () => void): boolean;
+  setPluginTraceTaskMode?(): void;
   /** 实时追加一步（步骤产生时立刻调用），逐步出现在折叠块里 */
   appendPluginTraceStep?(step: PluginTraceStep): void;
   /** 更新当前最后一条实时步骤（用于将执行中状态替换为执行结果）。 */
