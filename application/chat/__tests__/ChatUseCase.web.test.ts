@@ -222,12 +222,12 @@ describe('ChatUseCase: chat 角色的网络智能体接线', () => {
     // 但本轮模型没调用它们（fetchImpl 零调用），且 system 用插件集的动态清单。
     // 旧断言 toEqual(['plugin_list']) 是「plugin 角色独占工具集」时期的口径。
     const names: string[] = req.tools.map((t: { name: string }) => t.name);
-    expect(names).toContain('plugin_list');
-    expect(names.filter((n) => n.startsWith('plugin_'))).toEqual(['plugin_list']);
+    expect(names).not.toContain('plugin_list');
+    expect(names.filter((n) => n.startsWith('plugin_'))).toEqual([]);
     expect(names).toContain('help');
     expect(names).not.toContain('task_plan_save');
     expect(names).not.toContain('task_plan_step_update');
-    expect(req.messages[0].content).toContain('你是插件开发智能体');
+    expect(req.messages[0].content).not.toContain('你是插件开发智能体');
     expect(req.messages[0].content).not.toContain('同一时刻最多只有一个任务处于 running');
   });
 

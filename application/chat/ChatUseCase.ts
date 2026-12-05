@@ -61,6 +61,7 @@ import { beginUserTurn } from '../skill/SkillTurn';
 import type { KvKit } from '../skill/kv/KvKit';
 import {
   createBrowserCaptureToolKit,
+  BROWSER_CAPTURE_TOOL, BROWSER_CAPTURE_READ_TOOL, BROWSER_CAPTURE_LIST_TOOL,
   type BrowserCaptureDeps,
 } from './BrowserCapture';
 
@@ -753,6 +754,8 @@ export class ChatUseCase {
     // files 帮助只开放当前工具集尚未因技能显式启用的 PDF / 图片工具。
     const fileTools = [WEB_READ_PDF_TOOL, WEB_READ_IMAGE_TOOL].filter((tool) =>
       Boolean(kit.executors[tool.name]) && !kit.tools.some((existing) => existing.name === tool.name));
+    const browserTools = [BROWSER_CAPTURE_TOOL, BROWSER_CAPTURE_READ_TOOL, BROWSER_CAPTURE_LIST_TOOL].filter((tool) =>
+      Boolean(kit.executors[tool.name]) && !kit.tools.some((existing) => existing.name === tool.name));
 
     // 模块工具默认不暴露给模型；help(module) 返回规则后，才在下一次模型请求开放。
     const taskPlans = createTaskPlanToolKit(this.history, turnSessionId);
@@ -773,6 +776,11 @@ export class ChatUseCase {
         content: getPromptText('module.files.help'),
         tools: fileTools,
       },
+      browser: {
+        content: getPromptText('browser.capture.system'),
+        tools: browserTools,
+      },
+      ...(kit.helpModules ?? {}),
     });
     kit = {
       ...kit,
@@ -905,16 +913,15 @@ export class ChatUseCase {
       ? createBrowserCaptureToolKit(this.captureDeps)
       : undefined;
     if (capture) {
-      const tools = [...base.tools];
       const executors: Record<string, ToolExecutor> = { ...base.executors };
       for (const t of capture.tools) {
         const exec = capture.executors[t.name];
         if (exec && !executors[t.name]) {
-          tools.push(t);
+          // 浏览器采集工具只保留 executor，help(browser) 后才向模型开放 schema。
           executors[t.name] = exec;
         }
       }
-      base = { ...base, tools, executors };
+      base = { ...base, executors };
     }
     // 本地数据层：chat 超集，基础 web 工具之上恒定追加（同一套去重口径）。
     // kv_* 是通用能力，不依赖技能命中；技能配方也可在 primitives 里引用同名原语。
@@ -1007,11 +1014,8 @@ export class ChatUseCase {
     // 挂了 kv 就必须走拼装路径，让它的 system 说明进入本轮（ToolLoop 是替换制）。
     // 例外：有带 workflow 的配方时即使散文路径没命中也要挂 run_workflow（活性由 workflow 字段判）。
     const kvSuffix = kv?.systemSuffix ?? '';
-    // ToolLoop.systemPrompt 是替换制：capture 说明必须拼进完整 system 尾部，
-    // 且纳入下面「闲聊无命中」早退判断，否则挂了采集能力的客户端首轮会丢工具/说明。
-    const captureSystem = typeof capture?.systemPrompt === 'string'
-      ? capture.systemPrompt
-      : '';
+    // 浏览器采集说明与工具 schema 一样，统一由 help(browser) 按需开放。
+    const captureSystem = '';
     const hitWorkflow = this.operatorRegistry
       ? active.filter((s) => s.workflow !== undefined)
       : [];
@@ -1088,19 +1092,29 @@ export class ChatUseCase {
     // 基础 system：闲聊 system + 本轮命中技能说明（active 为空时就是闲聊 system 本身）
     let systemPrompt = buildSkillSystemPrompt(CONVERSATION_SYSTEM_PROMPT, active);
     if (dev) {
-      for (const t of dev.tools) appendTool(t, dev.executors[t.name]);
-      systemPrompt = `${systemPrompt}\n\n${dev.systemSuffix}`;
-      // 算子清单是动态片段（插件启停会刷新），每轮重新求值后追加，不进静态 systemSuffix。
-      if (dev.operatorSuffix) {
-        const ops = dev.operatorSuffix();
-        if (ops) systemPrompt = `${systemPrompt}\n\n${ops}`;
+      for (const [name, execute] of Object.entries(dev.executors)) {
+        if (!executors[name]) executors[name] = execute;
       }
     }
     // ToolLoop.systemPrompt 是替换制，因此域清单与边界说明必须追加到已拼好的
     // 完整 system 尾部，不冲掉闲聊 / 技能 / 技能开发说明。
     if (kvSuffix) systemPrompt = `${systemPrompt}\n\n${kvSuffix}`;
     if (captureSystem) systemPrompt = `${systemPrompt}\n\n${captureSystem}`;
-    return { tools, executors, systemPrompt };
+    return {
+      tools, executors, systemPrompt,
+      ...(dev ? { helpModules: { skill: {
+        content: async () => {
+          let content = dev.systemSuffix;
+          // 算子清单是动态片段（插件启停会刷新），仅在 help(skill) 时求值。
+          if (dev.operatorSuffix) {
+            const ops = dev.operatorSuffix();
+            if (ops) content = `${content}\n\n${ops}`;
+          }
+          return content;
+        },
+        tools: dev.tools,
+      } } } : {}),
+    };
   }
 
   /** 「远程」角色：闲聊工具集 + 已连接 MCP 服务动态提供的工具；不加载技能开发工具。 */
@@ -1131,7 +1145,7 @@ export class ChatUseCase {
         const extra = remotePrompt === undefined ? '' : (typeof remotePrompt === 'function' ? await remotePrompt() : remotePrompt);
         return ensureTaskPlanSystemPrompt([base, extra].filter(Boolean).join('\n\n'));
       };
-      return { tools, executors, systemPrompt };
+      return { tools, executors, systemPrompt, ...(chat.helpModules ? { helpModules: chat.helpModules } : {}) };
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       console.warn('[remote-mcp] 工具装配失败：', message);
@@ -1172,18 +1186,17 @@ export class ChatUseCase {
     const executors: Record<string, ToolExecutor> = { ...chat.executors };
     for (const t of plugin?.tools ?? []) {
       const exec = plugin?.executors[t.name];
-      if (exec && !executors[t.name]) {
-        tools.push(t);
-        executors[t.name] = exec;
-      }
+      if (exec && !executors[t.name]) executors[t.name] = exec;
     }
     const pluginSystem = plugin?.systemPrompt;
     const chatSystem = chat.systemPrompt;
     const resolveSystem = async (value: ToolKit['systemPrompt']): Promise<string> =>
       value === undefined ? '' : (typeof value === 'function' ? await value() : value);
-    const systemPrompt = async (): Promise<string> => {
-      const sections = await Promise.all([pluginSystem, chatSystem].map(resolveSystem));
-      return ensureTaskPlanSystemPrompt(sections.filter((section) => section.length > 0).join('\n\n'));
+    const chatSystemContent = await resolveSystem(chatSystem);
+    const systemPrompt = ensureTaskPlanSystemPrompt(chatSystemContent);
+    const helpModules = {
+      ...(chat.helpModules ?? {}),
+      plugin: { content: async () => resolveSystem(pluginSystem), tools: plugin?.tools ?? [] },
     };
     console.info('[wf-diag] buildDevToolKit() after merge', {
       finalTools: tools.map((t) => t.name),
@@ -1193,7 +1206,7 @@ export class ChatUseCase {
         { properties?: Record<string, unknown> } | undefined)?.properties?.['debug'] !== 'undefined',
     });
     return {
-      tools, executors, systemPrompt,
+      tools, executors, systemPrompt, helpModules,
       ...(plugin?.maxTurns !== undefined ? { maxTurns: plugin.maxTurns } : {}),
     };
   }

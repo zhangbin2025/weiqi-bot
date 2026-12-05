@@ -244,16 +244,20 @@ describe('ChatUseCase.send — 角色决定工具集（核心回归）', () => {
     const h = make({ roleId: 'dev', kit, gateway: gw });
     await h.useCase.send('你好');
     const req = gw.execute.mock.calls[0]![0];
-    expect(req.messages[0].content).toContain('你是插件开发智能体');
+    expect(req.messages[0].content).not.toContain('你是插件开发智能体');
     expect(req.messages[0].content).not.toContain('同一时刻最多只有一个任务处于 running');
     expect(req.tools.map((tool: { name: string }) => tool.name)).toContain('help');
-    expect(req.tools.map((t: { name: string }) => t.name)).toContain('plugin_list');
+    expect(req.tools.map((t: { name: string }) => t.name)).not.toContain('plugin_list');
     expect(req.options?.jsonMode).toBeUndefined(); // 标准 tool-calling 不启用 jsonMode
   });
 
   it('插件角色工具调用 → 过程块标题「插件开发过程」，步骤 source=plugin', async () => {
     const gw = makeGateway();
     gw.execute
+      .mockResolvedValueOnce({
+        text: '', truncated: false,
+        toolCalls: [{ id: 'help-plugin', name: 'help', arguments: '{\"module\":\"plugin\"}' }],
+      } as ModelResult)
       .mockResolvedValueOnce({
         text: '', truncated: false,
         toolCalls: [{ id: 'c1', name: 'plugin_list', arguments: '{}' }],
@@ -298,9 +302,10 @@ describe('ChatUseCase.send — 角色决定工具集（核心回归）', () => {
     current = 'dev';
     await useCase.send('你好'); // 插件角色：动态 system
     const req = gateway.execute.mock.calls[1]![0];
-    expect(req.messages[0].content).toContain('你是插件开发智能体');
+    expect(req.messages[0].content).not.toContain('你是插件开发智能体');
     expect(req.messages[0].content).not.toContain('同一时刻最多只有一个任务处于 running');
     expect(req.tools.map((tool: { name: string }) => tool.name)).toContain('help');
+    expect(req.tools.map((tool: { name: string }) => tool.name)).not.toContain('plugin_list');
   });
 
   it('开发角色 + 插件系统没装配：不再整轮拦死，降级成 chat 超集仍能进 tool loop', async () => {
@@ -326,6 +331,10 @@ describe('ChatUseCase.send — 角色决定工具集（核心回归）', () => {
   it('trace / tool 观察绝不写进历史', async () => {
     const gw = makeGateway();
     gw.execute
+      .mockResolvedValueOnce({
+        text: '', truncated: false,
+        toolCalls: [{ id: 'help-plugin', name: 'help', arguments: '{\"module\":\"plugin\"}' }],
+      } as ModelResult)
       .mockResolvedValueOnce({
         text: '', truncated: false,
         toolCalls: [{ id: 'c1', name: 'plugin_list', arguments: '{}' }],
@@ -657,8 +666,26 @@ describe('ChatUseCase.send — 技能开发角色（闲聊超集）', () => {
     expect(names).toContain('help');
     expect(names).not.toContain('web_read_pdf');
     expect(names).not.toContain('web_read_image');
-    expect(names).toContain('skill_list');
-    expect(names).toContain('skill_write');
+    expect(names).not.toContain('skill_list');
+    expect(names).not.toContain('skill_write');
+  });
+
+  it('help(skill) 后才开放技能开发工具和详细说明', async () => {
+    const gw = makeGateway();
+    gw.execute
+      .mockResolvedValueOnce({
+        text: '', truncated: false,
+        toolCalls: [{ id: 'help-skill', name: 'help', arguments: '{\"module\":\"skill\"}' }],
+      } as ModelResult)
+      .mockResolvedValueOnce({ text: '技能帮助已加载。', truncated: false } as ModelResult);
+    const { uc } = makeWithRole(gw, 'dev');
+    await uc.send('我要创建一个技能');
+    const requests = gw.execute.mock.calls.map((call) => call[0]);
+    expect(requests[0]!.tools!.map((tool) => tool.name)).not.toContain('skill_list');
+    expect(requests[0]!.tools!.map((tool) => tool.name)).not.toContain('skill_write');
+    expect(requests[1]!.tools!.map((tool) => tool.name)).toContain('skill_list');
+    expect(requests[1]!.tools!.map((tool) => tool.name)).toContain('skill_write');
+    expect(requests[0]!.messages[0]!.content).not.toContain('【技能开发能力】测试片段');
   });
 
   it('技能开发角色：system 拼接了闲聊 system + 开发片段（替换制，不丢闲聊上下文）', async () => {
@@ -667,7 +694,7 @@ describe('ChatUseCase.send — 技能开发角色（闲聊超集）', () => {
     await uc.send('帮我造个技能');
     const sys = firstRequest(gw).messages[0]!.content;
     expect(sys.startsWith(CONVERSATION_SYSTEM_PROMPT)).toBe(true);
-    expect(sys).toContain('【技能开发能力】测试片段');
+    expect(sys).not.toContain('【技能开发能力】测试片段');
   });
 
   it('技能开发角色命中配方时：原语 + 开发工具都挂上，system 三段齐全', async () => {
@@ -677,10 +704,10 @@ describe('ChatUseCase.send — 技能开发角色（闲聊超集）', () => {
     const req = firstRequest(gw);
     const names = (req.tools ?? []).map((t) => t.name);
     expect(names).toContain('navigate_to'); // 命中配方引用的原语
-    expect(names).toContain('skill_write'); // 开发工具仍在
+    expect(names).not.toContain('skill_write'); // 开发工具需 help(skill) 后开放
     const sys = req.messages[0]!.content;
     expect(sys.startsWith(CONVERSATION_SYSTEM_PROMPT)).toBe(true);
-    expect(sys).toContain('【技能开发能力】测试片段');
+    expect(sys).not.toContain('【技能开发能力】测试片段');
   });
 });
 

@@ -122,12 +122,12 @@ describe('chat 散文编排调 workflow（workflowPromptInChat opt-in）', () =>
     expect(req.messages[0]!.content).not.toContain('本轮可用技能');
   });
 
-  it('dev 角色同样可用 opt-in（chat 超集，system 叠加开发说明）', async () => {
+  it('dev 角色同样可用 opt-in（技能提示保留，开发说明按 help(skill) 加载）', async () => {
     const gw = gateway();
     await make('dev', gw, HYBRID).send('验收一下');
     const req = firstRequest(gw);
     expect((req.tools ?? []).map((t) => t.name)).toContain('run_workflow');
     expect(req.messages[0]!.content).toContain('先 run_workflow 拿清单');
-    expect(req.messages[0]!.content).toContain('【技能开发能力】');
+    expect(req.messages[0]!.content).not.toContain('【技能开发能力】');
   });
 });

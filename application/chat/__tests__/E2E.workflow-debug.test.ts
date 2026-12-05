@@ -255,13 +255,14 @@ function dynamicGateway(
   } as unknown as ReturnType<typeof scriptedGateway>;
 }
 
-describe('端到端：同一轮 skill_write → run_workflow(debug:true)', () => {
+describe('端到端：help(skill) → skill_write → run_workflow(debug:true)', () => {
   it('轮初技能库为空：同轮写完就能跑，debug 全绿后宿主启用（调试通过才启用）', async () => {
-    // 第 1 次决策：skill_write；看到它的观察后（第 2 次决策）用同一 id 跑 debug；
+    // 第 1 次决策先展开技能帮助；随后 skill_write，再用同一 id 跑 debug。
     // 之后的决策直接给最终文本。全部在同一个 send() / ToolLoop 内。
     const gw = dynamicGateway((obs, step) => {
-      if (step === 0) return [call('c1', 'skill_write', recipeArgs(['fetch', 'extract', 'render']))];
-      if (step === 1) {
+      if (step === 0) return [call('help-skill', 'help', { module: 'skill' })];
+      if (step === 1) return [call('c1', 'skill_write', recipeArgs(['fetch', 'extract', 'render']))];
+      if (step === 2) {
         return [call('c2', 'run_workflow', {
           skillId: idFrom(obs), inputs: {}, debug: true,
         })];
@@ -273,7 +274,9 @@ describe('端到端：同一轮 skill_write → run_workflow(debug:true)', () =>
 
     const names = f.firstTools();
     expect(names).toContain('run_workflow');
-    expect(names).toContain('skill_write');
+    expect(names).not.toContain('skill_write');
+    const secondTools = ((gw.execute.mock.calls[1]![0] as ModelRequest).tools ?? []).map((t) => t.name);
+    expect(secondTools).toContain('skill_write');
     // dev 不再写死 skillId enum：同轮新写的技能不可能出现在装配期清单里
     const wfTool = (gw.execute.mock.calls[0]![0] as ModelRequest)
       .tools!.find((t) => t.name === 'run_workflow')!;
@@ -283,20 +286,20 @@ describe('端到端：同一轮 skill_write → run_workflow(debug:true)', () =>
     expect(skillIdProp.description).toContain('skill_list');
 
     const obs = f.observations();
-    expect(obs).toHaveLength(2);
-    expect(obs[0]).toContain('未启用（待验收）');
+    expect(obs).toHaveLength(3);
+    expect(obs[1]).toContain('未启用（待验收）');
     // 不再是「未找到技能 / 本轮可用技能：（无）」
-    expect(obs[1]).not.toContain('未找到技能');
-    expect(obs[1]).toContain('调试模式');
-    expect(obs[1]).toContain('第 1/3 步 fetch');
-    expect(obs[1]).toContain('第 2/3 步 extract');
-    expect(obs[1]).toContain('第 3/3 步 render');
-    expect(obs[1]).toContain('json.pluck');
-    expect(obs[1]).toContain('["柯洁","申真谞","官子","劫争"]');
-    expect(obs[1]).toContain('"list"');
-    expect(obs[1]).toContain('最终交付');
-    expect(obs[1]).toContain('技能已启用');
-    for (const w of WORDS) expect(obs[1]).toContain(w);
+    expect(obs[2]).not.toContain('未找到技能');
+    expect(obs[2]).toContain('调试模式');
+    expect(obs[2]).toContain('第 1/3 步 fetch');
+    expect(obs[2]).toContain('第 2/3 步 extract');
+    expect(obs[2]).toContain('第 3/3 步 render');
+    expect(obs[2]).toContain('json.pluck');
+    expect(obs[2]).toContain('["柯洁","申真谞","官子","劫争"]');
+    expect(obs[2]).toContain('"list"');
+    expect(obs[2]).toContain('最终交付');
+    expect(obs[2]).toContain('技能已启用');
+    for (const w of WORDS) expect(obs[2]).toContain(w);
 
     // 闸门：写完后未启用，只有 debug 全绿才翻转
     const entries = await f.users.list();
@@ -310,14 +313,15 @@ describe('端到端：同一轮 skill_write → run_workflow(debug:true)', () =>
     // 关键断言：debug 观察里出现的是 v2 的节点 id（v2_fetch / v2_render），
     // 而不是装配期空库或 v1 的旧 5 步结构。
     const gw = dynamicGateway((obs, step) => {
-      if (step === 0) return [call('c1', 'skill_write', recipeArgs(['fetch', 'extract', 'render']))];
-      if (step === 1) {
+      if (step === 0) return [call('help-skill', 'help', { module: 'skill' })];
+      if (step === 1) return [call('c1', 'skill_write', recipeArgs(['fetch', 'extract', 'render']))];
+      if (step === 2) {
         return [call('c2', 'skill_write', {
           ...recipeArgs(['v2_fetch', 'v2_extract', 'v2_render']),
           id: idFrom(obs),
         })];
       }
-      if (step === 2) {
+      if (step === 3) {
         return [call('c3', 'run_workflow', {
           skillId: idFrom(obs), inputs: {}, debug: true,
         })];
@@ -328,11 +332,11 @@ describe('端到端：同一轮 skill_write → run_workflow(debug:true)', () =>
     await f.uc.send('改两版再验收');
 
     const obs = f.observations();
-    expect(obs).toHaveLength(3);
-    expect(obs[2]).toContain('第 1/3 步 v2_fetch');
-    expect(obs[2]).toContain('第 3/3 步 v2_render');
-    expect(obs[2]).not.toContain('第 1/3 步 fetch');
-    expect(obs[2]).toContain('技能已启用');
+    expect(obs).toHaveLength(4);
+    expect(obs[3]).toContain('第 1/3 步 v2_fetch');
+    expect(obs[3]).toContain('第 3/3 步 v2_render');
+    expect(obs[3]).not.toContain('第 1/3 步 fetch');
+    expect(obs[3]).toContain('技能已启用');
 
     const entries = await f.users.list();
     expect(entries).toHaveLength(1);
@@ -352,8 +356,9 @@ describe('端到端：同一轮 skill_write → run_workflow(debug:true)', () =>
       },
     };
     const gw = dynamicGateway((obs, step) => {
-      if (step === 0) return [call('c1', 'skill_write', badRecipe)];
-      if (step === 1) {
+      if (step === 0) return [call('help-skill', 'help', { module: 'skill' })];
+      if (step === 1) return [call('c1', 'skill_write', badRecipe)];
+      if (step === 2) {
         return [call('c2', 'run_workflow', {
           skillId: idFrom(obs), inputs: {}, debug: true,
         })];
@@ -364,10 +369,10 @@ describe('端到端：同一轮 skill_write → run_workflow(debug:true)', () =>
     await f.uc.send('验收一个会失败的技能');
 
     const obs = f.observations();
-    expect(obs).toHaveLength(2);
-    expect(obs[1]).toContain('调试模式');
-    expect(obs[1]).toContain('未注册算子');
-    expect(obs[1]).not.toContain('技能已启用');
+    expect(obs).toHaveLength(3);
+    expect(obs[2]).toContain('调试模式');
+    expect(obs[2]).toContain('未注册算子');
+    expect(obs[2]).not.toContain('技能已启用');
     const entries = await f.users.list();
     expect(entries[0]?.enabled).toBe(false);
   });

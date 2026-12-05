@@ -3,7 +3,7 @@ import type { ToolKit, ToolOutcome } from './ToolLoop';
 import { getToolPromptSurface } from '../prompt/ToolPromptBundles';
 
 export interface HelpModule {
-  content: string;
+  content: string | (() => Promise<string>);
   tools?: ModelToolDefinition[];
 }
 
@@ -39,10 +39,11 @@ export function createHelpToolKit(modules: Readonly<Record<string, HelpModule>>)
           };
         }
         const selected = modules[module]!;
+        const content = typeof selected.content === 'function' ? await selected.content() : selected.content;
         const hasTools = Boolean(selected.tools?.length);
         const resultTemplates = getToolPromptSurface('tool.help', 'model', { module }).templates!;
         return {
-          observation: `${resultTemplates['resultTitle']!}\n${selected.content}\n\n${hasTools ? templates['toolsOpened']! : templates['toolsUnavailable']!}`,
+          observation: `${resultTemplates['resultTitle']!}\n${content}\n\n${hasTools ? templates['toolsOpened']! : templates['toolsUnavailable']!}`,
           ok: true,
           detail: resultTemplates['detail']!,
           preparatory: true,

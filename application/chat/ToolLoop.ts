@@ -99,6 +99,8 @@ export interface ToolKit {
   executors: Record<string, ToolExecutor>;
   /** 静态文本或每轮动态生成（插件清单要实时读工件存储） */
   systemPrompt?: string | (() => Promise<string>);
+  /** 按需帮助模块；其中工具定义仅在 help(module) 后开放。 */
+  helpModules?: Record<string, { content: string | (() => Promise<string>); tools?: ModelToolDefinition[] }>;
   /** 可选：覆盖默认自主决策轮数上限（沿用 /llm repairs 配置时由插件系统传入） */
   maxTurns?: number;
 }

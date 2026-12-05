@@ -129,7 +129,8 @@ describe('run_workflow 挂载（开发角色验收刚写的 workflow 技能）',
     await make('dev', gw).send('帮我验收一下这个技能');
     const names = firstTools(gw);
     expect(names).toContain('run_workflow');
-    expect(names).toContain('skill_write');
+    expect(names).not.toContain('skill_write');
+    expect(names).toContain('help');
     const wfTool = (gw.execute.mock.calls[0]![0] as {
       tools?: Array<{ name: string; description: string; parameters: Record<string, unknown> }>;
     }).tools!.find((t) => t.name === 'run_workflow');
@@ -141,7 +142,7 @@ describe('run_workflow 挂载（开发角色验收刚写的 workflow 技能）',
     expect(skillId?.enum).toBeUndefined();
     expect(skillId?.description).toContain('skill_list');
     expect(wfTool!.description).toContain('user.demo.workflow');
-    expect(firstSystem(gw)).toContain('【技能开发能力】测试片段');
+    expect(firstSystem(gw)).not.toContain('【技能开发能力】测试片段');
   });
 
   it('dev 角色 + 零本地配方（新建会话）：run_workflow 仍恒定挂载', async () => {
