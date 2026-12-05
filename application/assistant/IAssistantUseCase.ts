@@ -36,6 +36,11 @@ export interface IAssistantUseCase {
    */
   sendMessage(text: string): Promise<void>;
   /**
+   * 直接展示当前 LLM 配置（脱敏），不经过 sendMessage、不渲染用户消息。
+   * 供配置弹层保存成功后刷新状态使用。
+   */
+  showLLMStatus(): Promise<void>;
+  /**
    * 新建会话
    */
   newSession(): Promise<void>;

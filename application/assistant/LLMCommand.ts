@@ -120,6 +120,38 @@ function formatWorkflowLimit(value: number | null): string {
   return value === null ? '不限制（off）' : `${value}（经验值）`;
 }
 
+/**
+ * 组装 /llm status 的展示文本（脱敏）。
+ * 返回 null 表示尚未配置 LLM；供命令处理与配置弹层保存后的直接刷新共用。
+ */
+export function buildLLMStatusText(): string | null {
+  const config = loadLLMConfig();
+  if (!config) return null;
+  const usable = loadApiKey() !== null;
+  const workflowLimits = loadWorkflowLimits();
+  return [
+    '🤖 **LLM 配置**',
+    '',
+    `- 状态：${usable ? '✅ 已启用' : '⚠️ 凭据无法解密，请重新配置'}`,
+    `- baseUrl：\`${config.baseUrl}\``,
+    `- 端点：\`${buildChatCompletionsUrl(config.baseUrl)}\``,
+    `- 模型：\`${config.model || '（未设置，请执行 /llm model <模型名>）'}\``,
+    `- 超时：${(config.timeoutMs ?? DEFAULT_LLM_TIMEOUT_MS) / 1000} 秒`,
+    `- token 预算：${config.maxTokens ?? DEFAULT_LLM_MAX_TOKENS}（/llm maxtokens <数> 可调）`,
+    `- 思考过程：${normalizeDisableThinking(config.disableThinking) ? '已关闭 ✅' : '已开启'}（/llm thinking on|off）`,
+    `- LLM 请求代理：${isLLMProxyEnabled() ? '已启用' : '已关闭（直连）'}（/llm proxy on|off）`,
+    `- 模型自主决策次数：${loadPluginMaxAttempts() + 1}（默认 ${DEFAULT_PLUGIN_MAX_ATTEMPTS + 1}，/llm repairs <数> 可调）`,
+    `- Token 统计保留：${loadTokenRetentionDays()} 天（/llm retention <天数> 可调）`,
+    `- 单循环迭代上限：${formatWorkflowLimit(workflowLimits.maxIterationsPerLoop)}（/llm workflow-loop <正整数|off>）`,
+    `- 累计循环上限：${formatWorkflowLimit(workflowLimits.maxTotalIterations)}（/llm workflow-total <正整数|off>）`,
+    `- 控制块嵌套深度：${formatWorkflowLimit(workflowLimits.maxNestingDepth)}（/llm workflow-depth <正整数|off>）`,
+    `- apiKey：\`${config.keyHint || '****'}\`（已加密缓存）`,
+    `- 更新时间：${new Date(config.updatedAt).toLocaleString()}`,
+    '',
+    '现已接入 LLM，需要和我自由聊天吗？[进入模型对话](./chat.html)',
+  ].join('\n');
+}
+
 /** 把用户输入的命令渲染成脱敏版本（主命令 + 参数名，不含 apiKey 明文） */
 export function redactCommand(raw: string): string {
   const parts = raw.trim().split(/\s+/).filter(Boolean);
@@ -221,35 +253,8 @@ export async function handleLLMCommand(raw: string, deps: LLMCommandDeps): Promi
 
   // /llm status
   if (sub === 'status') {
-    const config = loadLLMConfig();
-    if (!config) {
-      await deps.renderMessage('ℹ️ 尚未配置 LLM。使用 `/llm configure` 接入。');
-      return true;
-    }
-    const usable = loadApiKey() !== null;
-    const workflowLimits = loadWorkflowLimits();
-    const text = [
-      '🤖 **LLM 配置**',
-      '',
-      `- 状态：${usable ? '✅ 已启用' : '⚠️ 凭据无法解密，请重新配置'}`,
-      `- baseUrl：\`${config.baseUrl}\``,
-      `- 端点：\`${buildChatCompletionsUrl(config.baseUrl)}\``,
-      `- 模型：\`${config.model || '（未设置，请执行 /llm model <模型名>）'}\``,
-      `- 超时：${(config.timeoutMs ?? DEFAULT_LLM_TIMEOUT_MS) / 1000} 秒`,
-      `- token 预算：${config.maxTokens ?? DEFAULT_LLM_MAX_TOKENS}（/llm maxtokens <数> 可调）`,
-      `- 思考过程：${normalizeDisableThinking(config.disableThinking) ? '已关闭 ✅' : '已开启'}（/llm thinking on|off）`,
-      `- LLM 请求代理：${isLLMProxyEnabled() ? '已启用' : '已关闭（直连）'}（/llm proxy on|off）`,
-      `- 模型自主决策次数：${loadPluginMaxAttempts() + 1}（默认 ${DEFAULT_PLUGIN_MAX_ATTEMPTS + 1}，/llm repairs <数> 可调）`,
-      `- Token 统计保留：${loadTokenRetentionDays()} 天（/llm retention <天数> 可调）`,
-      `- 单循环迭代上限：${formatWorkflowLimit(workflowLimits.maxIterationsPerLoop)}（/llm workflow-loop <正整数|off>）`,
-      `- 累计循环上限：${formatWorkflowLimit(workflowLimits.maxTotalIterations)}（/llm workflow-total <正整数|off>）`,
-      `- 控制块嵌套深度：${formatWorkflowLimit(workflowLimits.maxNestingDepth)}（/llm workflow-depth <正整数|off>）`,
-      `- apiKey：\`${config.keyHint || '****'}\`（已加密缓存）`,
-      `- 更新时间：${new Date(config.updatedAt).toLocaleString()}`,
-      '',
-      '现已接入 LLM，需要和我自由聊天吗？[进入模型对话](./chat.html)',
-    ].join('\n');
-    await deps.renderMessage(text);
+    const text = buildLLMStatusText();
+    await deps.renderMessage(text ?? 'ℹ️ 尚未配置 LLM。使用 `/llm configure` 接入。');
     return true;
   }
 

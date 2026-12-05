@@ -43,7 +43,7 @@ export class AssistantPage {
   private managementService: ManagementService; // 管理服务
   private taskPollingManager: TaskPollingManager; // 任务轮询管理器
   private llmConfigureDialog = new LLMConfigureDialog(() => {
-    void this.handleSendMessage('/llm status');
+    void this.useCase.showLLMStatus();
   });
   
   // 懒加载：待渲染的历史消息

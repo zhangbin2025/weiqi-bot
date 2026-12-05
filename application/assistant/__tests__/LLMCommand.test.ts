@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { isLLMCommand, redactCommand, handleLLMCommand } from '../LLMCommand';
+import { buildLLMStatusText, isLLMCommand, redactCommand, handleLLMCommand } from '../LLMCommand';
 import { isLLMProxyEnabled } from '../../../infrastructure/llm/LLMProxyUrl';
 import { loadPluginMaxAttempts, resetPluginMaxAttemptsForTest } from '../../plugin/PluginConfig';
 import {
@@ -178,6 +178,15 @@ describe('/llm workflow-*（Workflow 资源预算，默认有限经验值）', (
     // 未配置 LLM 凭据时 status 走早退分支，不展示预算，不应误判为 off
     expect(shown).not.toContain('不限制');
     resetWorkflowLimitsForTest();
+  });
+
+  it('buildLLMStatusText 未配置时返回 null，与 /llm status 的早退提示一致', async () => {
+    // 配置弹层保存后直接调用 status 接口刷新，不再 send '/llm status'；
+    // 未配置场景下两条路径必须给出同一提示，避免出现空白状态块。
+    expect(buildLLMStatusText()).toBeNull();
+    let shown = '';
+    await handleLLMCommand('/llm status', { renderMessage: async (c) => { shown = c; } });
+    expect(shown).toBe('ℹ️ 尚未配置 LLM。使用 `/llm configure` 接入。');
   });
 });
 

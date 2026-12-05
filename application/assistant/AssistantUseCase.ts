@@ -20,7 +20,7 @@ import { CommandHandler } from './CommandHandler';
 import { DEFAULT_REMOTE_BASE } from '../../infrastructure/network/core/ServerConfig';
 import { buildArchiveUrl } from '../../domain/sgf/SGFUtils';
 import { checkRequiredParamsForBackground } from '../../domain/intent/BackgroundTaskChecker';
-import { isLLMCommand, redactCommand } from './LLMCommand';
+import { buildLLMStatusText, isLLMCommand, redactCommand } from './LLMCommand';
 import { createMessageId } from './MessageId';
 /**
  * AI 助手用例配置
@@ -198,6 +198,16 @@ export class AssistantUseCase implements IAssistantUseCase {
     // 显示回复
     await this.renderAndStoreMessage(responseText, false);
   }
+
+  /**
+   * 直接展示当前 LLM 配置（脱敏），不经过 sendMessage。
+   * 供配置弹层保存成功后刷新状态使用：不渲染用户消息、不触发命令分发。
+   */
+  async showLLMStatus(): Promise<void> {
+    const text = buildLLMStatusText();
+    await this.renderAndStoreMessage(text ?? 'ℹ️ 尚未配置 LLM。使用 `/llm configure` 接入。', false);
+  }
+
   /**
    * 发送消息
    */
