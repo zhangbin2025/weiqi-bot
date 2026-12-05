@@ -434,6 +434,58 @@ describe('AssistantRenderer 实时过程日志（逐步输出）', () => {
     expect(traceIdx).toBeLessThan(typingIdx);
   });
 
+  it('过程步骤追加/更新时滚动到「正在准备回复」，不锚到过程块底部', () => {
+    const scrollIntoView = vi.fn();
+    Element.prototype.scrollIntoView = scrollIntoView;
+    renderer.showTyping();
+    scrollIntoView.mockClear();
+    renderer.beginPluginTrace('访问过程');
+    const typing = document.getElementById('typingIndicator')!;
+    renderer.appendPluginTraceStep(step({ detail: 'web_fetch：正在执行…', status: 'running' }));
+    expect(scrollIntoView).toHaveBeenCalledTimes(1);
+    expect(scrollIntoView.mock.instances[0]).toBe(typing);
+    expect(scrollIntoView).toHaveBeenLastCalledWith({ behavior: 'smooth', block: 'end' });
+
+    renderer.updateLastPluginTraceStep(step({ detail: 'web_fetch：读取完成' }));
+    expect(scrollIntoView).toHaveBeenCalledTimes(2);
+    expect(scrollIntoView.mock.instances[1]).toBe(typing);
+    expect(document.querySelector('.plugin-trace__step')!.contains(typing)).toBe(false);
+  });
+
+  it('文件生成进度存在时，过程步骤更新优先保持进度提示条可见', () => {
+    const scrollIntoView = vi.fn();
+    Element.prototype.scrollIntoView = scrollIntoView;
+    renderer.showTyping();
+    renderer.showOutputProgress('正在生成 试题.md · 1,286 字');
+    scrollIntoView.mockClear();
+    renderer.beginPluginTrace('访问过程');
+    const progress = document.getElementById('outputProgressIndicator')!;
+    renderer.appendPluginTraceStep(step());
+    expect(scrollIntoView).toHaveBeenCalledTimes(1);
+    expect(scrollIntoView.mock.instances[0]).toBe(progress);
+  });
+
+  it('没有等待提示条时，过程步骤更新仍回退滚动到步骤行', () => {
+    const scrollIntoView = vi.fn();
+    Element.prototype.scrollIntoView = scrollIntoView;
+    renderer.beginPluginTrace('访问过程');
+    renderer.appendPluginTraceStep(step());
+    const row = document.querySelector('.plugin-trace__step')!;
+    expect(scrollIntoView).toHaveBeenCalledTimes(1);
+    expect(scrollIntoView.mock.instances[0]).toBe(row);
+  });
+
+  it('用户折叠过程块后，步骤更新不再自动滚动', () => {
+    const scrollIntoView = vi.fn();
+    Element.prototype.scrollIntoView = scrollIntoView;
+    renderer.showTyping();
+    renderer.beginPluginTrace('访问过程');
+    (document.querySelector('details.plugin-trace__details') as HTMLDetailsElement).open = false;
+    scrollIntoView.mockClear();
+    renderer.appendPluginTraceStep(step());
+    expect(scrollIntoView).not.toHaveBeenCalled();
+  });
+
   it('连续两轮：第二次 begin 会先收尾上一轮，不残留「进行中」', () => {
     renderer.beginPluginTrace();
     renderer.appendPluginTraceStep(step());
