@@ -1,14 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { IPluginRuntime, PluginArtifact } from '../../../domain/plugin/types';
-import { PromptManager, type PromptEntry, type PromptStore } from '../PromptManager';
+import { PromptManager } from '../PromptManager';
 import { applyEnabledPromptPlugins } from '../PromptPluginService';
-
-class MemoryStore implements PromptStore {
-  private entries = new Map<string, PromptEntry>();
-  async list() { return [...this.entries.values()]; }
-  async put(entry: PromptEntry) { this.entries.set(entry.id, { ...entry }); }
-  async remove(id: string) { this.entries.delete(id); }
-}
 
 function artifact(id: string, updatedAt: number, enabled = true): PluginArtifact {
   return {
@@ -22,7 +15,7 @@ function artifact(id: string, updatedAt: number, enabled = true): PluginArtifact
 
 describe('applyEnabledPromptPlugins', () => {
   it('按更新时间执行，后一个插件覆盖前一个，停用插件不执行', async () => {
-    const manager = new PromptManager(new MemoryStore());
+    const manager = new PromptManager();
     await manager.initialize([{ id: 'chat.base', name: '基础', content: '内置', source: '宿主内置', version: 1, updatedAt: 0 }]);
     const plugins = [artifact('later', 20), artifact('disabled', 30, false), artifact('earlier', 10)];
     const runtime = {
@@ -41,7 +34,7 @@ describe('applyEnabledPromptPlugins', () => {
   });
 
   it('忽略未知 ID 和格式错误的输出', async () => {
-    const manager = new PromptManager(new MemoryStore());
+    const manager = new PromptManager();
     await manager.initialize([{ id: 'chat.base', name: '基础', content: '内置', source: '宿主内置', version: 1, updatedAt: 0 }]);
     const runtime = {
       run: vi.fn(async () => ({ ok: true as const, output: { 'unknown.id': '内容' }, logs: [], elapsedMs: 1 })),
@@ -66,7 +59,7 @@ describe('工具提示词包插件契约', () => {
   });
 
   it('完整实现工具接口后整体覆盖模型与工作流提示词包', async () => {
-    const manager = new PromptManager(new MemoryStore());
+    const manager = new PromptManager();
     const original = bundle('内置');
     await manager.initialize([{
       id: 'tool.web_fetch', name: 'web_fetch', content: JSON.stringify(original),
@@ -88,7 +81,7 @@ describe('工具提示词包插件契约', () => {
   });
 
   it('工具包缺少工作流或参数时整个插件输出不生效', async () => {
-    const manager = new PromptManager(new MemoryStore());
+    const manager = new PromptManager();
     const original = bundle('内置');
     await manager.initialize([{
       id: 'tool.web_fetch', name: 'web_fetch', content: JSON.stringify(original),

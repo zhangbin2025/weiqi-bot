@@ -55,11 +55,7 @@ jest.resetAllMocks = vi.resetAllMocks;
 jest.restoreAllMocks = vi.restoreAllMocks;
 jest.mocked = vi.mocked;
 beforeAll(async () => {
-  const manager = new PromptManager({
-    list: async () => [],
-    put: async () => {},
-    remove: async () => {},
-  });
+  const manager = new PromptManager();
   await manager.initialize(promptBootstrap.prompts.map((prompt) => ({
     ...prompt, source: '宿主内置', version: 1, updatedAt: 0,
   })));

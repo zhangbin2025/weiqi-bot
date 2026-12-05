@@ -18,12 +18,6 @@ export interface PromptEntry {
   loadPolicy?: 'always' | 'on_demand' | 'contextual';
 }
 
-export interface PromptStore {
-  list(): Promise<PromptEntry[]>;
-  put(entry: PromptEntry): Promise<void>;
-  remove(id: string): Promise<void>;
-}
-
 let activePromptManager: PromptManager | undefined;
 
 /** 当前应用共享的提示词登记中心；装配时设置，业务模块只按 ID 读取。 */
@@ -68,29 +62,9 @@ export function renderPromptText(id: string, values: Record<string, string | num
 export class PromptManager {
   private readonly entries = new Map<string, PromptEntry>();
 
-  constructor(private readonly store: PromptStore) {}
-
   async initialize(defaults: readonly PromptEntry[] = []): Promise<void> {
     this.entries.clear();
-    const stored = await this.store.list();
-    if (defaults.length === 0) {
-      // 未传宿主快照时保留通用管理器的持久化恢复能力（如单元测试或独立调用方）。
-      for (const entry of stored) this.entries.set(entry.id, { ...entry });
-      return;
-    }
-    // 宿主内置提示词以随宿主发布的快照为准；只清理旧版 assets 内置插件留下的记录，
-    // 其他通过 PromptManager.register() 注册的条目继续持久化。用户插件覆盖会在装配后重新应用。
-    for (const entry of stored) {
-      if (entry.source === 'prompt.core' || entry.source.startsWith('prompt.core@')) {
-        await this.store.remove(entry.id);
-      } else {
-        this.entries.set(entry.id, { ...entry });
-      }
-    }
-    for (const entry of defaults) {
-      this.entries.set(entry.id, { ...entry });
-      await this.store.put(entry);
-    }
+    for (const entry of defaults) this.entries.set(entry.id, { ...entry });
   }
 
   async register(input: Omit<PromptEntry, 'version' | 'updatedAt'>): Promise<PromptEntry> {
@@ -143,7 +117,6 @@ export class PromptManager {
 
   async remove(id: string): Promise<void> {
     if (!this.entries.has(id)) return;
-    await this.store.remove(id);
     this.entries.delete(id);
   }
 
@@ -174,7 +147,6 @@ export class PromptManager {
 
   private async save(entry: PromptEntry): Promise<PromptEntry> {
     if (!entry.id.trim() || !entry.content.trim()) throw new Error('Prompt ID 和内容不能为空');
-    await this.store.put(entry);
     this.entries.set(entry.id, { ...entry });
     return { ...entry };
   }
