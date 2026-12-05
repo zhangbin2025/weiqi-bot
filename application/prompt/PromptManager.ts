@@ -13,6 +13,9 @@ export interface PromptEntry {
   source: string;
   version: number;
   updatedAt: number;
+  module?: string;
+  level?: 'core' | 'entry' | 'help' | 'tool';
+  loadPolicy?: 'always' | 'on_demand' | 'contextual';
 }
 
 export interface PromptStore {
@@ -33,9 +36,9 @@ export function getActivePromptManager(): PromptManager {
   return activePromptManager;
 }
 
-const builtinPromptEntries = promptBootstrap.prompts.map((entry) => ({
+const builtinPromptEntries: PromptEntry[] = promptBootstrap.prompts.map((entry) => ({
   ...entry, source: `宿主内置 v${promptBootstrap.version}`, version: 1, updatedAt: 0,
-}));
+} as PromptEntry));
 
 /** 没有活动会话 PromptManager 的页面仍可读取宿主内置提示词。 */
 export function getPromptText(id: string): string {

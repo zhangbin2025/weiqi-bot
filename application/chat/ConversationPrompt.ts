@@ -10,17 +10,17 @@ export let CONVERSATION_SYSTEM_PROMPT = '';
 /** 在应用装配完成后刷新导出快照，兼容现有调用方与测试。 */
 export function refreshConversationPrompts(): void {
   MEMORY_SYSTEM_PROMPT = getPromptText('chat.memory.rules');
-  TASK_PLAN_SYSTEM_PROMPT = [getPromptText('chat.task-plan.core'), MEMORY_SYSTEM_PROMPT].join('\n');
-  CONVERSATION_SYSTEM_PROMPT = [getPromptText('chat.conversation.system'), TASK_PLAN_SYSTEM_PROMPT].join('\n\n');
+  TASK_PLAN_SYSTEM_PROMPT = '';
+  CONVERSATION_SYSTEM_PROMPT = [getPromptText('chat.conversation.system'), getPromptText('chat.task-plan.core'), MEMORY_SYSTEM_PROMPT].filter(Boolean).join('\n\n');
 }
 
-/** 动态插件 / MCP systemPrompt 会替换默认对话 prompt，确保任务计划与记忆规则仍然存在。 */
+/** 自定义 system 也保留最短的模块入口和用户控制原则，不注入任何模块详细规则。 */
 export function ensureTaskPlanSystemPrompt(systemPrompt: string): string {
   const additions: string[] = [];
-  const taskRules = getPromptText('chat.task-plan.core');
-  const memoryRules = getPromptText('chat.memory.rules');
-  if (!systemPrompt.includes('同一时刻最多只有一个任务处于 running')) additions.push(taskRules);
-  if (!systemPrompt.includes('记忆由用户完全控制')) additions.push(memoryRules);
+  const taskEntry = getPromptText('chat.task-plan.core');
+  const memoryEntry = getPromptText('chat.memory.rules');
+  if (!systemPrompt.includes(taskEntry)) additions.push(taskEntry);
+  if (!systemPrompt.includes(memoryEntry)) additions.push(memoryEntry);
   return [systemPrompt, ...additions].filter(Boolean).join('\n\n');
 }
 

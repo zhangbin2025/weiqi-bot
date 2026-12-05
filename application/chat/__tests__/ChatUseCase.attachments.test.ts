@@ -237,6 +237,7 @@ describe('ChatUseCase 工具附件落历史（多轮追问）', () => {
   it('web_read_image 读到的图片补写进最后一条 user 消息', async () => {
     const h = history();
     const gw = gateway([
+      { text: '', toolCalls: [{ id: 'help-files', name: 'help', arguments: '{"module":"files"}' }] },
       {
         text: '',
         toolCalls: [{

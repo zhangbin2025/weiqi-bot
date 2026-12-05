@@ -86,6 +86,8 @@ export interface ToolOutcome {
    * 仅插件工具集的只读工具置位；状态变更工具与 chat/web 工具一律不置位。
    */
   preparatory?: boolean;
+  /** 只在下一次模型请求开放的工具；当前同批次调用仍按请求前的工具集校验。 */
+  activateTools?: ModelToolDefinition[];
 }
 
 /** 工具执行器：入参是端点给的字符串，由实现自行 JSON.parse */
@@ -301,6 +303,7 @@ export async function runToolLoop(
     if (req.signal?.aborted) throw new DOMException('当前响应已结束', 'AbortError');
   };
   const maxTurns = deps.maxTurns ?? Math.max(1, DEFAULT_PLUGIN_MAX_ATTEMPTS) + 1;
+  let activeTools = [...deps.tools];
 
   // 角色 system：动态生成一次即可，后续轮次靠工具观察带新状态（标准 loop 语义）
   if (deps.systemPrompt) {
@@ -347,7 +350,7 @@ export async function runToolLoop(
     const alreadyInTaskMode = notice.includes('当前请求已经处于任务模式');
     push(attempt, 'observe', true, alreadyInTaskMode
       ? '当前请求已经处于任务模式，无需重复升级'
-      : '用户已授权升级，等待模型生成并保存完整任务计划');
+      : '用户已授权升级，等待模型查看任务帮助并保存完整计划');
     return true;
   };
 
@@ -357,7 +360,7 @@ export async function runToolLoop(
   const maxModelCalls = maxTurns * maxTurns;
   let decisions = 0;
   let modelCalls = 0;
-  const traceId = beginLLMTrace({ source, maxTurns, maxModelCalls: maxTurns * maxTurns, startedAt: new Date().toISOString(), tools: deps.tools.map((tool) => tool.name) });
+  const traceId = beginLLMTrace({ source, maxTurns, maxModelCalls: maxTurns * maxTurns, startedAt: new Date().toISOString(), tools: activeTools.map((tool) => tool.name) });
   // 每次只记录自上次模型请求以来新增的消息；按顺序拼接即可还原完整上下文，避免重复存储整段历史。
   let traceMessageCursor = 0;
   // 只熔断同一轮内连续、成功且结果完全相同的重复调用。
@@ -383,8 +386,9 @@ export async function runToolLoop(
 
     const decisionNo = decisions + 1;
     push(decisionNo, 'decision', true, `第 ${decisionNo}/${maxTurns} 次决策：调用模型`);
+    const requestTools = [...activeTools];
     const requestStartedAt = Date.now();
-    appendLLMTrace(traceId, { type: 'model_request', modelCall: modelCalls, decision: decisionNo, at: new Date().toISOString(), messageCount: messages.length, messagesDelta: messages.slice(traceMessageCursor), tools: deps.tools.map((tool) => tool.name) });
+    appendLLMTrace(traceId, { type: 'model_request', modelCall: modelCalls, decision: decisionNo, at: new Date().toISOString(), messageCount: messages.length, messagesDelta: messages.slice(traceMessageCursor), tools: activeTools.map((tool) => tool.name) });
     traceMessageCursor = messages.length;
 
     let result;
@@ -392,7 +396,7 @@ export async function runToolLoop(
       result = await deps.gateway.execute({
         task: 'chat.reply',
         messages,
-        tools: deps.tools,
+        tools: requestTools,
         ...(req.onText ? { onText: req.onText } : {}),
         ...(req.onToolCallProgress ? { onToolCallProgress: req.onToolCallProgress } : {}),
         ...(req.signal ? { signal: req.signal } : {}),
@@ -490,7 +494,9 @@ export async function runToolLoop(
         });
       } catch { /* 纯展示，不能影响工具执行 */ }
       // 创建新任务的同一批次中，其他工具一律不执行；下一轮基于新任务继续。
-      const blockedByPendingPlan = calls.some((item) => item.name === 'task_plan_save')
+      const taskSaveWasAvailable = requestTools.some((tool) => tool.name === 'task_plan_save');
+      const blockedByPendingPlan = taskSaveWasAvailable
+        && calls.some((item) => item.name === 'task_plan_save')
         && call.name !== 'task_plan_save';
       const signature = toolCallSignature(call.name, call.arguments);
       // 目前仅对远程命令启动类工具启用：普通查询/插件只读步骤可能合理地重复。
@@ -520,7 +526,7 @@ export async function runToolLoop(
         });
       } else {
         if (repeatGuardPending && repeatGuardPending !== signature) repeatGuardPending = undefined;
-        outcome = await runOneTool(call, deps);
+        outcome = await runOneTool(call, requestTools, deps.executors);
         if (outcome.ok) {
           const observationSignature = toolObservationSignature(call.name, outcome.observation);
           if (lastSuccessfulTool?.signature === signature && lastSuccessfulTool.observationSignature === observationSignature) {
@@ -540,6 +546,10 @@ export async function runToolLoop(
       push(decisionNo, 'observe', outcome.ok, `${call.name}：${outcome.detail}`, outcome.code, {
         toolName: call.name, arguments: call.arguments, observation: outcome.observation, durationMs: Date.now() - toolStartedAt,
       });
+      if (outcome.activateTools?.length) {
+        const known = new Set(activeTools.map((tool) => tool.name));
+        activeTools.push(...outcome.activateTools.filter((tool) => !known.has(tool.name)));
+      }
       if (outcome.actionLink) actionLink = outcome.actionLink;
       if (outcome.displayMarkdown) displayMarkdown = outcome.displayMarkdown;
       messages.push({
@@ -591,11 +601,14 @@ export async function runToolLoop(
   );
 }
 
-async function runOneTool(call: ModelToolCall, deps: ToolLoopDeps): Promise<ToolOutcome> {
-  const executor = deps.executors[call.name];
+async function runOneTool(
+  call: ModelToolCall, tools: ModelToolDefinition[], executors: Record<string, ToolExecutor>,
+): Promise<ToolOutcome> {
+  const isAvailable = tools.some((tool) => tool.name === call.name);
+  const executor = isAvailable ? executors[call.name] : undefined;
   if (!executor) {
     return {
-      observation: unknownToolObservation(call.name, deps.tools),
+      observation: unknownToolObservation(call.name, tools),
       ok: false,
       detail: `未知工具 ${call.name}`,
     };

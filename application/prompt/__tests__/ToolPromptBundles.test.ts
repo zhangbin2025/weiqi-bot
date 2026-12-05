@@ -6,11 +6,18 @@ import { getToolPromptBundle, getToolPromptSurface, withToolPromptSurface } from
 import { validateToolPromptBundle } from '../ToolPromptContract';
 
 describe('稳定工具提示词包', () => {
+  it('help 工具本身也通过集中提示词契约管理', () => {
+    const help = getToolPromptSurface('tool.help', 'model');
+    expect(help.description).toContain('按需展开');
+    expect(help.parameters.module).toContain('模块列表');
+    expect(help.templates?.unknownModule).toContain('{{modules}}');
+    expect(help.templates?.toolsOpened).toContain('后续模型请求');
+  });
   it('本轮迁移的每个工具提示词包都完整符合宿主接口', () => {
     const ids = [
       'tool.web_fetch', 'tool.web_cache_read', 'tool.web_read_pdf', 'tool.web_read_image',
       'tool.browser_capture', 'tool.browser_capture_read', 'tool.browser_capture_list',
-      'tool.memory_read', 'tool.memory_write', 'tool.memory_clear',
+      'tool.help', 'tool.memory_read', 'tool.memory_write', 'tool.memory_clear',
       'tool.task_plan_save', 'tool.task_plan_step_update', 'tool.display', 'tool.navigate_to',
       'tool.http_fetch_auth', 'tool.secret_prompt', 'tool.asset_export', 'tool.github_publish_file',
       'tool.kv.read', 'tool.kv.write', 'tool.kv.remove', 'tool.kv.list', 'tool.kv.slice', 'tool.kv.query', 'tool.kv.blob',

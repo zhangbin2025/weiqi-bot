@@ -46,6 +46,42 @@ const echoKit = (overrides: Partial<ToolKit> = {}): ToolKit => ({
   ...overrides,
 });
 
+
+
+describe('runToolLoop 按需开放模块工具', () => {
+  it('help 返回模块规则后才在下一次模型请求开放工具，同批次调用不能越权', async () => {
+    const save = vi.fn(async () => ({ observation: '任务已保存', ok: true, detail: '保存任务' }));
+    const gw = gatewayWith([
+      { text: '', truncated: false, toolCalls: [
+        { id: 'h1', name: 'help', arguments: '{"module":"task"}' },
+        { id: 's1', name: 'task_plan_save', arguments: '{"title":"未开放时不能执行"}' },
+      ] },
+      { text: '', truncated: false, toolCalls: [
+        { id: 's2', name: 'task_plan_save', arguments: '{"title":"已开放后执行"}' },
+      ] },
+      { text: '完成', truncated: false },
+    ]);
+    const helpTool = { name: 'help', description: '查看模块帮助', parameters: { type: 'object' } };
+    const taskTool = { name: 'task_plan_save', description: '创建任务', parameters: { type: 'object' } };
+    const r = await runToolLoop({
+      gateway: gw,
+      tools: [helpTool],
+      executors: {
+        help: async () => ({ observation: '任务规则：只有用户明确要求才创建。', ok: true, detail: '查看任务帮助', preparatory: true, activateTools: [taskTool] }),
+        task_plan_save: save,
+      },
+      maxTurns: 3,
+    }, { messages: baseMessages() });
+
+    const requests = gw.calls as Array<{ tools: Array<{ name: string }> }>;
+    expect(requests[0]!.tools.map((tool) => tool.name)).toEqual(['help']);
+    expect(requests[1]!.tools.map((tool) => tool.name)).toContain('task_plan_save');
+    expect(save).toHaveBeenCalledTimes(1);
+    expect(save.mock.calls[0]![0]).toContain('已开放后执行');
+    expect(r.reply).toBe('完成');
+  });
+});
+
 describe('runToolLoop 实时工具进度', () => {
   it('工具开始时立即发 running 事件，结束后发完成事件，决策计数仍按整轮计算', async () => {
     const events: Array<{ detail: string; status?: string }> = [];
@@ -204,7 +240,7 @@ describe('runToolLoop 用户主动升级任务模式', () => {
     );
     expect(result.reply).toBe('已在任务模式下完成');
     expect(onTaskUpgrade).toHaveBeenCalledOnce();
-    expect(result.trace.some((step) => step.detail.includes('等待模型生成并保存完整任务计划'))).toBe(true);
+    expect(result.trace.some((step) => step.detail.includes('等待模型查看任务帮助并保存完整计划'))).toBe(true);
     const nextRequest = gw.calls[1] as { messages: ModelMessage[] };
     const roles = nextRequest.messages.map((message) => message.role);
     expect(roles).toContain('tool');

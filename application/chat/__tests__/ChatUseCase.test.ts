@@ -245,7 +245,8 @@ describe('ChatUseCase.send — 角色决定工具集（核心回归）', () => {
     await h.useCase.send('你好');
     const req = gw.execute.mock.calls[0]![0];
     expect(req.messages[0].content).toContain('你是插件开发智能体');
-    expect(req.messages[0].content).toContain('同一时刻最多只有一个任务处于 running');
+    expect(req.messages[0].content).not.toContain('同一时刻最多只有一个任务处于 running');
+    expect(req.tools.map((tool: { name: string }) => tool.name)).toContain('help');
     expect(req.tools.map((t: { name: string }) => t.name)).toContain('plugin_list');
     expect(req.options?.jsonMode).toBeUndefined(); // 标准 tool-calling 不启用 jsonMode
   });
@@ -298,7 +299,8 @@ describe('ChatUseCase.send — 角色决定工具集（核心回归）', () => {
     await useCase.send('你好'); // 插件角色：动态 system
     const req = gateway.execute.mock.calls[1]![0];
     expect(req.messages[0].content).toContain('你是插件开发智能体');
-    expect(req.messages[0].content).toContain('同一时刻最多只有一个任务处于 running');
+    expect(req.messages[0].content).not.toContain('同一时刻最多只有一个任务处于 running');
+    expect(req.tools.map((tool: { name: string }) => tool.name)).toContain('help');
   });
 
   it('开发角色 + 插件系统没装配：不再整轮拦死，降级成 chat 超集仍能进 tool loop', async () => {
@@ -644,15 +646,17 @@ describe('ChatUseCase.send — 技能开发角色（闲聊超集）', () => {
     expect(req.messages[0]!.content).toBe(CONVERSATION_SYSTEM_PROMPT);
   });
 
-  it('技能开发角色：闲聊 3 个 web 工具仍在，且多出 skill_list / skill_write', async () => {
+  it('技能开发角色：默认仅开放基础网页工具，媒体工具按 help(files) 展开', async () => {
     const gw = makeGateway();
     const { uc } = makeWithRole(gw, 'dev');
     await uc.send('帮我造个技能');
     const req = firstRequest(gw);
     const names = (req.tools ?? []).map((t) => t.name);
     expect(names).toContain('web_fetch');
-    expect(names).toContain('web_read_pdf');
-    expect(names).toContain('web_read_image');
+    expect(names).toContain('web_cache_read');
+    expect(names).toContain('help');
+    expect(names).not.toContain('web_read_pdf');
+    expect(names).not.toContain('web_read_image');
     expect(names).toContain('skill_list');
     expect(names).toContain('skill_write');
   });

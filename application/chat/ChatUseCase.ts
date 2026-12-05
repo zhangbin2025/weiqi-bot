@@ -32,7 +32,7 @@ import type { ChatAttachment } from './ChatAttachment';
 import { describeAttachment } from './ChatAttachment';
 import {
   buildConversationMessages, isContextOverflowError,
-  CONTEXT_CAPACITY_NOTICE, CONTEXT_LIMITS, CONVERSATION_SYSTEM_PROMPT,
+  CONTEXT_CAPACITY_NOTICE, CONTEXT_LIMITS, CONVERSATION_SYSTEM_PROMPT, ensureTaskPlanSystemPrompt,
 } from './ConversationPrompt';
 import { clampTitle, generateSessionTitle } from './SessionTitle';
 import { resourceFromFile, toDataUri } from './ResourceInput';
@@ -43,13 +43,13 @@ import type { PluginTraceStep } from '@domain/plugin/types';
 import type { OperatorRegistry } from '../plugin/OperatorRegistry';
 import { runToolLoop, type ToolKit, type ToolLoopResult, type ToolExecutor, type ToolOutcome } from './ToolLoop';
 import { createWebToolKit } from './WebToolLoop';
+import { WEB_READ_PDF_TOOL, WEB_READ_IMAGE_TOOL } from './WebResourceTools';
 import type { WebFetchToolDeps } from './WebFetchTool';
 import { safeReply } from './safeReply';
 import { createTaskPlanToolKit, createTaskResourceToolKit } from './TaskPlanTools';
-import { shouldMountMemoryTools } from '../memory/MemoryTools';
+import { createHelpToolKit } from './HelpTools';
 import { buildTaskResourcesContext, isResumableTaskPlan } from './TaskPlan';
 import type { TaskPlan } from './TaskPlan';
-import { ensureTaskPlanSystemPrompt } from './ConversationPrompt';
 import type { SkillPrimitive, SkillRecipe } from '../skill/SkillTypes';
 import type { SkillDevKit } from '../skill/dev/SkillDevTools';
 import { selectSkills } from '../skill/SkillSelector';
@@ -750,12 +750,40 @@ export class ChatUseCase {
     } else {
       kit = createWebToolKit(this.webTools!);
     }
-    // 所有角色共用同一个只读任务档案入口；已完成与未完成任务没有资源差异。
+    // files 帮助只开放当前工具集尚未因技能显式启用的 PDF / 图片工具。
+    const fileTools = [WEB_READ_PDF_TOOL, WEB_READ_IMAGE_TOOL].filter((tool) =>
+      Boolean(kit.executors[tool.name]) && !kit.tools.some((existing) => existing.name === tool.name));
+
+    // 模块工具默认不暴露给模型；help(module) 返回规则后，才在下一次模型请求开放。
+    const taskPlans = createTaskPlanToolKit(this.history, turnSessionId);
     const taskResources = await createTaskResourceToolKit(this.history, turnSessionId);
+    const sessionMemoryTools = turnSessionId && this.createSessionMemoryToolKit
+      ? this.createSessionMemoryToolKit(turnSessionId)
+      : this.memoryToolKit;
+    const helpKit = createHelpToolKit({
+      task: {
+        content: getPromptText('module.task.help'),
+        tools: [...taskPlans.tools, ...taskResources.tools],
+      },
+      memory: {
+        content: getPromptText('module.memory.help'),
+        tools: sessionMemoryTools?.tools ?? [],
+      },
+      files: {
+        content: getPromptText('module.files.help'),
+        tools: fileTools,
+      },
+    });
     kit = {
       ...kit,
-      tools: [...kit.tools, ...taskResources.tools.filter((tool) => !kit.tools.some((item) => item.name === tool.name))],
-      executors: { ...kit.executors, ...taskResources.executors },
+      tools: [...kit.tools, ...helpKit.tools.filter((tool) => !kit.tools.some((item) => item.name === tool.name))],
+      executors: {
+        ...kit.executors,
+        ...taskPlans.executors,
+        ...taskResources.executors,
+        ...(sessionMemoryTools?.executors ?? {}),
+        ...helpKit.executors,
+      },
     };
     const source: PluginTraceStep['source'] = (usePlugin || remoteMode) ? 'plugin' : 'web';
     console.info('[wf-diag] runTurn() final kit -> ToolLoop', {
@@ -777,10 +805,12 @@ export class ChatUseCase {
         if (turnTaskId && current?.id !== turnTaskId) {
           return { observation: '当前任务已被新任务替换，本次旧任务工具调用已停止。', ok: false, detail: '任务已被替换' };
         }
-        if (!turnTaskId && (current?.id ?? null) !== observedTaskId && current && isResumableTaskPlan(current) && name !== 'task_plan_save') {
+        if (!turnTaskId && (current?.id ?? null) !== observedTaskId && current && isResumableTaskPlan(current)
+          && ['task_plan_step_update'].includes(name)) {
           return { observation: '本轮执行期间已有新任务启动，旧请求的后续工具调用已停止。', ok: false, detail: '执行期间出现新任务' };
         }
-        if (turnTaskId && current?.id === turnTaskId && current.status !== 'running' && name !== 'task_plan_save') {
+        if (turnTaskId && current?.id === turnTaskId && current.status !== 'running'
+          && ['task_plan_step_update'].includes(name)) {
           return { observation: `当前任务状态为 ${current.status}，本轮执行已停止。`, ok: false, detail: '当前任务不再运行' };
         }
         if (name === 'task_plan_save' && taskCreatedThisTurn) {
@@ -867,23 +897,8 @@ export class ChatUseCase {
     signal?: AbortSignal,
   ): Promise<ToolKit> {
     let base = createWebToolKit(this.webTools!);
-    // 记忆工具只在用户明确提到记忆操作时挂载，普通对话连工具定义都不携带。
-    const sessionMemoryToolKit = sessionId && this.createSessionMemoryToolKit
-      ? this.createSessionMemoryToolKit(sessionId)
-      : this.memoryToolKit;
-    if (sessionMemoryToolKit && shouldMountMemoryTools(messages)) {
-      base = {
-        ...base,
-        tools: [...base.tools, ...sessionMemoryToolKit.tools.filter((tool) => !base.tools.some((item) => item.name === tool.name))],
-        executors: { ...base.executors, ...sessionMemoryToolKit.executors },
-      };
-    }
-    const taskPlans = createTaskPlanToolKit(this.history, sessionId);
-    base = {
-      ...base,
-      tools: [...base.tools, ...taskPlans.tools.filter((tool) => !base.tools.some((item) => item.name === tool.name))],
-      executors: { ...base.executors, ...taskPlans.executors },
-    };
+    // PDF / 图片工具不默认暴露；命中技能引用原语时会由技能工具装配重新开放。
+    base = { ...base, tools: base.tools.filter((tool) => !['web_read_pdf', 'web_read_image'].includes(tool.name)) };
     // 通用浏览器内容采集：仅在非纯 Web（宿主 sniffer 可用）时由装配层注入。
     // 与 kv 同一套「去重 + 拼 system」口径；纯 Web 完全不挂，模型看不到任何 browser_capture*。
     const capture = this.captureDeps
@@ -1036,12 +1051,16 @@ export class ChatUseCase {
     const tools = [...base.tools];
     const executors: Record<string, ToolExecutor> = { ...base.executors };
     const appendTool = (t: ModelToolDefinition, exec: ToolExecutor | undefined): void => {
-      if (exec && !executors[t.name]) {
-        tools.push(t);
-        executors[t.name] = exec;
-      }
+      if (!exec) return;
+      if (!tools.some((existing) => existing.name === t.name)) tools.push(t);
+      if (!executors[t.name]) executors[t.name] = exec;
     };
     for (const t of parts.tools) appendTool(t, parts.executors[t.name]);
+    // PDF / 图片属于基础媒体工具而非 BasicPrimitives；技能明确引用时仍应直接开放。
+    const requestedResourceTools = new Set(active.flatMap((skill) => skill.primitives));
+    for (const tool of [WEB_READ_PDF_TOOL, WEB_READ_IMAGE_TOOL]) {
+      if (requestedResourceTools.has(tool.name)) appendTool(tool, executors[tool.name]);
+    }
 
     // 阶段二：有 operatorRegistry 时并列挂一个 run_workflow；dev 恒定挂，
     // chat 仅在本轮有带 workflow 的配方时挂。

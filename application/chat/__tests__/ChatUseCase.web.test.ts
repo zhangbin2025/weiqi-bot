@@ -110,22 +110,52 @@ describe('ChatUseCase: chat 角色的网络智能体接线', () => {
     const request = (gw.execute as ReturnType<typeof vi.fn>).mock.calls[0]![0] as {
       tools: Array<{ name: string }>;
     };
-    expect(request.tools.map((tool) => tool.name)).not.toContain('memory_read');
+    const names = request.tools.map((tool) => tool.name);
+    expect(names).toContain('help');
+    expect(names).not.toContain('memory_read');
+    expect(names).not.toContain('task_plan_save');
+    expect(names).not.toContain('task_plan_step_update');
+    expect(names).not.toContain('web_read_pdf');
+    expect(names).not.toContain('web_read_image');
+  });
+
+  it('查看 files 帮助后才开放 PDF 和图片工具', async () => {
+    const r = renderer();
+    const gw = gateway([
+      { text: '', toolCalls: [{ id: 'help-files', name: 'help', arguments: '{"module":"files"}' }] },
+      { text: '媒体工具已准备好。' },
+    ]);
+    const h = history();
+    const uc = new ChatUseCase(gw, h.manager, r, undefined, () => 'chat', webTools);
+    await uc.send('我需要读取 PDF 和图片');
+    const requests = (gw.execute as ReturnType<typeof vi.fn>).mock.calls.map((call) => call[0] as {
+      tools: Array<{ name: string }>;
+    });
+    expect(requests[0]!.tools.map((tool) => tool.name)).not.toContain('web_read_pdf');
+    expect(requests[0]!.tools.map((tool) => tool.name)).not.toContain('web_read_image');
+    expect(requests[1]!.tools.map((tool) => tool.name)).toContain('web_read_pdf');
+    expect(requests[1]!.tools.map((tool) => tool.name)).toContain('web_read_image');
   });
 
   it('用户明确要求加载记忆时才挂载记忆工具', async () => {
     const r = renderer();
-    const gw = gateway([{ text: '我先读取指定记忆。' }]);
+    const gw = gateway([
+      { text: '', toolCalls: [{ id: 'help-memory', name: 'help', arguments: '{"module":"memory"}' }] },
+      { text: '', toolCalls: [{ id: 'read-memory', name: 'memory_read', arguments: '{}' }] },
+      { text: '我已读取指定记忆。' },
+    ]);
     const h = history();
     const uc = new ChatUseCase(
       gw, h.manager, r, undefined, () => 'chat', webTools,
       undefined, undefined, undefined, undefined, undefined, memoryKit,
     );
     await uc.send('加载 weiqi-bot 的记忆');
-    const request = (gw.execute as ReturnType<typeof vi.fn>).mock.calls[0]![0] as {
+    const requests = (gw.execute as ReturnType<typeof vi.fn>).mock.calls.map((call) => call[0] as {
       tools: Array<{ name: string }>;
-    };
-    expect(request.tools.map((tool) => tool.name)).toContain('memory_read');
+    });
+    expect(requests[0]!.tools.map((tool) => tool.name)).toContain('help');
+    expect(requests[0]!.tools.map((tool) => tool.name)).not.toContain('memory_read');
+    expect(requests[1]!.tools.map((tool) => tool.name)).toContain('memory_read');
   });
 
   beforeEach(() => {
@@ -194,10 +224,11 @@ describe('ChatUseCase: chat 角色的网络智能体接线', () => {
     const names: string[] = req.tools.map((t: { name: string }) => t.name);
     expect(names).toContain('plugin_list');
     expect(names.filter((n) => n.startsWith('plugin_'))).toEqual(['plugin_list']);
-    expect(names).toContain('task_plan_save');
-    expect(names).toContain('task_plan_step_update');
+    expect(names).toContain('help');
+    expect(names).not.toContain('task_plan_save');
+    expect(names).not.toContain('task_plan_step_update');
     expect(req.messages[0].content).toContain('你是插件开发智能体');
-    expect(req.messages[0].content).toContain('同一时刻最多只有一个任务处于 running');
+    expect(req.messages[0].content).not.toContain('同一时刻最多只有一个任务处于 running');
   });
 
   const pendingPlan: TaskPlan = {
@@ -243,6 +274,7 @@ describe('ChatUseCase: chat 角色的网络智能体接线', () => {
     const h = history(pendingPlan);
     const gw = gateway([
       { text: '', toolCalls: [{ id: 'fetch', name: WEB_FETCH_TOOL_NAME, arguments: '{"url":"https://example.com/"}' }] },
+      { text: '', toolCalls: [{ id: 'help-task', name: 'help', arguments: '{"module":"task"}' }] },
       { text: '', toolCalls: [{ id: 'save-plan', name: 'task_plan_save', arguments: JSON.stringify({
         title: '查询网页标题', objective: '读取网页并提取标题', analysis: '网页读取已完成，接下来整理标题并核对结果。',
         steps: [{ description: '提取网页标题' }, { description: '核对标题并汇报' }], verification: ['标题来自目标网页'],
@@ -255,9 +287,10 @@ describe('ChatUseCase: chat 角色的网络智能体接线', () => {
     expect(h.getTaskPlan()?.steps).toHaveLength(2);
     const requests = (gw.execute as ReturnType<typeof vi.fn>).mock.calls.map((call) => call[0] as { messages: Array<{ role: string; content: string }> });
     expect(requests[0]!.messages.some((message) => message.content.includes('当前会话附加了以下任务档案'))).toBe(true);
-    expect(requests[1]!.messages.some((message) => message.content.includes('必须调用 task_plan_save')), JSON.stringify(requests[1]!.messages)).toBe(true);
-    expect(requests[2]!.messages.some((message) => message.role === 'tool' && message.content.includes('共 2 步'))).toBe(true);
-    expect(gw.execute.mock.invocationCallOrder[1]).toBeLessThan(h.manager.saveTaskPlan.mock.invocationCallOrder[0]!);
+    expect(requests[1]!.tools.map((tool) => (tool as { name: string }).name)).not.toContain('task_plan_save');
+    expect(requests[2]!.tools.map((tool) => (tool as { name: string }).name)).toContain('task_plan_save');
+    expect(requests[3]!.messages.some((message) => message.role === 'tool' && message.content.includes('共 2 步'))).toBe(true);
+    expect(gw.execute.mock.invocationCallOrder[2]).toBeLessThan(h.manager.saveTaskPlan.mock.invocationCallOrder[0]!);
     expect(webTools.fetchImpl).toHaveBeenCalledTimes(1);
   });
 
@@ -276,12 +309,13 @@ describe('ChatUseCase: chat 角色的网络智能体接线', () => {
     const r = renderer();
     const h = history({ ...pendingPlan, status: 'running' });
     const gw = gateway([
+      { text: '', toolCalls: [{ id: 'help-task', name: 'help', arguments: '{"module":"task"}' }] },
       { text: '', toolCalls: [{ id: 'save', name: 'task_plan_save', arguments: JSON.stringify({
         title: '新任务', objective: '检查最近提交', steps: [{ id: 'inspect', description: '检查 Git 提交' }],
       }) }] },
       { text: '已开始执行新任务。' },
     ]);
-    await make(gw, r, h).send('开始一项新的多步骤工作');
+    await make(gw, r, h).send('请创建一个任务：开始一项新的多步骤工作');
     expect(h.manager.saveTaskPlan).toHaveBeenCalledTimes(1);
     expect(h.getTaskPlan()?.title).toBe('新任务');
     expect(h.getTaskPlan()?.status).toBe('running');

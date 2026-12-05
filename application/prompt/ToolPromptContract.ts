@@ -20,6 +20,7 @@ export interface ToolPromptContract {
 
 /** 宿主声明稳定工具接口形状，不依赖源码行号。 */
 export const TOOL_PROMPT_CONTRACTS: Readonly<Record<string, ToolPromptContract>> = {
+  'tool.help': { surfaces: ['model'], parameters: ['module'], templates: ['invalidJson', 'invalidObject', 'unknownModule', 'resultTitle', 'toolsOpened', 'toolsUnavailable', 'detail'] },
   'tool.web_fetch': { surfaces: ['model', 'workflow'], parameters: ['url', 'headers', 'storeOnly'] },
   'tool.web_cache_read': { surfaces: ['model', 'workflow'], parameters: ['url', 'mode', 'offset', 'length', 'pattern', 'flags', 'skip', 'limit', 'count', 'group', 'unique'] },
   'tool.web_read_pdf': { surfaces: ['model'], parameters: ['url', 'mode'] },

@@ -67,7 +67,7 @@ import {
 } from '../../../../../services/skill-catalog/SkillCatalogService';
 import { SkillCatalogSources, type SkillSource } from '../../../../../services/skill-catalog/SkillCatalogSources';
 import { clampTitle } from '../../../../../application/chat/SessionTitle';
-import { PromptManager, setActivePromptManager } from '../../../../../application/prompt/PromptManager';
+import { PromptManager, setActivePromptManager, type PromptEntry } from '../../../../../application/prompt/PromptManager';
 import { applyEnabledPromptPlugins } from '../../../../../application/prompt/PromptPluginService';
 import promptBootstrap from '../../../../../application/prompt/bootstrap-prompts.json';
 import { refreshConversationPrompts } from '../../../../../application/chat/ConversationPrompt';
@@ -304,7 +304,7 @@ export class ChatPage {
       source: `宿主内置 v${promptBootstrap.version}`,
       version: 1,
       updatedAt: 0,
-    })));
+    } as PromptEntry)));
     setActivePromptManager(this.promptManager);
     refreshConversationPrompts();
     refreshBrowserCapturePrompt();
@@ -1809,7 +1809,7 @@ export class ChatPage {
       source: `宿主内置 v${promptBootstrap.version}`,
       version: 1,
       updatedAt: 0,
-    })));
+    } as PromptEntry)));
     if (!this.plugin) {
       refreshConversationPrompts();
       refreshBrowserCapturePrompt();
@@ -1840,7 +1840,10 @@ export class ChatPage {
     const render = (): void => {
       body.replaceChildren();
       body.style.cssText = 'max-height:60vh;max-width:100%;min-width:0;overflow-y:auto;overflow-x:hidden;box-sizing:border-box';
-      const entries = this.promptManager?.list() ?? [];
+      const entries = [...(this.promptManager?.list() ?? [])].sort((a, b) =>
+        (a.module ?? 'system').localeCompare(b.module ?? 'system')
+        || (a.level ?? 'help').localeCompare(b.level ?? 'help')
+        || a.id.localeCompare(b.id));
       if (entries.length === 0) {
         const empty = document.createElement('p');
         empty.textContent = '暂无可用提示词。';
@@ -1859,6 +1862,12 @@ export class ChatPage {
         const id = document.createElement('div');
         id.style.cssText = 'font-size:11px;line-height:1.45;color:#888;overflow-wrap:anywhere;word-break:break-word;margin-bottom:2px';
         id.textContent = entry.id;
+
+        const meta = document.createElement('div');
+        meta.style.cssText = 'font-size:11px;line-height:1.45;color:#888;overflow-wrap:anywhere;word-break:break-word;margin-bottom:2px';
+        const levelLabels: Record<string, string> = { core: '全局基础', entry: '模块入口', help: '详细帮助', tool: '工具说明' };
+        const policyLabels: Record<string, string> = { always: '始终加载', on_demand: '按需加载', contextual: '条件加载' };
+        meta.textContent = `模块：${entry.module ?? '未分类'} · 等级：${levelLabels[entry.level ?? ''] ?? '未标注'} · 加载：${policyLabels[entry.loadPolicy ?? ''] ?? '未标注'}`;
 
         const source = document.createElement('div');
         source.style.cssText = 'font-size:11px;line-height:1.45;color:#888;overflow-wrap:anywhere;word-break:break-word;margin-bottom:6px';
@@ -1896,7 +1905,7 @@ export class ChatPage {
         });
         actions.appendChild(copyButton);
 
-        card.append(name, id, source, content, actions);
+        card.append(name, id, meta, source, content, actions);
         body.appendChild(card);
       }
     };

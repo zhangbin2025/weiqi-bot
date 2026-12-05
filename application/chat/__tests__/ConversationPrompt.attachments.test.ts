@@ -27,11 +27,12 @@ const pdfTextAttachment = (text: string): ChatAttachment => ({
 });
 
 describe('buildConversationMessages 附件重放', () => {
-  it('system prompt 声明 PDF/图片能力，不再「刻意不提」', () => {
+  it('system prompt 只提供 PDF/图片模块入口，详细规则按需展开', () => {
     const msgs = buildConversationMessages([{ role: 'user', content: '你好' }]);
     expect(msgs[0]!.content).toBe(CONVERSATION_SYSTEM_PROMPT);
-    expect(String(msgs[0]!.content)).toContain('PDF');
-    expect(String(msgs[0]!.content)).toContain('图片');
+    expect(String(msgs[0]!.content)).toContain('help(module=\"files\")');
+    expect(String(msgs[0]!.content)).not.toContain('web_read_pdf');
+    expect(String(msgs[0]!.content)).not.toContain('web_read_image');
   });
 
   it('图片附件的 base64 不计入字符预算、不被裁成 2000 字符', () => {

@@ -6,17 +6,19 @@ import {
 
 describe('buildConversationMessages — 完整历史，不压缩不裁剪', () => {
 
-  it('动态插件 system 已包含任务规则时，仍补齐用户控制的记忆规则', () => {
-    const system = ensureTaskPlanSystemPrompt('同一时刻最多只有一个任务处于 running。插件自定义规则。');
-    expect(system).toContain('同一时刻最多只有一个任务处于 running');
-    expect(system).toContain('记忆由用户完全控制');
-    expect(ensureTaskPlanSystemPrompt(system)).toBe(system);
+  it('自定义 system 只补入简短模块入口，不注入任务详细规则', () => {
+    const system = ensureTaskPlanSystemPrompt('插件自定义规则。');
+    expect(system).toContain('插件自定义规则。');
+    expect(system).toContain('help(module=\"task\")');
+    expect(system).toContain('help(module=\"memory\")');
+    expect(system).not.toContain('task_plan_save');
+    expect(system).not.toContain('task_resource_read');
   });
-  it('任务模式决策规则集中在唯一主提示词，执行提示词不重复决策', () => {
-    expect(CONVERSATION_SYSTEM_PROMPT).toContain('任务模式由用户决定');
-    expect(CONVERSATION_SYSTEM_PROMPT).toContain('默认使用 Direct ToolLoop');
-    expect(CONVERSATION_SYSTEM_PROMPT).toContain('不要因为任务复杂、多步骤、耗时或工具调用较多而自行创建或升级任务');
-    expect(CONVERSATION_SYSTEM_PROMPT).toContain('只有用户明确要求创建/切换任务时，才调用 task_plan_save');
+  it('全局提示词只保留简短意图原则和模块帮助入口', () => {
+    expect(CONVERSATION_SYSTEM_PROMPT).toContain('help(module)');
+    expect(CONVERSATION_SYSTEM_PROMPT).toContain('不因请求复杂、多步骤或耗时而自行创建任务');
+    expect(CONVERSATION_SYSTEM_PROMPT).not.toContain('task_plan_save');
+    expect(CONVERSATION_SYSTEM_PROMPT).not.toContain('task_resource_read');
   });
 
   it('system 在最前，完整历史按原顺序跟随', () => {
