@@ -282,6 +282,34 @@ describe('ChatUseCase: chat 角色的网络智能体接线', () => {
     expect(h.getTaskPlan()?.status).toBe('running');
   });
 
+  it('同一会话的中断恢复自动进入任务模式，不依赖用户消息关键词', async () => {
+    const r = renderer();
+    const h = history({ ...pendingPlan, sessionId: 'session-1' });
+    h.manager.getCurrentSession = vi.fn(() => ({ sessionId: 'session-1' } as never));
+    const gw = gateway([{ text: '已从中断位置继续。' }]);
+
+    await make(gw, r, h).send('继续访问');
+
+    const request = (gw.execute as ReturnType<typeof vi.fn>).mock.calls[0]![0] as { messages: Array<{ content: string }> };
+    expect(request.messages.some((message) => message.content.includes('当前唯一任务'))).toBe(true);
+    expect(r.appendPluginTraceStep).toHaveBeenCalledWith(expect.objectContaining({
+      phase: 'observe',
+      detail: '已经处于任务模式，正在恢复当前任务',
+    }));
+  });
+
+  it('兼容旧版未记录会话 ID 的任务，在原始请求时间附近恢复', async () => {
+    const r = renderer();
+    const h = history({ ...pendingPlan, createdAt: 2 });
+    h.manager.getCurrentSession = vi.fn(() => ({ sessionId: 'legacy-session' } as never));
+    const gw = gateway([{ text: '已恢复。' }]);
+
+    await make(gw, r, h).send('原始任务请求');
+
+    const request = (gw.execute as ReturnType<typeof vi.fn>).mock.calls[0]![0] as { messages: Array<{ content: string }> };
+    expect(request.messages.some((message) => message.content.includes('当前唯一任务'))).toBe(true);
+  });
+
   it('新会话读取同一个全局当前任务，不调用会话迁移逻辑', async () => {
     const r = renderer();
     const h = history({ ...pendingPlan, status: 'running' });

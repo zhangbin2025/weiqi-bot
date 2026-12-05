@@ -216,7 +216,7 @@ export class ChatHistoryManager {
   }
 
   /** 新任务替换唯一的当前任务；旧会话聊天记录保持不变。 */
-  async saveTaskPlan(draft: TaskPlanDraft, _sessionId?: string): Promise<TaskPlan> {
+  async saveTaskPlan(draft: TaskPlanDraft, sessionId?: string): Promise<TaskPlan> {
     if (!draft.title.trim() || !draft.objective.trim() || draft.steps.length === 0 || draft.steps.length > 50
       || draft.steps.some((step) => !step.description.trim())) {
       throw new Error('任务计划必须包含标题、目标和至少一个非空步骤');
@@ -226,6 +226,7 @@ export class ChatHistoryManager {
     const now = Date.now();
     const plan: TaskPlan = {
       id: `task:${now}:${Math.random().toString(36).slice(2, 8)}`,
+      ...(sessionId ? { sessionId } : {}),
       version: 1,
       title: draft.title.trim().slice(0, 120),
       objective: draft.objective.trim().slice(0, 2000),

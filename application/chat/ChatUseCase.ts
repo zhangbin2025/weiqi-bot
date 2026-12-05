@@ -693,10 +693,20 @@ export class ChatUseCase {
       return typeof reader === 'function' ? reader.call(this.history) : null;
     };
     const currentTaskPlan = await readCurrentTaskPlan();
-    const latestUserText = [...currentHistory].reverse().find((message) => message.role === 'user')?.content ?? '';
-    // 当前任务是全局单例，但绝不自动污染每条新消息。只有明确要求继续时才绑定本轮。
+    const latestUserMessage = [...currentHistory].reverse().find((message) => message.role === 'user');
+    const latestUserText = latestUserMessage?.content ?? '';
+    // 同一会话中断后恢复时，原始用户请求未必包含“继续/恢复”等关键词。
+    // 新计划用 sessionId 精确识别；兼容旧版未记录 sessionId 的计划时，只有当前会话
+    // 最近一条用户消息紧邻计划创建时间（且早于计划）才认定为原始任务会话。
+    const belongsToCurrentSession = Boolean(turnSessionId && currentTaskPlan?.sessionId === turnSessionId);
+    const userMessageTime = typeof latestUserMessage?.timestamp === 'number' ? latestUserMessage.timestamp : undefined;
+    const legacyPlanBelongsToCurrentSession = Boolean(
+      !currentTaskPlan?.sessionId && userMessageTime !== undefined && currentTaskPlan
+      && userMessageTime < currentTaskPlan.createdAt
+      && currentTaskPlan.createdAt - userMessageTime <= 15 * 60 * 1000,
+    );
     const resumeCurrentTask = isResumableTaskPlan(currentTaskPlan)
-      && explicitlyContinuesCurrentTask(latestUserText);
+      && (belongsToCurrentSession || legacyPlanBelongsToCurrentSession || explicitlyContinuesCurrentTask(latestUserText));
     let taskPlan = resumeCurrentTask ? currentTaskPlan : null;
     if (taskPlan?.status === 'failed') {
       const setStatus = (this.history as ChatHistoryManager & { setCurrentTaskPlanStatus?: (status: TaskPlan['status']) => Promise<TaskPlan | null> }).setCurrentTaskPlanStatus;

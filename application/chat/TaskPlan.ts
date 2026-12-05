@@ -14,6 +14,8 @@ export interface TaskPlanStep {
 
 export interface TaskPlan {
   id: string;
+  /** 创建任务时所在的会话；用于同一会话中断后恢复，避免跨会话误绑定全局任务。 */
+  sessionId?: string;
   version: number;
   title: string;
   objective: string;
