@@ -706,6 +706,11 @@ export class ChatUseCase {
       const readTrace = (this.history as ChatHistoryManager & { getCurrentTaskExecutionTrace?: () => Promise<TaskExecutionEvent[]> }).getCurrentTaskExecutionTrace;
       const executionTrace = typeof readTrace === 'function' ? await readTrace.call(this.history) : [];
       messages.splice(1, 0, { role: 'system', content: buildTaskExecutionContext(taskPlan, executionTrace) });
+      // 本轮已明确绑定并恢复当前任务：过程块应显示已升级状态，而不是再次邀请升级。
+      onTrace?.({
+        source: (usePlugin || remoteMode) ? 'plugin' : 'web', attempt: 1, phase: 'observe', ok: true,
+        detail: '已经处于任务模式，正在恢复当前任务',
+      });
     }
 
     // chat 角色没装网络工具依赖时退回单次纯文本调用（精简装配场景）。

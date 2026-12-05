@@ -1419,11 +1419,15 @@ export class AssistantRenderer implements IMessageRenderer {
   }
 
   private updateUpgradeButtonState(step: PluginTraceStep, button: HTMLButtonElement | null): void {
-    if (step.phase !== 'observe' || button?.textContent !== '…') return;
+    if (step.phase !== 'observe' || !button) return;
     if (step.detail.includes('已经处于任务模式')) {
+      button.disabled = true;
       button.textContent = '✓';
       button.title = '当前已是任务模式';
-    } else if (step.toolName === 'task_plan_save' && step.ok) {
+      return;
+    }
+    if (button.textContent !== '…') return;
+    if (step.toolName === 'task_plan_save' && step.ok) {
       button.textContent = '✓';
       button.title = '任务计划已生成并保存';
     } else if ((step.toolName === 'task_plan_save' && !step.ok) || (!step.ok && step.detail.includes('任务升级失败'))) {

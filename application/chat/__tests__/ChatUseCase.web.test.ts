@@ -289,6 +289,10 @@ describe('ChatUseCase: chat 角色的网络智能体接线', () => {
     await make(gw, r, h).send('继续当前任务');
     const request = (gw.execute as ReturnType<typeof vi.fn>).mock.calls[0]![0] as { messages: Array<{ content: string }> };
     expect(request.messages[1]!.content).toContain('当前唯一任务');
+    expect(r.appendPluginTraceStep).toHaveBeenCalledWith(expect.objectContaining({
+      phase: 'observe',
+      detail: '已经处于任务模式，正在恢复当前任务',
+    }));
   });
 
 
