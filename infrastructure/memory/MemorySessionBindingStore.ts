@@ -20,6 +20,14 @@ export class MemorySessionBindingStore {
     return (await this.storage.findById(sessionId))?.memoryIds ?? [];
   }
 
+  /** 按最近使用时间从新到旧返回非空绑定记录，供「最近使用」标签页只读展示。 */
+  async listRecentBindings(): Promise<Array<{ sessionId: string; memoryIds: string[]; updatedAt: number }>> {
+    const records = await this.storage.find({ orderBy: 'updatedAt', orderDirection: 'desc' });
+    return records
+      .filter((record) => Array.isArray(record.memoryIds) && record.memoryIds.length > 0)
+      .map(({ id, memoryIds, updatedAt }) => ({ sessionId: id, memoryIds: [...memoryIds], updatedAt }));
+  }
+
   async bind(sessionId: string, memoryIds: readonly string[]): Promise<void> {
     if (!sessionId) throw new Error('会话 ID 不能为空');
     if (!memoryIds.length) return;

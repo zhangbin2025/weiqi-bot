@@ -2180,6 +2180,35 @@ export class ChatPage {
     return entries.map((entry) => entry.content).join('\n\n');
   }
 
+  /** 「最近使用」按绑定关系的 updatedAt 从新到旧列出可恢复的记忆；只展示，不自动绑定。 */
+  private async recentMemoryEntries(sessionId: string): Promise<Array<{ id: string; title: string; summary: string; characterCount: number; sourceTitle: string; updatedAt: number }>> {
+    if (!this.memoryPlugin || !this.memoryBindings) return [];
+    const [bindings, sessions, entries] = await Promise.all([
+      this.memoryBindings.listRecentBindings(), this.history.getAllSessions(), this.memoryPlugin.listEntries(),
+    ]);
+    const sessionById = new Map(sessions.map((session) => [session.sessionId, session]));
+    const entryById = new Map(entries.map((entry) => [entry.id, entry]));
+    const boundIds = new Set(await this.memoryBindings.list(sessionId));
+    const seen = new Set<string>();
+    const recent: Array<{ id: string; title: string; summary: string; characterCount: number; sourceTitle: string; updatedAt: number }> = [];
+    for (const binding of bindings) {
+      if (binding.sessionId === sessionId || !sessionById.has(binding.sessionId)) continue;
+      const sourceTitle = sessionById.get(binding.sessionId)?.data.title || '未命名会话';
+      for (const id of binding.memoryIds) {
+        const entry = entryById.get(id);
+        if (!entry || boundIds.has(id) || seen.has(id)) continue;
+        seen.add(id);
+        recent.push({ id: entry.id, title: entry.title, summary: entry.summary, characterCount: entry.characterCount, sourceTitle, updatedAt: binding.updatedAt });
+      }
+    }
+    return recent;
+  }
+
+  /** 当前会话有绑定时默认看「已绑定」，绑定为空时默认看「最近使用」。 */
+  private defaultMemoryTab(boundCount: number): 'bound' | 'recent' {
+    return boundCount > 0 ? 'bound' : 'recent';
+  }
+
   /** 根据当前会话内容对记忆条目做轻量相关性排序；推荐不等于绑定。 */
   private async recommendMemoryEntries(sessionId: string): Promise<Array<{ id: string; title: string; summary: string; characterCount: number }>> {
     if (!this.memoryPlugin) return [];
@@ -2206,15 +2235,10 @@ export class ChatPage {
     }).filter((item) => item.score > 0).sort((a, b) => b.score - a.score).slice(0, 20);
 
     const recommendations = new Map(scored.map(({ entry }) => [entry.id, entry]));
-    // 上一个会话曾明确绑定的记忆也作为候选，适合用户开新会话继续此前话题；只推荐，不自动绑定。
-    if (query && this.memoryBindings) {
-      const previous = (await this.history.getAllSessions()).filter((item) => item.sessionId !== sessionId)
-        .sort((a, b) => b.data.updatedAt - a.data.updatedAt)[0];
-      if (previous) {
-        const previousIds = await this.memoryBindings.list(previous.sessionId);
-        const previousEntries = await this.memoryPlugin.readEntries(previousIds);
-        for (const entry of previousEntries) recommendations.set(entry.id, entry);
-      }
+    // 最近使用过的记忆也作为候选，适合用户开新会话继续此前话题；只推荐，不自动绑定。
+    if (query) {
+      const recent = await this.recentMemoryEntries(sessionId);
+      for (const { id, title, summary, characterCount } of recent) recommendations.set(id, { id, title, summary, characterCount, content: summary });
     }
     const candidates = [...recommendations.values()].slice(0, 30);
     const candidateIds = await this.useCase.recommendMemoryIds(query, candidates.map(({ id, title, summary }) => ({ id, title, summary })));
@@ -2248,17 +2272,20 @@ export class ChatPage {
     const renderEntry = (plan: typeof plans[number], kind: 'bound' | 'history'): string => {
       const checked = boundIds.includes(plan.id) ? ' checked' : '';
       const control = kind === 'history'
-        ? `<input type="checkbox" class="task-select" value="${this.escapeHtml(plan.id)}"${checked} aria-label="绑定任务 ${this.escapeHtml(plan.title)}">`
+        ? `<input type="checkbox" class="task-select" data-task-status="${plan.status}" value="${this.escapeHtml(plan.id)}"${checked} aria-label="绑定任务 ${this.escapeHtml(plan.title)}">`
         : '';
       const activate = ['pending', 'failed', 'running'].includes(plan.status)
         ? `<button type="button" class="task-activate" data-task-id="${this.escapeHtml(plan.id)}">设为当前</button>` : '';
       const actions = kind === 'bound'
         ? `${activate}<button type="button" class="task-unbind" data-task-id="${this.escapeHtml(plan.id)}">解绑</button>`
         : '';
+      const summary = plan.objective || plan.analysis || '暂无摘要';
       return `<article class="task-entry" data-task-id="${this.escapeHtml(plan.id)}">${control}
-        <div class="task-entry__body"><strong>${this.escapeHtml(plan.title)}</strong>
-          <span class="task-entry__meta">${statusText[plan.status] ?? plan.status} · ${new Date(plan.createdAt).toLocaleString('zh-CN')} · ${plan.steps.filter((step) => step.status === 'completed').length}/${plan.steps.length} 步完成</span>
-          <details><summary>查看任务内容与执行过程</summary>
+        <div class="task-entry__body">
+          <strong title="${this.escapeHtml(plan.title)}">${this.escapeHtml(plan.title)}</strong>
+          <span class="task-entry__meta"><span class="task-status task-status--${plan.status}">${statusText[plan.status] ?? plan.status}</span><span>${new Date(plan.createdAt).toLocaleString('zh-CN')}</span></span>
+          <p class="task-entry__summary">${this.escapeHtml(summary)}</p>
+          <details><summary>执行详情</summary>
             <div class="task-entry__detail">${this.escapeHtml(plan.objective)}
 
 ${plan.steps.map((step, index) => `${index + 1}. [${step.status}] ${step.description}${step.result ? `\n   ${step.result}` : ''}`).join(String.fromCharCode(10))}
@@ -2278,12 +2305,25 @@ ${plan.steps.map((step, index) => `${index + 1}. [${step.status}] ${step.descrip
         ${bound.length ? bound.map((plan) => renderEntry(plan, 'bound')).join('') : '<p class="memory-empty">当前会话还没有绑定任务</p>'}
       </section>
       <section class="memory-tab-panel" data-task-panel="history" role="tabpanel">
-        <p class="memory-help">任务创建后就会保留在历史中；未完成只是任务状态。勾选任务后可附加到当前会话。</p>
+        <p class="memory-help">选择要关联到当前会话的任务。未完成任务最多关联一个，已完成任务可关联多个。</p>
         ${plans.length ? plans.map((plan) => renderEntry(plan, 'history')).join('') : '<p class="memory-empty">还没有创建过任务</p>'}
       </section>
       <div class="task-cleanup"><label for="task-cleanup-days">删除创建时间早于</label><input id="task-cleanup-days" type="number" min="0" step="1" value="90"><span>天的任务</span><button type="button" id="task-cleanup-button">删除</button></div>
     </div>`;
     void this.dialog.show({ type: 'custom', title: '会话任务', content, buttons: [{ id: 'close', text: '关闭' }, { id: 'bind', text: '保存绑定' }] });
+    const taskDialog = document.querySelector<HTMLElement>('.web-dialog');
+    if (taskDialog) {
+      taskDialog.style.width = '480px';
+      taskDialog.style.maxWidth = 'calc(100vw - 32px)';
+      taskDialog.style.minWidth = '0';
+      taskDialog.style.boxSizing = 'border-box';
+    }
+    document.querySelectorAll<HTMLInputElement>('.task-select').forEach((input) => input.addEventListener('change', () => {
+      if (!input.checked || input.dataset['taskStatus'] === 'completed') return;
+      document.querySelectorAll<HTMLInputElement>('.task-select').forEach((other) => {
+        if (other !== input && other.dataset['taskStatus'] !== 'completed') other.checked = false;
+      });
+    }));
     document.querySelectorAll<HTMLButtonElement>('.memory-tab[data-task-tab]').forEach((tab) => tab.addEventListener('click', () => {
       const selected = tab.dataset['taskTab'];
       document.querySelectorAll<HTMLButtonElement>('.memory-tab[data-task-tab]').forEach((item) => {
@@ -2370,26 +2410,34 @@ ${plan.steps.map((step, index) => `${index + 1}. [${step.status}] ${step.descrip
     const boundSet = new Set(boundIds);
     let candidates: Array<{ id: string; title: string; summary: string; characterCount: number }> = [];
 
-    const renderEntry = (entry: { id: string; title: string; summary: string; characterCount: number }, kind: 'bound' | 'candidate'): string => {
+    const renderEntry = (entry: { id: string; title: string; summary: string; characterCount: number }, kind: 'bound' | 'candidate', meta?: string): string => {
       const wrapper = kind === 'candidate' ? 'label' : 'div';
       return `
       <${wrapper} class="memory-entry">
         ${kind === 'candidate' ? `<input type="checkbox" class="memory-select" value="${this.escapeHtml(entry.id)}">` : ''}
         <span class="memory-entry__body"><strong>${this.escapeHtml(entry.title)}</strong>
         <span class="memory-entry__summary">${this.escapeHtml(entry.summary)}</span>
-        <span class="memory-entry__count">${entry.characterCount.toLocaleString('zh-CN')} 字符</span></span>
+        <span class="memory-entry__count">${entry.characterCount.toLocaleString('zh-CN')} 字符${meta ? ` · ${this.escapeHtml(meta)}` : ''}</span></span>
         ${kind === 'bound' ? `<button type="button" class="memory-unbind" data-memory-id="${this.escapeHtml(entry.id)}">解绑</button>` : ''}
       </${wrapper}>`;
     };
 
+    const defaultTab = this.defaultMemoryTab(bound.length);
+    const tabState = (tab: string): string => tab === defaultTab ? ' is-active' : '';
+    const tabSelected = (tab: string): string => String(tab === defaultTab);
     const content = `<div class="memory-panel">
       <div class="memory-tabs" role="tablist" aria-label="记忆分类">
-        <button type="button" class="memory-tab is-active" data-memory-tab="bound" role="tab" aria-selected="true">已绑定（${bound.length}）</button>
+        <button type="button" class="memory-tab${tabState('bound')}" data-memory-tab="bound" role="tab" aria-selected="${tabSelected('bound')}">已绑定（${bound.length}）</button>
+        <button type="button" class="memory-tab${tabState('recent')}" data-memory-tab="recent" role="tab" aria-selected="${tabSelected('recent')}">最近使用</button>
         <button type="button" class="memory-tab" data-memory-tab="recommended" role="tab" aria-selected="false">推荐记忆</button>
         <button type="button" class="memory-tab" data-memory-tab="library" role="tab" aria-selected="false">记忆库</button>
       </div>
-      <section class="memory-tab-panel is-active" data-memory-panel="bound" role="tabpanel">
+      <section class="memory-tab-panel${tabState('bound')}" data-memory-panel="bound" role="tabpanel">
         ${bound.length ? bound.map((entry) => renderEntry(entry, 'bound')).join('') : '<p class="memory-empty">当前会话还没有绑定记忆</p>'}
+      </section>
+      <section class="memory-tab-panel${tabState('recent')}" data-memory-panel="recent" role="tabpanel">
+        <p class="memory-help">按最近使用时间从新到旧展示其他会话用过的记忆；勾选后确认绑定，不会自动加载。</p>
+        <div id="memory-recent"><p class="memory-empty">正在读取最近使用的记忆…</p></div>
       </section>
       <section class="memory-tab-panel" data-memory-panel="recommended" role="tabpanel">
         <p class="memory-help">根据当前会话内容推荐；推荐不会自动加载。</p>
@@ -2471,10 +2519,18 @@ ${plan.steps.map((step, index) => `${index + 1}. [${step.status}] ${step.descrip
     });
     updateTotal();
 
-    // 弹层先打开，再异步请求模型推荐，避免模型响应时间阻塞用户查看/解绑已绑定记忆。
-    const recommendations = await this.recommendMemoryEntries(sessionId).catch(() => []);
+    // 弹层先打开，再异步读取最近使用与模型推荐，避免等待阻塞用户查看/解绑已绑定记忆。
+    const [recent, recommendations] = await Promise.all([
+      this.recentMemoryEntries(sessionId).catch(() => []),
+      this.recommendMemoryEntries(sessionId).catch(() => []),
+    ]);
+    const recentContainer = document.getElementById('memory-recent');
     const recommendationContainer = document.getElementById('memory-recommendations');
-    if (panelSeq !== this.memoryPanelSeq || !recommendationContainer) return; // 用户已关闭弹层或打开了更新的记忆弹层
+    if (panelSeq !== this.memoryPanelSeq || !recentContainer || !recommendationContainer) return; // 用户已关闭弹层或打开了更新的记忆弹层
+    recentContainer.innerHTML = recent.length
+      ? recent.map((entry) => renderEntry(entry, 'candidate', `${entry.sourceTitle} · ${this.formatTime(entry.updatedAt)}`)).join('')
+      : '<p class="memory-empty">暂无其他会话最近使用过的记忆</p>';
+    recentContainer.querySelectorAll<HTMLInputElement>('.memory-select').forEach((input) => input.addEventListener('change', updateTotal));
     candidates = recommendations.filter((entry) => !boundSet.has(entry.id));
     recommendationContainer.innerHTML = candidates.length
       ? candidates.map((entry) => renderEntry(entry, 'candidate')).join('')
