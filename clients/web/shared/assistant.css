@@ -548,6 +548,11 @@
             width: 100%;
             margin: 8px 0;
             font-size: 14px;
+            /* 窄屏防越界：表格超宽时在自身区域内横向滚动，不撑破气泡 */
+            max-width: 100%;
+            display: block;
+            overflow-x: auto;
+            -webkit-overflow-scrolling: touch;
         }
         
         .markdown-content table th,
