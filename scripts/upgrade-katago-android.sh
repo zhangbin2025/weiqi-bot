@@ -8,7 +8,8 @@
 #   version    KataGo 版本号，如 1.18.0
 #
 # 选项:
-#   --skip-clvk        跳过 clvk libOpenCL.so 更新（默认只更新 KataGo）
+#   --skip-clvk        跳过 clvk libOpenCL.so 更新（默认跳过）
+#   --update-clvk      显式允许下载并替换 clvk（不用于容器常规构建）
 #   --clvk-version     指定 termux clvk deb 版本号（默认自动最新）
 #   --skip-strip       跳过 strip 步骤（调试用）
 #   --keep-source      保留下载的源码目录（默认编译后删除）
@@ -34,14 +35,13 @@ set -euo pipefail
 PROJECT_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 
 # 编译环境路径
-ANDROID_SDK="$HOME/android-sdk"
-NDK_VERSION="27.1.12297006"
-NDK_CLVK="25.2.9519653"  # clvk 编译用的 NDK（如需重编译 clvk）
-OPENCL_HEADERS="$HOME/OpenCL-Headers"
-OPENCL_STUB="$HOME/opencl-stub/libOpenCL.so"
+ANDROID_SDK="${ANDROID_HOME:-$HOME/android-sdk}"
+NDK_VERSION="${ANDROID_NDK_VERSION:-27.1.12297006}"
+OPENCL_HEADERS="${OPENCL_HEADERS:-$ANDROID_SDK/weiqi-deps/OpenCL-Headers}"
+OPENCL_STUB="${OPENCL_STUB:-$ANDROID_SDK/weiqi-deps/opencl-stub/libOpenCL.so}"
 
 # jniLibs 目标目录
-JNILIBS="$PROJECT_ROOT/clients/app/android/app/src/main/jniLibs/arm64-v8a"
+JNILIBS="${KATAGO_OUTPUT_DIR:-$PROJECT_ROOT/clients/app/android/app/src/main/jniLibs/arm64-v8a}"
 
 # termux clvk 下载地址
 CLVK_BASE_URL="https://packages.termux.dev/apt/termux-main/pool/main/c/clvk"
@@ -65,7 +65,7 @@ step()  { echo -e "${BLUE}[STEP]${NC} $*"; }
 # ============================================================================
 
 VERSION=""
-SKIP_CLVK=false
+SKIP_CLVK=true
 CLVK_VERSION=""
 SKIP_STRIP=false
 KEEP_SOURCE=false
@@ -74,6 +74,7 @@ DRY_RUN=false
 while [[ $# -gt 0 ]]; do
   case $1 in
     --skip-clvk)      SKIP_CLVK=true; shift ;;
+    --update-clvk)    SKIP_CLVK=false; shift ;;
     --clvk-version)   CLVK_VERSION="$2"; shift 2 ;;
     --skip-strip)     SKIP_STRIP=true; shift ;;
     --keep-source)    KEEP_SOURCE=true; shift ;;
@@ -126,7 +127,7 @@ check_path() {
 NDK_PATH="$ANDROID_SDK/ndk/$NDK_VERSION"
 STRIP_TOOL="$NDK_PATH/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip"
 
-for p in "$NDK_PATH" "$OPENCL_HEADERS" "$OPENCL_STUB" "$ANDROID_SDK/platform-tools"; do
+for p in "$NDK_PATH" "$OPENCL_HEADERS/CL/cl.h" "$OPENCL_STUB"; do
   if [[ "$DRY_RUN" == true ]]; then
     echo "  检查: $p $(check_path "$p" 2>/dev/null && echo '✅' || echo '❌')"
   else
@@ -150,27 +151,30 @@ step "2/7 下载 KataGo 源码"
 SOURCE_DIR="$HOME/KataGo-${VERSION}"
 BUILD_DIR="$SOURCE_DIR/cpp/build-android-opencl"
 
-if [[ -d "$SOURCE_DIR" ]]; then
-  warn "源码目录已存在: $SOURCE_DIR"
-  if [[ "$DRY_RUN" != true ]]; then
-    read -p "  删除并重新下载? [y/N] " -n 1 -r
-    echo
-    if [[ $REPLY =~ ^[Yy]$ ]]; then
-      rm -rf "$SOURCE_DIR"
-    else
-      info "  使用已有源码目录"
-    fi
+SOURCE_COMMIT="${KATAGO_SOURCE_COMMIT:-}"
+if [[ "$DRY_RUN" == true ]]; then
+  echo "  resolve $GIT_TAG through GitHub API and download its codeload archive"
+else
+  if [[ -z "$SOURCE_COMMIT" ]]; then
+    SOURCE_COMMIT="$(curl -fsSL "https://api.github.com/repos/lightvector/KataGo/commits/$GIT_TAG" | jq -r '.sha')"
   fi
-fi
-
-if [[ ! -d "$SOURCE_DIR" ]]; then
-  if [[ "$DRY_RUN" == true ]]; then
-    echo "  git clone https://github.com/lightvector/KataGo.git $SOURCE_DIR"
-    echo "  git checkout $GIT_TAG"
+  if [[ ! "$SOURCE_COMMIT" =~ ^[0-9a-f]{40}$ ]]; then
+    error "无法解析 KataGo $GIT_TAG 的 Git commit: $SOURCE_COMMIT"
+    exit 1
+  fi
+  if [[ -f "$SOURCE_DIR/.weiqi-source-revision" ]] && \
+     [[ "$(cat "$SOURCE_DIR/.weiqi-source-revision")" == "$SOURCE_COMMIT" ]] && \
+     [[ -f "$SOURCE_DIR/cpp/CMakeLists.txt" ]]; then
+    info "  复用源码目录: $SOURCE_DIR ($SOURCE_COMMIT)"
   else
-    git clone https://github.com/lightvector/KataGo.git "$SOURCE_DIR"
-    cd "$SOURCE_DIR"
-    git checkout "$GIT_TAG"
+    ARCHIVE="/tmp/KataGo-${SOURCE_COMMIT}.tar.gz"
+    rm -rf "$SOURCE_DIR"
+    mkdir -p "$SOURCE_DIR"
+    curl -fsSL "https://codeload.github.com/lightvector/KataGo/tar.gz/$SOURCE_COMMIT" -o "$ARCHIVE"
+    tar -xzf "$ARCHIVE" --strip-components=1 -C "$SOURCE_DIR"
+    printf '%s\n' "$SOURCE_COMMIT" > "$SOURCE_DIR/.weiqi-source-revision"
+    rm -f "$ARCHIVE"
+    info "  源码已准备: $SOURCE_COMMIT"
   fi
 fi
 
@@ -208,7 +212,7 @@ step "4/7 编译 KataGo (arm64-v8a, OpenCL)"
 if [[ "$DRY_RUN" == true ]]; then
   echo "  mkdir -p $BUILD_DIR && cd $BUILD_DIR"
   echo "  cmake .. -DCMAKE_TOOLCHAIN_FILE=... -DUSE_BACKEND=OPENCL ..."
-  echo "  make -j\$(nproc)"
+  echo "  cmake --build . --parallel ${KATAGO_BUILD_JOBS:-2}"
 else
   mkdir -p "$BUILD_DIR"
   cd "$BUILD_DIR"
@@ -220,11 +224,11 @@ else
     -DCMAKE_BUILD_TYPE=Release \
     -DUSE_BACKEND=OPENCL \
     -DUSE_AVX2=0 \
-    -DNO_GIT_REVISION=0 \
+    -DNO_GIT_REVISION=1 \
     -DOpenCL_INCLUDE_DIR="$OPENCL_HEADERS" \
     -DOpenCL_LIBRARY="$OPENCL_STUB"
 
-  make -j"$(nproc)"
+  cmake --build . --parallel "${KATAGO_BUILD_JOBS:-2}"
 fi
 
 # ============================================================================
