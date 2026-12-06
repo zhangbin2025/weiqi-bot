@@ -54,17 +54,44 @@ android {
     //     }
     // }
 
-    // 签名配置
-    // debug 签名使用 Android 默认配置（自动生成）
-    // release 签名需要创建正式的 keystore（见 README.md）
+    // Release 签名从仓库外的只读配置读取，不在源码中保存密码或 keystore。
+    def releaseSigningPropertiesPath = System.getenv('WEIQI_RELEASE_SIGNING_PROPERTIES')
+    def releaseSigningPropertiesFile = releaseSigningPropertiesPath
+        ? file(releaseSigningPropertiesPath)
+        : file('keystore.properties')
+    def releaseSigningProperties = new Properties()
+    if (releaseSigningPropertiesFile.isFile()) {
+        releaseSigningPropertiesFile.withInputStream { releaseSigningProperties.load(it) }
+    }
+    def releaseStoreFileName = System.getenv('WEIQI_RELEASE_KEYSTORE') ?: releaseSigningProperties.getProperty('storeFile')
+    def releaseStoreFile = null
+    if (releaseStoreFileName) {
+        def candidate = new File(releaseStoreFileName)
+        releaseStoreFile = candidate.isAbsolute()
+            ? candidate
+            : new File(releaseSigningPropertiesFile.parentFile ?: projectDir, releaseStoreFileName)
+    }
+
     signingConfigs {
         release {
-            // TODO: 创建正式的 release keystore
-            // 示例配置：
-            storeFile file('release.keystore')
-            storePassword 'zv1Zqfv47iY6fqX4'
-            keyAlias 'release'
-            keyPassword 'zv1Zqfv47iY6fqX4'
+            if (releaseStoreFile?.isFile()) {
+                storeFile releaseStoreFile
+                storePassword releaseSigningProperties.getProperty('storePassword')
+                keyAlias releaseSigningProperties.getProperty('keyAlias')
+                keyPassword releaseSigningProperties.getProperty('keyPassword')
+            }
+        }
+    }
+
+    project.gradle.taskGraph.whenReady {
+        def requestsRelease = project.gradle.taskGraph.allTasks.any {
+            it.name.toLowerCase().contains('release') && !it.name.toLowerCase().contains('test')
+        }
+        if (requestsRelease && (!releaseStoreFile?.isFile()
+                || !releaseSigningProperties.getProperty('storePassword')
+                || !releaseSigningProperties.getProperty('keyAlias')
+                || !releaseSigningProperties.getProperty('keyPassword'))) {
+            throw new GradleException('Release signing is not configured. Mount release.keystore and keystore.properties outside the repository.')
         }
     }
 
@@ -83,8 +110,7 @@ android {
             minifyEnabled true
             shrinkResources true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
-            // 暂时使用 debug 签名进行测试
-            // 正式发布前需要创建 release keystore
+            // 必须使用仓库外配置的正式签名；缺失时在任务图检查阶段明确失败。
             signingConfig signingConfigs.release
         }
     }
