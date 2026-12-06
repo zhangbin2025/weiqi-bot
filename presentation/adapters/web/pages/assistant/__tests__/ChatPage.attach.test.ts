@@ -199,4 +199,65 @@ describe('ChatPage 附件按钮早期绑定', () => {
     expect(controller.signal.aborted).toBe(true);
     expect(doc.getElementById('addMessageMenu')!.classList.contains('is-open')).toBe(false);
   });
+
+  it('输入框有内容时加号按钮变为发送态（绿色➤）', () => {
+    const { doc, page } = harness();
+    page['useCase'] = { isReady: () => true };
+    const input = doc.getElementById('userInput') as HTMLTextAreaElement;
+    const button = doc.getElementById('addMessageBtn') as HTMLButtonElement;
+    // 初始状态：空输入 → 加号
+    (page['syncReadyState'] as () => void).call(page);
+    expect(button.textContent).toBe('+');
+    expect(button.classList.contains('add-message-btn--send')).toBe(false);
+    // 输入内容后 → 发送态
+    input.value = '你好';
+    (page['syncAddMessageBtnIcon'] as (responding: boolean) => void).call(page, false);
+    expect(button.textContent).toBe('➤');
+    expect(button.title).toBe('发送');
+    expect(button.getAttribute('aria-label')).toBe('发送');
+    expect(button.classList.contains('add-message-btn--send')).toBe(true);
+    expect(button.classList.contains('add-message-btn--stop')).toBe(false);
+    // 清空后 → 恢复加号
+    input.value = '';
+    (page['syncAddMessageBtnIcon'] as (responding: boolean) => void).call(page, false);
+    expect(button.textContent).toBe('+');
+    expect(button.classList.contains('add-message-btn--send')).toBe(false);
+  });
+
+  it('响应中按钮优先显示停止态，即使输入框有内容', () => {
+    const { doc, page } = harness();
+    page['useCase'] = { isReady: () => true };
+    const input = doc.getElementById('userInput') as HTMLTextAreaElement;
+    const button = doc.getElementById('addMessageBtn') as HTMLButtonElement;
+    input.value = '正在发送的消息';
+    page['activeResponseController'] = new AbortController();
+    (page['syncReadyState'] as () => void).call(page);
+    expect(button.textContent).toBe('■');
+    expect(button.classList.contains('add-message-btn--stop')).toBe(true);
+    expect(button.classList.contains('add-message-btn--send')).toBe(false);
+  });
+
+  it('发送态点击按钮触发 handleSend 而非打开附件菜单', () => {
+    const { doc, page } = harness();
+    page['useCase'] = { isReady: () => true };
+    const input = doc.getElementById('userInput') as HTMLTextAreaElement;
+    input.value = '测试消息';
+    // bindUI 会绑定 click 事件；mock handleSend 验证调用
+    let sent = false;
+    page['handleSend'] = async () => { sent = true; };
+    (page['bindUI'] as () => void).call(page);
+    (doc.getElementById('addMessageBtn') as HTMLButtonElement).click();
+    expect(sent).toBe(true);
+    expect(doc.getElementById('addMessageMenu')!.classList.contains('is-open')).toBe(false);
+  });
+
+  it('空输入时点击按钮仍打开附件菜单（非发送态）', () => {
+    const { doc, page } = harness();
+    page['useCase'] = { isReady: () => true };
+    const input = doc.getElementById('userInput') as HTMLTextAreaElement;
+    input.value = '';
+    (page['bindUI'] as () => void).call(page);
+    (doc.getElementById('addMessageBtn') as HTMLButtonElement).click();
+    expect(doc.getElementById('addMessageMenu')!.classList.contains('is-open')).toBe(true);
+  });
 });

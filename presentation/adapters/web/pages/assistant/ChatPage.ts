@@ -671,6 +671,12 @@ export class ChatPage {
         this.activeResponseController.abort();
         return;
       }
+      // 输入框有内容时按钮为发送态，点击触发发送而非打开附件菜单
+      const input = document.getElementById('userInput') as HTMLTextAreaElement | null;
+      if (input && input.value.trim()) {
+        void this.handleSend();
+        return;
+      }
       this.toggleAddMessageMenu();
     });
     document.addEventListener('click', (event) => {
@@ -785,12 +791,14 @@ export class ChatPage {
   /** 手动输入的兜底：超过阈值后整段移入 TXT 附件，不截断、不丢字符。 */
   private handleInput(input: HTMLTextAreaElement): void {
     this.autoResize(input);
+    this.syncAddMessageBtnIcon(Boolean(this.activeResponseController));
     if (Array.from(input.value).length <= LARGE_INPUT_TEXT_THRESHOLD) return;
     const content = input.value;
     input.value = '';
     this.pendingFiles.push(new File([content], '输入内容.txt', { type: 'text/plain;charset=utf-8' }));
     this.renderAttachPreview();
     this.autoResize(input);
+    this.syncAddMessageBtnIcon(Boolean(this.activeResponseController));
   }
 
   private autoResize(input: HTMLTextAreaElement): void {
@@ -807,6 +815,41 @@ export class ChatPage {
     overlay.style.display = show ? 'block' : 'none';
   }
 
+  /**
+   * 加号按钮三态切换：响应中→停止■（优先级最高）；输入框有内容→发送➤；空→加号+。
+   * 在 syncReadyState() 和 handleInput() 中调用。
+   */
+  private syncAddMessageBtnIcon(responding: boolean): void {
+    const addMessageBtn = document.getElementById('addMessageBtn') as HTMLButtonElement | null;
+    if (!addMessageBtn) return;
+    const input = document.getElementById('userInput') as HTMLTextAreaElement | null;
+    const hasText = Boolean(input && input.value.trim());
+    if (responding) {
+      addMessageBtn.textContent = '■';
+      addMessageBtn.title = '停止响应';
+      addMessageBtn.setAttribute('aria-label', '停止响应');
+      addMessageBtn.setAttribute('aria-expanded', 'false');
+      addMessageBtn.classList.toggle('add-message-btn--stop', true);
+      addMessageBtn.classList.toggle('add-message-btn--send', false);
+      this.closeAddMessageMenu();
+    } else if (hasText) {
+      addMessageBtn.textContent = '➤';
+      addMessageBtn.title = '发送';
+      addMessageBtn.setAttribute('aria-label', '发送');
+      addMessageBtn.setAttribute('aria-expanded', 'false');
+      addMessageBtn.classList.toggle('add-message-btn--stop', false);
+      addMessageBtn.classList.toggle('add-message-btn--send', true);
+      this.closeAddMessageMenu();
+    } else {
+      addMessageBtn.textContent = '+';
+      addMessageBtn.title = '附加消息';
+      addMessageBtn.setAttribute('aria-label', '附加消息');
+      addMessageBtn.setAttribute('aria-expanded', 'false');
+      addMessageBtn.classList.toggle('add-message-btn--stop', false);
+      addMessageBtn.classList.toggle('add-message-btn--send', false);
+    }
+  }
+
   private syncReadyState(): void {
     const ready = this.useCase.isReady();
     const input = document.getElementById('userInput') as HTMLTextAreaElement | null;
@@ -817,16 +860,8 @@ export class ChatPage {
       // placeholder 跟着角色走（不能用写死的「继续对话…」把角色专属提示冲掉）
       input.placeholder = ready ? getRole(this.currentRole).placeholder : '请先到功能助手配置 LLM';
     }
-    // 空闲时「＋」打开附件/记忆菜单；响应期间复用同一位置作为停止按钮。
-    const addMessageBtn = document.getElementById('addMessageBtn') as HTMLButtonElement | null;
-    if (addMessageBtn) {
-      addMessageBtn.textContent = responding ? '■' : '+';
-      addMessageBtn.title = responding ? '停止响应' : '附加消息';
-      addMessageBtn.setAttribute('aria-label', responding ? '停止响应' : '附加消息');
-      addMessageBtn.setAttribute('aria-expanded', 'false');
-      addMessageBtn.classList.toggle('add-message-btn--stop', responding);
-      if (responding) this.closeAddMessageMenu();
-    }
+    // 按钮三态切换（停止■ / 发送➤ / 加号+）由独立方法统一管理
+    this.syncAddMessageBtnIcon(responding);
     // 📎 故意不管 ready：选文件是纯本地行为，不该被 LLM 配置挡住。
     // 未就绪时仍可选；发送链路不再做实时连通性探测，由远程工具装配自行降级。
     if (banner) banner.style.display = ready ? 'none' : 'block';
