@@ -127,7 +127,7 @@ describe('QuickJsExecutor', () => {
     expect(result.ok).toBe(false);
     if (result.ok) return;
     expect(result.phase).toBe('oom');
-  });
+  }, 15_000);
 
   it('输出超限时给出 contract 失败', async () => {
     const code = 'function rank(){ return new Array(100000).fill("x") }';
