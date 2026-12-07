@@ -1,15 +1,17 @@
 /**
- * event.import 混合配方端到端契约（用户 2026-11-29 37 步实测后的修正）。
+ * event.import 混合配方端到端契约。
  *
  * 用生产同款 OperatorRegistry 装配（createBasicPrimitives + createHostWorkflowOperators）
  * 跑真实配方 DAG：web_fetch(storeOnly) → regex.extract，一次抽出正文图片 URL 清单。
- * 注入真实微信文章 HTML（直连取得，3.84M 字符 / 8 个 data-src / grep 最长单行 303050）。
+ * 使用确定性生成的微信文章 HTML fixture，避免依赖开发机上的绝对路径和临时文件。
  *
  * 目的：证明模型不再需要试 pattern / 回退 grep / slice 长行；确定性段一次跑完，
  * 且 run_workflow 成功观察把清单回灌给模型（returnToLLM:true）。
  */
 import { describe, it, expect, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { parseSkillRecipe } from '../SkillRecipe';
 import { buildSkillSystemPrompt } from '../SkillSystemPrompt';
 import { selectSkills } from '../SkillSelector';
@@ -23,8 +25,9 @@ import { buildWorkflowToolParts } from '../WorkflowTool';
 import type { WebFetchToolDeps } from '../../chat/WebFetchTool';
 import type { SkillRecipe } from '../SkillTypes';
 
-const ASSETS = '/home/ubuntu/weiqi-build/weiqi-assets';
-const HTML = '/tmp/wx_direct.html';
+// 默认定位到工作区中的相邻 weiqi-assets 仓库；可通过环境变量覆盖。
+const ASSETS = process.env.WEIQI_ASSETS_DIR
+  ?? resolve(dirname(fileURLToPath(import.meta.url)), '../../../../weiqi-assets');
 
 function loadRecipe(): SkillRecipe {
   const raw = JSON.parse(readFileSync(`${ASSETS}/skills/event.import/skill.json`, 'utf8'));
@@ -33,7 +36,18 @@ function loadRecipe(): SkillRecipe {
   return r.skill;
 }
 
-/** 生产同款算子表，但 web_fetch 的 fetchImpl 换成读本地真实 HTML，regex 用同步纯实现免 Worker 跨环境 */
+/**
+ * 生成确定性的长文章 HTML：保留真实配方所需的 data-src 结构、8 个唯一图片 URL
+ * 和超过 3 MB 的单行正文，避免测试依赖外部网络或 /tmp 中的人工样本。
+ */
+function createWechatArticleHtml(): string {
+  const imageTags = Array.from({ length: 8 }, (_, index) =>
+    `<img data-src="https://mmbiz.qpic.cn/mmbiz_png/test-image-${index}/0?wx_fmt=png" />`,
+  ).join('');
+  return `<!doctype html><html><body>${imageTags}${'x'.repeat(3_840_000)}</body></html>`;
+}
+
+/** 生产同款算子表，但 web_fetch 的 fetchImpl 换成本地 HTML，regex 用同步纯实现免 Worker 跨环境 */
 function deps(html: string) {
   const fetchImpl = vi.fn(async (_url: string) =>
     new Response(html, { status: 200, statusText: 'OK', headers: { 'Content-Type': 'text/html' } }),
@@ -113,9 +127,9 @@ describe('event.import 混合配方（workflow 抽清单 + 散文读图）', () 
     expect(wfParts.tools.map((t) => t.name)).toContain('run_workflow');
   });
 
-  it('真实微信 HTML 跑 DAG：一次抽出 8 个 URL 清单，不回整行、不进模型上下文', async () => {
+  it('微信文章 HTML fixture 跑 DAG：一次抽出 8 个 URL 清单，不回整行、不进模型上下文', async () => {
     const s = loadRecipe();
-    const html = readFileSync(HTML, 'utf8');
+    const html = createWechatArticleHtml();
     const { webDeps, fetchImpl } = deps(html);
     const ops = await operatorRegistry(webDeps);
 
@@ -132,7 +146,7 @@ describe('event.import 混合配方（workflow 抽清单 + 散文读图）', () 
     expect(result.ok).toBe(true);
     expect(fetchImpl).toHaveBeenCalledTimes(1);
 
-    // 两个节点都跑通，正文不回灌：fetch.value 是 3.84M 全文，仅作为节点间数据，
+    // 两个节点都跑通，正文不回灌：fetch.value 是长全文，仅作为节点间数据，
     // yield 的 urls 才是回灌给模型的清单；观察里不能出现整行 HTML。
     expect(result.stepTrace?.map((n) => n.stepId)).toEqual(['fetch', 'urls']);
     expect(result.stepTrace?.every((n) => n.ok)).toBe(true);
@@ -142,12 +156,12 @@ describe('event.import 混合配方（workflow 抽清单 + 散文读图）', () 
     expect((urls as unknown[]).length).toBe(8);
     for (const u of urls as string[]) {
       expect(u.startsWith('https://mmbiz.qpic.cn/')).toBe(true);
-      expect(u.length).toBeLessThan(300); // 只回捕获组子串，不是 303050 字符的整行
+      expect(u.length).toBeLessThan(300); // 只回捕获组子串，不是长正文整行
     }
     // 去重生效
     expect(new Set(urls as string[]).size).toBe((urls as string[]).length);
-    // 清单总字符数远小于 grep 最长单行（真实测量 1439 vs 303050）
-    const joined = (urls as string[]).join('\n');
+    // 清单总字符数远小于 HTML 正文
+    const joined = (urls as string[]).join('\\n');
     expect(joined.length).toBeLessThan(2000);
     expect(html.length).toBeGreaterThan(3_000_000);
   });
