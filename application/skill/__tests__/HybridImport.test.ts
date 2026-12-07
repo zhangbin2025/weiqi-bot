@@ -161,7 +161,7 @@ describe('event.import 混合配方（workflow 抽清单 + 散文读图）', () 
     // 去重生效
     expect(new Set(urls as string[]).size).toBe((urls as string[]).length);
     // 清单总字符数远小于 HTML 正文
-    const joined = (urls as string[]).join('\\n');
+    const joined = (urls as string[]).join('\n');
     expect(joined.length).toBeLessThan(2000);
     expect(html.length).toBeGreaterThan(3_000_000);
   });
