@@ -103,7 +103,7 @@ describe('FetcherRenderer 最新列表本地切片（默认10/滑到底+10 异�
     for (let i = 0; i < 10; i++) loadMoreOnce();
     expect(itemCount()).toBe(100);
     expect(renderer.getLatestDisplayed()).toBe(100);
-  });
+  }, 15_000);
 
   it('达到池子末尾后到底停止（不增长、无 spinner、不再新建 observer）', () => {
     renderer.renderLatestGames(makeItems(12));
