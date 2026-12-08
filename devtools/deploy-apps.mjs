@@ -123,13 +123,15 @@ async function createRcloneConfig() {
   return configPath;
 }
 
-function upload(file, key, label, configPath) {
+function upload(file, key, label, contentType, filename, configPath) {
   run('rclone', [
     'copyto',
     file.path,
     `r2:${BUCKET}/${key}`,
     '--config', configPath,
     '--s3-no-check-bucket',
+    '--header-upload', `Content-Type: ${contentType}`,
+    '--header-upload', `Content-Disposition: attachment; filename=\"${filename}\"`,
     '-v',
     '--progress',
   ], ROOT, `Upload ${label} to Cloudflare R2 (with progress)`);
@@ -204,8 +206,8 @@ async function main() {
   let rcloneConfig = null;
   try {
     if (windows || apk) rcloneConfig = await createRcloneConfig();
-    if (windows) upload(windows, 'WeiqiBot-win.zip', 'Windows ZIP', rcloneConfig);
-    if (apk) upload(apk, 'weiqi-app.apk', 'Android APK', rcloneConfig);
+    if (windows) upload(windows, 'WeiqiBot-win.zip', 'Windows ZIP', 'application/zip', 'WeiqiBot-win.zip', rcloneConfig);
+    if (apk) upload(apk, 'weiqi-app.apk', 'Android APK', 'application/vnd.android.package-archive', 'weiqi-app.apk', rcloneConfig);
   } finally {
     if (rcloneConfig) {
       try { await unlink(rcloneConfig); } catch {}
