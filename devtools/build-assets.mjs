@@ -201,19 +201,13 @@ function addCacheBusting(version) {
     let content = readFileSync(htmlFile, 'utf-8');
     let modified = false;
     
-    // 给 script src 加 ?v=version（已有 ? 的不加）
-    content = content.replace(/src="([^"]+\.js)(\?[^"]*)?"/g, (match, jsPath, existingQuery) => {
-      if (jsPath.startsWith('http') || jsPath.startsWith('//')) return match; // 跳过外部 URL
+    // 给所有本地 JS/CSS 资源引用添加 ?v=version。
+    // 同时覆盖 script src、stylesheet href 和 modulepreload href。
+    content = content.replace(/(src|href)="([^"]+\.(?:js|css))(\?[^"]*)?"/g, (match, attribute, assetPath) => {
+      if (/^(?:https?:)?\/\//i.test(assetPath)) return match; // 跳过外部 URL
       modified = true;
       count++;
-      return `src="${jsPath}?v=${version}"`;
-    });
-    
-    // 给 link href 加 ?v=version
-    content = content.replace(/href="([^"]+\.css)(\?[^"]*)?"/g, (match, cssPath, existingQuery) => {
-      if (cssPath.startsWith('http') || cssPath.startsWith('//')) return match;
-      modified = true;
-      return `href="${cssPath}?v=${version}"`;
+      return `${attribute}="${assetPath}?v=${version}"`;
     });
     
     if (modified) {
