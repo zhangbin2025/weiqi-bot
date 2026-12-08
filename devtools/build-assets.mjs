@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * 统一资源拷贝配置
- * 用法: node scripts/build-assets.mjs
+ * 用法: node devtools/build-assets.mjs
  * 
  * 在 vite build 之后执行，拷贝所有需要的资源到 dist-web/
  * 并生成 web-resources.zip 供客户端预下载使用
