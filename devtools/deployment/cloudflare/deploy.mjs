@@ -74,7 +74,7 @@ function readAndValidateBuild() {
   }
 
   const version = metadata?.version;
-  if (typeof version !== 'string' || !/^\\d{12}$/.test(version)) {
+  if (typeof version !== 'string' || !/^\d{12}$/.test(version)) {
     throw new Error('dist-web/version.json must contain a 12-digit YYYYMMDDHHMM version');
   }
 
