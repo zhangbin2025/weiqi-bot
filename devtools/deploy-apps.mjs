@@ -136,6 +136,26 @@ async function createRcloneConfig() {
   return configPath;
 }
 
+function rcloneEnvironment() {
+  // The dev container's loopback is not the host. setup.sh publishes the
+  // reachable host-side proxy URL as WEIQI_CONTAINER_PROXY.
+  const proxy = process.env.WEIQI_CONTAINER_PROXY
+    || process.env.HTTPS_PROXY
+    || process.env.https_proxy
+    || process.env.HTTP_PROXY
+    || process.env.http_proxy;
+  if (!proxy) return process.env;
+  return {
+    ...process.env,
+    HTTP_PROXY: proxy,
+    HTTPS_PROXY: proxy,
+    ALL_PROXY: proxy,
+    http_proxy: proxy,
+    https_proxy: proxy,
+    all_proxy: proxy,
+  };
+}
+
 function upload(file, key, label, contentType, filename, configPath) {
   run('rclone', [
     'copyto',
@@ -143,11 +163,15 @@ function upload(file, key, label, contentType, filename, configPath) {
     `r2:${BUCKET}/${key}`,
     '--config', configPath,
     '--s3-no-check-bucket',
+    '--contimeout', '15s',
+    '--timeout', '2m',
+    '--retries', '2',
+    '--low-level-retries', '3',
     '--header-upload', `Content-Type: ${contentType}`,
     '--header-upload', `Content-Disposition: attachment; filename=\"${filename}\"`,
-    '-v',
+    '-vv',
     '--progress',
-  ], ROOT, `Upload ${label} to Cloudflare R2 (with progress)`);
+  ], ROOT, `Upload ${label} to Cloudflare R2 (with progress)`, false, rcloneEnvironment());
 }
 
 async function main() {
