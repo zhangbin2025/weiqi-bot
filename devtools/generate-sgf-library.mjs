@@ -81,7 +81,7 @@
  *   ~/.weiqi-sgf-library/private-map.json
  *
  * 用法：
- *   node scripts/generate-sgf-library.mjs [options]
+ *   node devtools/generate-sgf-library.mjs [options]
  * 选项：
  *   --input  <path>   源目录（默认 ~/.weiqi-sgf）
  *   --output <path>   输出目录（默认 clients/web/shared/assets/data/games）
@@ -154,7 +154,7 @@ function parseArgs() {
         console.log(`
 内置棋谱库生成脚本 v1.3（全量重建）
 
-用法: npx tsx scripts/generate-sgf-library.mjs [选项]
+用法: npx tsx devtools/generate-sgf-library.mjs [选项]
 
 说明: 每次运行都是全量重建 —— 清空输出与去重集合，重扫所有日期，
       并重置 private-map.json。无增量模式。
