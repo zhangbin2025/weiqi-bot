@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { buildLLMStatusText, isLLMCommand, redactCommand, handleLLMCommand } from '../LLMCommand';
 import { isLLMProxyEnabled } from '../../../infrastructure/llm/LLMProxyUrl';
+import { saveLLMCredentials } from '../../../infrastructure/llm/LLMCredentialStore';
 import { loadPluginMaxAttempts, resetPluginMaxAttemptsForTest } from '../../plugin/PluginConfig';
 import {
   loadTokenRetentionDays, resetTokenRetentionDaysForTest,
@@ -10,6 +11,29 @@ import {
 } from '../../skill/WorkflowConfig';
 
 const workflowCommands = ['workflow-loop', 'workflow-total', 'workflow-depth'] as const;
+
+describe('buildLLMStatusText', () => {
+  it('聊天入口使用站点根路径，兼容 Web 与 Windows 本地服务器', () => {
+    const values = new Map<string, string>();
+    vi.stubGlobal('localStorage', {
+      getItem: (key: string) => values.get(key) ?? null,
+      setItem: (key: string, value: string) => { values.set(key, String(value)); },
+      removeItem: (key: string) => { values.delete(key); },
+      clear: () => values.clear(),
+      key: (index: number) => [...values.keys()][index] ?? null,
+      get length() { return values.size; },
+    });
+
+    try {
+      saveLLMCredentials('https://api.example.com/v1', 'sk-test-key-1234567890', 'test-model');
+      const status = buildLLMStatusText();
+      expect(status).toContain('[进入模型对话](/assistant/chat.html)');
+      expect(status).not.toContain('[进入模型对话](./chat.html)');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});
 
 describe('isLLMCommand', () => {
   it('匹配主命令，大小写不敏感', () => {
