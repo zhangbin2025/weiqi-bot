@@ -28,7 +28,8 @@
     "build:photo": "node devtools/build-photo.mjs",
     "dev:restart": "bash devtools/restart-dev.sh",
     "deploy:login": "npm --prefix devtools/deployment/cloudflare run login",
-    "deploy": "npm --prefix devtools/deployment/cloudflare run deploy"
+    "deploy": "npm --prefix devtools/deployment/cloudflare run deploy",
+    "deploy:apps": "node devtools/deploy-apps.mjs"
   },
   "keywords": [
     "weiqi",
