@@ -30,13 +30,17 @@ function loadEnv(allowedKeys) {
     if (!existsSync(envPath)) continue;
     const content = readFileSync(envPath, 'utf8');
     for (const line of content.split(/\r?\n/)) {
-      const trimmed = line.trim();
+      let trimmed = line.trim();
       if (!trimmed || trimmed.startsWith('#')) continue;
+      if (trimmed.startsWith('export ')) trimmed = trimmed.slice(7).trim();
       const separator = trimmed.indexOf('=');
       if (separator <= 0) continue;
       const key = trimmed.slice(0, separator).trim();
       if (!allowedKeys.has(key)) continue;
-      const value = trimmed.slice(separator + 1).trim();
+      let value = trimmed.slice(separator + 1).trim();
+      if (value.length >= 2 && value[0] === value.at(-1) && (value[0] === "'" || value[0] === '"')) {
+        value = value.slice(1, -1);
+      }
       if (process.env[key] === undefined) process.env[key] = value;
     }
   }
