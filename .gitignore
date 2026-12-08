@@ -42,3 +42,7 @@ clients/desktop/dist-builder/
 clients/web/public/photo/
 clients/web/public/vendor/ort/ort.min.js
 clients/web/public/vendor/ort/*.wasm
+
+# Cloudflare Worker deployment output (keep the tracked placeholder)
+/devtools/deployment/cloudflare/public/*
+!/devtools/deployment/cloudflare/public/.gitkeep
