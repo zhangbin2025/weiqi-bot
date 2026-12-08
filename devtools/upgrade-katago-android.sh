@@ -2,7 +2,7 @@
 # upgrade-katago-android.sh — 升级 Android 端 KataGo 版本
 #
 # 用法:
-#   ./scripts/upgrade-katago-android.sh <version> [options]
+#   bash devtools/upgrade-katago-android.sh <version> [options]
 #
 # 参数:
 #   version    KataGo 版本号，如 1.18.0
@@ -16,9 +16,9 @@
 #   --dry-run          只打印步骤，不实际执行
 #
 # 示例:
-#   ./scripts/upgrade-katago-android.sh 1.18.0
-#   ./scripts/upgrade-katago-android.sh 1.18.0 --skip-clvk
-#   ./scripts/upgrade-katago-android.sh 1.18.0 --dry-run
+#   bash devtools/upgrade-katago-android.sh 1.18.0
+#   bash devtools/upgrade-katago-android.sh 1.18.0 --skip-clvk
+#   bash devtools/upgrade-katago-android.sh 1.18.0 --dry-run
 #
 # 产物:
 #   clients/app/android/app/src/main/jniLibs/arm64-v8a/libkatago.so      (KataGo 二进制)
@@ -198,8 +198,8 @@ else
   else
     # 补丁 1: 字节序宏 — 在 project(katago) 的 endif() 后插入
     # 找到第一个 endif() 之后的位置
-    python3 "$PROJECT_ROOT/scripts/patch_cmake_android.py" "$CMAKELISTS"
-    python3 "$PROJECT_ROOT/scripts/patch_wmma_skip.py" "$SOURCE_DIR/cpp/neuralnet/opencltuner.cpp"
+    python3 "$PROJECT_ROOT/devtools/patch_cmake_android.py" "$CMAKELISTS"
+    python3 "$PROJECT_ROOT/devtools/patch_wmma_skip.py" "$SOURCE_DIR/cpp/neuralnet/opencltuner.cpp"
   fi
 fi
 
