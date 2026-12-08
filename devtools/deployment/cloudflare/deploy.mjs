@@ -91,11 +91,11 @@ function readAndValidateBuild() {
 
   for (const file of htmlFiles) {
     const html = readFileSync(resolve(DIST_DIR, file.path), 'utf8');
-    const references = html.matchAll(/(?:src|href)="([^"]+\\.(?:js|css))(\\?[^"]*)?"/g);
+    const references = html.matchAll(/(?:src|href)="([^"]+\.(?:js|css))(\?[^"]*)?"/g);
 
     for (const match of references) {
       const assetPath = match[1];
-      if (/^(?:https?:)?\\/\\//i.test(assetPath)) {
+      if (/^(?:https?:)?\/\//i.test(assetPath)) {
         continue;
       }
 
