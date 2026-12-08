@@ -19,7 +19,7 @@
  * 浏览器把 HTML 当模型字节解析就报错。原地 mkdir -p + 覆盖写不会触发。
  * 旧版遗留的 opencv.stripped.js / opencv.wasm 属死文件，可另行手动清理。
  *
- * 用法: node scripts/build-photo.mjs
+ * 用法: node devtools/build-photo.mjs
  */
 
 import { existsSync, mkdirSync, copyFileSync, statSync, writeFileSync } from 'fs';
