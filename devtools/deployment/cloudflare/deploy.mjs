@@ -24,6 +24,32 @@ const PUBLIC_DIR = resolve(WORKER_DIR, 'public');
 const npm = process.platform === 'win32' ? 'npm.cmd' : 'npm';
 const npx = process.platform === 'win32' ? 'npx.cmd' : 'npx';
 
+function loadEnv() {
+  const envPaths = [
+    process.env.WEIQI_CLOUDFLARE_ENV_FILE,
+    '/run/secrets/cloudflare.env',
+    process.env.HOME ? resolve(process.env.HOME, '.config/weiqi-dev/.env') : null,
+    resolve(ROOT, '.env'),
+  ].filter(Boolean);
+
+  for (const envPath of envPaths) {
+    if (!existsSync(envPath)) continue;
+    const content = readFileSync(envPath, 'utf8');
+    for (const line of content.split(/\r?\n/)) {
+      const trimmed = line.trim();
+      if (!trimmed || trimmed.startsWith('#')) continue;
+      const separator = trimmed.indexOf('=');
+      if (separator <= 0) continue;
+      const key = trimmed.slice(0, separator).trim();
+      if (!['CLOUDFLARE_API_TOKEN', 'CLOUDFLARE_ACCOUNT_ID'].includes(key)) continue;
+      const value = trimmed.slice(separator + 1).trim();
+      if (process.env[key] === undefined) process.env[key] = value;
+    }
+  }
+}
+
+loadEnv();
+
 function run(command, args, cwd, label) {
   console.log(`\n▶ ${label}\n`);
   const result = spawnSync(command, args, {
