@@ -18,22 +18,31 @@ const EXPECTED_RELEASE_CERT = (process.env.WEIQI_EXPECTED_RELEASE_CERT_SHA256
   .replaceAll(':', '').toLowerCase();
 const npm = process.platform === 'win32' ? 'npm.cmd' : 'npm';
 
-function loadEnv() {
-  const envPath = resolve(ROOT, '.env');
-  if (!existsSync(envPath)) return;
-  const content = readFileSync(envPath, 'utf8');
-  for (const line of content.split(/\r?\n/)) {
-    const trimmed = line.trim();
-    if (!trimmed || trimmed.startsWith('#')) continue;
-    const separator = trimmed.indexOf('=');
-    if (separator <= 0) continue;
-    const key = trimmed.slice(0, separator).trim();
-    const value = trimmed.slice(separator + 1).trim();
-    if (process.env[key] === undefined) process.env[key] = value;
+function loadEnv(allowedKeys) {
+  const envPaths = [
+    process.env.WEIQI_CLOUDFLARE_ENV_FILE,
+    '/run/secrets/cloudflare.env',
+    process.env.HOME ? resolve(process.env.HOME, '.config/weiqi-dev/.env') : null,
+    resolve(ROOT, '.env'),
+  ].filter(Boolean);
+
+  for (const envPath of envPaths) {
+    if (!existsSync(envPath)) continue;
+    const content = readFileSync(envPath, 'utf8');
+    for (const line of content.split(/\r?\n/)) {
+      const trimmed = line.trim();
+      if (!trimmed || trimmed.startsWith('#')) continue;
+      const separator = trimmed.indexOf('=');
+      if (separator <= 0) continue;
+      const key = trimmed.slice(0, separator).trim();
+      if (!allowedKeys.has(key)) continue;
+      const value = trimmed.slice(separator + 1).trim();
+      if (process.env[key] === undefined) process.env[key] = value;
+    }
   }
 }
 
-loadEnv();
+loadEnv(new Set(['R2_ACCESS_KEY_ID', 'R2_SECRET_ACCESS_KEY', 'R2_ACCOUNT_ID']));
 
 const R2_ACCOUNT_ID = process.env.R2_ACCOUNT_ID || '726a32bfa4c2427b140839fb481875d3';
 
@@ -105,7 +114,7 @@ async function createRcloneConfig() {
   const accessKeyId = process.env.R2_ACCESS_KEY_ID;
   const secretAccessKey = process.env.R2_SECRET_ACCESS_KEY;
   if (!accessKeyId || !secretAccessKey) {
-    throw new Error('Missing R2 S3 credentials. Configure R2_ACCESS_KEY_ID and R2_SECRET_ACCESS_KEY in the repository .env file.');
+    throw new Error('Missing R2 S3 credentials. Configure R2_ACCESS_KEY_ID and R2_SECRET_ACCESS_KEY in ~/.config/weiqi-dev/.env (or /run/secrets/cloudflare.env in the dev container).');
   }
 
   const configPath = resolve('/tmp', `rclone-r2-${process.pid}-${Date.now()}.conf`);
