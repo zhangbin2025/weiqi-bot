@@ -78,16 +78,41 @@ function readAndValidateBuild() {
     throw new Error('dist-web/version.json must contain a 12-digit YYYYMMDDHHMM version');
   }
 
-  const html = readFileSync(indexPath, 'utf8');
-  if (!html.includes(`?v=${version}`)) {
-    throw new Error(`dist-web/index.html does not contain the generated version query (?v=${version})`);
-  }
-
   const files = listFiles(DIST_DIR);
   if (files.length === 0) {
     throw new Error('Build output contains no files');
   }
 
+  // The root index.html is only a redirect page. Validate cache-busting on
+  // actual application pages (for example assistant/index.html) instead.
+  const htmlFiles = files.filter(file => file.path.endsWith('.html'));
+  let assetReferences = 0;
+  let versionedReferences = 0;
+
+  for (const file of htmlFiles) {
+    const html = readFileSync(resolve(DIST_DIR, file.path), 'utf8');
+    const references = html.matchAll(/(?:src|href)="([^"]+\\.(?:js|css))(\\?[^"]*)?"/g);
+
+    for (const match of references) {
+      const assetPath = match[1];
+      if (/^(?:https?:)?\\/\\//i.test(assetPath)) {
+        continue;
+      }
+
+      assetReferences++;
+      if (match[2]?.includes(`v=${version}`)) {
+        versionedReferences++;
+      } else {
+        throw new Error(`HTML asset reference is missing version ${version}: dist-web/${file.path} -> ${assetPath}`);
+      }
+    }
+  }
+
+  if (assetReferences === 0) {
+    throw new Error('No local JS/CSS asset references found in generated HTML; cannot verify cache-busting');
+  }
+
+  console.log(`✓ Cache-busted HTML asset references: ${versionedReferences}`);
   console.log(`✓ Build version: ${version}`);
   console.log(`✓ Build output: ${files.length} files`);
   return { version, files };
