@@ -2,7 +2,7 @@
   "name": "weiqi-bot",
   "version": "0.2.0",
   "type": "module",
-  "description": "围棋AI助手 - AI-powered Go assistant",
+  "description": "围棋AI助手 - AI-powered Go game assistant",
   "scripts": {
     "build": "tsc",
     "build:watch": "tsc --watch",
