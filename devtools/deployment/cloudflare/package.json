@@ -1,0 +1,9 @@
+{
+  "name": "weiqi-bot",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "login": "npx --yes wrangler@4 login",
+    "deploy": "npx --yes wrangler@4 deploy"
+  }
+}
