@@ -18,7 +18,7 @@ const GROUPS = [
       'build:watch':      '编译 TypeScript 并监听变更',
       'build:web':        '构建 Web 产物 (vite build + 资源拷贝)',
       'build:app':        '构建 Android APK',
-      'build:desktop':    '构建 Desktop 产物 (Web + Electron)',
+      'build:desktop':    '构建 Desktop 原生产物 (Electron + KataGo)',
       'build:cli':        '打包 CLI 单一可执行文件 (Node SEA, ~120MB)',
     },
   },
