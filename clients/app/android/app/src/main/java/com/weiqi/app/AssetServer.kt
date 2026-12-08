@@ -64,7 +64,7 @@ class AssetServer(
     private val libraryQueued: MutableSet<String> =
         java.util.Collections.newSetFromMap(ConcurrentHashMap<String, Boolean>())
 
-    /** 库目录前缀 -> 库名。清单由 scripts/build-assets.mjs 生成，不进 web-resources.zip。 */
+    /** 库目录前缀 -> 库名。清单由 devtools/build-assets.mjs 生成，不进 web-resources.zip。 */
     private val libraryDirs = mapOf(
         "shared/assets/data/joseki" to "joseki-trie",
         "shared/assets/data/games/life-and-death" to "life-and-death",
@@ -265,7 +265,7 @@ class AssetServer(
      *
      * 库级锁保证同一时刻该库只有一个补齐任务在跑；并发的其它业务等待它完成后
      * 直接读本地缓存。库内【串行】await 逐个下载，绝不并发。
-     * 清单由 scripts/build-assets.mjs 生成，不进 web-resources.zip。
+     * 清单由 devtools/build-assets.mjs 生成，不进 web-resources.zip。
      */
     private fun ensureLibrary(dirPrefix: String, name: String) {
         // 【外层】全局串行：不同库的后台补齐也排队，一次只跑一个。
