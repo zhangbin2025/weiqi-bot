@@ -148,7 +148,7 @@ export function buildLLMStatusText(): string | null {
     `- apiKey：\`${config.keyHint || '****'}\`（已加密缓存）`,
     `- 更新时间：${new Date(config.updatedAt).toLocaleString()}`,
     '',
-    '现已接入 LLM，需要和我自由聊天吗？[进入模型对话](./chat.html)',
+    '现已接入 LLM，需要和我自由聊天吗？[进入模型对话](/assistant/chat.html)',
   ].join('\n');
 }
 
