@@ -91,7 +91,7 @@ export function ensureOnnxModel(onProgress?: (p: PhotoProgress) => void): Promis
     const url = toAbsoluteUrl(ONNX_URL);
     if (!(await headOk(url))) {
       throw new Error(
-        '识别模型不存在，请先运行 node scripts/build-photo.mjs（或按 weiqi-photo/TRAINING.md 训练生成 cnn.onnx）',
+        '识别模型不存在，请先运行 node devtools/build-photo.mjs（或按 weiqi-photo/TRAINING.md 训练生成 cnn.onnx）',
       );
     }
     onProgress?.({ stage: 'loading-cv', percent: null, message: '正在加载识别模型…' });
