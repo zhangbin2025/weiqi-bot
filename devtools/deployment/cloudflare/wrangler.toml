@@ -1,0 +1,14 @@
+name = "weiqi-bot"
+main = "src/index.js"
+compatibility_date = "2026-07-06"
+
+[assets]
+directory = "./public"
+binding = "ASSETS"
+
+[[r2_buckets]]
+binding = "APK_BUCKET"
+bucket_name = "weiqi-app"
+
+[observability]
+enabled = true
