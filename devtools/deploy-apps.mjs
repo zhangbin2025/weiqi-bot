@@ -105,9 +105,34 @@ function findApkSigner(sdk) {
 
 async function verifyRemoteObject(path, expectedSize, label) {
   const url = `${DOWNLOAD_BASE}${path}`;
-  const response = await fetch(url, { signal: AbortSignal.timeout(30_000) });
-  if (!response.ok) throw new Error(`${label} verification failed: GET ${url} returned HTTP ${response.status}`);
-  const metadata = await response.json();
+  let body;
+  try {
+    // Node's built-in fetch does not consistently honor HTTP(S)_PROXY.
+    // curl does, and rcloneEnvironment() supplies the reachable container proxy.
+    body = execFileSync('curl', [
+      '--fail',
+      '--silent',
+      '--show-error',
+      '--location',
+      '--connect-timeout', '10',
+      '--max-time', '30',
+      url,
+    ], {
+      encoding: 'utf8',
+      env: rcloneEnvironment(),
+      maxBuffer: 1024 * 1024,
+    });
+  } catch (error) {
+    const detail = error.stderr?.toString().trim() || error.message;
+    throw new Error(`${label} verification request failed (GET ${url}): ${detail}`);
+  }
+
+  let metadata;
+  try {
+    metadata = JSON.parse(body);
+  } catch {
+    throw new Error(`${label} verification failed: GET ${url} returned invalid JSON`);
+  }
   if (metadata.size !== expectedSize) {
     throw new Error(`${label} size mismatch in R2: expected ${expectedSize}, got ${metadata.size}`);
   }
