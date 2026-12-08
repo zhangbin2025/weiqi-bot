@@ -50,6 +50,8 @@ const GROUPS = [
     title: '🚀 发布',
     items: {
       'dist:desktop':     '打包 Desktop 安装包 (Electron Builder)',
+      'deploy:login':     '登录 Cloudflare 账号 (Wrangler)',
+      'deploy':           '部署下载服务 Worker 到 Cloudflare',
     },
   },
   {
