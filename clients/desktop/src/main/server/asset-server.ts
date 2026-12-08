@@ -94,7 +94,7 @@ export class AssetServer {
    */
   private libraryQueue: Promise<void> = Promise.resolve();
 
-  /** 库目录前缀 -> 库名。清单由 scripts/build-assets.mjs 生成，不进 web-resources.zip。 */
+  /** 库目录前缀 -> 库名。清单由 devtools/build-assets.mjs 生成，不进 web-resources.zip。 */
   private readonly libraryDirs: ReadonlyArray<{ prefix: string; name: string }> = [
     { prefix: 'shared/assets/data/joseki', name: 'joseki-trie' },
     { prefix: 'shared/assets/data/games/life-and-death', name: 'life-and-death' },
@@ -283,7 +283,7 @@ export class AssetServer {
    *
    * 库级锁保证同一时刻该库只有一个补齐任务在跑；并发的其它业务共享同一个
    * Promise、等待它完成后直接读本地缓存。库内【串行】await 逐个下载，绝不并发。
-   * 清单由 scripts/build-assets.mjs 生成，不进 web-resources.zip。
+   * 清单由 devtools/build-assets.mjs 生成，不进 web-resources.zip。
    */
   private ensureLibrary(prefix: string, name: string): Promise<void> {
     const inFlight = this.libraryFlights.get(name);
