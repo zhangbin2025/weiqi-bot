@@ -6,7 +6,7 @@
  * 构建 Trie 树，按前缀裁剪，生成索引和子树文件。
  * 
  * 用法:
- *   node scripts/generate-joseki-tree.mjs [options]
+ *   node devtools/generate-joseki-tree.mjs [options]
  * 
  * 选项:
  *   --threshold <number>  子树裁剪阈值（默认 1000）
@@ -74,7 +74,7 @@ function parseArgs() {
         console.log(`
 定式库 Trie 树数据生成脚本 v2.0
 
-用法: node scripts/generate-joseki-tree.mjs [选项]
+用法: node devtools/generate-joseki-tree.mjs [选项]
 
 选项:
   --threshold <number>  子树裁剪阈值 (默认 ${DEFAULT_THRESHOLD})
