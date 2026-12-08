@@ -12,7 +12,6 @@ import { spawnSync, execFileSync } from 'node:child_process';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const BUCKET = 'weiqi-app';
-const R2_ACCOUNT_ID = process.env.R2_ACCOUNT_ID || '726a32bfa4c2427b140839fb481875d3';
 const DOWNLOAD_BASE = 'https://bot.weiqi.lol';
 const EXPECTED_RELEASE_CERT = (process.env.WEIQI_EXPECTED_RELEASE_CERT_SHA256
   || '470970e5867b09a9d7e78812980b662ec8e939f797d3311497dc0644e710ebea')
@@ -35,6 +34,9 @@ function loadEnv() {
 }
 
 loadEnv();
+
+const R2_ACCOUNT_ID = process.env.R2_ACCOUNT_ID || '726a32bfa4c2427b140839fb481875d3';
+
 function run(command, args, cwd, label, capture = false, env = process.env) {
   console.log(`\n▶ ${label}\n`);
   const result = spawnSync(command, args, {
@@ -58,9 +60,6 @@ function requireFile(path, label) {
     throw new Error(`${label} is missing or empty: ${path}`);
   }
   const size = statSync(path).size;
-  if (size > 315 * 1024 * 1024) {
-    throw new Error(`${label} exceeds Wrangler's 315 MB single-object upload limit: ${size} bytes`);
-  }
   console.log(`✓ ${label}: ${(size / 1024 / 1024).toFixed(1)} MB`);
   return { path, size };
 }
