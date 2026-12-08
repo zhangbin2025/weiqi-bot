@@ -20,7 +20,7 @@ const npm = process.platform === 'win32' ? 'npm.cmd' : 'npm';
 const npx = process.platform === 'win32' ? 'npx.cmd' : 'npx';
 
 function run(command, args, cwd, label, capture = false, env = process.env) {
-  console.log(\`\n▶ \${label}\n\`);
+  console.log(\`\n▶ ${label}\n\`);
   const result = spawnSync(command, args, {
     cwd,
     env,
@@ -32,20 +32,20 @@ function run(command, args, cwd, label, capture = false, env = process.env) {
   if (result.status !== 0) {
     if (capture && result.stdout) process.stdout.write(result.stdout);
     if (capture && result.stderr) process.stderr.write(result.stderr);
-    throw new Error(\`\${label} failed (exit code: \${result.status ?? 'unknown'})\`);
+    throw new Error(\`${label} failed (exit code: ${result.status ?? 'unknown'})\`);
   }
   return capture ? result.stdout : '';
 }
 
 function requireFile(path, label) {
   if (!existsSync(path) || !statSync(path).isFile() || statSync(path).size === 0) {
-    throw new Error(\`\${label} is missing or empty: \${path}\`);
+    throw new Error(\`${label} is missing or empty: ${path}\`);
   }
   const size = statSync(path).size;
   if (size > 315 * 1024 * 1024) {
-    throw new Error(\`\${label} exceeds Wrangler's 315 MB single-object upload limit: \${size} bytes\`);
+    throw new Error(\`${label} exceeds Wrangler's 315 MB single-object upload limit: ${size} bytes\`);
   }
-  console.log(\`✓ \${label}: \${(size / 1024 / 1024).toFixed(1)} MB\`);
+  console.log(\`✓ ${label}: ${(size / 1024 / 1024).toFixed(1)} MB\`);
   return { path, size };
 }
 
@@ -55,7 +55,7 @@ function findAndroidSdk() {
     const localProperties = resolve(ROOT, 'clients/app/android/local.properties');
     if (existsSync(localProperties)) {
       const match = readFileSync(localProperties, 'utf8').match(/^sdk\.dir=(.+)$/m);
-      if (match) sdk = match[1].replace(/\\\\:/g, ':').replace(/\\\\\\\\/g, '\\\\');
+      if (match) sdk = match[1].replace(/\\:/g, ':').replace(/\\\\/g, '\\');
     }
   }
   if (!sdk || !existsSync(sdk)) {
@@ -66,34 +66,34 @@ function findAndroidSdk() {
 
 function findApkSigner(sdk) {
   const buildTools = resolve(sdk, 'build-tools');
-  if (!existsSync(buildTools)) throw new Error(\`Android build-tools not found: \${buildTools}\`);
+  if (!existsSync(buildTools)) throw new Error(\`Android build-tools not found: ${buildTools}\`);
   const dirs = readdirSync(buildTools).sort((a, b) => b.localeCompare(a, undefined, { numeric: true }));
   for (const version of dirs) {
     const candidate = resolve(buildTools, version, process.platform === 'win32' ? 'apksigner.bat' : 'apksigner');
     if (existsSync(candidate)) return candidate;
   }
-  throw new Error(\`apksigner not found under \${buildTools}\`);
+  throw new Error(\`apksigner not found under ${buildTools}\`);
 }
 
 async function verifyRemoteObject(path, expectedSize, label) {
-  const url = \`\${DOWNLOAD_BASE}\${path}\`;
+  const url = \`${DOWNLOAD_BASE}${path}\`;
   const response = await fetch(url, { signal: AbortSignal.timeout(30_000) });
-  if (!response.ok) throw new Error(\`\${label} verification failed: GET \${url} returned HTTP \${response.status}\`);
+  if (!response.ok) throw new Error(\`${label} verification failed: GET ${url} returned HTTP ${response.status}\`);
   const metadata = await response.json();
   if (metadata.size !== expectedSize) {
-    throw new Error(\`\${label} size mismatch in R2: expected \${expectedSize}, got \${metadata.size}\`);
+    throw new Error(\`${label} size mismatch in R2: expected ${expectedSize}, got ${metadata.size}\`);
   }
-  console.log(\`✓ \${label} verified in R2: \${metadata.size} bytes\`);
+  console.log(\`✓ ${label} verified in R2: ${metadata.size} bytes\`);
 }
 
 function upload(file, key, contentType, filename) {
   run(npx, [
-    '--yes', 'wrangler@4', 'r2', 'object', 'put', \`\${BUCKET}/\${key}\`,
+    '--yes', 'wrangler@4', 'r2', 'object', 'put', \`${BUCKET}/${key}\`,
     '--file', file.path,
     '--content-type', contentType,
-    '--content-disposition', \`attachment; filename="\${filename}"\`,
+    '--content-disposition', \`attachment; filename="${filename}"\`,
     '--remote',
-  ], WORKER_DIR, \`Upload \${key} to Cloudflare R2\`);
+  ], WORKER_DIR, \`Upload ${key} to Cloudflare R2\`);
 }
 
 async function main() {
@@ -110,14 +110,14 @@ async function main() {
   const env = { ...process.env, ANDROID_HOME: sdk, ANDROID_SDK_ROOT: sdk };
 
   console.log('Release versions:');
-  console.log(\`  Windows: \${desktopPackage.version}\`);
-  console.log(\`  Android: \${androidVersion} (versionCode \${androidVersionCode})\`);
-  console.log(\`  R2 bucket: \${BUCKET}\`);
+  console.log(\`  Windows: ${desktopPackage.version}\`);
+  console.log(\`  Android: ${androidVersion} (versionCode ${androidVersionCode})\`);
+  console.log(\`  R2 bucket: ${BUCKET}\`);
 
   // Build sequentially to avoid competing for memory and disk.
   run(npm, ['run', 'dist:desktop'], ROOT, 'Build Windows x64 ZIP');
 
-  const windowsName = \`WeiqiBot-\${desktopPackage.version}-win.zip\`;
+  const windowsName = \`WeiqiBot-${desktopPackage.version}-win.zip\`;
   const windowsPath = resolve(ROOT, 'clients/desktop/dist-builder', windowsName);
   const windows = requireFile(windowsPath, 'Windows release ZIP');
   run('unzip', ['-tq', windows.path], ROOT, 'Validate Windows ZIP archive');
@@ -131,9 +131,9 @@ async function main() {
     ?.replaceAll(':', '').toLowerCase();
   if (!fingerprint) throw new Error('Could not read the Android APK signing certificate SHA-256 fingerprint.');
   if (fingerprint !== EXPECTED_RELEASE_CERT) {
-    throw new Error(\`Unexpected Android release signing certificate: \${fingerprint}; expected \${EXPECTED_RELEASE_CERT}. Override WEIQI_EXPECTED_RELEASE_CERT_SHA256 only when intentionally rotating the release key.\`);
+    throw new Error(\`Unexpected Android release signing certificate: ${fingerprint}; expected ${EXPECTED_RELEASE_CERT}. Override WEIQI_EXPECTED_RELEASE_CERT_SHA256 only when intentionally rotating the release key.\`);
   }
-  console.log(\`✓ Android release signature verified (SHA-256 \${fingerprint})\`);
+  console.log(\`✓ Android release signature verified (SHA-256 ${fingerprint})\`);
 
   // Do not modify R2 until both artifacts have passed all local checks.
   upload(windows, 'WeiqiBot-win.zip', 'application/zip', 'WeiqiBot-win.zip');
@@ -143,11 +143,11 @@ async function main() {
   await verifyRemoteObject('/api/apk/info', apk.size, 'Android package');
 
   console.log('\n✓ Windows and Android release artifacts uploaded and verified.');
-  console.log(\`  Windows: \${DOWNLOAD_BASE}/win\`);
-  console.log(\`  Android: \${DOWNLOAD_BASE}/apk\`);
+  console.log(\`  Windows: ${DOWNLOAD_BASE}/win\`);
+  console.log(\`  Android: ${DOWNLOAD_BASE}/apk\`);
 }
 
 main().catch(error => {
-  console.error(\`\n✗ App deployment aborted: \${error.message}\`);
+  console.error(\`\n✗ App deployment aborted: ${error.message}\`);
   process.exitCode = 1;
 });
