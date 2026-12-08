@@ -97,54 +97,72 @@ function upload(file, key, contentType, filename) {
 }
 
 async function main() {
-  const desktopPackage = JSON.parse(readFileSync(resolve(ROOT, 'clients/desktop/package.json'), 'utf8'));
-  const androidGradle = readFileSync(resolve(ROOT, 'clients/app/android/app/build.gradle'), 'utf8');
-  const androidVersion = androidGradle.match(/versionName\s+"([^"]+)"/)?.[1];
-  const androidVersionCode = androidGradle.match(/versionCode\s+(\d+)/)?.[1];
-  if (!desktopPackage.version || !androidVersion || !androidVersionCode) {
-    throw new Error('Could not read Windows/Android version metadata from their project configuration.');
+  const target = process.argv[2] || 'all';
+  if (!['all', 'win', 'apk'].includes(target) || process.argv.length > 3) {
+    throw new Error('Usage: npm run deploy:apps -- [all|win|apk]');
   }
+  const deployWindows = target === 'all' || target === 'win';
+  const deployAndroid = target === 'all' || target === 'apk';
 
-  const sdk = findAndroidSdk();
-  const signer = findApkSigner(sdk);
-  const env = { ...process.env, ANDROID_HOME: sdk, ANDROID_SDK_ROOT: sdk };
+  const desktopPackage = deployWindows
+    ? JSON.parse(readFileSync(resolve(ROOT, 'clients/desktop/package.json'), 'utf8'))
+    : null;
+  let windows = null;
+  let apk = null;
 
-  console.log('Release versions:');
-  console.log(`  Windows: ${desktopPackage.version}`);
-  console.log(`  Android: ${androidVersion} (versionCode ${androidVersionCode})`);
+  console.log('Selected release targets:');
+  if (deployWindows) console.log(`  Windows: ${desktopPackage.version}`);
+  if (deployAndroid) {
+    const androidGradle = readFileSync(resolve(ROOT, 'clients/app/android/app/build.gradle'), 'utf8');
+    const androidVersion = androidGradle.match(/versionName\s+"([^"]+)"/)?.[1];
+    const androidVersionCode = androidGradle.match(/versionCode\s+(\d+)/)?.[1];
+    if (!androidVersion || !androidVersionCode) {
+      throw new Error('Could not read Android version metadata from its project configuration.');
+    }
+    console.log(`  Android: ${androidVersion} (versionCode ${androidVersionCode})`);
+  }
   console.log(`  R2 bucket: ${BUCKET}`);
 
   // Build sequentially to avoid competing for memory and disk.
-  run(npm, ['run', 'dist:desktop'], ROOT, 'Build Windows x64 ZIP');
-
-  const windowsName = `WeiqiBot-${desktopPackage.version}-win.zip`;
-  const windowsPath = resolve(ROOT, 'clients/desktop/dist-builder', windowsName);
-  const windows = requireFile(windowsPath, 'Windows release ZIP');
-  run('unzip', ['-tq', windows.path], ROOT, 'Validate Windows ZIP archive');
-
-  run(resolve(ROOT, 'clients/app/android/gradlew'), ['assembleRelease'], resolve(ROOT, 'clients/app/android'), 'Build signed Android release APK', false, env);
-
-  const apkPath = resolve(ROOT, 'clients/app/android/app/build/outputs/apk/release/app-release.apk');
-  const apk = requireFile(apkPath, 'Android release APK');
-  const signerOutput = run(signer, ['verify', '--print-certs', apk.path], ROOT, 'Verify Android APK signature', true, env);
-  const fingerprint = signerOutput.match(/Signer #1 certificate SHA-256 digest:\s*([0-9a-fA-F:]+)/)?.[1]
-    ?.replaceAll(':', '').toLowerCase();
-  if (!fingerprint) throw new Error('Could not read the Android APK signing certificate SHA-256 fingerprint.');
-  if (fingerprint !== EXPECTED_RELEASE_CERT) {
-    throw new Error(`Unexpected Android release signing certificate: ${fingerprint}; expected ${EXPECTED_RELEASE_CERT}. Override WEIQI_EXPECTED_RELEASE_CERT_SHA256 only when intentionally rotating the release key.`);
+  if (deployWindows) {
+    if (!desktopPackage.version) throw new Error('Could not read Windows version metadata.');
+    run(npm, ['run', 'dist:desktop'], ROOT, 'Build Windows x64 ZIP');
+    const windowsName = `WeiqiBot-${desktopPackage.version}-win.zip`;
+    const windowsPath = resolve(ROOT, 'clients/desktop/dist-builder', windowsName);
+    windows = requireFile(windowsPath, 'Windows release ZIP');
+    run('unzip', ['-tq', windows.path], ROOT, 'Validate Windows ZIP archive');
   }
-  console.log(`✓ Android release signature verified (SHA-256 ${fingerprint})`);
 
-  // Do not modify R2 until both artifacts have passed all local checks.
-  upload(windows, 'WeiqiBot-win.zip', 'application/zip', 'WeiqiBot-win.zip');
-  upload(apk, 'weiqi-app.apk', 'application/vnd.android.package-archive', 'weiqi-app.apk');
+  let signer = null;
+  let env = process.env;
+  if (deployAndroid) {
+    const sdk = findAndroidSdk();
+    signer = findApkSigner(sdk);
+    env = { ...process.env, ANDROID_HOME: sdk, ANDROID_SDK_ROOT: sdk };
+    run(resolve(ROOT, 'clients/app/android/gradlew'), ['assembleRelease'], resolve(ROOT, 'clients/app/android'), 'Build signed Android release APK', false, env);
 
-  await verifyRemoteObject('/api/win/info', windows.size, 'Windows package');
-  await verifyRemoteObject('/api/apk/info', apk.size, 'Android package');
+    const apkPath = resolve(ROOT, 'clients/app/android/app/build/outputs/apk/release/app-release.apk');
+    apk = requireFile(apkPath, 'Android release APK');
+    const signerOutput = run(signer, ['verify', '--print-certs', apk.path], ROOT, 'Verify Android APK signature', true, env);
+    const fingerprint = signerOutput.match(/Signer #1 certificate SHA-256 digest:\s*([0-9a-fA-F:]+)/)?.[1]
+      ?.replaceAll(':', '').toLowerCase();
+    if (!fingerprint) throw new Error('Could not read the Android APK signing certificate SHA-256 fingerprint.');
+    if (fingerprint !== EXPECTED_RELEASE_CERT) {
+      throw new Error(`Unexpected Android release signing certificate: ${fingerprint}; expected ${EXPECTED_RELEASE_CERT}. Override WEIQI_EXPECTED_RELEASE_CERT_SHA256 only when intentionally rotating the release key.`);
+    }
+    console.log(`✓ Android release signature verified (SHA-256 ${fingerprint})`);
+  }
 
-  console.log('\n✓ Windows and Android release artifacts uploaded and verified.');
-  console.log(`  Windows: ${DOWNLOAD_BASE}/win`);
-  console.log(`  Android: ${DOWNLOAD_BASE}/apk`);
+  // For the default "all" target, validate every selected artifact before uploading any.
+  if (windows) upload(windows, 'WeiqiBot-win.zip', 'application/zip', 'WeiqiBot-win.zip');
+  if (apk) upload(apk, 'weiqi-app.apk', 'application/vnd.android.package-archive', 'weiqi-app.apk');
+
+  if (windows) await verifyRemoteObject('/api/win/info', windows.size, 'Windows package');
+  if (apk) await verifyRemoteObject('/api/apk/info', apk.size, 'Android package');
+
+  console.log('\n✓ Selected release artifacts uploaded and verified.');
+  if (windows) console.log(`  Windows: ${DOWNLOAD_BASE}/win`);
+  if (apk) console.log(`  Android: ${DOWNLOAD_BASE}/apk`);
 }
 
 main().catch(error => {
