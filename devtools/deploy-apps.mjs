@@ -5,20 +5,36 @@
  */
 
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
+import { writeFile, unlink } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { spawnSync } from 'node:child_process';
+import { spawnSync, execFileSync } from 'node:child_process';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const WORKER_DIR = resolve(ROOT, 'devtools/deployment/cloudflare');
 const BUCKET = 'weiqi-app';
+const R2_ACCOUNT_ID = process.env.R2_ACCOUNT_ID || '726a32bfa4c2427b140839fb481875d3';
 const DOWNLOAD_BASE = 'https://bot.weiqi.lol';
 const EXPECTED_RELEASE_CERT = (process.env.WEIQI_EXPECTED_RELEASE_CERT_SHA256
   || '470970e5867b09a9d7e78812980b662ec8e939f797d3311497dc0644e710ebea')
   .replaceAll(':', '').toLowerCase();
 const npm = process.platform === 'win32' ? 'npm.cmd' : 'npm';
-const npx = process.platform === 'win32' ? 'npx.cmd' : 'npx';
 
+function loadEnv() {
+  const envPath = resolve(ROOT, '.env');
+  if (!existsSync(envPath)) return;
+  const content = readFileSync(envPath, 'utf8');
+  for (const line of content.split(/\r?\n/)) {
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith('#')) continue;
+    const separator = trimmed.indexOf('=');
+    if (separator <= 0) continue;
+    const key = trimmed.slice(0, separator).trim();
+    const value = trimmed.slice(separator + 1).trim();
+    if (process.env[key] === undefined) process.env[key] = value;
+  }
+}
+
+loadEnv();
 function run(command, args, cwd, label, capture = false, env = process.env) {
   console.log(`\n▶ ${label}\n`);
   const result = spawnSync(command, args, {
@@ -86,14 +102,38 @@ async function verifyRemoteObject(path, expectedSize, label) {
   console.log(`✓ ${label} verified in R2: ${metadata.size} bytes`);
 }
 
-function upload(file, key, contentType, filename) {
-  run(npx, [
-    '--yes', 'wrangler@4', 'r2', 'object', 'put', `${BUCKET}/${key}`,
-    '--file', file.path,
-    '--content-type', contentType,
-    '--content-disposition', `attachment; filename="${filename}"`,
-    '--remote',
-  ], WORKER_DIR, `Upload ${key} to Cloudflare R2`);
+async function createRcloneConfig() {
+  const accessKeyId = process.env.R2_ACCESS_KEY_ID;
+  const secretAccessKey = process.env.R2_SECRET_ACCESS_KEY;
+  if (!accessKeyId || !secretAccessKey) {
+    throw new Error('Missing R2 S3 credentials. Configure R2_ACCESS_KEY_ID and R2_SECRET_ACCESS_KEY in the repository .env file.');
+  }
+
+  const configPath = resolve('/tmp', `rclone-r2-${process.pid}-${Date.now()}.conf`);
+  const config = [
+    '[r2]',
+    'type = s3',
+    'provider = Other',
+    `access_key_id = ${accessKeyId}`,
+    `secret_access_key = ${secretAccessKey}`,
+    `endpoint = https://${R2_ACCOUNT_ID}.r2.cloudflarestorage.com`,
+    'force_path_style = false',
+    '',
+  ].join('\n');
+  await writeFile(configPath, config, { mode: 0o600, flag: 'wx' });
+  return configPath;
+}
+
+function upload(file, key, label, configPath) {
+  run('rclone', [
+    'copyto',
+    file.path,
+    `r2:${BUCKET}/${key}`,
+    '--config', configPath,
+    '--s3-no-check-bucket',
+    '-v',
+    '--progress',
+  ], ROOT, `Upload ${label} to Cloudflare R2 (with progress)`);
 }
 
 async function main() {
@@ -153,9 +193,25 @@ async function main() {
     console.log(`✓ Android release signature verified (SHA-256 ${fingerprint})`);
   }
 
-  // For the default "all" target, validate every selected artifact before uploading any.
-  if (windows) upload(windows, 'WeiqiBot-win.zip', 'application/zip', 'WeiqiBot-win.zip');
-  if (apk) upload(apk, 'weiqi-app.apk', 'application/vnd.android.package-archive', 'weiqi-app.apk');
+  // Check uploader and credentials only after all selected artifacts have built and passed validation.
+  if (windows || apk) {
+    try {
+      execFileSync('rclone', ['version'], { stdio: 'ignore' });
+    } catch {
+      throw new Error('rclone is not installed or is not available in PATH.');
+    }
+  }
+
+  let rcloneConfig = null;
+  try {
+    if (windows || apk) rcloneConfig = await createRcloneConfig();
+    if (windows) upload(windows, 'WeiqiBot-win.zip', 'Windows ZIP', rcloneConfig);
+    if (apk) upload(apk, 'weiqi-app.apk', 'Android APK', rcloneConfig);
+  } finally {
+    if (rcloneConfig) {
+      try { await unlink(rcloneConfig); } catch {}
+    }
+  }
 
   if (windows) await verifyRemoteObject('/api/win/info', windows.size, 'Windows package');
   if (apk) await verifyRemoteObject('/api/apk/info', apk.size, 'Android package');
