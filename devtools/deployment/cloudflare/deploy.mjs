@@ -151,10 +151,13 @@ function readAndValidateBuild() {
 function syncBuild(files, version) {
   console.log('\n▶ Sync dist-web to Cloudflare Worker public/\n');
 
-  // public/ is the generated Worker asset directory; remove old output first
-  // so deleted build assets cannot remain deployable.
-  rmSync(PUBLIC_DIR, { recursive: true, force: true });
+  // public/ is the generated Worker asset directory. Remove previous build
+  // output but preserve the tracked .gitkeep placeholder.
   mkdirSync(PUBLIC_DIR, { recursive: true });
+  for (const name of readdirSync(PUBLIC_DIR)) {
+    if (name === '.gitkeep') continue;
+    rmSync(resolve(PUBLIC_DIR, name), { recursive: true, force: true });
+  }
   cpSync(DIST_DIR, PUBLIC_DIR, { recursive: true });
 
   const syncedVersionPath = resolve(PUBLIC_DIR, 'version.json');
@@ -166,7 +169,8 @@ function syncBuild(files, version) {
     throw new Error('Synced version.json does not match dist-web/version.json');
   }
 
-  const syncedFiles = listFiles(PUBLIC_DIR);
+  // .gitkeep is a tracked repository placeholder, not a deployed build asset.
+  const syncedFiles = listFiles(PUBLIC_DIR).filter(file => file.path !== '.gitkeep');
   if (syncedFiles.length !== files.length) {
     throw new Error(`File count mismatch after sync: source=${files.length}, public=${syncedFiles.length}`);
   }
