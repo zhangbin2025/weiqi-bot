@@ -209,7 +209,7 @@ const DB_STORE = 'favorites';
 interface PanelFocus {
   key: string;
   enableHint?: boolean;
-  revealCategory?: CategoryFilter;
+  reveal?: boolean;
 }
 
 export class ChatPage {
@@ -3259,9 +3259,6 @@ ${plan.steps.map((step, index) => `${index + 1}. [${step.status}] ${step.descrip
    * 新装插件（enableHint）另在列表顶部插一条醒目提示，明确「默认停用、需手动启用」。
    */
   private applyPanelFocus(body: HTMLElement, focus: PanelFocus): void {
-    if (focus.revealCategory !== undefined) {
-      this.selectSkillCategory(focus.revealCategory);
-    }
     if (focus.enableHint === true) {
       const hint = document.createElement('div');
       hint.className = 'plugin-panel__enable-hint';
@@ -3273,6 +3270,8 @@ ${plan.steps.map((step, index) => `${index + 1}. [${step.status}] ${step.descrip
       if (target === undefined && card.dataset['panelKey'] === focus.key) target = card;
     });
     if (target === undefined) return; // 条目已被删掉：无可定位，静默跳过
+    // 目标被当前分类筛选隐藏时只临时显示它，不改用户选中的分类。
+    if (focus.reveal === true) target.hidden = false;
     target.classList.add('plugin-panel__card--focus');
     // jsdom 等无布局环境不实现 scrollIntoView，调用前先探测，避免刷新逻辑被一个 TypeError 带崩。
     if (typeof target.scrollIntoView === 'function') {
@@ -3884,11 +3883,8 @@ ${plan.steps.map((step, index) => `${index + 1}. [${step.status}] ${step.descrip
           if (out.ok) {
             // 安装 / 更新后仍停留在「在线技能」列表，并定位到刚操作的条目：
             // 刷新后按钮状态会变为「已安装」，用户能直接看到操作结果。
-            // 若当前分类筛选会隐藏该条目，聚焦时切到它所属分类。
-            this.skillPanelFocus = {
-              key: `online:${recipe.id}`,
-              revealCategory: skillCategory(recipe.id, recipe.category),
-            };
+            // 保持用户当前分类筛选不变；若筛选会隐藏目标，定位时临时显示该卡片。
+            this.skillPanelFocus = { key: `online:${recipe.id}`, reveal: true };
           }
           await this.refreshSkillPanel();
         })();

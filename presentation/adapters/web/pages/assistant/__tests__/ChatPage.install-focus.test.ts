@@ -1,12 +1,16 @@
 /** @vitest-environment jsdom */
 /**
- * 安装 / 更新后的面板落点（2026-11-21 用户决策）
+ * 安装 / 更新后的面板落点
  *
- * 不管是插件还是技能，「安装」和「更新」都必须：
- * 1. 切到「本地插件」/「我的技能」标签页；
- * 2. 把定位目标指向本地库里那一条（data-panel-key = local:<id>），
- *    而不是留在在线页指回在线条目；
+ * 插件「安装」和「更新」：
+ * 1. 切到「本地插件」标签页；
+ * 2. 把定位目标指向本地库里那一条（data-panel-key = local:<id>）；
  * 3. 触发面板刷新（刷新时 applyFlash 才会消费定位目标并高亮）。
+ *
+ * 技能「安装」和「更新」保留在「在线技能」列表：
+ * 1. 不切标签、不改当前分类筛选；
+ * 2. 定位在线卡片（data-panel-key = online:<recipe.id>），
+ *    被当前筛选隐藏时临时显示它。
  *
  * 插件新装额外带 enableHint（默认停用、需手动启用）；更新保留原启停状态，
  * 不该再弹这条提示。技能安装即刻生效，也不带该提示。
@@ -27,9 +31,10 @@ import type { SkillSource } from '../../../../../services/skill-catalog/SkillCat
 
 function makePage(): ChatPage & Record<string, unknown> {
   const page = Object.create(ChatPage.prototype) as ChatPage & Record<string, unknown>;
-  // 模拟用户当前正停在「在线」标签：改完必须显式切回 local 才算过
+  // 模拟用户当前正停在「在线」标签：插件改完必须显式切回 local，技能应保持 online
   page['pluginPanelTab'] = 'online';
   page['skillPanelTab'] = 'online';
+  page['skillCategoryFilter'] = '生活';
   page['pluginPanelFocus'] = undefined;
   page['skillPanelFocus'] = undefined;
   page['pluginPanelFlash'] = undefined;
@@ -159,10 +164,10 @@ describe('插件安装/更新 → 跳本地标签页并定位条目', () => {
   });
 });
 
-describe('技能安装/更新 → 跳「我的技能」并定位条目', () => {
+describe('技能安装/更新 → 留在「在线技能」并定位条目', () => {
   beforeEach(() => { document.body.innerHTML = ''; });
 
-  it('安装：切到「我的技能」，定位 local:<recipe.id>', async () => {
+  it('安装：保持在线标签和当前分类，定位 online:<recipe.id>', async () => {
     const page = makePage();
     const install = vi.fn(async () => ({
       ok: true, action: 'installed', message: '已安装到「我的技能」，即刻生效。',
@@ -174,11 +179,12 @@ describe('技能安装/更新 → 跳「我的技能」并定位条目', () => {
     await clickAndFlush(findButton(card, '安装'), page['refreshSkillPanel'] as ReturnType<typeof vi.fn>);
 
     expect(install).toHaveBeenCalledWith(recipe);
-    expect(page['skillPanelTab']).toBe('local');
-    expect(page['skillPanelFocus']).toEqual({ key: 'local:weather.wttr' });
+    expect(page['skillPanelTab']).toBe('online');
+    expect(page['skillCategoryFilter']).toBe('生活');
+    expect(page['skillPanelFocus']).toEqual({ key: 'online:weather.wttr', reveal: true });
   });
 
-  it('更新：同样切到「我的技能」，定位 local:<recipe.id>', async () => {
+  it('更新：同样留在在线列表和当前分类，定位 online:<recipe.id>', async () => {
     const page = makePage();
     const install = vi.fn(async () => ({
       ok: true, action: 'updated', message: '已更新（保留启停状态）。',
@@ -189,8 +195,9 @@ describe('技能安装/更新 → 跳「我的技能」并定位条目', () => {
 
     await clickAndFlush(findButton(card, '更新'), page['refreshSkillPanel'] as ReturnType<typeof vi.fn>);
 
-    expect(page['skillPanelTab']).toBe('local');
-    expect(page['skillPanelFocus']).toEqual({ key: 'local:weather.wttr' });
+    expect(page['skillPanelTab']).toBe('online');
+    expect(page['skillCategoryFilter']).toBe('生活');
+    expect(page['skillPanelFocus']).toEqual({ key: 'online:weather.wttr', reveal: true });
   });
 
   it('安装失败：不改标签页、不设定位目标', async () => {
@@ -203,6 +210,7 @@ describe('技能安装/更新 → 跳「我的技能」并定位条目', () => {
     await clickAndFlush(findButton(card, '安装'), page['refreshSkillPanel'] as ReturnType<typeof vi.fn>);
 
     expect(page['skillPanelTab']).toBe('online');
+    expect(page['skillCategoryFilter']).toBe('生活');
     expect(page['skillPanelFocus']).toBeUndefined();
     expect(page['skillPanelFlash']).toEqual({ text: '缺少原语', error: true });
   });
@@ -257,8 +265,8 @@ describe('技能依赖插件：装前确认 + 自动安装/启用', () => {
     expect(page['skillPluginInstaller'].plan).toHaveBeenCalledWith(pluginRecipe);
     expect(dialog).not.toHaveBeenCalled();
     expect(install).toHaveBeenCalledTimes(1);
-    expect(page['skillPanelTab']).toBe('local');
-    expect(page['skillPanelFocus']).toEqual({ key: 'local:circle.foxwq' });
+    expect(page['skillPanelTab']).toBe('online');
+    expect(page['skillPanelFocus']).toEqual({ key: 'online:circle.foxwq', reveal: true });
   });
 
   it('有依赖 → 弹框列出将安装启用的插件；取消 = 放弃整次技能安装', async () => {
@@ -276,6 +284,7 @@ describe('技能依赖插件：装前确认 + 自动安装/启用', () => {
     expect(page['skillPluginInstaller'].apply).not.toHaveBeenCalled();
     expect(install).not.toHaveBeenCalled();
     expect(page['skillPanelTab']).toBe('online');
+    expect(page['skillCategoryFilter']).toBe('生活');
     expect(page['skillPanelFocus']).toBeUndefined();
     expect(page['skillPanelFlash']).toEqual({ text: expect.stringContaining('已放弃安装技能'), error: false });
   });
@@ -297,8 +306,8 @@ describe('技能依赖插件：装前确认 + 自动安装/启用', () => {
     expect(apply).toHaveBeenCalledTimes(1);
     expect(page['refreshOperatorRegistry']).toHaveBeenCalled();
     expect(install).toHaveBeenCalledTimes(1);
-    expect(page['skillPanelTab']).toBe('local');
-    expect(page['skillPanelFocus']).toEqual({ key: 'local:circle.foxwq' });
+    expect(page['skillPanelTab']).toBe('online');
+    expect(page['skillPanelFocus']).toEqual({ key: 'online:circle.foxwq', reveal: true });
     expect(page['skillPanelFlash']).toEqual({
       text: expect.stringContaining('依赖插件处理'), error: false,
     });
@@ -439,5 +448,24 @@ describe('定位目标落到本地卡片', () => {
     expect(cards[0]!.classList.contains('plugin-panel__card--focus')).toBe(false);
     expect(cards[1]!.classList.contains('plugin-panel__card--focus')).toBe(true);
     expect(cards[1]!.scrollIntoView).toHaveBeenCalledWith({ block: 'center' });
+  });
+
+  it('reveal 目标被分类筛选隐藏时，临时显示目标但不改筛选', () => {
+    const page = Object.create(ChatPage.prototype) as ChatPage & Record<string, unknown>;
+    page['skillCategoryFilter'] = '生活';
+    const body = document.createElement('div');
+    const target = document.createElement('div');
+    target.className = 'plugin-panel__card';
+    target.dataset['panelKey'] = 'online:weather.wttr';
+    target.hidden = true;
+    target.scrollIntoView = vi.fn();
+    body.appendChild(target);
+
+    (page['applyPanelFocus'] as (b: HTMLElement, f: unknown) => void)
+      .call(page, body, { key: 'online:weather.wttr', reveal: true });
+
+    expect(page['skillCategoryFilter']).toBe('生活');
+    expect(target.hidden).toBe(false);
+    expect(target.classList.contains('plugin-panel__card--focus')).toBe(true);
   });
 });

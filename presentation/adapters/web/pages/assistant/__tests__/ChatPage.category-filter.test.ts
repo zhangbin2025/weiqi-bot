@@ -8,7 +8,8 @@
  * 2. 卡片：本地/在线 × 插件/技能都有可见分类标签，并写 data-category 供筛选。
  * 3. 标签条：默认「全部」不筛选，只列当前列表实际出现的分类，单选。
  * 4. 点标签是纯前端切换可见性，不重新 browse / list（不打网络、不闪 loading）。
- * 5. 安装/更新成功后筛选重置为「全部」，保证刚操作的本地条目一定可见。
+ * 5. 安装/更新成功后插件筛选重置为「全部」；技能停留在当前在线分类筛选，
+ *    高亮定位时临时显示目标卡片。
  *
  * 与同目录其它用例一致：Object.create(prototype) 绕过整页实例化，只注入被测方法碰到的端口。
  */
@@ -349,7 +350,7 @@ describe('安装/更新成功后筛选重置，保证定位条目可见', () => 
     expect(card.querySelector('.plugin-panel__code')?.textContent).toBe(entry.remoteCode);
   });
 
-  it('技能：原先筛「围棋」，装完回到「全部」', async () => {
+  it('技能：原先筛「围棋」，装完仍留在「围棋」并定位在线条目', async () => {
     const page = makePage();
     page['skillPanelTab'] = 'online';
     page['skillCategoryFilter'] = '围棋';
@@ -364,8 +365,50 @@ describe('安装/更新成功后筛选重置，保证定位条目可见', () => 
     btn.click();
     await vi.waitFor(() => expect(page['refreshSkillPanel']).toHaveBeenCalled());
 
-    expect(page['skillPanelTab']).toBe('local');
-    expect(page['skillCategoryFilter']).toBe(CATEGORY_ALL);
-    expect(page['skillPanelFocus']).toEqual({ key: 'local:weather.wttr' });
+    expect(page['skillPanelTab']).toBe('online');
+    expect(page['skillCategoryFilter']).toBe('围棋');
+    expect(page['skillPanelFocus']).toEqual({ key: 'online:weather.wttr', reveal: true });
+  });
+
+  it('技能：目标分类与筛选一致时定位在线条目，筛选不变', async () => {
+    const page = makePage();
+    page['skillPanelTab'] = 'online';
+    page['skillCategoryFilter'] = '生活';
+    page['refreshSkillPanel'] = vi.fn(async () => {});
+    const install = vi.fn(async () => ({ ok: true, action: 'installed', message: '已安装' }));
+    const item: SkillBrowseItem = { recipe: recipe('weather.wttr'), state: 'new' };
+    const card = (page['buildOnlineSkillCard'] as (
+      i: SkillBrowseItem, s: SkillSource, c: SkillCatalogService,
+    ) => HTMLElement).call(page, item, skillSource,
+      { install } as unknown as SkillCatalogService);
+    const btn = Array.from(card.querySelectorAll('button')).find((b) => b.textContent === '安装')!;
+    btn.click();
+    await vi.waitFor(() => expect(page['refreshSkillPanel']).toHaveBeenCalled());
+
+    expect(page['skillPanelTab']).toBe('online');
+    expect(page['skillCategoryFilter']).toBe('生活');
+    expect(page['skillPanelFocus']).toEqual({ key: 'online:weather.wttr', reveal: true });
+  });
+
+  it('技能：目标卡片被当前筛选隐藏时，定位会临时显示它且不改筛选', () => {
+    const page = makePage();
+    page['skillCategoryFilter'] = '围棋';
+    const body = document.createElement('div');
+    body.id = 'skillPanelBody';
+    const target = document.createElement('div');
+    target.className = 'plugin-panel__card';
+    target.dataset['panelKey'] = 'online:weather.wttr';
+    target.dataset['category'] = '生活';
+    target.hidden = true;
+    target.scrollIntoView = vi.fn();
+    body.appendChild(target);
+    document.body.replaceChildren(body);
+
+    (page['applyPanelFocus'] as (b: HTMLElement, f: unknown) => void)
+      .call(page, body, { key: 'online:weather.wttr', reveal: true });
+
+    expect(page['skillCategoryFilter']).toBe('围棋');
+    expect(target.hidden).toBe(false);
+    expect(target.classList.contains('plugin-panel__card--focus')).toBe(true);
   });
 });
