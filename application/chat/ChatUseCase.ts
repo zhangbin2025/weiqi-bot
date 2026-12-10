@@ -271,6 +271,8 @@ export class ChatUseCase {
     private readonly loadSessionMemoryContext?: (sessionId: string) => Promise<string>,
     /** 为本轮所属会话创建记忆工具，确保显式读取绑定到发起请求的会话而非当前页面焦点。 */
     private readonly createSessionMemoryToolKit?: (sessionId: string) => ToolKit,
+    /** 启用的 GitHub 插件：所有角色共享，工具仅在 help(github) 后开放。 */
+    private readonly githubToolKitProvider?: () => Promise<ToolKit | undefined>,
   ) {}
 
   isReady(): boolean {
@@ -763,6 +765,12 @@ export class ChatUseCase {
     const sessionMemoryTools = turnSessionId && this.createSessionMemoryToolKit
       ? this.createSessionMemoryToolKit(turnSessionId)
       : this.memoryToolKit;
+    let githubKit: ToolKit | undefined;
+    try {
+      githubKit = await this.githubToolKitProvider?.();
+    } catch (error) {
+      console.warn('[github] 工具装配失败：', error instanceof Error ? error.message : String(error));
+    }
     const helpKit = createHelpToolKit({
       task: {
         content: getPromptText('module.task.help'),
@@ -780,6 +788,12 @@ export class ChatUseCase {
         content: getPromptText('browser.capture.system'),
         tools: browserTools,
       },
+      ...(githubKit ? {
+        github: {
+          content: getPromptText('module.github.help'),
+          tools: githubKit.tools,
+        },
+      } : {}),
       ...(kit.helpModules ?? {}),
     });
     kit = {
@@ -790,6 +804,7 @@ export class ChatUseCase {
         ...taskPlans.executors,
         ...taskResources.executors,
         ...(sessionMemoryTools?.executors ?? {}),
+        ...(githubKit?.executors ?? {}),
         ...helpKit.executors,
       },
     };
