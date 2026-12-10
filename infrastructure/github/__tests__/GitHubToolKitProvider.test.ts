@@ -54,10 +54,10 @@ describe('GitHubToolKitProvider', () => {
   it('单文件 patch 在插件端读取大文件、校验 SHA、应用补丁并提交', async () => {
     const original = 'const before = 1;\n';
     const fetcher = vi.fn()
-      .mockResolvedValueOnce(response({ type: 'file', path: 'src/large.ts', sha: 'blob-old', size: 1_500_000, encoding: 'none', content: '' }))
-      .mockResolvedValueOnce(response({ encoding: 'base64', content: btoa(original) }))
       .mockResolvedValueOnce(response({ object: { sha: 'parent-sha' } }))
       .mockResolvedValueOnce(response({ tree: { sha: 'base-tree' } }))
+      .mockResolvedValueOnce(response({ type: 'file', path: 'src/large.ts', sha: 'blob-old', size: 1_500_000, encoding: 'none', content: '' }))
+      .mockResolvedValueOnce(response({ encoding: 'base64', content: btoa(original) }))
       .mockResolvedValueOnce(response({ sha: 'blob-new' }))
       .mockResolvedValueOnce(response({ sha: 'tree-sha' }))
       .mockResolvedValueOnce(response({ sha: 'commit-sha' }))
@@ -75,9 +75,12 @@ describe('GitHubToolKitProvider', () => {
 
   it('拒绝过期 SHA，且不会创建提交', async () => {
     const original = 'same();\nsame();\n';
-    const fetcher = vi.fn().mockResolvedValue(response({
-      type: 'file', path: 'src/file.ts', sha: 'blob-current', size: original.length, encoding: 'base64', content: btoa(original),
-    }));
+    const fetcher = vi.fn()
+      .mockResolvedValueOnce(response({ object: { sha: 'parent-sha' } }))
+      .mockResolvedValueOnce(response({ tree: { sha: 'base-tree' } }))
+      .mockResolvedValueOnce(response({
+        type: 'file', path: 'src/file.ts', sha: 'blob-current', size: original.length, encoding: 'base64', content: btoa(original),
+      }));
     const kit = createGitHubToolKit('test-token', fetcher as unknown as typeof fetch);
     const result = await kit.executors['github_write']!(JSON.stringify({
       action: 'patch', repository: 'owner/repo', path: 'src/file.ts', branch: 'main', message: 'Stale patch',
@@ -85,17 +88,17 @@ describe('GitHubToolKitProvider', () => {
     }));
     expect(result.ok).toBe(false);
     expect(result.observation).toContain('文件版本已变化');
-    expect(fetcher).toHaveBeenCalledTimes(1);
+    expect(fetcher).toHaveBeenCalledTimes(3);
   });
 
   it('拒绝不唯一的补丁锚点', async () => {
     const original = 'same();\nsame();\n';
     const fetcher = vi.fn()
+      .mockResolvedValueOnce(response({ object: { sha: 'parent-sha' } }))
+      .mockResolvedValueOnce(response({ tree: { sha: 'base-tree' } }))
       .mockResolvedValueOnce(response({
         type: 'file', path: 'src/file.ts', sha: 'blob-current', size: original.length, encoding: 'base64', content: btoa(original),
-      }))
-      .mockResolvedValueOnce(response({ object: { sha: 'parent-sha' } }))
-      .mockResolvedValueOnce(response({ tree: { sha: 'base-tree' } }));
+      }));
     const kit = createGitHubToolKit('test-token', fetcher as unknown as typeof fetch);
     const result = await kit.executors['github_write']!(JSON.stringify({
       action: 'patch', repository: 'owner/repo', path: 'src/file.ts', branch: 'main', message: 'Ambiguous patch',
