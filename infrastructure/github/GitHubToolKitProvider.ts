@@ -333,11 +333,10 @@ export function createGitHubToolKit(token: string, fetcher: FetchLike = fetch): 
         if (action === 'create_branch') {
           const branch = requiredString(args, 'branch');
           const from = optionalString(args, 'from');
-          const base = from
-            ? await client.request<JsonRecord>('GET', '/repos/' + repo + '/commits/' + encodeRef(from))
-            : await client.request<JsonRecord>('GET', '/repos/' + repo + '/commits/HEAD');
-          const sha = isRecord(base['commit']) && typeof base['sha'] === 'string'
-            ? base['sha'] : typeof base['sha'] === 'string' ? base['sha'] : '';
+          const baseRef = from ?? (await client.request<JsonRecord>('GET', '/repos/' + repo))['default_branch'];
+          if (typeof baseRef !== 'string' || !baseRef) throw new Error('无法确定新分支的起始分支');
+          const base = await client.request<JsonRecord>('GET', '/repos/' + repo + '/commits/' + encodeRef(baseRef));
+          const sha = typeof base['sha'] === 'string' ? base['sha'] : '';
           if (!sha) throw new Error('无法确定新分支的起始 Commit SHA');
           const created = await client.request<JsonRecord>('POST', '/repos/' + repo + '/git/refs', undefined,
             { ref: 'refs/heads/' + branch, sha });
