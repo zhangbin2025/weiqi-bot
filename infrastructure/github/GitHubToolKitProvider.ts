@@ -241,7 +241,7 @@ const githubCommitTool: ModelToolDefinition = {
   },
 };
 
-export function createGitHubToolKit(token: string, fetcher: FetchLike = fetch): ToolKit {
+export function createGitHubToolKit(token: string, fetcher: FetchLike = globalThis.fetch.bind(globalThis)): ToolKit {
   const client = new GitHubRestClient(token, fetcher);
   const tools = [githubGetTool, githubListTool, githubCompareTool, githubWriteTool, githubCommitTool];
   const executors: ToolKit['executors'] = {
@@ -432,7 +432,7 @@ export function createGitHubToolKit(token: string, fetcher: FetchLike = fetch): 
 export class GitHubToolKitProvider {
   constructor(
     private readonly kv: Pick<KvService, 'readRaw'>,
-    private readonly fetcher: FetchLike = fetch,
+    private readonly fetcher: FetchLike = globalThis.fetch.bind(globalThis),
   ) {}
 
   async isConfiguredAndEnabled(): Promise<boolean> {
