@@ -14,6 +14,24 @@ import { execSync } from 'child_process';
 
 const ROOT = resolve(process.cwd());
 
+// 版本号必须与客户端展示的北京时间保持一致，不能依赖构建机本地时区。
+// Docker / CI 通常使用 UTC，直接用 new Date().getHours() 会生成更低的版本号。
+const BUILD_TIME_ZONE = 'Asia/Shanghai';
+
+function formatBuildVersion(date) {
+  const fields = new Intl.DateTimeFormat('en-CA', {
+    timeZone: BUILD_TIME_ZONE,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  }).formatToParts(date);
+  const part = type => fields.find(field => field.type === type)?.value ?? '';
+  return `${part('year')}${part('month')}${part('day')}${part('hour')}${part('minute')}`;
+}
+
 /**
  * 资源拷贝配置
  * 描述所有需要在构建后拷贝的资源
@@ -147,16 +165,8 @@ function generateVersionJson() {
 
   const versionJsonPath = resolve(ROOT, 'dist-web/version.json');
 
-  // 获取当前时间
-  const now = new Date();
-  const year = now.getFullYear();
-  const month = String(now.getMonth() + 1).padStart(2, '0');
-  const day = String(now.getDate()).padStart(2, '0');
-  const hour = String(now.getHours()).padStart(2, '0');
-  const minute = String(now.getMinutes()).padStart(2, '0');
-  
-  // 版本号格式: YYYYMMDDHHMM (精确到分钟)
-  const version = `${year}${month}${day}${hour}${minute}`;
+  // 版本号格式: YYYYMMDDHHMM（北京时间，与客户端时间口径一致）
+  const version = formatBuildVersion(new Date());
 
   const versionData = {
     version,
@@ -164,7 +174,7 @@ function generateVersionJson() {
 
   writeFileSync(versionJsonPath, JSON.stringify(versionData, null, 2) + '\n');
   console.log(`✅ version.json 已生成`);
-  console.log(`   版本: ${version}`);
+  console.log(`   版本: ${version} (${BUILD_TIME_ZONE})`);
 
   return version;
 }
