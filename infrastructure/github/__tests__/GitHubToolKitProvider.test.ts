@@ -156,6 +156,43 @@ describe('GitHubToolKitProvider', () => {
     expect(JSON.parse(String(fetcher.mock.calls[5]?.[1]?.body))).toEqual({ sha: 'commit-sha', force: false });
   });
 
+  it('删除普通分支前检查默认分支，并调用 Git Refs DELETE 接口', async () => {
+    const fetcher = vi.fn()
+      .mockResolvedValueOnce(response({ default_branch: 'main' }))
+      .mockResolvedValueOnce(new Response(null, { status: 204 }));
+    const kit = createGitHubToolKit('test-token', fetcher as unknown as typeof fetch);
+    const result = await kit.executors['github_delete_branch']!(JSON.stringify({
+      repository: 'owner/repo', branch: 'feature/cleanup',
+    }));
+    expect(result.ok).toBe(true);
+    expect(JSON.parse(result.observation)).toMatchObject({
+      repository: 'owner/repo', branch: 'feature/cleanup', deleted: true,
+    });
+    expect(fetcher.mock.calls[1]?.[0]).toContain('/git/refs/heads/feature%2Fcleanup');
+    expect(fetcher.mock.calls[1]?.[1]?.method).toBe('DELETE');
+  });
+
+  it('拒绝删除默认分支，且不发送 DELETE 请求', async () => {
+    const fetcher = vi.fn().mockResolvedValue(response({ default_branch: 'main' }));
+    const kit = createGitHubToolKit('test-token', fetcher as unknown as typeof fetch);
+    const result = await kit.executors['github_delete_branch']!(JSON.stringify({
+      repository: 'owner/repo', branch: 'main',
+    }));
+    expect(result.ok).toBe(false);
+    expect(result.observation).toContain('不能删除仓库默认分支');
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  });
+
+  it('拒绝带 refs 前缀的分支参数', async () => {
+    const fetcher = vi.fn();
+    const kit = createGitHubToolKit('test-token', fetcher as unknown as typeof fetch);
+    const result = await kit.executors['github_delete_branch']!(JSON.stringify({
+      repository: 'owner/repo', branch: 'refs/heads/feature',
+    }));
+    expect(result.ok).toBe(false);
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+
   it('连接测试只返回 GitHub 登录名', async () => {
     const fetcher = vi.fn().mockResolvedValue(response({ login: 'test-user' }));
     const provider = new GitHubToolKitProvider(
