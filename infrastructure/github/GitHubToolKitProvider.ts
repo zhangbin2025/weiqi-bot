@@ -279,6 +279,19 @@ const githubWriteTool: ModelToolDefinition = {
   },
 };
 
+const githubDeleteBranchTool: ModelToolDefinition = {
+  name: 'github_delete_branch',
+  description: '删除 GitHub 仓库中的普通分支。必须明确提供 branch；默认分支受保护，不能删除。',
+  parameters: {
+    type: 'object', additionalProperties: false,
+    properties: {
+      repository: { type: 'string', description: '仓库，格式 owner/repo。' },
+      branch: { type: 'string', description: '要删除的分支名称，不含 refs/heads/。' },
+    },
+    required: ['repository', 'branch'],
+  },
+};
+
 const githubCommitTool: ModelToolDefinition = {
   name: 'github_commit',
   description: '将多个文件变更组织为同一个 Git Commit，并安全更新指定远程分支（REST API 方式推送）。',
@@ -310,7 +323,7 @@ const githubCommitTool: ModelToolDefinition = {
 
 export function createGitHubToolKit(token: string, fetcher: FetchLike = globalThis.fetch.bind(globalThis)): ToolKit {
   const client = new GitHubRestClient(token, fetcher);
-  const tools = [githubGetTool, githubListTool, githubCompareTool, githubWriteTool, githubCommitTool];
+  const tools = [githubGetTool, githubListTool, githubCompareTool, githubWriteTool, githubDeleteBranchTool, githubCommitTool];
   const executors: ToolKit['executors'] = {
     github_get: async (argsJson): Promise<ToolOutcome> => {
       try {
@@ -446,6 +459,21 @@ export function createGitHubToolKit(token: string, fetcher: FetchLike = globalTh
         }
         throw new Error('action 只能是 create、update、patch、delete 或 create_branch');
       } catch (error) { return failure(error, 'GitHub 写入失败'); }
+    },
+
+    github_delete_branch: async (argsJson): Promise<ToolOutcome> => {
+      try {
+        const args = parseArgs(argsJson);
+        const repo = repositoryPath(requiredString(args, 'repository'));
+        const branch = requiredString(args, 'branch');
+        if (branch.startsWith('refs/') || branch.startsWith('-')) throw new Error('branch 必须是普通分支名称，不含 refs/heads/ 前缀');
+        const repository = await client.request<JsonRecord>('GET', '/repos/' + repo);
+        const defaultBranch = typeof repository['default_branch'] === 'string' ? repository['default_branch'] : '';
+        if (!defaultBranch) throw new Error('无法读取仓库默认分支，拒绝删除');
+        if (branch === defaultBranch) throw new Error('不能删除仓库默认分支：' + defaultBranch);
+        await client.request('DELETE', '/repos/' + repo + '/git/refs/heads/' + encodeRef(branch));
+        return success({ repository: args['repository'], branch, deleted: true }, '删除 GitHub 分支');
+      } catch (error) { return failure(error, 'GitHub 分支删除失败'); }
     },
 
     github_commit: async (argsJson): Promise<ToolOutcome> => {
