@@ -110,7 +110,7 @@ describe('GitHubToolKitProvider', () => {
   });
 
   it('github_commit 支持服务端 patch 提交', async () => {
-    const original = 'export const value = 1;\\n';
+    const original = 'export const value = 1;\n';
     const fetcher = vi.fn()
       .mockResolvedValueOnce(response({ object: { sha: 'parent-sha' } }))
       .mockResolvedValueOnce(response({ tree: { sha: 'base-tree' } }))
@@ -133,7 +133,7 @@ describe('GitHubToolKitProvider', () => {
     expect(result.ok).toBe(true);
     expect(JSON.parse(result.observation)).toMatchObject({ commit_sha: 'commit-sha' });
     expect(JSON.parse(String(fetcher.mock.calls[3]?.[1]?.body))).toEqual({
-      content: 'export const value = 2;\\n', encoding: 'utf-8',
+      content: 'export const value = 2;\n', encoding: 'utf-8',
     });
   });
 
