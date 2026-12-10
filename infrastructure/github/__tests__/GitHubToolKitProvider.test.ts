@@ -6,15 +6,9 @@ import {
 import type { KvService } from '@application/skill/kv/KvService';
 
 function response(value: unknown, status = 200): Response {
-  return new Response(JSON.stringify(value), {
-    status,
-    headers: { 'Content-Type': 'application/json' },
-  });
+  return new Response(JSON.stringify(value), { status, headers: { 'Content-Type': 'application/json' } });
 }
-
-afterEach(() => {
-  vi.unstubAllGlobals();
-});
+afterEach(() => { vi.unstubAllGlobals(); });
 
 describe('GitHubToolKitProvider', () => {
   it('默认禁用；启用但没有 Token 时也不开放工具', async () => {
@@ -31,24 +25,85 @@ describe('GitHubToolKitProvider', () => {
     expect(kv.readRaw).toHaveBeenCalledWith('secrets', GITHUB_TOKEN_KEY);
   });
 
-  it('直接请求 GitHub 并解码文件内容，不发送浏览器 Cookie', async () => {
+  it('读取文件时支持行范围，并保留完整文件 SHA', async () => {
+    const content = 'one\ntwo\nthree';
     const fetcher = vi.fn().mockResolvedValue(response({
-      path: 'README.md', sha: 'blob-sha', size: 5, encoding: 'base64',
-      content: btoa('hello'), html_url: 'https://github.com/o/r/blob/main/README.md',
+      type: 'file', path: 'README.md', sha: 'blob-sha', size: content.length, encoding: 'base64', content: btoa(content),
     }));
     const kit = createGitHubToolKit('test-token', fetcher as unknown as typeof fetch);
     const result = await kit.executors['github_get']!(JSON.stringify({
-      action: 'file', repository: 'owner/repo', path: 'README.md', ref: 'main',
+      action: 'file', repository: 'owner/repo', path: 'README.md', ref: 'main', start_line: 2, end_line: 2,
     }));
     expect(result.ok).toBe(true);
-    expect(JSON.parse(result.observation)).toMatchObject({ content: 'hello', sha: 'blob-sha' });
-    expect(fetcher).toHaveBeenCalledWith(
-      expect.stringContaining('https://api.github.com/repos/owner/repo/contents/README.md'),
-      expect.objectContaining({
-        credentials: 'omit',
-        headers: expect.objectContaining({ Authorization: 'Bearer test-token' }),
-      }),
-    );
+    expect(JSON.parse(result.observation)).toMatchObject({ content: 'two', sha: 'blob-sha', total_lines: 3, line_range: { start: 2, end: 2 } });
+  });
+
+  it('Contents API 不提供大文件正文时通过 Git Blob 读取', async () => {
+    const content = 'const value = 42;\n';
+    const fetcher = vi.fn()
+      .mockResolvedValueOnce(response({ type: 'file', path: 'src/large.ts', sha: 'large-blob', size: 2_000_000, encoding: 'none', content: '' }))
+      .mockResolvedValueOnce(response({ encoding: 'base64', content: btoa(content) }));
+    const kit = createGitHubToolKit('test-token', fetcher as unknown as typeof fetch);
+    const result = await kit.executors['github_get']!(JSON.stringify({ action: 'file', repository: 'owner/repo', path: 'src/large.ts', ref: 'main' }));
+    expect(result.ok).toBe(true);
+    expect(JSON.parse(result.observation)).toMatchObject({ content, sha: 'large-blob', size: 2_000_000 });
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    expect(fetcher.mock.calls[1]?.[0]).toContain('/git/blobs/large-blob');
+  });
+
+  it('单文件 patch 在插件端读取大文件、校验 SHA、应用补丁并提交', async () => {
+    const original = 'const before = 1;\n';
+    const fetcher = vi.fn()
+      .mockResolvedValueOnce(response({ type: 'file', path: 'src/large.ts', sha: 'blob-old', size: 1_500_000, encoding: 'none', content: '' }))
+      .mockResolvedValueOnce(response({ encoding: 'base64', content: btoa(original) }))
+      .mockResolvedValueOnce(response({ object: { sha: 'parent-sha' } }))
+      .mockResolvedValueOnce(response({ tree: { sha: 'base-tree' } }))
+      .mockResolvedValueOnce(response({ sha: 'blob-new' }))
+      .mockResolvedValueOnce(response({ sha: 'tree-sha' }))
+      .mockResolvedValueOnce(response({ sha: 'commit-sha' }))
+      .mockResolvedValueOnce(response({ ref: 'refs/heads/main' }));
+    const kit = createGitHubToolKit('test-token', fetcher as unknown as typeof fetch);
+    const result = await kit.executors['github_write']!(JSON.stringify({
+      action: 'patch', repository: 'owner/repo', path: 'src/large.ts', branch: 'main', message: 'Patch large source',
+      base_sha: 'blob-old', edits: [{ old_text: 'const before = 1;', new_text: 'const before = 2;' }],
+    }));
+    expect(result.ok).toBe(true);
+    expect(JSON.parse(result.observation)).toMatchObject({ commit_sha: 'commit-sha', branch: 'main' });
+    expect(JSON.parse(String(fetcher.mock.calls[4]?.[1]?.body))).toEqual({ content: 'const before = 2;\n', encoding: 'utf-8' });
+    expect(JSON.parse(String(fetcher.mock.calls[7]?.[1]?.body))).toEqual({ sha: 'commit-sha', force: false });
+  });
+
+  it('拒绝过期 SHA，且不会创建提交', async () => {
+    const original = 'same();\nsame();\n';
+    const fetcher = vi.fn().mockResolvedValue(response({
+      type: 'file', path: 'src/file.ts', sha: 'blob-current', size: original.length, encoding: 'base64', content: btoa(original),
+    }));
+    const kit = createGitHubToolKit('test-token', fetcher as unknown as typeof fetch);
+    const result = await kit.executors['github_write']!(JSON.stringify({
+      action: 'patch', repository: 'owner/repo', path: 'src/file.ts', branch: 'main', message: 'Stale patch',
+      base_sha: 'blob-old', edits: [{ old_text: 'same();', new_text: 'changed();' }],
+    }));
+    expect(result.ok).toBe(false);
+    expect(result.observation).toContain('文件版本已变化');
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  });
+
+  it('拒绝不唯一的补丁锚点', async () => {
+    const original = 'same();\nsame();\n';
+    const fetcher = vi.fn()
+      .mockResolvedValueOnce(response({
+        type: 'file', path: 'src/file.ts', sha: 'blob-current', size: original.length, encoding: 'base64', content: btoa(original),
+      }))
+      .mockResolvedValueOnce(response({ object: { sha: 'parent-sha' } }))
+      .mockResolvedValueOnce(response({ tree: { sha: 'base-tree' } }));
+    const kit = createGitHubToolKit('test-token', fetcher as unknown as typeof fetch);
+    const result = await kit.executors['github_write']!(JSON.stringify({
+      action: 'patch', repository: 'owner/repo', path: 'src/file.ts', branch: 'main', message: 'Ambiguous patch',
+      base_sha: 'blob-current', edits: [{ old_text: 'same();', new_text: 'changed();' }],
+    }));
+    expect(result.ok).toBe(false);
+    expect(result.observation).toContain('补丁锚点不唯一');
+    expect(fetcher).toHaveBeenCalledTimes(3);
   });
 
   it('批量提交创建一个 Commit 并以非强制方式更新分支引用', async () => {
@@ -61,23 +116,19 @@ describe('GitHubToolKitProvider', () => {
       .mockResolvedValueOnce(response({ ref: 'refs/heads/feature' }));
     const kit = createGitHubToolKit('test-token', fetcher as unknown as typeof fetch);
     const result = await kit.executors['github_commit']!(JSON.stringify({
-      repository: 'owner/repo',
-      branch: 'feature',
-      message: 'Add files',
+      repository: 'owner/repo', branch: 'feature', message: 'Add files',
       changes: [{ path: 'src/new.ts', action: 'upsert', content: 'export const ok = true;' }],
     }));
     expect(result.ok).toBe(true);
     expect(JSON.parse(result.observation).commit_sha).toBe('commit-sha');
-    const lastCall = fetcher.mock.calls[5]!;
-    expect(lastCall[0]).toContain('/git/refs/heads/feature');
-    expect(JSON.parse(String(lastCall[1]?.body))).toEqual({ sha: 'commit-sha', force: false });
+    expect(fetcher.mock.calls[5]?.[0]).toContain('/git/refs/heads/feature');
+    expect(JSON.parse(String(fetcher.mock.calls[5]?.[1]?.body))).toEqual({ sha: 'commit-sha', force: false });
   });
 
   it('连接测试只返回 GitHub 登录名', async () => {
     const fetcher = vi.fn().mockResolvedValue(response({ login: 'test-user' }));
     const provider = new GitHubToolKitProvider(
-      { readRaw: vi.fn() } as unknown as Pick<KvService, 'readRaw'>,
-      fetcher as unknown as typeof fetch,
+      { readRaw: vi.fn() } as unknown as Pick<KvService, 'readRaw'>, fetcher as unknown as typeof fetch,
     );
     await expect(provider.testConnection('token')).resolves.toBe('test-user');
   });

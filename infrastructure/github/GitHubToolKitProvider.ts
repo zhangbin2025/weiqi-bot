@@ -131,6 +131,67 @@ class GitHubRestClient {
   }
 }
 
+interface GitHubTextEdit { old_text: string; new_text: string; }
+interface GitHubChange {
+  path: string; action: 'upsert' | 'delete' | 'patch';
+  content?: string; base_sha?: string; edits?: GitHubTextEdit[];
+}
+async function readGitHubFile(client: GitHubRestClient, repo: string, path: string, ref?: string): Promise<{ sha: string; content: string; size: number }> {
+  const file = await client.request<JsonRecord>('GET', '/repos/' + repo + '/contents/' + encodePath(path), ref ? { ref } : undefined);
+  if (!isRecord(file) || file['type'] === 'dir' || typeof file['sha'] !== 'string') throw new Error('目标不是可读取的仓库文件：' + path);
+  const size = typeof file['size'] === 'number' ? file['size'] : 0;
+  if (typeof file['content'] === 'string' && file['encoding'] === 'base64') return { sha: file['sha'], content: fromBase64Utf8(file['content']), size };
+  if (size === 0) return { sha: file['sha'], content: '', size };
+  const blob = await client.request<JsonRecord>('GET', '/repos/' + repo + '/git/blobs/' + encodeRef(file['sha']));
+  if (blob['encoding'] !== 'base64' || typeof blob['content'] !== 'string') throw new Error('GitHub 未返回可解码的文件 Blob：' + path);
+  return { sha: file['sha'], content: fromBase64Utf8(blob['content']), size };
+}
+function applyGitHubTextEdits(content: string, edits: GitHubTextEdit[]): string {
+  if (!Array.isArray(edits) || edits.length === 0) throw new Error('edits 必须是非空数组');
+  let result = content;
+  for (let index = 0; index < edits.length; index += 1) {
+    const edit = edits[index];
+    if (!edit || typeof edit.old_text !== 'string' || !edit.old_text.length || typeof edit.new_text !== 'string') {
+      throw new Error('edits[' + index + '] 必须包含非空 old_text 和字符串 new_text');
+    }
+    const first = result.indexOf(edit.old_text);
+    if (first < 0) throw new Error('补丁锚点未找到：edits[' + index + ']');
+    if (result.indexOf(edit.old_text, first + edit.old_text.length) >= 0) throw new Error('补丁锚点不唯一：edits[' + index + ']；请增加上下文后再提交');
+    result = result.slice(0, first) + edit.new_text + result.slice(first + edit.old_text.length);
+  }
+  return result;
+}
+async function commitGitHubChanges(client: GitHubRestClient, repo: string, branch: string, message: string, changes: GitHubChange[]): Promise<JsonRecord> {
+  const refPath = '/repos/' + repo + '/git/ref/heads/' + encodeRef(branch);
+  const ref = await client.request<JsonRecord>('GET', refPath);
+  const parentSha = isRecord(ref['object']) && typeof ref['object']['sha'] === 'string' ? ref['object']['sha'] : '';
+  if (!parentSha) throw new Error('无法读取目标分支当前 SHA');
+  const parent = await client.request<JsonRecord>('GET', '/repos/' + repo + '/git/commits/' + parentSha);
+  const baseTreeSha = isRecord(parent['tree']) && typeof parent['tree']['sha'] === 'string' ? parent['tree']['sha'] : '';
+  if (!baseTreeSha) throw new Error('无法读取目标分支基础 Tree');
+  const treeEntries = await Promise.all(changes.map(async (change) => {
+    const entry: JsonRecord = { path: change.path, mode: '100644', type: 'blob' };
+    if (change.action === 'delete') { entry['sha'] = null; return entry; }
+    let content = change.content;
+    if (change.action === 'patch') {
+      const current = await readGitHubFile(client, repo, change.path, branch);
+      if (!change.base_sha || current.sha !== change.base_sha) throw new Error('文件版本已变化：' + change.path + '；请重新读取文件并基于最新 SHA 生成补丁');
+      content = applyGitHubTextEdits(current.content, change.edits ?? []);
+    }
+    if (typeof content !== 'string') throw new Error('缺少文件内容：' + change.path);
+    const blob = await client.request<JsonRecord>('POST', '/repos/' + repo + '/git/blobs', undefined, { content, encoding: 'utf-8' });
+    if (typeof blob['sha'] !== 'string') throw new Error('创建 Blob 失败：' + change.path);
+    entry['sha'] = blob['sha'];
+    return entry;
+  }));
+  const tree = await client.request<JsonRecord>('POST', '/repos/' + repo + '/git/trees', undefined, { base_tree: baseTreeSha, tree: treeEntries });
+  if (typeof tree['sha'] !== 'string') throw new Error('创建 Tree 失败');
+  const commit = await client.request<JsonRecord>('POST', '/repos/' + repo + '/git/commits', undefined, { message, tree: tree['sha'], parents: [parentSha] });
+  if (typeof commit['sha'] !== 'string') throw new Error('创建 Commit 失败');
+  // 非强制更新：如果分支在读取后前进，旧 parent 的提交不会覆盖新 HEAD。
+  await client.request('PATCH', '/repos/' + repo + '/git/refs/heads/' + encodeRef(branch), undefined, { sha: commit['sha'], force: false });
+  return { commit_sha: commit['sha'], parent_sha: parentSha, changed_files: changes.map(({ path, action }) => ({ path, action })) };
+}
 function success(value: unknown, detail: string, preparatory = false): ToolOutcome {
   return {
     observation: JSON.stringify(value),
@@ -159,6 +220,8 @@ const githubGetTool: ModelToolDefinition = {
       path: { type: 'string', description: '读取文件时的仓库相对路径。' },
       ref: { type: 'string', description: '文件读取使用的分支、标签或 Commit；省略时使用默认分支。' },
       sha: { type: 'string', description: '读取 Commit 时的 SHA 或 ref。' },
+      start_line: { type: 'integer', minimum: 1, description: '文件读取可选的起始行（1-based）；只返回指定范围，SHA 仍对应完整文件。' },
+      end_line: { type: 'integer', minimum: 1, description: '文件读取可选的结束行（1-based，包含该行）。' },
     },
     required: ['action', 'repository'],
   },
@@ -197,17 +260,19 @@ const githubCompareTool: ModelToolDefinition = {
 
 const githubWriteTool: ModelToolDefinition = {
   name: 'github_write',
-  description: '创建、更新、删除仓库文件，或从已有分支/Commit 创建新分支。文件更新和删除必须提供当前文件 SHA。',
+  description: '创建、完整更新、局部补丁更新、删除仓库文件，或创建分支。patch 只需提交精确文本锚点和读取时的 base_sha；插件在服务端读取并重建完整文件。',
   parameters: {
     type: 'object', additionalProperties: false,
     properties: {
-      action: { type: 'string', enum: ['create', 'update', 'delete', 'create_branch'], description: '写入类型。' },
+      action: { type: 'string', enum: ['create', 'update', 'patch', 'delete', 'create_branch'], description: '写入类型。' },
       repository: { type: 'string', description: '仓库，格式 owner/repo。' },
       path: { type: 'string', description: '文件的仓库相对路径。' },
       content: { type: 'string', description: '创建或更新文件时的完整 UTF-8 内容。' },
       message: { type: 'string', description: 'Commit message。' },
       branch: { type: 'string', description: '文件操作目标分支；省略时使用默认分支。创建分支时是新分支名。' },
-      sha: { type: 'string', description: '更新/删除文件时当前文件 blob SHA。' },
+      sha: { type: 'string', description: '完整更新/删除文件时当前文件 blob SHA。' },
+      base_sha: { type: 'string', description: 'patch 必填：github_get 返回的完整文件 blob SHA，用于防止基于旧版本修改。' },
+      edits: { type: 'array', description: 'patch 必填：按顺序应用的精确文本替换；每个 old_text 在当时文件内容中必须唯一。', items: { type: 'object', additionalProperties: false, properties: { old_text: { type: 'string' }, new_text: { type: 'string' } }, required: ['old_text', 'new_text'] } },
       from: { type: 'string', description: '创建分支时使用的起始分支、标签或 Commit；默认分支省略。' },
     },
     required: ['action', 'repository'],
@@ -225,13 +290,15 @@ const githubCommitTool: ModelToolDefinition = {
       message: { type: 'string', description: 'Commit message。' },
       changes: {
         type: 'array',
-        description: '文件变更列表。upsert 需要完整 content；delete 删除文件。',
+        description: '文件变更列表。upsert 提供完整 content；patch 提供 base_sha 和 edits，由插件服务端读取、校验并修改完整文件；delete 删除文件。',
         items: {
           type: 'object', additionalProperties: false,
           properties: {
             path: { type: 'string' },
-            action: { type: 'string', enum: ['upsert', 'delete'] },
+            action: { type: 'string', enum: ['upsert', 'patch', 'delete'] },
             content: { type: 'string' },
+            base_sha: { type: 'string', description: 'patch 必填：目标文件当前 blob SHA。' },
+            edits: { type: 'array', items: { type: 'object', additionalProperties: false, properties: { old_text: { type: 'string' }, new_text: { type: 'string' } }, required: ['old_text', 'new_text'] } },
           },
           required: ['path', 'action'],
         },
@@ -256,15 +323,21 @@ export function createGitHubToolKit(token: string, fetcher: FetchLike = globalTh
         if (action === 'file') {
           const path = encodePath(requiredString(args, 'path'));
           const ref = optionalString(args, 'ref');
-          const file = await client.request<JsonRecord>('GET', '/repos/' + repo + '/contents/' + path,
-            ref ? { ref } : undefined);
-          if (!isRecord(file)) throw new Error('目标不是单个文件；请使用 github_list 查看目录');
-          const content = typeof file['content'] === 'string' && file['encoding'] === 'base64'
-            ? fromBase64Utf8(file['content']) : file['content'];
+          const file = await readGitHubFile(client, repo, requiredString(args, 'path'), ref);
+          const startLine = args['start_line'] === undefined ? undefined : args['start_line'];
+          const endLine = args['end_line'] === undefined ? undefined : args['end_line'];
+          if (startLine !== undefined && (!Number.isInteger(startLine) || (startLine as number) < 1)) throw new Error('start_line 必须是大于 0 的整数');
+          if (endLine !== undefined && (!Number.isInteger(endLine) || (endLine as number) < 1)) throw new Error('end_line 必须是大于 0 的整数');
+          if (startLine !== undefined && endLine !== undefined && (startLine as number) > (endLine as number)) throw new Error('start_line 不能大于 end_line');
+          const lines = file.content.split('\n');
+          const from = (typeof startLine === 'number' ? startLine : 1) - 1;
+          const to = typeof endLine === 'number' ? endLine : lines.length;
+          if (from >= lines.length || to > lines.length) throw new Error('读取行范围超出文件范围');
+          const content = startLine === undefined && endLine === undefined ? file.content : lines.slice(from, to).join('\n');
           return success({
-            path: file['path'], sha: file['sha'], size: file['size'],
-            encoding: 'utf-8', content,
-            html_url: file['html_url'], download_url: file['download_url'],
+            path: requiredString(args, 'path'), sha: file.sha, size: file.size,
+            encoding: 'utf-8', content, total_lines: lines.length,
+            ...(startLine !== undefined || endLine !== undefined ? { line_range: { start: from + 1, end: to } } : {}),
           }, '读取仓库文件', true);
         }
         if (action === 'commit') {
@@ -342,9 +415,22 @@ export function createGitHubToolKit(token: string, fetcher: FetchLike = globalTh
             { ref: 'refs/heads/' + branch, sha });
           return success({ ref: created['ref'], object: created['object'] }, '创建 GitHub 分支');
         }
-        const path = encodePath(requiredString(args, 'path'));
+        const rawPath = requiredString(args, 'path');
+        const path = encodePath(rawPath);
         const message = requiredString(args, 'message');
-        const branch = optionalString(args, 'branch');
+        let branch = optionalString(args, 'branch');
+        if (action === 'patch') {
+          if (!branch) {
+            const repository = await client.request<JsonRecord>('GET', '/repos/' + repo);
+            branch = typeof repository['default_branch'] === 'string' ? repository['default_branch'] : undefined;
+          }
+          if (!branch) throw new Error('无法确定 patch 的目标分支');
+          const result = await commitGitHubChanges(client, repo, branch, message, [{
+            path: rawPath, action: 'patch', base_sha: requiredString(args, 'base_sha'),
+            edits: args['edits'] as GitHubTextEdit[],
+          }]);
+          return success({ repository: args['repository'], branch, ...result }, '应用 GitHub 文件补丁并提交');
+        }
         const endpoint = '/repos/' + repo + '/contents/' + path;
         if (action === 'create' || action === 'update') {
           const content = args['content'];
@@ -359,7 +445,7 @@ export function createGitHubToolKit(token: string, fetcher: FetchLike = globalTh
           if (branch) body['branch'] = branch;
           return success(await client.request('DELETE', endpoint, undefined, body), '删除 GitHub 文件');
         }
-        throw new Error('action 只能是 create、update、delete 或 create_branch');
+        throw new Error('action 只能是 create、update、patch、delete 或 create_branch');
       } catch (error) { return failure(error, 'GitHub 写入失败'); }
     },
 
@@ -371,58 +457,26 @@ export function createGitHubToolKit(token: string, fetcher: FetchLike = globalTh
         const message = requiredString(args, 'message');
         const changes = args['changes'];
         if (!Array.isArray(changes) || changes.length === 0) throw new Error('changes 必须是非空数组');
-        const normalized = changes.map((item) => {
+        const normalized: GitHubChange[] = changes.map((item) => {
           if (!isRecord(item)) throw new Error('changes 每一项必须是对象');
-          const path = requiredString(item, 'path');
-          encodePath(path);
+          const path = requiredString(item, 'path'); encodePath(path);
           const action = requiredString(item, 'action');
-          if (action !== 'upsert' && action !== 'delete') throw new Error('change action 只能是 upsert 或 delete');
+          if (action !== 'upsert' && action !== 'patch' && action !== 'delete') throw new Error('change action 只能是 upsert、patch 或 delete');
           if (action === 'upsert' && typeof item['content'] !== 'string') throw new Error('upsert 必须提供完整 content');
-          return { path, action, content: item['content'] as string | undefined };
-        });
-        if (new Set(normalized.map((item) => item.path)).size !== normalized.length) {
-          throw new Error('changes 中不能重复出现同一个 path');
-        }
-
-        const refPath = '/repos/' + repo + '/git/ref/heads/' + encodeRef(branch);
-        const ref = await client.request<JsonRecord>('GET', refPath);
-        const parentSha = isRecord(ref['object']) && typeof ref['object']['sha'] === 'string' ? ref['object']['sha'] : '';
-        if (!parentSha) throw new Error('无法读取目标分支当前 SHA');
-        const parent = await client.request<JsonRecord>('GET', '/repos/' + repo + '/git/commits/' + parentSha);
-        const baseTreeSha = isRecord(parent['tree']) && typeof parent['tree']['sha'] === 'string' ? parent['tree']['sha'] : '';
-        if (!baseTreeSha) throw new Error('无法读取目标分支基础 Tree');
-
-        const treeEntries = await Promise.all(normalized.map(async (change) => {
-          const entry: JsonRecord = {
-            path: change.path,
-            mode: '100644',
-            type: 'blob',
-          };
-          if (change.action === 'delete') {
-            entry['sha'] = null;
-          } else {
-            const blob = await client.request<JsonRecord>('POST', '/repos/' + repo + '/git/blobs', undefined,
-              { content: change.content, encoding: 'utf-8' });
-            if (typeof blob['sha'] !== 'string') throw new Error('创建 Blob 失败：' + change.path);
-            entry['sha'] = blob['sha'];
+          if (action === 'patch') {
+            requiredString(item, 'base_sha');
+            if (!Array.isArray(item['edits']) || item['edits'].length === 0) throw new Error('patch 必须提供非空 edits');
           }
-          return entry;
-        }));
-
-        const tree = await client.request<JsonRecord>('POST', '/repos/' + repo + '/git/trees', undefined,
-          { base_tree: baseTreeSha, tree: treeEntries });
-        if (typeof tree['sha'] !== 'string') throw new Error('创建 Tree 失败');
-        const commit = await client.request<JsonRecord>('POST', '/repos/' + repo + '/git/commits', undefined,
-          { message, tree: tree['sha'], parents: [parentSha] });
-        if (typeof commit['sha'] !== 'string') throw new Error('创建 Commit 失败');
-
-        // 更新引用时不强制覆盖；若分支已发生非快进变化，GitHub 会拒绝此次推送。
-        await client.request('PATCH', '/repos/' + repo + '/git/refs/heads/' + encodeRef(branch), undefined,
-          { sha: commit['sha'], force: false });
-        return success({
-          repository: args['repository'], branch, commit_sha: commit['sha'], parent_sha: parentSha,
-          changed_files: normalized.map(({ path, action }) => ({ path, action })),
-        }, '批量提交并推送 GitHub 分支');
+          return {
+            path, action,
+            ...(typeof item['content'] === 'string' ? { content: item['content'] } : {}),
+            ...(typeof item['base_sha'] === 'string' ? { base_sha: item['base_sha'] } : {}),
+            ...(Array.isArray(item['edits']) ? { edits: item['edits'] as GitHubTextEdit[] } : {}),
+          };
+        });
+        if (new Set(normalized.map((item) => item.path)).size !== normalized.length) throw new Error('changes 中不能重复出现同一个 path');
+        const result = await commitGitHubChanges(client, repo, branch, message, normalized);
+        return success({ repository: args['repository'], branch, ...result }, '批量提交并推送 GitHub 分支');
       } catch (error) { return failure(error, 'GitHub 批量提交失败'); }
     },
   };
