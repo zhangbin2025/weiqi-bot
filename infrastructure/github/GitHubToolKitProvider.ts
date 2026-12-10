@@ -321,7 +321,6 @@ export function createGitHubToolKit(token: string, fetcher: FetchLike = globalTh
           return success(await client.request('GET', '/repos/' + repo), '读取仓库信息', true);
         }
         if (action === 'file') {
-          const path = encodePath(requiredString(args, 'path'));
           const ref = optionalString(args, 'ref');
           const file = await readGitHubFile(client, repo, requiredString(args, 'path'), ref);
           const startLine = args['start_line'] === undefined ? undefined : args['start_line'];
