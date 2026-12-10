@@ -109,6 +109,34 @@ describe('GitHubToolKitProvider', () => {
     expect(fetcher).toHaveBeenCalledTimes(3);
   });
 
+  it('github_commit 支持服务端 patch 提交', async () => {
+    const original = 'export const value = 1;\\n';
+    const fetcher = vi.fn()
+      .mockResolvedValueOnce(response({ object: { sha: 'parent-sha' } }))
+      .mockResolvedValueOnce(response({ tree: { sha: 'base-tree' } }))
+      .mockResolvedValueOnce(response({
+        type: 'file', path: 'src/value.ts', sha: 'blob-old', size: original.length,
+        encoding: 'base64', content: btoa(original),
+      }))
+      .mockResolvedValueOnce(response({ sha: 'blob-new' }))
+      .mockResolvedValueOnce(response({ sha: 'tree-sha' }))
+      .mockResolvedValueOnce(response({ sha: 'commit-sha' }))
+      .mockResolvedValueOnce(response({ ref: 'refs/heads/main' }));
+    const kit = createGitHubToolKit('test-token', fetcher as unknown as typeof fetch);
+    const result = await kit.executors['github_commit']!(JSON.stringify({
+      repository: 'owner/repo', branch: 'main', message: 'Patch source',
+      changes: [{
+        path: 'src/value.ts', action: 'patch', base_sha: 'blob-old',
+        edits: [{ old_text: 'value = 1', new_text: 'value = 2' }],
+      }],
+    }));
+    expect(result.ok).toBe(true);
+    expect(JSON.parse(result.observation)).toMatchObject({ commit_sha: 'commit-sha' });
+    expect(JSON.parse(String(fetcher.mock.calls[3]?.[1]?.body))).toEqual({
+      content: 'export const value = 2;\\n', encoding: 'utf-8',
+    });
+  });
+
   it('批量提交创建一个 Commit 并以非强制方式更新分支引用', async () => {
     const fetcher = vi.fn()
       .mockResolvedValueOnce(response({ object: { sha: 'parent-sha' } }))
