@@ -209,6 +209,7 @@ const DB_STORE = 'favorites';
 interface PanelFocus {
   key: string;
   enableHint?: boolean;
+  revealCategory?: CategoryFilter;
 }
 
 export class ChatPage {
@@ -3258,6 +3259,9 @@ ${plan.steps.map((step, index) => `${index + 1}. [${step.status}] ${step.descrip
    * 新装插件（enableHint）另在列表顶部插一条醒目提示，明确「默认停用、需手动启用」。
    */
   private applyPanelFocus(body: HTMLElement, focus: PanelFocus): void {
+    if (focus.revealCategory !== undefined) {
+      this.selectSkillCategory(focus.revealCategory);
+    }
     if (focus.enableHint === true) {
       const hint = document.createElement('div');
       hint.className = 'plugin-panel__enable-hint';
@@ -3878,13 +3882,13 @@ ${plan.steps.map((step, index) => `${index + 1}. [${step.status}] ${step.descrip
           const prefix = gate.note !== undefined ? `${gate.note} ` : '';
           this.skillPanelFlash = { text: `${prefix}${out.message}`, error: !out.ok };
           if (out.ok) {
-            // 安装 / 更新一律落到「我的技能」标签页，并定位到本地库里那一条：
-            // 装完要看到的是本地配方（启停、版本、原语），不是在线源里的镜像
-            // （2026-11-21 决策）。技能安装即刻生效，无需手动启用提示。
-            this.skillPanelTab = 'local';
-            // 同上：装完要看到本地条目，别让上一次的分类筛选把它藏起来。
-            this.skillCategoryFilter = CATEGORY_ALL;
-            this.skillPanelFocus = { key: `local:${recipe.id}` };
+            // 安装 / 更新后仍停留在「在线技能」列表，并定位到刚操作的条目：
+            // 刷新后按钮状态会变为「已安装」，用户能直接看到操作结果。
+            // 若当前分类筛选会隐藏该条目，聚焦时切到它所属分类。
+            this.skillPanelFocus = {
+              key: `online:${recipe.id}`,
+              revealCategory: skillCategory(recipe.id, recipe.category),
+            };
           }
           await this.refreshSkillPanel();
         })();
