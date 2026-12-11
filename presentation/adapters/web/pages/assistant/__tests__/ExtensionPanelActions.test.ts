@@ -32,7 +32,7 @@ function pluginArtifact(enabled = false): PluginArtifact {
   return {
     id: 'local.rank', pointId: 'ranking', name: '排名插件', version: 1,
     enabled, intent: '排名', code: 'export function rank() {}', updatedAt: 0,
-  } as PluginArtifact;
+  } as unknown as PluginArtifact;
 }
 
 function skillEntry(enabled = false): UserSkillEntry {
@@ -40,7 +40,7 @@ function skillEntry(enabled = false): UserSkillEntry {
     schemaVersion: 1, id: 'local.note', version: 1, name: '本地技能',
     summary: '本地测试', primitives: [], prompt: '执行本地任务',
   };
-  return { recipe, source: 'local', enabled } as UserSkillEntry;
+  return { recipe, source: 'custom', enabled, updatedAt: 0 } as UserSkillEntry;
 }
 
 function pluginDeps(overrides: Partial<PluginPanelCardBuilderDeps> = {}): PluginPanelCardBuilderDeps {
