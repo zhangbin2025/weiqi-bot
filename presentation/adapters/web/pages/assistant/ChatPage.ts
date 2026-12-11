@@ -32,10 +32,10 @@ import { ChatSessionController } from './chat-page/ChatSessionController';
 import { ChatMemoryController } from './chat-page/ChatMemoryController';
 import { ChatTaskController } from './chat-page/ChatTaskController';
 import { ChatSkillController } from './chat-page/ChatSkillController';
+import { ChatPluginController } from './chat-page/ChatPluginController';
 import { confirmSkillPluginInstall } from './chat-page/SkillPluginInstallCoordinator';
-import { buildCatalogCard, buildPluginCard } from './chat-page/PluginPanelCardBuilder';
 import {
-  applyCategoryFilter, applyCategorySelection, buildCategoryBar, createPanelMessage, showPanelError,
+  createPanelMessage,
 } from './chat-page/ExtensionPanelUi';
 import { ChatHistoryManager, type ChatMessage, type ChatSession } from '../../../../../application/assistant/ChatHistoryManager';
 import { IndexedDBChatAttachmentStore } from '../../../../../infrastructure/storage/adapters/web/IndexedDBChatAttachmentStore';
@@ -93,9 +93,6 @@ import type {
   IPluginRuntime, OperatorSpec, PluginArtifact, StepResult,
 } from '../../../../../domain/plugin/types';
 import { PluginCatalogService } from '../../../../../services/plugin-catalog/PluginCatalogService';
-import type {
-  CatalogBrowseResult, CatalogSource,
-} from '../../../../../services/plugin-catalog/PluginCatalogTypes';
 import {
   CHAT_ROLES, DEFAULT_ROLE_ID, ROLE_STORAGE_KEY,
   getRole, parseRoleId, type ChatRoleId,
@@ -139,6 +136,7 @@ export class ChatPage {
   private readonly memory: ChatMemoryController;
   private readonly tasks: ChatTaskController;
   private readonly skills: ChatSkillController;
+  private readonly plugins: ChatPluginController;
   private history!: ChatHistoryManager;
   private useCase!: ChatUseCase;
   /** 全局提示词登记中心；独立于会话持久化，宿主 UI 只读展示。 */
@@ -146,16 +144,6 @@ export class ChatPage {
   private plugin: PluginSystem | undefined;
   /** 在线插件平台：复用同一套工件服务与沙箱运行时，装配失败时降级为不可用 */
   private catalog: PluginCatalogService | undefined;
-  /** 插件面板当前标签页；默认本地插件。安装/更新操作后强制切回 local */
-  private pluginPanelTab: 'local' | 'online' | 'builtin' = 'local';
-  /** 插件面板分类筛选（本地/在线标签共用）；默认「全部」不筛选 */
-  private pluginCategoryFilter: CategoryFilter = CATEGORY_ALL;
-  /** 一次性操作反馈，随下一次面板渲染出现后清空 */
-  private pluginPanelFlash: { text: string; error: boolean } | undefined;
-  /** 操作后要定位回本地库里的条目；新装插件带 enableHint 提示手动启用 */
-  private pluginPanelFocus: PanelFocus | undefined;
-  /** 面板刷新序号：异步 list() 期间用户可能关掉/重开面板，旧结果必须丢弃 */
-  private pluginPanelSeq = 0;
   /** 技能编排服务：loadSkills / browse / 源管理 / 自建技能库共用同一实例 */
   private skillCatalog: SkillCatalogService | undefined;
   /** 技能依赖插件编排：装技能前 plan() 只读推导、确认后 apply() 安装并启用依赖插件 */
@@ -248,6 +236,18 @@ export class ChatPage {
       dialog: this.dialog,
       escapeHtml: (value) => this.escapeHtml(value),
       abortCurrentResponse: () => this.activeResponseController?.abort(),
+    });
+    this.plugins = new ChatPluginController({
+      dialog: this.dialog,
+      toggleMenu: (force) => this.toggleMenu(force),
+      getPlugin: () => this.plugin,
+      getCatalog: () => this.catalog,
+      createAction: (label, onClick, extraClass) => this.pluginAction(label, onClick, extraClass),
+      copyText: (value, button) => this.copyPluginText(value, button),
+      formatTime: (timestamp) => this.formatTime(timestamp),
+      renameRow: (actions, id, save, error, cancel) => this.inlineRenameRow(actions, id, save, error, cancel),
+      refreshOperatorRegistry: () => this.refreshOperatorRegistry(),
+      refreshBuiltinPanel: (body, sequence) => this.refreshBuiltinPanel(body, sequence),
     });
     this.skills = new ChatSkillController({
       dialog: this.dialog,
@@ -564,7 +564,7 @@ export class ChatPage {
     // 深链：赛事详情页 ⚙️ 菜单的「管理插件 →」带 ?panel=plugins 进来，
     // 初始化完成后直接打开插件管理面板，用户不用再点一次右上角菜单。
     if (new URLSearchParams(window.location.search).get('panel') === 'plugins') {
-      void this.showPluginPanel();
+      void this.plugins.showPanel();
     }
   }
 
@@ -624,7 +624,7 @@ export class ChatPage {
     document.getElementById('miHistory')?.addEventListener('click', () => void this.sessions.showHistory());
     document.getElementById('miExport')?.addEventListener('click', () => void this.sessions.exportCurrent());
     document.getElementById('miClear')?.addEventListener('click', () => void this.sessions.clearCurrent());
-    document.getElementById('miPlugin')?.addEventListener('click', () => void this.showPluginPanel());
+    document.getElementById('miPlugin')?.addEventListener('click', () => void this.plugins.showPanel());
     document.getElementById('miPrompts')?.addEventListener('click', () => void this.promptController.showPromptPanel());
     document.getElementById('miSkill')?.addEventListener('click', () => void this.skills.showPanel());
     document.getElementById('miToken')?.addEventListener('click', () => {
@@ -887,130 +887,8 @@ export class ChatPage {
     await this.handleSend();
   }
 
-  private async showPluginPanel(): Promise<void> {
-    this.toggleMenu(false);
-    // 每次重新打开面板都从干净状态开始，别把上次会话残留的定位目标带过来。
-    this.pluginPanelFocus = undefined;
-    // 每次打开都回到「全部」，不把上次筛选残留带进新会话（默认列表显示全部）
-    this.pluginCategoryFilter = CATEGORY_ALL;
-    // show() 是阻塞式 Promise（点关闭才 resolve），DOM 同步插入；
-    // 先发起显示再填充内容，与 showHistory 同一套路。
-    // 两个标签页共用同一个 dialog：本地工件 + 在线插件源。
-    void this.dialog.show({
-      type: 'custom',
-      title: '插件管理',
-      content:
-        '<div class="plugin-panel" id="pluginPanelRoot">'
-        + '<div class="plugin-panel__tabs" id="pluginPanelTabs">'
-        + '<button type="button" class="plugin-panel__tab" data-tab="local">本地插件</button>'
-        + '<button type="button" class="plugin-panel__tab" data-tab="online">在线插件</button>'
-        + '<button type="button" class="plugin-panel__tab" data-tab="builtin">内置插件</button>'
-        + '</div>'
-        + '<div class="plugin-panel__categories" id="pluginPanelCategories"></div>'
-        + '<div class="plugin-panel__body" id="pluginPanelBody"></div>'
-        + '</div>',
-      buttons: [{ id: 'close', text: '关闭' }],
-    });
-    // show() 内部同步把 DOM 挂到 document.body，此处可直接绑定标签切换。
-    document.getElementById('pluginPanelTabs')
-      ?.querySelectorAll<HTMLButtonElement>('.plugin-panel__tab')
-      .forEach((btn) => {
-        btn.addEventListener('click', () => {
-          const tab = btn.dataset['tab'];
-          if (tab === 'local' || tab === 'online' || tab === 'builtin') {
-            this.pluginPanelTab = tab;
-            void this.refreshPluginPanel();
-          }
-        });
-      });
-    await this.refreshPluginPanel();
-  }
-
-  private async refreshPluginPanel(noStore = false): Promise<void> {
-    const seq = ++this.pluginPanelSeq;
-    const root = document.getElementById('pluginPanelRoot');
-    const body = document.getElementById('pluginPanelBody');
-    const bar = document.getElementById('pluginPanelCategories');
-    if (!root || !body) return;
-    if (bar) {
-      bar.hidden = this.pluginPanelTab === 'builtin';
-      this.buildCategoryBar(bar, [], this.pluginCategoryFilter, (next) => {
-        this.pluginCategoryFilter = next;
-        this.selectPluginCategory(next);
-      });
-    }
-
-    // 标签高亮与当前选择一致（切页/重开都同步）
-    root.querySelectorAll<HTMLButtonElement>('.plugin-panel__tab').forEach((btn) => {
-      btn.classList.toggle('plugin-panel__tab--active', btn.dataset['tab'] === this.pluginPanelTab);
-    });
-    if (this.pluginPanelTab === 'online') {
-      await this.refreshOnlinePanel(body, seq, noStore);
-      return;
-    }
-    if (this.pluginPanelTab === 'builtin') {
-      await this.refreshBuiltinPanel(body, seq);
-      return;
-    }
-
-    body.replaceChildren();
-    const plugin = this.plugin;
-    if (!plugin) {
-      body.appendChild(createPanelMessage('插件系统未就绪（当前只能自由聊天）。'));
-      this.applyFlash(body);
-      return;
-    }
-
-    let artifacts: PluginArtifact[];
-    try {
-      artifacts = await plugin.artifacts.list();
-    } catch (error) {
-      if (seq !== this.pluginPanelSeq || !root.isConnected) return;
-      body.appendChild(createPanelMessage(
-        `读取插件失败：${error instanceof Error ? error.message : String(error)}`,
-      ));
-      this.applyFlash(body);
-      return;
-    }
-    // await 期间面板可能被关掉/重开：确认 root 仍挂载且是最新一次刷新
-    if (seq !== this.pluginPanelSeq || !root.isConnected) return;
-    if (document.getElementById('pluginPanelBody') !== body) return;
-
-    if (artifacts.length === 0) {
-      body.appendChild(createPanelMessage(
-        '当前没有插件。切到「在线插件」标签可浏览并安装远程插件；或切到「插件开发」角色让智能体编写。',
-      ));
-      this.applyFlash(body);
-      return;
-    }
-    const present: ExtensionCategory[] = [];
-    for (const artifact of artifacts) {
-      const card = buildPluginCard(artifact, plugin, {
-        createAction: (label, onClick, extraClass) => this.pluginAction(label, onClick, extraClass),
-        copyText: (text, button) => this.copyPluginText(text, button),
-        formatTime: (timestamp) => this.formatTime(timestamp),
-        renameRow: (actions, id, save, error, cancel) => this.inlineRenameRow(actions, id, save, error, cancel),
-        refreshOperatorRegistry: () => this.refreshOperatorRegistry(),
-        refreshPluginPanel: () => this.refreshPluginPanel(),
-        setFlash: (flash) => { this.pluginPanelFlash = flash; },
-        setTab: (tab) => { this.pluginPanelTab = tab; },
-        setCategoryFilter: (category) => { this.pluginCategoryFilter = category; },
-        setFocus: (focus) => { this.pluginPanelFocus = focus; },
-        showError: (message) => this.showPluginError(message),
-      });      const category = pluginCategory(artifact.pointId, artifact.category);
-      card.dataset['category'] = category;
-      card.dataset['panelKey'] = `local:${artifact.id}`;
-      present.push(category);
-      body.appendChild(card);
-    }
-    if (bar) {
-      this.buildCategoryBar(bar, present, this.pluginCategoryFilter, (next) => {
-        this.pluginCategoryFilter = next;
-        this.selectPluginCategory(next);
-      });
-    }
-    applyCategoryFilter(body, this.pluginCategoryFilter);
-    this.applyFlash(body);
+  private refreshPluginPanel(noStore = false): Promise<void> {
+    return this.plugins.refreshPanel(noStore);
   }
 
   /** 内置插件由宿主提供，不从在线源安装；连接配置与凭据由宿主管理。 */
@@ -1059,7 +937,7 @@ export class ChatPage {
     card.appendChild(tokenStatus);
     if (kv) {
       void kv.readRaw('secrets', REMOTE_MCP_TOKEN_KEY).then((value) => {
-        if (!tokenStatus.isConnected || seq !== this.pluginPanelSeq) return;
+        if (!tokenStatus.isConnected || !this.plugins.isCurrentSequence(seq)) return;
         tokenStatus.textContent = typeof value === 'string' && value.trim() ? 'Access Token 已保存（不会回显）。' : '尚未配置 Access Token。';
       }).catch(() => { tokenStatus.textContent = '读取凭据状态失败。'; });
     }
@@ -1303,225 +1181,7 @@ export class ChatPage {
     return card;
   }
 
-  /** 在线插件标签：当前源 + 插件列表。browse 走网络，用 seq 防竞态 */
-  private async refreshOnlinePanel(body: HTMLElement, seq: number, noStore: boolean): Promise<void> {
-    body.replaceChildren();
-    const catalog = this.catalog;
-    if (!catalog) {
-      body.appendChild(createPanelMessage('插件系统未就绪，在线插件不可用。'));
-      this.applyFlash(body);
-      return;
-    }
-    body.appendChild(createPanelMessage('正在读取插件源…'));
-
-    let result: CatalogBrowseResult;
-    let source: CatalogSource;
-    try {
-      [result, source] = await Promise.all([catalog.browse(noStore), catalog.currentSource()]);
-    } catch (error) {
-      if (seq !== this.pluginPanelSeq || !body.isConnected) return;
-      body.replaceChildren();
-      body.appendChild(createPanelMessage(
-        `读取插件源失败：${error instanceof Error ? error.message : String(error)}`,
-      ));
-      this.applyFlash(body);
-      return;
-    }
-    if (seq !== this.pluginPanelSeq || !body.isConnected) return;
-    if (document.getElementById('pluginPanelBody') !== body) return;
-
-    body.replaceChildren();
-    for (const failure of result.failures) {
-      const tip = createPanelMessage(`源不可达：${failure.reason}`);
-      tip.style.color = '#c23b3b';
-      body.appendChild(tip);
-    }
-    body.appendChild(this.buildSourceManager(catalog, source));
-
-    // 插件管理里只显示插件：type: tool 是声明镜像（执行器由宿主内置）。
-    const plugins = result.entries.filter((e) => e.kind === 'plugin');
-    if (plugins.length === 0) {
-      body.appendChild(createPanelMessage(
-        result.failures.length > 0
-          ? '暂时没有可显示的插件。'
-          : '当前源里没有插件。',
-      ));
-    } else {
-      const present: ExtensionCategory[] = [];
-      for (const entry of plugins) {
-        const card = buildCatalogCard(entry, catalog, {
-        createAction: (label, onClick, extraClass) => this.pluginAction(label, onClick, extraClass),
-        copyText: (text, button) => this.copyPluginText(text, button),
-        formatTime: (timestamp) => this.formatTime(timestamp),
-        renameRow: (actions, id, save, error, cancel) => this.inlineRenameRow(actions, id, save, error, cancel),
-        refreshOperatorRegistry: () => this.refreshOperatorRegistry(),
-        refreshPluginPanel: () => this.refreshPluginPanel(),
-        setFlash: (flash) => { this.pluginPanelFlash = flash; },
-        setTab: (tab) => { this.pluginPanelTab = tab; },
-        setCategoryFilter: (category) => { this.pluginCategoryFilter = category; },
-        setFocus: (focus) => { this.pluginPanelFocus = focus; },
-        showError: (message) => this.showPluginError(message),
-      });
-        const category = pluginCategory(entry.pointId, entry.category);
-        card.dataset['category'] = category;
-        card.dataset['panelKey'] = `online:${entry.resourceId}`;
-        present.push(category);
-        body.appendChild(card);
-      }
-      const bar = document.getElementById('pluginPanelCategories');
-      if (bar) {
-        this.buildCategoryBar(bar, present, this.pluginCategoryFilter, (next) => {
-          this.pluginCategoryFilter = next;
-          this.selectPluginCategory(next);
-        });
-      }
-      applyCategoryFilter(body, this.pluginCategoryFilter);
-    }
-    this.applyFlash(body);
-    if (noStore) {
-      body.prepend(createPanelMessage('已重新读取在线源（忽略浏览器缓存）'));
-    }
-  }
-
-  /**
-   * 当前源面板：默认只显示一行「当前源 + 地址」，点「修改」展开配置。
-   * 单源模型：替换当前源 / 恢复官方默认，没有「添加源」、没有多源列表。
-   */
-  private buildSourceManager(catalog: PluginCatalogService, source: CatalogSource): HTMLElement {
-    const box = document.createElement('div');
-    box.className = 'plugin-panel__sources';
-
-    const head = document.createElement('div');
-    head.className = 'plugin-panel__sources-head';
-    const info = document.createElement('span');
-    info.className = 'plugin-panel__source-current';
-    info.textContent = source.official ? `官方 · ${source.url}` : source.url;
-    const editBtn = this.pluginAction('修改', () => {
-      config.hidden = !config.hidden;
-      editBtn.textContent = config.hidden ? '修改' : '收起';
-      if (!config.hidden) input.focus();
-    }, 'plugin-panel__primary');
-    // 手动刷新放在「修改」右侧：重读在线源并绕过浏览器/CDN 的 HTTP 缓存。
-    // 源面板只在「在线」标签渲染，天然只在该标签出现；body 每次 refresh 重建，
-    // 「正在读取插件源…」那行已承担 loading 反馈，无需单独维护按钮禁用态。
-    const refreshBtn = this.pluginAction('刷新', () => {
-      void this.refreshPluginPanel(true);
-    });
-    refreshBtn.title = '忽略浏览器缓存，重新读取在线源';
-    head.appendChild(info);
-    head.appendChild(editBtn);
-    head.appendChild(refreshBtn);
-    box.appendChild(head);
-
-    const config = document.createElement('div');
-    config.className = 'plugin-panel__source-config';
-    config.hidden = true;
-
-    const row = document.createElement('div');
-    row.className = 'plugin-panel__source-add';
-    const input = document.createElement('input');
-    input.type = 'url';
-    input.value = source.url;
-    input.className = 'plugin-panel__source-input';
-    const saveBtn = this.pluginAction('保存', () => {
-      const raw = input.value.trim();
-      if (!raw) return;
-      void (async () => {
-        try {
-          await catalog.setSource(raw);
-          this.pluginPanelFlash = { text: '插件源已更新', error: false };
-          await this.refreshPluginPanel();
-        } catch (error) {
-          this.showPluginError(`保存失败：${error instanceof Error ? error.message : String(error)}`);
-        }
-      })();
-    }, 'plugin-panel__primary');
-    row.appendChild(input);
-    row.appendChild(saveBtn);
-    config.appendChild(row);
-
-    if (!source.official) {
-      const resetBtn = this.pluginAction('恢复官方默认源', () => {
-        void (async () => {
-          try {
-            await catalog.resetSource();
-            this.pluginPanelFlash = { text: '已恢复官方默认源', error: false };
-            await this.refreshPluginPanel();
-          } catch (error) {
-            this.showPluginError(`恢复失败：${error instanceof Error ? error.message : String(error)}`);
-          }
-        })();
-      });
-      config.appendChild(resetBtn);
-    }
-
-    const hint = document.createElement('div');
-    hint.className = 'plugin-panel__sources-hint';
-    hint.textContent = '自定义源内容未经官方审核，安装前可查看源码；官方源由仓库 git 权限发布。';
-    config.appendChild(hint);
-
-    box.appendChild(config);
-    return box;
-  }
-
   /** 在线条目卡片。安装/更新按钮只在 new / update 时出现；成功后切本地页 */
-
-  private selectPluginCategory(next: CategoryFilter): void {
-    this.pluginCategoryFilter = next;
-    applyCategorySelection('pluginPanelCategories', 'pluginPanelBody', next,
-      (n) => this.selectPluginCategory(n), (label, onClick, extraClass) =>
-        this.pluginAction(label, onClick, extraClass));
-  }
-
-  private buildCategoryBar(
-    container: HTMLElement,
-    present: readonly ExtensionCategory[],
-    current: CategoryFilter,
-    onSelect: (next: CategoryFilter) => void,
-  ): void {
-    buildCategoryBar(container, present, current, onSelect,
-      (label, onClick, extraClass) => this.pluginAction(label, onClick, extraClass));
-  }
-
-  /** 一次性操作反馈：随下一次面板渲染出现，随后清空 */
-  private applyFlash(body: HTMLElement): void {
-    const flash = this.pluginPanelFlash;
-    this.pluginPanelFlash = undefined;
-    if (flash !== undefined) {
-      const tip = createPanelMessage(flash.text);
-      if (flash.error) tip.style.color = '#c23b3b';      body.prepend(tip);
-    }
-    // 跟着本次渲染一起消费定位目标（每条渲染完成路径都会走到这里）。
-    const focus = this.pluginPanelFocus;
-    this.pluginPanelFocus = undefined;
-    if (focus !== undefined) this.applyPanelFocus(body, focus);
-  }
-
-  /**
-   * 操作后定位回条目：按 data-panel-key 找到卡片、加高亮并滚到可见处。
-   * 高亮保留到下一次刷新（DOM 重建自然清除），不设定时消失的魔法常数。
-   * 新装插件（enableHint）另在列表顶部插一条醒目提示，明确「默认停用、需手动启用」。
-   */
-  private applyPanelFocus(body: HTMLElement, focus: PanelFocus): void {
-    if (focus.enableHint === true) {
-      const hint = document.createElement('div');
-      hint.className = 'plugin-panel__enable-hint';
-      hint.textContent = '⚠ 插件已安装，但默认停用、不会生效。请在下方高亮的「本地插件」条目点「启用」后才会运行。';
-      body.prepend(hint);
-    }
-    let target: HTMLElement | undefined;
-    body.querySelectorAll<HTMLElement>('.plugin-panel__card').forEach((card) => {
-      if (target === undefined && card.dataset['panelKey'] === focus.key) target = card;
-    });
-    if (target === undefined) return; // 条目已被删掉：无可定位，静默跳过
-    // 目标被当前分类筛选隐藏时只临时显示它，不改用户选中的分类。
-    if (focus.reveal === true) target.hidden = false;
-    target.classList.add('plugin-panel__card--focus');
-    // jsdom 等无布局环境不实现 scrollIntoView，调用前先探测，避免刷新逻辑被一个 TypeError 带崩。
-    if (typeof target.scrollIntoView === 'function') {
-      target.scrollIntoView({ block: 'center' });
-    }
-  }
 
   private pluginAction(label: string, onClick: () => void, extraClass = ''): HTMLButtonElement {
     const btn = document.createElement('button');
@@ -1599,10 +1259,6 @@ export class ChatPage {
     actions.append(tip, input, save, cancel);
     input.focus();
     input.select();
-  }
-
-  private showPluginError(message: string): void {
-    showPanelError('pluginPanelBody', 'pluginPanelRoot', message);
   }
 
   private confirmSkillPluginInstall(recipe: SkillRecipe): Promise<{ proceed: boolean; note?: string }> {
