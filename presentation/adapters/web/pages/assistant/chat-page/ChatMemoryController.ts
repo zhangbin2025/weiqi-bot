@@ -7,6 +7,8 @@ import type { ChatUseCase } from '../../../../../../application/chat/ChatUseCase
 import type { MemorySessionBindingStore } from '../../../../../../infrastructure/memory/MemorySessionBindingStore';
 import type { WebDialog } from '../../../components/Dialog';
 import type { WebFileExporter } from '../../../../../../infrastructure/utils/export/WebFileExporter';
+import { createMemoryToolKit } from '../../../../../../application/memory/MemoryTools';
+import type { ToolKit } from '../../../../../../application/chat/ToolLoop';
 
 export interface ChatMemoryControllerDeps {
   getMemoryPlugin: () => MemoryPlugin | undefined;
@@ -32,6 +34,22 @@ export class ChatMemoryController {
     const ids = await bindings.list(sessionId);
     const entries = await memory.readEntries(ids);
     return entries.map((entry) => entry.content).join('\n\n');
+  }
+
+  /** 为当前会话创建显式记忆读取工具；读取成功后只绑定命中的条目。 */
+  createSessionMemoryToolKit(sessionId: string): ToolKit {
+    const memory = this.deps.getMemoryPlugin();
+    if (!memory) throw new Error('记忆服务尚未就绪');
+    return createMemoryToolKit(memory, async (query) => {
+      const bindings = this.deps.getMemoryBindings();
+      if (!bindings) return;
+      const entries = await memory.listEntries();
+      const normalized = query.toLocaleLowerCase();
+      const terms = normalized === '*' ? [] : normalized.split(/[\s，,、；;：:。.!！?？]+/).filter(Boolean);
+      const matched = entries.filter((entry) => normalized === '*'
+        || terms.some((term) => (entry.title + '\n' + entry.content).toLocaleLowerCase().includes(term)));
+      await bindings.bind(sessionId, matched.map((entry) => entry.id));
+    });
   }
 
   /** 「最近使用」按绑定关系的 updatedAt 从新到旧列出可恢复的记忆；只展示，不自动绑定。 */
