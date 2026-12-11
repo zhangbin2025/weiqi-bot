@@ -34,6 +34,7 @@ import { ChatTaskController } from './chat-page/ChatTaskController';
 import { confirmSkillPluginInstall } from './chat-page/SkillPluginInstallCoordinator';
 import { buildSkillSourceManager } from './chat-page/SkillSourceManager';
 import { buildOnlineSkillCard, buildUserSkillCard } from './chat-page/SkillPanelCardBuilder';
+import { buildCatalogCard, buildPluginCard } from './chat-page/PluginPanelCardBuilder';
 import {
   applyCategoryFilter, applyCategorySelection, appendCategoryBadge,
   buildCategoryBar, createPanelMessage,
@@ -985,7 +986,19 @@ export class ChatPage {
     }
     const present: ExtensionCategory[] = [];
     for (const artifact of artifacts) {
-      const card = this.buildPluginCard(artifact, plugin);
+      const card = buildPluginCard(artifact, plugin, {
+        createAction: (label, onClick, extraClass) => this.pluginAction(label, onClick, extraClass),
+        copyText: (text, button) => this.copyPluginText(text, button),
+        formatTime: (timestamp) => this.formatTime(timestamp),
+        renameRow: (actions, id, save, error, cancel) => this.inlineRenameRow(actions, id, save, error, cancel),
+        refreshOperatorRegistry: () => this.refreshOperatorRegistry(),
+        refreshPluginPanel: () => this.refreshPluginPanel(),
+        setFlash: (flash) => { this.pluginPanelFlash = flash; },
+        setTab: (tab) => { this.pluginPanelTab = tab; },
+        setCategoryFilter: (category) => { this.pluginCategoryFilter = category; },
+        setFocus: (focus) => { this.pluginPanelFocus = focus; },
+        showError: (message) => this.showPluginError(message),
+      });
       const category = pluginCategory(artifact.pointId, artifact.category);
       card.dataset['category'] = category;
       card.dataset['panelKey'] = `local:${artifact.id}`;
@@ -1338,7 +1351,19 @@ export class ChatPage {
     } else {
       const present: ExtensionCategory[] = [];
       for (const entry of plugins) {
-        const card = this.buildCatalogCard(entry, catalog);
+        const card = buildCatalogCard(entry, catalog, {
+        createAction: (label, onClick, extraClass) => this.pluginAction(label, onClick, extraClass),
+        copyText: (text, button) => this.copyPluginText(text, button),
+        formatTime: (timestamp) => this.formatTime(timestamp),
+        renameRow: (actions, id, save, error, cancel) => this.inlineRenameRow(actions, id, save, error, cancel),
+        refreshOperatorRegistry: () => this.refreshOperatorRegistry(),
+        refreshPluginPanel: () => this.refreshPluginPanel(),
+        setFlash: (flash) => { this.pluginPanelFlash = flash; },
+        setTab: (tab) => { this.pluginPanelTab = tab; },
+        setCategoryFilter: (category) => { this.pluginCategoryFilter = category; },
+        setFocus: (focus) => { this.pluginPanelFocus = focus; },
+        showError: (message) => this.showPluginError(message),
+      });
         const category = pluginCategory(entry.pointId, entry.category);
         card.dataset['category'] = category;
         card.dataset['panelKey'] = `online:${entry.resourceId}`;
@@ -1442,129 +1467,7 @@ export class ChatPage {
   }
 
   /** 在线条目卡片。安装/更新按钮只在 new / update 时出现；成功后切本地页 */
-  private buildCatalogCard(entry: CatalogEntry, catalog: PluginCatalogService): HTMLElement {
-    const card = document.createElement('div');
-    card.className = 'plugin-panel__card';
 
-    const head = document.createElement('div');
-    head.className = 'plugin-panel__head';
-    const name = document.createElement('span');
-    name.className = 'plugin-panel__name';
-    name.textContent = entry.name;
-    appendCategoryBadge(head, pluginCategory(entry.pointId, entry.category));
-    const state = document.createElement('span');
-    state.className = 'plugin-panel__state';
-    const stateText: Record<CatalogEntry['state'], string> = {
-      new: '未安装', update: '有更新', installed: '已安装',
-      incompatible: '不兼容', unavailable: '不可用', 'tool-only': '仅声明',
-    };
-    state.textContent = stateText[entry.state];
-    if (entry.state === 'installed' || entry.state === 'update') {
-      state.classList.add('plugin-panel__state--on');
-    }
-    head.appendChild(name);
-    head.appendChild(state);
-    card.appendChild(head);
-
-    const desc = document.createElement('div');
-    desc.className = 'plugin-panel__intent';
-    if (entry.reason !== undefined) {
-      desc.textContent = entry.reason;
-      desc.style.color = '#c23b3b';
-    } else {
-      desc.textContent = entry.summary;
-    }
-    if (entry.cached && desc.textContent !== '') {
-      desc.textContent = `${desc.textContent}（离线缓存）`;
-    }
-    card.appendChild(desc);
-
-    const actions = document.createElement('div');
-    actions.className = 'plugin-panel__actions';
-
-    // 远程源码与本地工件一样只用 textContent 展示，绝不拼进 innerHTML
-    if (entry.kind === 'plugin' && entry.remoteCode !== undefined) {
-      const viewBtn = this.pluginAction('查看', () => {
-        const existing = card.querySelector('.plugin-panel__code');
-        if (existing) {
-          existing.remove();
-          viewBtn.textContent = '查看';
-          return;
-        }
-        const pre = document.createElement('pre');
-        pre.className = 'plugin-panel__code';
-        pre.textContent = entry.remoteCode ?? '';
-        card.appendChild(pre);
-        viewBtn.textContent = '收起';
-      });
-      actions.appendChild(viewBtn);
-      const copyBtn = this.pluginAction('复制', () =>
-        void this.copyPluginText(entry.remoteCode ?? '', copyBtn));
-      actions.appendChild(copyBtn);
-    }
-
-    const installable = entry.kind === 'plugin'
-      && (entry.state === 'new' || entry.state === 'update');
-    if (installable) {
-      const label = entry.state === 'update' ? '更新' : '安装';
-      const btn = this.pluginAction(label, () => {
-        void (async () => {
-          btn.disabled = true;
-          btn.textContent = '处理中…';
-          try {
-            const out = await catalog.install(entry);
-            const text = out.warning === undefined
-              ? out.message
-              : `${out.message}（${out.warning}）`;
-            this.pluginPanelFlash = { text, error: !out.ok };
-            if (out.ok) {
-              // 安装 / 更新一律落到「本地插件」标签页（2026-11-21 决策）：
-              // 用户刚装完/更新完，要看到的是本地工件的状态（启停、版本、源码），
-              // 不是在线源里那条已经变状态的条目。切页与定位分开：
-              // catalog.install() 的 installed / updated / unchanged 正常都带 artifact，
-              // 万一没有也仍然切到本地页，只是没法高亮某一张卡片（applyPanelFocus
-              // 找不到目标会静默跳过），绝不退回在线页。
-              this.pluginPanelTab = 'local';
-              // 若用户此前在按分类筛选，刚装的条目可能不属于当前标签 → 回「全部」，
-              // 否则跳过去后卡片被隐藏、applyPanelFocus 找不到可见目标（2026-11-21 决策的延续）。
-              this.pluginCategoryFilter = CATEGORY_ALL;
-              if (out.artifact !== undefined) {
-                this.pluginPanelFocus = out.action === 'installed'
-                  // 新装工件由 install() 建为 enabled:false：额外给一条醒目提示，
-                  // 让用户明确「还需手动启用」，不能当成装完就生效。
-                  ? { key: `local:${out.artifact.id}`, enableHint: true }
-                  : { key: `local:${out.artifact.id}` };
-              }
-            }
-            // 新装/更新的是停用工件，启用集合可能变化（更新会换工件）：重建算子表快照。
-            if (out.ok) await this.refreshOperatorRegistry();
-            await this.refreshPluginPanel();
-          } catch (error) {
-            btn.disabled = false;
-            btn.textContent = label;
-            this.showPluginError(`操作失败：${error instanceof Error ? error.message : String(error)}`);
-          }
-        })();
-      }, 'plugin-panel__primary');
-      actions.appendChild(btn);
-    } else if (entry.kind === 'plugin') {
-      const disabled = this.pluginAction(
-        entry.state === 'installed' ? '已安装' : '不可安装',
-        () => { /* 状态不允许安装 */ },
-      );
-      disabled.disabled = true;
-      actions.appendChild(disabled);
-    }
-    // type: tool 的声明镜像不提供任何安装按钮
-    card.appendChild(actions);
-    return card;
-  }
-
-  /**
-   * 点分类标签：只切换当前 body 里卡片的可见性 + 重绘标签条选中态。
-   * **不重新 browse**：筛选是纯前端行为，点一下标签不该再去打在线源、
-   * 也不该让列表闪一次「正在读取…」。卡片上的 data-category 在渲染时已写好。
-   */
   private selectPluginCategory(next: CategoryFilter): void {
     this.pluginCategoryFilter = next;
     applyCategorySelection('pluginPanelCategories', 'pluginPanelBody', next,
@@ -1639,112 +1542,6 @@ export class ChatPage {
     return btn;
   }
 
-  private buildPluginCard(artifact: PluginArtifact, plugin: PluginSystem): HTMLElement {
-    const card = document.createElement('div');
-    card.className = 'plugin-panel__card';
-
-    const head = document.createElement('div');
-    head.className = 'plugin-panel__head';
-    const name = document.createElement('span');
-    name.className = 'plugin-panel__name';
-    name.textContent = artifact.name;
-    appendCategoryBadge(head, pluginCategory(artifact.pointId, artifact.category));
-    const state = document.createElement('span');
-    state.className = `plugin-panel__state${artifact.enabled ? ' plugin-panel__state--on' : ''}`;
-    state.textContent = artifact.enabled ? '已启用' : '停用';
-    head.appendChild(name);
-    head.appendChild(state);
-    card.appendChild(head);
-
-    const meta = document.createElement('div');
-    meta.className = 'plugin-panel__meta';
-    meta.textContent = `${artifact.id} · ${artifact.pointId} · v${artifact.version} · ${this.formatTime(artifact.updatedAt)}`;
-    card.appendChild(meta);
-
-    const intent = document.createElement('div');
-    intent.className = 'plugin-panel__intent';
-    intent.textContent = artifact.intent;
-    card.appendChild(intent);
-
-    const actions = document.createElement('div');
-    actions.className = 'plugin-panel__actions';
-
-    const viewBtn = this.pluginAction('查看', () => {
-      const existing = card.querySelector('.plugin-panel__code');
-      if (existing) {
-        existing.remove();
-        viewBtn.textContent = '查看';
-        return;
-      }
-      const pre = document.createElement('pre');
-      pre.className = 'plugin-panel__code';
-      pre.textContent = artifact.code; // 完整源码，textContent 防注入
-      card.appendChild(pre);
-      viewBtn.textContent = '收起';
-    });
-    actions.appendChild(viewBtn);
-
-    const copyBtn = this.pluginAction('复制', () => void this.copyPluginText(artifact.code, copyBtn));
-    actions.appendChild(copyBtn);
-
-    // 在线安装件的本地 id 由资源仓事实决定，只读、不能改名；只给自建件显示入口。
-    if (artifact.catalogRef === undefined) {
-      actions.appendChild(this.pluginAction('改 ID', () => {
-        this.inlineRenameRow(
-          actions, artifact.id,
-          async (newId) => {
-            await plugin.renameArtifact(artifact.id, newId);
-            await this.refreshOperatorRegistry();
-            this.pluginPanelFocus = { key: `local:${newId}` };
-            await this.refreshPluginPanel();
-          },
-          (message) => this.showPluginError(`改 ID 失败：${message}`),
-          () => void this.refreshPluginPanel(),
-        );
-      }));
-    }
-
-    const toggleBtn = this.pluginAction(artifact.enabled ? '停用' : '启用', () => {
-      void (async () => {
-        try {
-          await plugin.artifacts.setEnabled(artifact.id, !artifact.enabled);
-          // 插件算子来自「已启用」工件：启停后重建算子表快照，让 workflow 节点
-          // 立刻按新的白名单命中/未命中（稳定代理引用不变，用例无需重建）。
-          await this.refreshOperatorRegistry();
-          // 刷新后面板会重建 DOM，定位回这个条目，别让用户从头找。
-          this.pluginPanelFocus = { key: `local:${artifact.id}` };
-          await this.refreshPluginPanel();
-        } catch (error) {
-          this.showPluginError(`操作失败：${error instanceof Error ? error.message : String(error)}`);
-        }
-      })();
-    });
-    actions.appendChild(toggleBtn);
-
-    // 删除走内联二次确认：不嵌套 dialog（WebDialog 是单例）、不依赖 window.confirm
-    actions.appendChild(this.pluginAction('删除', () => {
-      actions.replaceChildren();
-      const tip = document.createElement('span');
-      tip.textContent = '确认删除该插件？';
-      tip.style.cssText = 'color:#c23b3b;font-size:12px;align-self:center;';
-      actions.appendChild(tip);
-      actions.appendChild(this.pluginAction('确认删除', () => {
-        void (async () => {
-          try {
-            await plugin.artifacts.remove(artifact.id);
-            await this.refreshOperatorRegistry();
-            await this.refreshPluginPanel();
-          } catch (error) {
-            this.showPluginError(`删除失败：${error instanceof Error ? error.message : String(error)}`);
-          }
-        })();
-      }, 'plugin-panel__danger'));
-      actions.appendChild(this.pluginAction('取消', () => void this.refreshPluginPanel()));
-    }, 'plugin-panel__danger'));
-
-    card.appendChild(actions);
-    return card;
-  }
 
   private async copyPluginText(text: string, btn: HTMLButtonElement): Promise<void> {
     const original = btn.textContent ?? '复制';
