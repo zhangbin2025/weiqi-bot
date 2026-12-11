@@ -72,6 +72,7 @@ import type { RemoteMcpToolKitProvider } from '../../../../../infrastructure/mcp
 import type { GitHubToolKitProvider } from '../../../../../infrastructure/github/GitHubToolKitProvider';
 import type { MemorySessionBindingStore } from '../../../../../infrastructure/memory/MemorySessionBindingStore';
 import type { MemoryPlugin } from '../../../../../application/memory/MemoryPlugin';
+import type { createMemoryToolKit } from '../../../../../application/memory/MemoryTools';
 import type { PluginArtifactService } from '../../../../../application/plugin/PluginArtifactService';
 import type { OperatorRegistry } from '../../../../../application/plugin/OperatorRegistry';
 import { createHostWorkflowOperators } from '../../../../../application/plugin/HostWorkflowOperators';
