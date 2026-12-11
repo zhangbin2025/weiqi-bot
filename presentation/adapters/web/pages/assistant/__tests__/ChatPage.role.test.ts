@@ -15,7 +15,7 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { ChatPage } from '../ChatPage';
 import { ChatRoleController } from '../chat-page/ChatRoleController';
 import { ChatSessionController } from '../chat-page/ChatSessionController';
-import { CHAT_ROLES, getRole } from '@application/chat/ChatRole';
+import { CHAT_ROLES, getRole, type ChatRoleId } from '@application/chat/ChatRole';
 
 // 2026-11-24：plugin / skill-dev 合并为 dev「开发」。
 // 旧会话持久化的 'plugin' 由 parseRoleId 映射到 dev（历史兼容，单独有用例覆盖）；
@@ -79,7 +79,7 @@ function makeHarness(
   const roles = new ChatRoleController({
     getHistory: () => page['history'] as never,
     renderer: page['renderer'] as never,
-    getCurrentRole: () => page['currentRole'] as typeof DEFAULT_ROLE_ID,
+    getCurrentRole: () => page['currentRole'] as ChatRoleId,
     setCurrentRole: (role) => { page['currentRole'] = role; },
     remoteAvailable: () => Boolean(page['remoteAvailable']),
     toggleMenu: () => {},
