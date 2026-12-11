@@ -15,7 +15,7 @@ import {
   buildCatalogCard, type PluginPanelCardBuilderDeps,
 } from '../chat-page/PluginPanelCardBuilder';
 import {
-  buildOnlineSkillCard, buildUserSkillCard, type SkillPanelCardBuilderDeps,
+  buildUserSkillCard, type SkillPanelCardBuilderDeps,
 } from '../chat-page/SkillPanelCardBuilder';
 import type { WebDialog } from '../../../components/Dialog';
 import type { CatalogEntry } from '../../../../../services/plugin-catalog/PluginCatalogTypes';
