@@ -4,7 +4,7 @@
  */
 
 /**
- * 扩展资源分类（面板筛选用）—— 纯展示逻辑，内联在本控制器里、不新建模块：
+ * 扩展资源分类（面板筛选用）—— 纯展示逻辑，集中在独立工具模块：
  * 长驻 vite dev 对「新建 .ts」的 import 解析有缓存坑（TOOLS.md 2026-11-17），
  * 改已存在文件则能被 HMR 感知。取值与 weiqi-assets 的
  * scripts/validate.mjs KNOWN_CATEGORIES、两份 registry 的 category 标注三处同步。
