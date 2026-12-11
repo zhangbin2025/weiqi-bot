@@ -24,6 +24,7 @@ export interface ChatSessionControllerDeps {
   getMemoryBindings: () => MemorySessionBindingStore | undefined;
   toggleMenu: (force?: boolean) => void;
   syncReadyState: () => void;
+  abortCurrentResponse: () => void;
   clearPendingFiles: () => void;
   formatTime: (timestamp: number) => string;
   escapeHtml: (value: string) => string;
@@ -149,6 +150,7 @@ export class ChatSessionController {
 
 
   async newSession(clearUI = true): Promise<void> {
+    this.deps.abortCurrentResponse();
     const selection = ++this.sessionSelectionSequence;
     const id = await this.deps.getHistory().createSession('新对话');
     if (selection !== this.sessionSelectionSequence) return;
@@ -245,6 +247,7 @@ export class ChatSessionController {
         this.deps.dialog.close();
         const id = card.getAttribute('data-session-id');
         if (!id) return;
+        this.deps.abortCurrentResponse();
         const selection = ++this.sessionSelectionSequence;
         const messages = await this.loadSessionInOrder(id);
         if (selection !== this.sessionSelectionSequence || !messages) return;
