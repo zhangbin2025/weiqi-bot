@@ -205,8 +205,8 @@ export class ChatPage {
       toggleMenu: (force) => this.toggleMenu(force),
       syncReadyState: () => this.syncReadyState(),
       clearPendingFiles: () => { this.pendingFiles = []; },
-      formatTime: (timestamp) => this.formatTime(timestamp),
-      escapeHtml: (value) => this.escapeHtml(value),
+      formatTime: formatChatPageTime,
+      escapeHtml: escapeChatPageHtml,
     });
     this.memory = new ChatMemoryController({
       getMemoryPlugin: () => this.memoryPlugin,
@@ -215,13 +215,13 @@ export class ChatPage {
       getUseCase: () => this.useCase,
       dialog: this.dialog,
       exporter: this.exporter,
-      formatTime: (timestamp) => this.formatTime(timestamp),
-      escapeHtml: (value) => this.escapeHtml(value),
+      formatTime: formatChatPageTime,
+      escapeHtml: escapeChatPageHtml,
     });
     this.tasks = new ChatTaskController({
       getHistory: () => this.history,
       dialog: this.dialog,
-      escapeHtml: (value) => this.escapeHtml(value),
+      escapeHtml: escapeChatPageHtml,
       abortCurrentResponse: () => this.activeResponseController?.abort(),
     });
     this.plugins = new ChatPluginController({
@@ -231,7 +231,7 @@ export class ChatPage {
       getCatalog: () => this.catalog,
       createAction: (label, onClick, extraClass) => createExtensionAction(label, onClick, extraClass),
       copyText: (value, button) => copyExtensionText(value, button),
-      formatTime: (timestamp) => this.formatTime(timestamp),
+      formatTime: formatChatPageTime,
       renameRow: (actions, id, save, error, cancel) => buildInlineRenameRow(actions, id, save, error, cancel, createExtensionAction),
       refreshOperatorRegistry: () => this.refreshOperatorRegistry(),
       refreshBuiltinPanel: (body, sequence) => this.refreshBuiltinPanel(body, sequence),
@@ -258,7 +258,7 @@ export class ChatPage {
       setCurrentRole: (role) => { this.currentRole = role; },
       syncReadyState: () => this.syncReadyState(),
       hasPlugin: () => this.plugin !== undefined,
-      refreshPluginPanel: () => this.refreshPluginPanel(),
+      refreshPluginPanel: () => this.plugins.refreshPanel(),
       attachments: this.attachments,
       sessions: this.sessions,
     });
@@ -275,7 +275,7 @@ export class ChatPage {
       getUseCase: () => this.useCase,
       getCurrentRole: () => this.currentRole,
       getActiveResponseController: () => this.activeResponseController,
-      handleSend: () => this.handleSend(),
+      handleSend: () => this.conversation.handleSend(),
     });
     // 在任何消息可能被渲染前注册附件下载处理器；首次生成附件与历史回放
     // 必须使用同一条导出路径（尤其是 Android 的 file:save / SAF 桥接）。
@@ -418,7 +418,7 @@ export class ChatPage {
 
     handleChatPageDeepLinks({
       renderer: this.renderer,
-      handleUrlTaskNavigation: (url) => this.handleUrlTaskNavigation(url),
+      handleUrlTaskNavigation: (url) => this.conversation.handleUrlTaskNavigation(url),
       showPluginPanel: () => this.plugins.showPanel(),
     });
   }
@@ -453,10 +453,6 @@ export class ChatPage {
     this.ui.syncReadyState();
   }
 
-  private handleSend(): Promise<void> {
-    return this.conversation.handleSend();
-  }
-
   // ---------- 模型角色 ----------
 
   /**
@@ -468,14 +464,6 @@ export class ChatPage {
    * 从功能助手转交的未知棋谱 URL：固定使用 chat 角色并创建独立新会话。
    * 保留用户原先的默认角色偏好，只把本次会话锁定为 chat。
    */
-  private handleUrlTaskNavigation(rawUrl: string): Promise<void> {
-    return this.conversation.handleUrlTaskNavigation(rawUrl);
-  }
-
-  private refreshPluginPanel(noStore = false): Promise<void> {
-    return this.plugins.refreshPanel(noStore);
-  }
-
   /** 内置插件由宿主提供，不从在线源安装；连接配置与凭据由宿主管理。 */
   private async refreshBuiltinPanel(body: HTMLElement, seq: number): Promise<void> {
     buildChatPageBuiltinPanel(body, seq, {
@@ -497,14 +485,11 @@ export class ChatPage {
       createAction: (label, onClick, extraClass) => createExtensionAction(label, onClick, extraClass),
       setFlash: (flash) => this.skills.setFlash(flash),
       refreshOperatorRegistry: () => this.refreshOperatorRegistry(),
-      refreshPluginPanel: () => this.refreshPluginPanel(),
+      refreshPluginPanel: () => this.plugins.refreshPanel(),
       isPluginPanelOpen: () => document.getElementById('pluginPanelRoot') !== null,
     });
   }
 
   // ---------- 工具 ----------
 
-  private formatTime(ts: number): string { return formatChatPageTime(ts); }
-
-  private escapeHtml(raw: string): string { return escapeChatPageHtml(raw); }
 }
