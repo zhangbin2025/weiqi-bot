@@ -8,6 +8,7 @@
  */
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { ChatPage, detectPastedTableFormat, LARGE_INPUT_TEXT_THRESHOLD } from '../ChatPage';
+import { ChatAttachmentController } from '../chat-page/ChatAttachmentController';
 
 function harness() {
   const doc = document;
@@ -20,8 +21,17 @@ function harness() {
     <button id="sendBtn" disabled></button><div id="notReady"></div>`;
   const page = Object.create(ChatPage.prototype) as ChatPage & Record<string, unknown>;
   page['pendingFiles'] = [];
+  const exporter = { exportBlob: vi.fn().mockResolvedValue({ success: true, path: 'result.txt' }) };
+  const attachments = new ChatAttachmentController({
+    renderer: {} as never,
+    exporter: exporter as never,
+    getPendingFiles: () => page['pendingFiles'] as never,
+    isResponding: () => Boolean(page['activeResponseController']),
+    syncAddMessageBtnIcon: (responding) => (page['syncAddMessageBtnIcon'] as (value: boolean) => void).call(page, responding),
+  });
+  page['attachments'] = attachments;
   // renderAttachPreview 只碰 DOM，不碰 history/useCase
-  return { doc, page };
+  return { doc, page, attachments, exporter };
 }
 
 describe('ChatPage 附件按钮早期绑定', () => {
@@ -70,25 +80,23 @@ describe('ChatPage 附件按钮早期绑定', () => {
   });
 
   it('附件下载点击时交给文件导出器，而不是让 GeckoView 处理 data/blob 下载', async () => {
-    const { doc, page } = harness();
+    const { doc, attachments, exporter } = harness();
     const blob = new Blob(['generated attachment'], { type: 'text/plain' });
-    const exportBlob = vi.fn().mockResolvedValue({ success: true, path: 'result.txt' });
-    page['exporter'] = { exportBlob } as unknown as ChatPage['exporter'];
     const bubble = doc.createElement('div');
     bubble.innerHTML = '<div class="message-body"></div>';
-    (page['renderMessageAttachments'] as (bubble: HTMLElement, entries: unknown[]) => void).call(page, bubble, [
+    attachments.renderMessageAttachments(bubble, [
       { kind: 'file', blob, mimeType: 'text/plain', label: 'result.txt' },
     ]);
     const link = bubble.querySelector<HTMLAnchorElement>('.msg-attachment-download')!;
     const click = new MouseEvent('click', { bubbles: true, cancelable: true });
     link.dispatchEvent(click);
     expect(click.defaultPrevented).toBe(true);
-    await vi.waitFor(() => expect(exportBlob).toHaveBeenCalledWith(blob, 'result.txt'));
+    await vi.waitFor(() => expect(exporter.exportBlob).toHaveBeenCalledWith(blob, 'result.txt'));
   });
 
   it('图片预览按可视区域适配，并支持双指捏合放大', () => {
     const { page } = harness();
-    (page['openImagePreview'] as (src: string, label: string) => void).call(page, 'data:image/png;base64,AA==', 'table.png');
+    attachments.openImagePreview('data:image/png;base64,AA==', 'table.png');
     const overlay = document.querySelector<HTMLElement>('.chat-image-lightbox')!;
     const stage = overlay.querySelector<HTMLElement>('.chat-image-lightbox-stage')!;
     const image = overlay.querySelector<HTMLImageElement>('.chat-image-lightbox-image')!;
@@ -131,7 +139,7 @@ describe('ChatPage 附件按钮早期绑定', () => {
     const pasted = '台次,黑方,白方\n1,张三,李四';
     const event = new Event('paste', { cancelable: true });
     Object.defineProperty(event, 'clipboardData', { value: { getData: () => pasted } });
-    (page['handlePaste'] as (event: ClipboardEvent, input: HTMLTextAreaElement) => void).call(page, event as ClipboardEvent, input);
+    attachments.handlePaste(event as ClipboardEvent, input);
     expect(event.defaultPrevented).toBe(true);
     expect(input.value).toBe('请导入这份对阵表');
     const files = page['pendingFiles'] as File[];
@@ -146,7 +154,7 @@ describe('ChatPage 附件按钮早期绑定', () => {
     const input = doc.getElementById('userInput') as HTMLTextAreaElement;
     const content = '围'.repeat(LARGE_INPUT_TEXT_THRESHOLD + 1);
     input.value = content;
-    (page['handleInput'] as (input: HTMLTextAreaElement) => void).call(page, input);
+    attachments.handleInput(input);
     expect(input.value).toBe('');
     const files = page['pendingFiles'] as File[];
     expect(files).toHaveLength(1);
