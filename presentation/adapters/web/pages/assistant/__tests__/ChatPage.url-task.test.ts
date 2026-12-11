@@ -41,7 +41,7 @@ describe('ChatPage URL task deep link', () => {
 
     await page['handleUrlTaskNavigation']('javascript:alert(1)');
 
-    expect(page['newSession']).not.toHaveBeenCalled();
+    expect((page['sessions'] as { newSession: ReturnType<typeof vi.fn> }).newSession).not.toHaveBeenCalled();
     expect(page['handleSend']).not.toHaveBeenCalled();
     expect(page['renderer'].renderMessage).toHaveBeenCalledWith(
       '目前只支持读取 http / https 网页链接。',
