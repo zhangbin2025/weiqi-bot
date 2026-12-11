@@ -30,6 +30,7 @@ import { initializeChatPageMemory } from './chat-page/ChatPageMemoryInitializer'
 import { initializeChatPagePlugins } from './chat-page/ChatPagePluginInitializer';
 import { initializeChatPageOperatorRegistry } from './chat-page/ChatPageOperatorRegistryInitializer';
 import { createChatPageSkillRuntime } from './chat-page/ChatPageSkillRuntimeInitializer';
+import { ChatPageRemoteMcpAvailability } from './chat-page/ChatPageRemoteMcpAvailability';
 import { ChatAttachmentController } from './chat-page/ChatAttachmentController';
 import { ChatPromptController } from './chat-page/ChatPromptController';
 import { ChatRoleController } from './chat-page/ChatRoleController';
@@ -69,13 +70,11 @@ import promptBootstrap from '../../../../../application/prompt/bootstrap-prompts
 import { refreshConversationPrompts } from '../../../../../application/chat/ConversationPrompt';
 import { OpenAIModelGateway } from '../../../../../infrastructure/llm/OpenAIModelGateway';
 import { loadLLMConfig, DEFAULT_LLM_TIMEOUT_MS } from '../../../../../infrastructure/llm/LLMCredentialStore';
-import { REMOTE_MCP_TOKEN_KEY } from '../../../../../infrastructure/mcp/RemoteMcpToolKitProvider';
 import type { RemoteMcpToolKitProvider } from '../../../../../infrastructure/mcp/RemoteMcpToolKitProvider';
 import type { GitHubToolKitProvider } from '../../../../../infrastructure/github/GitHubToolKitProvider';
 import type { MemorySessionBindingStore } from '../../../../../infrastructure/memory/MemorySessionBindingStore';
 import { createMemoryToolKit } from '../../../../../application/memory/MemoryTools';
 import type { MemoryPlugin } from '../../../../../application/memory/MemoryPlugin';
-import { loadRemoteMcpConfig } from '../../../../../application/plugin/RemoteMcpConfig';
 import type { PluginArtifactService } from '../../../../../application/plugin/PluginArtifactService';
 import type { OperatorRegistry } from '../../../../../application/plugin/OperatorRegistry';
 import { createHostWorkflowOperators } from '../../../../../application/plugin/HostWorkflowOperators';
@@ -142,7 +141,7 @@ export class ChatPage {
   private memoryBindings: MemorySessionBindingStore | undefined;
   private memoryToolKit: ReturnType<typeof createMemoryToolKit> | undefined;
   /** 只有插件已启用且远程服务连接验证成功时，才向角色列表公开「远程」。 */
-  private remoteAvailable = false;
+  private readonly remoteAvailability: ChatPageRemoteMcpAvailability;
   /**
    * 阶段二：宿主统一算子表（ChatUseCase 第 10 参）。
    * createOperatorRegistry 是 async，且插件启停/安装会改变「已启用工件」集合，
@@ -183,9 +182,14 @@ export class ChatPage {
       renderer: this.renderer,
       getCurrentRole: () => this.currentRole,
       setCurrentRole: (role) => { this.currentRole = role; },
-      remoteAvailable: () => this.remoteAvailable,
+      remoteAvailable: () => this.remoteAvailability.isAvailable,
       toggleMenu: (force) => this.toggleMenu(force),
       syncReadyState: () => this.syncReadyState(),
+    });
+    this.remoteAvailability = new ChatPageRemoteMcpAvailability({
+      getProvider: () => this.remoteToolKitProvider,
+      getKv: () => this.kvKit?.service,
+      onAvailabilityChanged: () => this.roles.syncRoleUI(),
     });
     this.sessions = new ChatSessionController({
       getHistory: () => this.history,
@@ -305,7 +309,7 @@ export class ChatPage {
       this.kvKit = kvKit;
       this.remoteToolKitProvider = remoteToolKitProvider;
       this.githubToolKitProvider = githubToolKitProvider;
-      await this.refreshRemoteAvailability(false);
+      await this.remoteAvailability.refresh(false);
     });
     const { kvKit } = storage;
     this.history = storage.history;
@@ -500,28 +504,8 @@ export class ChatPage {
   }
 
   /** 插件启用、凭据齐全且连接验证成功，才允许选择远程角色。 */
-  private async refreshRemoteAvailability(updateRoleUi = true): Promise<void> {
-    const previous = this.remoteAvailable;
-    this.remoteAvailable = false;
-    const config = loadRemoteMcpConfig();
-    const provider = this.remoteToolKitProvider;
-    const kv = this.kvKit?.service;
-    if (config.enabled && config.endpoint && provider && kv) {
-      try {
-        const stored = await kv.readRaw('secrets', REMOTE_MCP_TOKEN_KEY);
-        const token = typeof stored === 'string' ? stored.trim() : '';
-        if (token) {
-          const tools = await provider.testConnection(config.endpoint, token);
-          this.remoteAvailable = tools.length > 0;
-        }
-      } catch (error) {
-        console.warn('[remote-mcp] 连接验证失败：', error instanceof Error ? error.message : String(error));
-      } finally {
-        // 验证连接使用的是短连接；释放旧会话，实际调用时重新建立有效 MCP 会话。
-        await provider.dispose().catch(() => { /* 连接验证结果优先 */ });
-      }
-    }
-    if (updateRoleUi && previous !== this.remoteAvailable) this.roles.syncRoleUI();
+  private refreshRemoteAvailability(updateRoleUi = true): Promise<void> {
+    return this.remoteAvailability.refresh(updateRoleUi);
   }
 
   // ---------- 模型角色 ----------
@@ -551,8 +535,8 @@ export class ChatPage {
       provider: this.remoteToolKitProvider,
       sequence: seq,
       isCurrentSequence: (sequence) => this.plugins.isCurrentSequence(sequence),
-      isRemoteAvailable: () => this.remoteAvailable,
-      refreshRemoteAvailability: (updateRoleUi) => this.refreshRemoteAvailability(updateRoleUi),
+      isRemoteAvailable: () => this.remoteAvailability.isAvailable,
+      refreshRemoteAvailability: (updateRoleUi) => this.remoteAvailability.refresh(updateRoleUi),
     }));
     body.appendChild(buildGitHubBuiltinCard({
       kv: this.kvKit?.service,
