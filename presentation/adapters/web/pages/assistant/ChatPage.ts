@@ -357,8 +357,8 @@ export class ChatPage {
         ...createWorkflowStorageOperators(kvKit.service),
         ...kvKit.outputWorkflowOperators,
       ],
-      artifacts: this.plugin?.artifacts,
-      runtime: this.plugin?.runtime,
+      ...(this.plugin?.artifacts ? { artifacts: this.plugin.artifacts } : {}),
+      ...(this.plugin?.runtime ? { runtime: this.plugin.runtime } : {}),
     });
     this.operatorRegistry = operatorRegistry.registry;
     this.refreshOperatorRegistry = operatorRegistry.refresh;
