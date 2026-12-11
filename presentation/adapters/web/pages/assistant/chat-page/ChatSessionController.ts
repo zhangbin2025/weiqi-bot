@@ -130,21 +130,29 @@ export class ChatSessionController {
     this.scrollToBottom();
   }
 
-  /** 本轮结束后回填用户消息附件；其中也包含工具实际送入模型的网页图片/PDF。 */
-  async renderLatestUserAttachments(startIndex: number): Promise<void> {
-    const messages = this.deps.getHistory().getMessages();
+  /** 本轮结束后回填用户消息附件；异步解析前后都校验会话归属。 */
+  async renderLatestUserAttachments(startIndex: number, sessionId = this.deps.getHistory().getCurrentSession()?.sessionId): Promise<void> {
+    const history = this.deps.getHistory();
+    if (sessionId && history.getCurrentSession()?.sessionId !== sessionId) return;
+    const getSessionMessages = (history as ChatHistoryManager & {
+      getSessionMessages?: (id?: string) => Promise<ChatMessage[]>;
+    }).getSessionMessages;
+    const messages = typeof getSessionMessages === 'function'
+      ? await getSessionMessages.call(history, sessionId)
+      : history.getMessages();
+    if (sessionId && history.getCurrentSession()?.sessionId !== sessionId) return;
     let index = -1;
     for (let i = messages.length - 1; i >= startIndex; i--) {
       if (messages[i]?.role === 'user' && messages[i]?.attachments?.length) { index = i; break; }
     }
     if (index < 0) return;
-    // 解析完整消息快照后按历史中的 user 序号定位 DOM，避免中间的提示/工具消息
-    // 以及异步渲染时序让附件挂到错误气泡；刷新历史时也走同一套映射。
-    const resolved = (await this.deps.getHistory().resolveAttachmentsForModel())[index];
+    // 按目标会话解析，不能依赖异步期间可能变化的当前会话。
+    const resolved = (await history.resolveAttachmentsForModel(undefined, sessionId))[index];
+    if (sessionId && history.getCurrentSession()?.sessionId !== sessionId) return;
     if (!resolved?.attachments?.length) return;
     const userOrdinal = messages.slice(0, index + 1).filter((message) => message.role === 'user').length - 1;
     const userBubbles = document.getElementById('chatContainer')?.querySelectorAll<HTMLElement>('.message.user');
-    const targetBubble = userBubbles?.item(userOrdinal) ?? userBubbles?.item(userBubbles.length - 1);
+    const targetBubble = userBubbles?.item(userOrdinal);
     if (targetBubble) this.deps.attachments.renderMessageAttachments(targetBubble, resolved.attachments);
   }
 
