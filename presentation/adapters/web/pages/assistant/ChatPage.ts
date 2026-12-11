@@ -309,13 +309,14 @@ export class ChatPage {
       dbName: DB_NAME,
       dbStore: DB_STORE,
       chatCategory: CHAT_CATEGORY,
+    }, async ({ kvKit, remoteToolKitProvider, githubToolKitProvider }) => {
+      this.kvKit = kvKit;
+      this.remoteToolKitProvider = remoteToolKitProvider;
+      this.githubToolKitProvider = githubToolKitProvider;
+      await this.refreshRemoteAvailability(false);
     });
     const { kvKit } = storage;
-    this.kvKit = kvKit;
     this.history = storage.history;
-    this.remoteToolKitProvider = storage.remoteToolKitProvider;
-    this.githubToolKitProvider = storage.githubToolKitProvider;
-    await this.refreshRemoteAvailability(false);
     // 默认记忆插件只初始化本地 IndexedDB，不读取记忆内容；内容读取仍由用户指令触发。
     const memory = await initializeChatPageMemory();
     this.memoryPlugin = memory.memoryPlugin;
