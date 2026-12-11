@@ -21,20 +21,22 @@ export class ChatPromptController {
   constructor(private readonly deps: ChatPromptControllerDeps) {}
 
   async reloadPromptPlugins(): Promise<void> {
-    if (!this.deps.getPromptManager()) return;
-    await this.deps.getPromptManager().initialize(promptBootstrap.prompts.map((prompt) => ({
+    const promptManager = this.deps.getPromptManager();
+    if (!promptManager) return;
+    await promptManager.initialize(promptBootstrap.prompts.map((prompt) => ({
       ...prompt,
       source: `宿主内置 v${promptBootstrap.version}`,
       version: 1,
       updatedAt: 0,
     } as PromptEntry)));
-    if (!this.deps.getPlugin()) {
+    const plugin = this.deps.getPlugin();
+    if (!plugin) {
       refreshConversationPrompts();
       refreshBrowserCapturePrompt();
       return;
     }
     try {
-      const result = await applyEnabledPromptPlugins(this.deps.getPromptManager(), this.deps.getPlugin().artifacts, this.deps.getPlugin().runtime);
+      const result = await applyEnabledPromptPlugins(promptManager, plugin.artifacts, plugin.runtime);
       for (const error of result.errors) console.warn('[prompts] 用户提示词插件：', error);
     } catch (error) {
       console.warn('[prompts] 读取用户提示词插件失败：', error);
