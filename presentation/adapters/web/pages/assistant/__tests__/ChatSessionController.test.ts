@@ -38,6 +38,7 @@ describe('ChatSessionController 异步恢复', () => {
       getMemoryBindings: () => undefined,
       toggleMenu: () => {},
       syncReadyState: () => {},
+      abortCurrentResponse: vi.fn(),
       clearPendingFiles: () => {},
       formatTime: String,
       escapeHtml: (value) => value,
