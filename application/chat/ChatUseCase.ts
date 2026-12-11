@@ -485,6 +485,7 @@ export class ChatUseCase {
     const supportsOutputProgress = typeof outputService?.setProgressListener === 'function';
     let latestOutputProgress: { taskId: string; filename: string; characters: number; status: 'writing' | 'completed' } | undefined;
     if (supportsOutputProgress) outputService.setProgressListener((progress) => {
+      if (!isTurnActive()) return;
       latestOutputProgress = progress;
       const count = progress.characters.toLocaleString('zh-CN');
       const label = progress.status === 'completed'
@@ -649,7 +650,7 @@ export class ChatUseCase {
         : `❌ 对话失败：${message}`);
     } finally {
       if (supportsOutputProgress) outputService.setProgressListener(undefined);
-      if (isTurnActive()) this.renderer.hideOutputProgress?.();
+      if (isSessionVisible()) this.renderer.hideOutputProgress?.();
       // 实时块统一收尾：标题定稿、折叠回去；异常路径也不会一直挂「进行中…」
       if (isSessionVisible() && realtime && started && this.renderer.finishPluginTrace) {
         try {
