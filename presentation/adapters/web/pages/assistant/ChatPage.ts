@@ -103,8 +103,8 @@ import {
 } from '../../../../../application/chat/ChatRole';
 
 import {
-  CATEGORY_ALL, EXTENSION_CATEGORIES, LARGE_INPUT_TEXT_THRESHOLD, LAST_SESSION_KEY,
-  detectPastedTableFormat, normalizeCategory, pluginCategory, skillCategory,
+  CATEGORY_ALL, LARGE_INPUT_TEXT_THRESHOLD, LAST_SESSION_KEY,
+  detectPastedTableFormat, pluginCategory, skillCategory,
   type CategoryFilter, type ExtensionCategory,
 } from './chat-page/ChatPageUtils';
 export {
