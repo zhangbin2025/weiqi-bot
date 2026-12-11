@@ -31,7 +31,7 @@ import { ChatRoleController } from './chat-page/ChatRoleController';
 import { ChatSessionController } from './chat-page/ChatSessionController';
 import { ChatMemoryController } from './chat-page/ChatMemoryController';
 import { ChatTaskController } from './chat-page/ChatTaskController';
-import { openSkillPluginConfirmDialog } from './chat-page/SkillPluginConfirmDialog';
+import { confirmSkillPluginInstall } from './chat-page/SkillPluginInstallCoordinator';
 import { buildSkillSourceManager } from './chat-page/SkillSourceManager';
 import { buildOnlineSkillCard, buildUserSkillCard } from './chat-page/SkillPanelCardBuilder';
 import {
@@ -2044,96 +2044,7 @@ export class ChatPage {
     setTimeout(() => tip.remove(), 3000);
   }
 
-  /**
-   * 技能安装前的依赖插件闸门。proceed=true 才允许继续调用 catalog.install(recipe)；
-   * note 是插件处理回执，由调用方合并进技能面板 flash（别让后者盖掉前者）。
-   *
-   * - plan() 只读推导：无插件依赖 / 依赖都已启用 → 零动作，直接返回 true（不弹框）；
-   * - blockers（插件系统未装配 / 在线源找不到 / 条目不可装）→ 中文 flash + false，放弃装技能；
-   * - 有动作 → 独立 overlay 弹框列出将顺带安装 / 启用的插件；取消 / 关闭 / 遮罩 / Esc
-   *   一律放弃整次技能安装（插件一律不动）；确认才 apply() 安装 + 启用；
-   * - apply() 失败（含部分成功）→ 中文 flash + false，不装技能，避免留下跑不起来的残废配方；
-   * - 成功后 refreshOperatorRegistry() 重建算子表快照：新启用的插件算子本轮即可被
-   *   workflow runner 命中。插件面板若正开着也顺手刷新一次（状态不漂移）。
-   *
-   * 弹框不走单例 WebDialog：技能面板已占着它，嵌套 show 会覆盖 resolvePromise。
-   * 与 SecretPromptDialog 同款自建 overlay，动态文本一律 textContent。
-   */
-  private async confirmSkillPluginInstall(
-    recipe: SkillRecipe,
-  ): Promise<{ proceed: boolean; note?: string }> {
-    const abort = { proceed: false };
-    const proceed = { proceed: true };
-    const installer = this.skillPluginInstaller;
-    if (installer === undefined) {
-      // 装配失败只在「确实有依赖」时拦一下；散文技能零回归。
-      const deps = skillPluginResourceIds(recipe);
-      if (deps.length > 0) {
-        this.skillPanelFlash = {
-          text: `插件系统未就绪，技能依赖 ${deps.join('、')}，已放弃安装。`, error: true,
-        };
-        return abort;
-      }
-      return proceed;
-    }
-
-    let plan: SkillPluginPlan;
-    try {
-      plan = await installer.plan(recipe);
-    } catch (error) {
-      this.skillPanelFlash = {
-        text: `检查依赖插件失败：${error instanceof Error ? error.message : String(error)}，已放弃安装技能。`,
-        error: true,
-      };
-      return abort;
-    }
-    if (plan.blockers.length > 0) {
-      this.skillPanelFlash = {
-        text: `依赖插件无法自动安装：${plan.blockers.join('；')}。已放弃安装技能。`, error: true,
-      };
-      return abort;
-    }
-    // 无插件依赖 / 依赖都已启用：不弹框，保持原有「一键安装即刻生效」。
-    if (plan.actions.length === 0) return proceed;
-
-    const confirmed = await openSkillPluginConfirmDialog(
-      recipe.name, plan.actions, (label, onClick, extraClass) =>
-        this.pluginAction(label, onClick, extraClass),
-    );
-    if (!confirmed) {
-      this.skillPanelFlash = { text: '已放弃安装技能，未安装 / 启用任何插件。', error: false };
-      return abort;
-    }
-
-    let out: Awaited<ReturnType<SkillPluginInstaller['apply']>>;
-    try {
-      out = await installer.apply(plan);
-    } catch (error) {
-      this.skillPanelFlash = {
-        text: `安装依赖插件失败：${error instanceof Error ? error.message : String(error)}，已放弃安装技能。`,
-        error: true,
-      };
-      return abort;
-    }
-    // 启用过工件，重建宿主算子表快照（启用失败的那几条本就不在 enabled 集合里）。
-    if (out.enabled.length > 0) await this.refreshOperatorRegistry();
-    if (!out.ok) {
-      this.skillPanelFlash = { text: `${out.message} 已放弃安装技能。`, error: true };
-      return abort;
-    }
-    // 成功：插件面板若正开着顺手刷新一次（状态不漂移），回执由调用方合并进 flash。
-    if (document.getElementById('pluginPanelRoot') !== null) {
-      await this.refreshPluginPanel();
-    }
-    return { proceed: true, note: out.message };
-  }
-
-  /**
-   * 独立的「顺带安装启用插件」确认弹框（不用单例 WebDialog，避免与技能面板嵌套冲突）。
-   * true = 用户明确同意；false = 放弃（取消 / 关闭 / 点遮罩 / Esc 四路等价）。
-   * 动态文本全部 textContent，不拼 innerHTML；Promise 只结算一次。
-   */
-  // ---------- 工具 ----------
+  private confirmSkillPluginInstall(recipe: SkillRecipe): Promise<{ proceed: boolean; note?: string }> {,    return confirmSkillPluginInstall(recipe, {,      getInstaller: () => this.skillPluginInstaller,,      createAction: (label, onClick, extraClass) => this.pluginAction(label, onClick, extraClass),,      setFlash: (flash) => { this.skillPanelFlash = flash; },,      refreshOperatorRegistry: () => this.refreshOperatorRegistry(),,      refreshPluginPanel: () => this.refreshPluginPanel(),,      isPluginPanelOpen: () => document.getElementById('pluginPanelRoot') !== null,,    });,  },  // ---------- 工具 ----------
 
   private formatTime(ts: number): string {
     const d = new Date(ts);
