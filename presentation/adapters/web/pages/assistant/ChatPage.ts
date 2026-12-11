@@ -31,9 +31,8 @@ import { ChatRoleController } from './chat-page/ChatRoleController';
 import { ChatSessionController } from './chat-page/ChatSessionController';
 import { ChatMemoryController } from './chat-page/ChatMemoryController';
 import { ChatTaskController } from './chat-page/ChatTaskController';
+import { ChatSkillController } from './chat-page/ChatSkillController';
 import { confirmSkillPluginInstall } from './chat-page/SkillPluginInstallCoordinator';
-import { buildSkillSourceManager } from './chat-page/SkillSourceManager';
-import { buildOnlineSkillCard, buildUserSkillCard } from './chat-page/SkillPanelCardBuilder';
 import { buildCatalogCard, buildPluginCard } from './chat-page/PluginPanelCardBuilder';
 import {
   applyCategoryFilter, applyCategorySelection, buildCategoryBar, createPanelMessage, showPanelError,
@@ -64,15 +63,14 @@ import { collectSecretSpecs } from '../../../../../application/skill/SecretSpec'
 import {
   createAuthFetchPrimitives, createSecretSpecRegistry,
 } from '../../../../../application/skill/primitives/AuthFetchPrimitives';
-import { UserSkillStore, type UserSkillEntry } from '../../../../../application/skill/dev/UserSkillStore';
+import { UserSkillStore } from '../../../../../application/skill/dev/UserSkillStore';
 import { isValidResourceId, normalizeResourceId, RESOURCE_ID_HINT } from '../../../../../application/skill/ResourceId';
 import { createSkillDevKit } from '../../../../../application/skill/dev/SkillDevTools';
 import {
   createDefaultSkillCatalog, type SkillCatalogService,
-  type SkillCatalogBrowseResult,
   SkillPluginInstaller,
 } from '../../../../../services/skill-catalog/SkillCatalogService';
-import { SkillCatalogSources, type SkillSource } from '../../../../../services/skill-catalog/SkillCatalogSources';
+import { SkillCatalogSources } from '../../../../../services/skill-catalog/SkillCatalogSources';
 import { clampTitle } from '../../../../../application/chat/SessionTitle';
 import { PromptManager, setActivePromptManager, type PromptEntry } from '../../../../../application/prompt/PromptManager';
 import promptBootstrap from '../../../../../application/prompt/bootstrap-prompts.json';
@@ -105,7 +103,7 @@ import {
 
 import {
   CATEGORY_ALL, LARGE_INPUT_TEXT_THRESHOLD, LAST_SESSION_KEY,
-  detectPastedTableFormat, pluginCategory, skillCategory,
+  detectPastedTableFormat, pluginCategory,
   type CategoryFilter, type ExtensionCategory,
 } from './chat-page/ChatPageUtils';
 export {
@@ -140,6 +138,7 @@ export class ChatPage {
   private readonly sessions: ChatSessionController;
   private readonly memory: ChatMemoryController;
   private readonly tasks: ChatTaskController;
+  private readonly skills: ChatSkillController;
   private history!: ChatHistoryManager;
   private useCase!: ChatUseCase;
   /** 全局提示词登记中心；独立于会话持久化，宿主 UI 只读展示。 */
@@ -188,14 +187,6 @@ export class ChatPage {
   private refreshOperatorRegistry: () => Promise<void> = async () => { /* init 内覆盖 */ };
   /** 配方声明的凭据规格表：每轮由 loadSkills 用已启用配方刷新，模型无法写入 */
   private secretSpecs: ReturnType<typeof createSecretSpecRegistry> | undefined;
-  /** 技能面板当前标签页；默认「我的技能」。安装/更新操作后强制切回 local */
-  private skillPanelTab: 'local' | 'online' = 'local';
-  /** 技能面板分类筛选（本地/在线标签共用）；默认「全部」不筛选 */
-  private skillCategoryFilter: CategoryFilter = CATEGORY_ALL;
-  private skillPanelFlash: { text: string; error: boolean } | undefined;
-  /** 技能操作后要定位回本地库里的条目（按 recipe.id） */
-  private skillPanelFocus: PanelFocus | undefined;
-  private skillPanelSeq = 0;
   /** 当前会话的模型角色。角色绑定会话，切换角色会新建会话。 */
   private currentRole: ChatRoleId = DEFAULT_ROLE_ID;
   /** 待发送的本地附件（发送瞬间清空；不进 DOM 的 base64） */
@@ -257,6 +248,16 @@ export class ChatPage {
       dialog: this.dialog,
       escapeHtml: (value) => this.escapeHtml(value),
       abortCurrentResponse: () => this.activeResponseController?.abort(),
+    });
+    this.skills = new ChatSkillController({
+      dialog: this.dialog,
+      toggleMenu: (force) => this.toggleMenu(force),
+      getCatalog: () => this.skillCatalog,
+      getAvailablePrimitives: () => this.skillPrimitives,
+      createAction: (label, onClick, extraClass) => this.pluginAction(label, onClick, extraClass),
+      copyText: (value, button) => this.copyPluginText(value, button),
+      renameRow: (actions, id, save, error, cancel) => this.inlineRenameRow(actions, id, save, error, cancel),
+      confirmInstall: (recipe) => this.confirmSkillPluginInstall(recipe),
     });
     // 在任何消息可能被渲染前注册附件下载处理器；首次生成附件与历史回放
     // 必须使用同一条导出路径（尤其是 Android 的 file:save / SAF 桥接）。
@@ -625,7 +626,7 @@ export class ChatPage {
     document.getElementById('miClear')?.addEventListener('click', () => void this.sessions.clearCurrent());
     document.getElementById('miPlugin')?.addEventListener('click', () => void this.showPluginPanel());
     document.getElementById('miPrompts')?.addEventListener('click', () => void this.promptController.showPromptPanel());
-    document.getElementById('miSkill')?.addEventListener('click', () => void this.showSkillPanel());
+    document.getElementById('miSkill')?.addEventListener('click', () => void this.skills.showPanel());
     document.getElementById('miToken')?.addEventListener('click', () => {
       this.toggleMenu(false);
       void this.tokenPanel.open();
@@ -1611,215 +1612,11 @@ export class ChatPage {
     showPanelError('pluginPanelBody', 'pluginPanelRoot', message);
   }
 
-  private async showSkillPanel(): Promise<void> {
-    this.toggleMenu(false);
-    this.skillPanelFocus = undefined;
-    // 每次打开都回到「全部」，不把上次筛选残留带进新会话（默认列表显示全部）
-    this.skillCategoryFilter = CATEGORY_ALL;
-    void this.dialog.show({
-      type: 'custom',
-      title: '技能管理',
-      content:
-        '<div class="plugin-panel" id="skillPanelRoot">'
-        + '<div class="plugin-panel__tabs" id="skillPanelTabs">'
-        + '<button type="button" class="plugin-panel__tab" data-tab="local">我的技能</button>'
-        + '<button type="button" class="plugin-panel__tab" data-tab="online">在线技能</button>'
-        + '</div>'
-        + '<div class="plugin-panel__categories" id="skillPanelCategories"></div>'
-        + '<div class="plugin-panel__body" id="skillPanelBody"></div>'
-        + '</div>',
-      buttons: [{ id: 'close', text: '关闭' }],
-    });
-    document.getElementById('skillPanelTabs')
-      ?.querySelectorAll<HTMLButtonElement>('.plugin-panel__tab')
-      .forEach((btn) => {
-        btn.addEventListener('click', () => {
-          const tab = btn.dataset['tab'];
-          if (tab === 'local' || tab === 'online') {
-            this.skillPanelTab = tab;
-            void this.refreshSkillPanel();
-          }
-        });
-      });
-    await this.refreshSkillPanel();
-  }
-
-  private async refreshSkillPanel(noStore = false): Promise<void> {
-    const seq = ++this.skillPanelSeq;
-    const root = document.getElementById('skillPanelRoot');
-    const body = document.getElementById('skillPanelBody');
-    const bar = document.getElementById('skillPanelCategories');
-    if (!root || !body) return;
-    if (bar) {
-      this.buildCategoryBar(bar, [], this.skillCategoryFilter, (next) => {
-        this.skillCategoryFilter = next;
-        this.selectSkillCategory(next);
-      });
-    }
-    root.querySelectorAll<HTMLButtonElement>('.plugin-panel__tab').forEach((btn) => {
-      btn.classList.toggle('plugin-panel__tab--active', btn.dataset['tab'] === this.skillPanelTab);
-    });
-    if (this.skillPanelTab === 'online') {
-      await this.refreshSkillOnlinePanel(body, seq, noStore);
-      return;
-    }
-    body.replaceChildren();
-    const catalog = this.skillCatalog;
-    if (!catalog) {
-      body.appendChild(createPanelMessage('技能系统未就绪。'));
-      this.applySkillFlash(body);
-      return;
-    }
-    let entries: UserSkillEntry[];
-    try {
-      entries = await catalog.userStore().list();
-    } catch (error) {
-      if (seq !== this.skillPanelSeq || !root.isConnected) return;
-      body.appendChild(createPanelMessage(
-        `读取本地技能失败：${error instanceof Error ? error.message : String(error)}`,
-      ));
-      this.applySkillFlash(body);
-      return;
-    }
-    if (seq !== this.skillPanelSeq || !root.isConnected) return;
-    if (document.getElementById('skillPanelBody') !== body) return;
-    if (entries.length === 0) {
-      body.appendChild(createPanelMessage(
-        '本地还没有技能。切到「在线技能」标签安装官方配方，或用「🧠 技能开发」角色让智能体自建。',
-      ));
-      this.applySkillFlash(body);
-      return;
-    }
-    const present: ExtensionCategory[] = [];
-    for (const entry of entries) {
-      const card = buildUserSkillCard(entry, {
-        catalog,
-        availablePrimitives: this.skillPrimitives,
-        createAction: (label, onClick, extraClass) => this.pluginAction(label, onClick, extraClass),
-        copyText: (text, button) => this.copyPluginText(text, button),
-        renameRow: (actions, id, save, error, cancel) => this.inlineRenameRow(actions, id, save, error, cancel),
-        refresh: () => this.refreshSkillPanel(),
-        setFocus: (focus) => { this.skillPanelFocus = focus; },
-        setFlash: (flash) => { this.skillPanelFlash = flash; },
-        showError: (message) => this.showSkillError(message),
-        confirmInstall: (recipe) => this.confirmSkillPluginInstall(recipe),
-      });
-      const category = skillCategory(entry.recipe.id, entry.recipe.category);
-      card.dataset['category'] = category;
-      card.dataset['panelKey'] = `local:${entry.recipe.id}`;
-      present.push(category);
-      body.appendChild(card);
-    }
-    if (bar) {
-      this.buildCategoryBar(bar, present, this.skillCategoryFilter, (next) => {
-        this.skillCategoryFilter = next;
-        this.selectSkillCategory(next);
-      });
-    }
-    applyCategoryFilter(body, this.skillCategoryFilter);
-    this.applySkillFlash(body);
-  }
-
-  /** 在线技能标签：当前源 + 逐条安装状态；browse 走网络，用 seq 防竞态 */
-  private async refreshSkillOnlinePanel(body: HTMLElement, seq: number, noStore: boolean): Promise<void> {
-    body.replaceChildren();
-    const catalog = this.skillCatalog;
-    if (!catalog) {
-      body.appendChild(createPanelMessage('技能系统未就绪。'));
-      this.applySkillFlash(body);
-      return;
-    }
-    body.appendChild(createPanelMessage('正在读取技能源…'));
-    let result: SkillCatalogBrowseResult;
-    try {
-      result = await catalog.browse(noStore);
-    } catch (error) {
-      if (seq !== this.skillPanelSeq || !body.isConnected) return;
-      body.replaceChildren();
-      body.appendChild(createPanelMessage(
-        `读取技能源失败：${error instanceof Error ? error.message : String(error)}`,
-      ));
-      this.applySkillFlash(body);
-      return;
-    }
-    if (seq !== this.skillPanelSeq || !body.isConnected) return;
-    if (document.getElementById('skillPanelBody') !== body) return;
-
-    body.replaceChildren();
-    if (result.error !== undefined) {
-      const tip = createPanelMessage(`源不可达：${result.error}`);
-      tip.style.color = '#c23b3b';
-      body.appendChild(tip);
-    }
-    body.appendChild(buildSkillSourceManager(result.source, {
-      catalog,
-      createAction: (label, onClick, extraClass) => this.pluginAction(label, onClick, extraClass),
-      refresh: (force) => this.refreshSkillPanel(force),
-      setFlash: (flash) => { this.skillPanelFlash = flash; },
-      showError: (message) => this.showSkillError(message),
-    }));
-    if (result.items.length === 0) {
-      body.appendChild(createPanelMessage(
-        result.error !== undefined ? '暂时没有可显示的配方。' : '当前源里没有技能配方。',
-      ));
-    } else {
-      const present: ExtensionCategory[] = [];
-      for (const item of result.items) {
-        const card = buildOnlineSkillCard(item, result.source, {
-        catalog,
-        availablePrimitives: this.skillPrimitives,
-        createAction: (label, onClick, extraClass) => this.pluginAction(label, onClick, extraClass),
-        copyText: (text, button) => this.copyPluginText(text, button),
-        renameRow: (actions, id, save, error, cancel) => this.inlineRenameRow(actions, id, save, error, cancel),
-        refresh: () => this.refreshSkillPanel(),
-        setFocus: (focus) => { this.skillPanelFocus = focus; },
-        setFlash: (flash) => { this.skillPanelFlash = flash; },
-        showError: (message) => this.showSkillError(message),
-        confirmInstall: (recipe) => this.confirmSkillPluginInstall(recipe),
-      });
-        const category = skillCategory(item.recipe.id, item.recipe.category);
-        card.dataset['category'] = category;
-        card.dataset['panelKey'] = `online:${item.recipe.id}`;
-        present.push(category);
-        body.appendChild(card);
-      }
-      const bar = document.getElementById('skillPanelCategories');
-      if (bar) {
-        this.buildCategoryBar(bar, present, this.skillCategoryFilter, (next) => {
-          this.skillCategoryFilter = next;
-          this.selectSkillCategory(next);
-        });
-      }
-      applyCategoryFilter(body, this.skillCategoryFilter);
-    }
-    this.applySkillFlash(body);
-    if (noStore) {
-      body.prepend(createPanelMessage('已重新读取在线源（忽略浏览器缓存）'));
-    }
-  }
-
-  private applySkillFlash(body: HTMLElement): void {
-    const flash = this.skillPanelFlash;
-    this.skillPanelFlash = undefined;
-    if (flash !== undefined) {
-      const tip = createPanelMessage(flash.text);
-      if (flash.error) tip.style.color = '#c23b3b';
-      body.prepend(tip);
-    }
-    const focus = this.skillPanelFocus;
-    this.skillPanelFocus = undefined;
-    if (focus !== undefined) this.applyPanelFocus(body, focus);
-  }
-
-  private showSkillError(message: string): void {
-    showPanelError('skillPanelBody', 'skillPanelRoot', message);
-  }
-
   private confirmSkillPluginInstall(recipe: SkillRecipe): Promise<{ proceed: boolean; note?: string }> {
     return confirmSkillPluginInstall(recipe, {
       getInstaller: () => this.skillPluginInstaller,
       createAction: (label, onClick, extraClass) => this.pluginAction(label, onClick, extraClass),
-      setFlash: (flash) => { this.skillPanelFlash = flash; },
+      setFlash: (flash) => this.skills.setFlash(flash),
       refreshOperatorRegistry: () => this.refreshOperatorRegistry(),
       refreshPluginPanel: () => this.refreshPluginPanel(),
       isPluginPanelOpen: () => document.getElementById('pluginPanelRoot') !== null,
