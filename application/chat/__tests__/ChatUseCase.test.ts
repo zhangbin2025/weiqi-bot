@@ -226,6 +226,39 @@ describe('ChatUseCase.send — 基础设施（两个角色共通）', () => {
 });
 
 describe('ChatUseCase.send — 会话归属', () => {
+  it('流式响应期间切换会话并取消，已生成的部分回复只写回原会话', async () => {
+    const h = make({});
+    let currentSessionId = 'origin-session';
+    h.history.getCurrentSession = vi.fn(() => ({ sessionId: currentSessionId, messages: [] }));
+    const controller = new AbortController();
+    const renderer = h.renderer as ReturnType<typeof makeRenderer> & {
+      beginStreamingMessage: ReturnType<typeof vi.fn>;
+      appendStreamingMessage: ReturnType<typeof vi.fn>;
+      finishStreamingMessage: ReturnType<typeof vi.fn>;
+    };
+    renderer.beginStreamingMessage = vi.fn(() => true);
+    renderer.appendStreamingMessage = vi.fn();
+    renderer.finishStreamingMessage = vi.fn();
+
+    h.gateway.execute.mockImplementation(async (request: { onText?: (delta: string) => void }) => {
+      request.onText?.('已经生成的部分回复');
+      currentSessionId = 'next-session';
+      controller.abort();
+      throw new DOMException('当前响应已结束', 'AbortError');
+    });
+
+    await h.useCase.send('继续回答', { sessionId: 'origin-session', signal: controller.signal });
+
+    expect(h.history.addMessage).toHaveBeenNthCalledWith(2,
+      expect.objectContaining({
+        role: 'assistant',
+        content: expect.stringContaining('已经生成的部分回复'),
+      }),
+      'origin-session',
+    );
+    expect(renderer.finishStreamingMessage).not.toHaveBeenCalled();
+  });
+
   it('附件预处理期间切换会话并取消，不渲染或写入旧请求消息', async () => {
     const h = make({});
     let currentSessionId = 'origin-session';
