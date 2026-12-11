@@ -38,7 +38,7 @@ describe('ChatSessionController 异步恢复', () => {
       getMemoryBindings: () => undefined,
       toggleMenu: () => {},
       syncReadyState: () => {},
-      abortCurrentResponse,
+      abortCurrentResponse: vi.fn(),
       clearPendingFiles: () => {},
       formatTime: String,
       escapeHtml: (value) => value,
@@ -89,6 +89,7 @@ describe('ChatSessionController 异步恢复', () => {
       clearMessages: vi.fn(),
       renderMessage: vi.fn(async () => {}),
     };
+    const abortCurrentResponse = vi.fn();
     const abortCurrentResponse = vi.fn();
     const roles = {
       readSessionRole: vi.fn(async (id: string) => id),
