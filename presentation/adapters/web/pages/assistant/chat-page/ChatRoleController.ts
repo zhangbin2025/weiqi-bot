@@ -18,6 +18,10 @@ export interface ChatRoleControllerDeps {
 export class ChatRoleController {
   constructor(private readonly deps: ChatRoleControllerDeps) {}
 
+  setCurrentRole(role: ChatRoleId): void {
+    this.deps.setCurrentRole(role);
+  }
+
   async readSessionRole(sessionId: string): Promise<ChatRoleId> {
     const sessions = await this.deps.history.getAllSessions();
     const data = sessions.find((s) => s.sessionId === sessionId)?.data;
