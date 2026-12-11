@@ -637,12 +637,12 @@ export class ChatUseCase {
             const saved = !sessionVisible && turnSessionId
               ? await this.history.addMessage({ messageId: assistantMessageId, role: 'assistant', content: stoppedReply }, turnSessionId)
               : await this.history.addMessage({ messageId: assistantMessageId, role: 'assistant', content: stoppedReply });
-            if (sessionVisible && this.renderer.finishStreamingMessage) {
+            if (isSessionVisible() && this.renderer.finishStreamingMessage) {
               await this.renderer.finishStreamingMessage(stoppedReply, undefined, undefined, undefined, undefined, saved?.timestamp, assistantMessageId);
             }
           } catch {
             // 历史写入失败时只在原会话仍可见的情况下结束流式气泡。
-            if (sessionVisible && this.renderer.finishStreamingMessage) {
+            if (isSessionVisible() && this.renderer.finishStreamingMessage) {
               try { await this.renderer.finishStreamingMessage(stoppedReply, undefined, undefined, undefined, undefined, undefined, assistantMessageId); } catch { /* preserve stop state */ }
             }
           }
