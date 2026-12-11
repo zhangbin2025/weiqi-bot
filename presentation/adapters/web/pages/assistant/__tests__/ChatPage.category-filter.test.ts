@@ -223,7 +223,7 @@ describe('插件 Controller：本地与在线分类筛选', () => {
   });
 
   it('在线插件卡片的查看与复制按钮并排', () => {
-    const entry = { ...catalogEntry('ranking.total-score', 'ranking'), remoteCode: 'export function rank() {}' }
+    const entry = ({ ...catalogEntry('ranking.total-score', 'ranking'), remoteCode: 'export function rank() {}' })
       as unknown as CatalogEntry;
     const copyText = vi.fn(async () => {});
     const card = buildCatalogCard(entry, {} as PluginCatalogService, pluginCardDeps({ copyText }));
