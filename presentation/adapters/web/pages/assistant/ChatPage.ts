@@ -28,6 +28,7 @@ import { ChatPageLifecycle } from './chat-page/ChatPageLifecycle';
 import { initializeChatPageStorage } from './chat-page/ChatPageStorageInitializer';
 import { initializeChatPageMemory } from './chat-page/ChatPageMemoryInitializer';
 import { initializeChatPagePlugins } from './chat-page/ChatPagePluginInitializer';
+import { initializeChatPageOperatorRegistry } from './chat-page/ChatPageOperatorRegistryInitializer';
 import { ChatAttachmentController } from './chat-page/ChatAttachmentController';
 import { ChatPromptController } from './chat-page/ChatPromptController';
 import { ChatRoleController } from './chat-page/ChatRoleController';
@@ -86,12 +87,9 @@ import { createMemoryToolKit } from '../../../../../application/memory/MemoryToo
 import type { MemoryPlugin } from '../../../../../application/memory/MemoryPlugin';
 import { loadRemoteMcpConfig } from '../../../../../application/plugin/RemoteMcpConfig';
 import type { PluginArtifactService } from '../../../../../application/plugin/PluginArtifactService';
-import { createOperatorRegistry, type OperatorRegistry, type OperatorRegistryDeps } from '../../../../../application/plugin/OperatorRegistry';
+import type { OperatorRegistry } from '../../../../../application/plugin/OperatorRegistry';
 import { createHostWorkflowOperators } from '../../../../../application/plugin/HostWorkflowOperators';
 import { createWorkflowStorageOperators } from '../../../../../application/plugin/WorkflowStorageOperators';
-import type {
-  IPluginRuntime, OperatorSpec, PluginArtifact, StepResult,
-} from '../../../../../domain/plugin/types';
 import type { PluginCatalogService } from '../../../../../services/plugin-catalog/PluginCatalogService';
 import {
   CHAT_ROLES, DEFAULT_ROLE_ID, parseRoleId, type ChatRoleId,
@@ -428,10 +426,8 @@ export class ChatPage {
     // 插件系统装配失败（this.plugin === undefined）时，用「内置原语 + 空工件表 + 空运行时」
     // 的降级装配：内置算子照常可用，插件算子天然不注册（runner 会结构化报未注册），
     // 与「装配失败不阻塞对话页」的既有兜底一致，不自造工件/运行时实例。
-    const operatorDeps: OperatorRegistryDeps = {
-      // workflow 第一通路：browser_capture 作为宿主可信内置算子进算子表，
-      // 产出的 structured value 由 WorkflowRunner 连线给下游宿主 JSON / regex 算子与宿主 display。
-      // 纯 Web capturePrimitives 为空数组，算子表里天然没有 browser_capture。
+    const operatorRegistry = await initializeChatPageOperatorRegistry({
+      holder: this.operatorRegistryHolder,
       primitives: [
         ...createBasicPrimitives(webTools),
         ...capturePrimitives,
@@ -441,50 +437,11 @@ export class ChatPage {
         ...createWorkflowStorageOperators(kvKit.service),
         ...kvKit.outputWorkflowOperators,
       ],
-      artifacts: this.plugin?.artifacts ?? {
-        // 最小降级桩：只实现 createOperatorRegistry 会调的 listActive()。
-        // 类型由结构补齐（PluginArtifactService 的公开面较宽），用 as 收口避免把
-        // 整个 service 接口在装配根抄一遍；运行时永远不会用到其它方法。
-        listActive: async () => [] as PluginArtifact[],
-      } as unknown as PluginArtifactService,
-      runtime: this.plugin?.runtime ?? {
-        run: (_code: string, _input: unknown, _spec: unknown): Promise<never> => {
-          // 没有沙箱运行时就不该有插件算子被注册（listActive 为空）；
-          // 万一被调用也明确拒绝，不静默假装执行成功。
-          return Promise.reject(new Error('插件系统未装配，无法执行插件算子'));
-        },
-        dispose: async () => { /* 无运行时可释放 */ },
-      } as unknown as IPluginRuntime,
-    };
-    const rebuildOperatorRegistry = async (): Promise<OperatorRegistry> =>
-      createOperatorRegistry(operatorDeps);
-    // init 是 async，可以 await 一次拿到初值；失败则降级为「无 workflow 能力」，
-    // 绝不让页面装配挂掉（与插件系统装配失败同一口径）。
-    try {
-      this.operatorRegistryHolder.item = await rebuildOperatorRegistry();
-    } catch {
-      this.operatorRegistryHolder.item = undefined;
-    }
-    // 稳定代理：用例持有的是这个对象，holder 可随时被 refresh 替换，引用不挂空。
-    // get/run 都委托给 holder.item；未就绪时 get 返回 undefined（runner 会结构化报未注册）。
-    const holder = this.operatorRegistryHolder;
-    const registryProxy: OperatorRegistry = {
-      get specs(): ReadonlyMap<string, OperatorSpec> {
-        return holder.item?.specs ?? new Map();
-      },
-      get: (name: string) => holder.item?.get(name),
-      run: (name: string, args: Record<string, unknown>): Promise<StepResult> =>
-        holder.item
-          ? holder.item.run(name, args)
-          : Promise.reject(new Error('算子表未装配')),
-    };
-    this.operatorRegistry = registryProxy;
-    // 供插件启停/删除/安装后刷新已启用工件快照。
-    this.refreshOperatorRegistry = async (): Promise<void> => {
-      try {
-        holder.item = await rebuildOperatorRegistry();
-      } catch { /* 刷新失败保留旧表，不打断对话 */ }
-    };
+      artifacts: this.plugin?.artifacts,
+      runtime: this.plugin?.runtime,
+    });
+    this.operatorRegistry = operatorRegistry.registry;
+    this.refreshOperatorRegistry = operatorRegistry.refresh;
 
     this.useCase = new ChatUseCase(
       gateway,
