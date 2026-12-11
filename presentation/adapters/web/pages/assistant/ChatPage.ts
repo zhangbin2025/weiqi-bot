@@ -34,6 +34,7 @@ import { ChatTaskController } from './chat-page/ChatTaskController';
 import { ChatSkillController } from './chat-page/ChatSkillController';
 import { ChatPluginController } from './chat-page/ChatPluginController';
 import { ChatConversationController } from './chat-page/ChatConversationController';
+import { ChatPageUiController } from './chat-page/ChatPageUiController';
 import { buildGitHubBuiltinCard } from './chat-page/GitHubBuiltinCardBuilder';
 import { buildRemoteMcpBuiltinCard } from './chat-page/RemoteMcpBuiltinCardBuilder';
 import {
@@ -128,6 +129,7 @@ export class ChatPage {
   private readonly skills: ChatSkillController;
   private readonly plugins: ChatPluginController;
   private readonly conversation: ChatConversationController;
+  private readonly ui: ChatPageUiController;
   private history!: ChatHistoryManager;
   private useCase!: ChatUseCase;
   /** 全局提示词登记中心；独立于会话持久化，宿主 UI 只读展示。 */
@@ -265,6 +267,21 @@ export class ChatPage {
       refreshPluginPanel: () => this.refreshPluginPanel(),
       attachments: this.attachments,
       sessions: this.sessions,
+    });
+    this.ui = new ChatPageUiController({
+      attachments: this.attachments,
+      memory: this.memory,
+      tasks: this.tasks,
+      sessions: this.sessions,
+      plugins: this.plugins,
+      promptController: this.promptController,
+      skills: this.skills,
+      tokenPanel: this.tokenPanel,
+      roles: this.roles,
+      getUseCase: () => this.useCase,
+      getCurrentRole: () => this.currentRole,
+      getActiveResponseController: () => this.activeResponseController,
+      handleSend: () => this.handleSend(),
     });
     // 在任何消息可能被渲染前注册附件下载处理器；首次生成附件与历史回放
     // 必须使用同一条导出路径（尤其是 Android 的 file:save / SAF 桥接）。
@@ -578,79 +595,7 @@ export class ChatPage {
   // ---------- UI 绑定 ----------
 
   private bindUI(): void {
-    this.attachments.bindAttachUI();
-    document.getElementById('memoryBtn')?.addEventListener('click', () => {
-      this.closeAddMessageMenu();
-      void this.memory.showMemoryPanel();
-    });
-    document.getElementById('taskBtn')?.addEventListener('click', () => {
-      this.closeAddMessageMenu();
-      void this.tasks.showTaskPanel();
-    });
-    const addMessageBtn = document.getElementById('addMessageBtn');
-    addMessageBtn?.addEventListener('click', (event) => {
-      event.stopPropagation();
-      if (this.activeResponseController) {
-        this.activeResponseController.abort();
-        return;
-      }
-      // 输入框有内容时按钮为发送态，点击触发发送而非打开附件菜单
-      const input = document.getElementById('userInput') as HTMLTextAreaElement | null;
-      if (input && input.value.trim()) {
-        void this.handleSend();
-        return;
-      }
-      this.toggleAddMessageMenu();
-    });
-    document.addEventListener('click', (event) => {
-      const target = event.target as HTMLElement | null;
-      if (target && !target.closest('#addMessageMenu') && !target.closest('#addMessageBtn')) this.closeAddMessageMenu();
-    });
-    const input = document.getElementById('userInput') as HTMLTextAreaElement | null;
-
-    input?.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter' && !e.shiftKey) {
-        e.preventDefault();
-        void this.handleSend();
-      }
-    });
-    input?.addEventListener('input', () => this.attachments.handleInput(input));
-    input?.addEventListener('paste', (event) => this.attachments.handlePaste(event as ClipboardEvent, input));
-    // 输入框禁用期间无法接收键盘事件，因此在文档级用 Escape 结束当前响应。
-    document.addEventListener('keydown', (event) => {
-      if (event.key === 'Escape' && this.activeResponseController) {
-        event.preventDefault();
-        this.activeResponseController.abort();
-      }
-    });
-
-    // 菜单八项 + 遮罩关闭
-    document.getElementById('menuBtn')?.addEventListener('click', () => this.toggleMenu());
-    document.getElementById('menuOverlay')?.addEventListener('click', () => this.toggleMenu(false));
-    document.getElementById('miNew')?.addEventListener('click', () => void this.sessions.newSession());
-    document.getElementById('miHistory')?.addEventListener('click', () => void this.sessions.showHistory());
-    document.getElementById('miExport')?.addEventListener('click', () => void this.sessions.exportCurrent());
-    document.getElementById('miClear')?.addEventListener('click', () => void this.sessions.clearCurrent());
-    document.getElementById('miPlugin')?.addEventListener('click', () => void this.plugins.showPanel());
-    document.getElementById('miPrompts')?.addEventListener('click', () => void this.promptController.showPromptPanel());
-    document.getElementById('miSkill')?.addEventListener('click', () => void this.skills.showPanel());
-    document.getElementById('miToken')?.addEventListener('click', () => {
-      this.toggleMenu(false);
-      void this.tokenPanel.open();
-    });
-
-    // 标题栏角色选择器
-    document.getElementById('roleBtn')?.addEventListener('click', (e) => {
-      e.stopPropagation();
-      this.roles.toggleRoleMenu();
-    });
-    // 点页面别处收起角色下拉
-    document.addEventListener('click', (e) => {
-      const target = e.target as HTMLElement | null;
-      if (target && !target.closest('#roleBtn') && !target.closest('#roleMenu')) {
-        this.roles.toggleRoleMenu(false);
-      }
-    });
+    this.ui.bindUI();
   }
 
   /**
@@ -665,78 +610,16 @@ export class ChatPage {
    * 附件绑定单独抽出、可重复调用（入口 + init 早期 + bindUI 各一次）。
    * 用 onclick / onchange 赋值而非 addEventListener：天然幂等，不会重复绑定。
    */
-  private toggleAddMessageMenu(force?: boolean): void {
-    const menu = document.getElementById('addMessageMenu');
-    const button = document.getElementById('addMessageBtn');
-    if (!menu || !button) return;
-    const open = force ?? !menu.classList.contains('is-open');
-    menu.classList.toggle('is-open', open);
-    button.setAttribute('aria-expanded', String(open));
-  }
-
-  private closeAddMessageMenu(): void {
-    this.toggleAddMessageMenu(false);
-  }
-
   private toggleMenu(force?: boolean): void {
-    const menu = document.getElementById('commandMenu');
-    const overlay = document.getElementById('menuOverlay');
-    if (!menu || !overlay) return;
-    const show = force ?? (menu.style.display !== 'block');
-    menu.style.display = show ? 'block' : 'none';
-    overlay.style.display = show ? 'block' : 'none';
+    this.ui.toggleMenu(force);
   }
 
-  /**
-   * 加号按钮三态切换：响应中→停止■（优先级最高）；输入框有内容→发送➤；空→加号+。
-   * 在 syncReadyState() 和 handleInput() 中调用。
-   */
   private syncAddMessageBtnIcon(responding: boolean): void {
-    const addMessageBtn = document.getElementById('addMessageBtn') as HTMLButtonElement | null;
-    if (!addMessageBtn) return;
-    const input = document.getElementById('userInput') as HTMLTextAreaElement | null;
-    const hasText = Boolean(input && input.value.trim());
-    if (responding) {
-      addMessageBtn.textContent = '■';
-      addMessageBtn.title = '停止响应';
-      addMessageBtn.setAttribute('aria-label', '停止响应');
-      addMessageBtn.setAttribute('aria-expanded', 'false');
-      addMessageBtn.classList.toggle('add-message-btn--stop', true);
-      addMessageBtn.classList.toggle('add-message-btn--send', false);
-      this.closeAddMessageMenu();
-    } else if (hasText) {
-      addMessageBtn.textContent = '➤';
-      addMessageBtn.title = '发送';
-      addMessageBtn.setAttribute('aria-label', '发送');
-      addMessageBtn.setAttribute('aria-expanded', 'false');
-      addMessageBtn.classList.toggle('add-message-btn--stop', false);
-      addMessageBtn.classList.toggle('add-message-btn--send', true);
-      this.closeAddMessageMenu();
-    } else {
-      addMessageBtn.textContent = '+';
-      addMessageBtn.title = '附加消息';
-      addMessageBtn.setAttribute('aria-label', '附加消息');
-      addMessageBtn.setAttribute('aria-expanded', 'false');
-      addMessageBtn.classList.toggle('add-message-btn--stop', false);
-      addMessageBtn.classList.toggle('add-message-btn--send', false);
-    }
+    this.ui.syncAddMessageBtnIcon(responding);
   }
 
   private syncReadyState(): void {
-    const ready = this.useCase.isReady();
-    const input = document.getElementById('userInput') as HTMLTextAreaElement | null;
-    const banner = document.getElementById('notReady');
-    const responding = Boolean(this.activeResponseController);
-    if (input) {
-      input.disabled = !ready || responding;
-      // placeholder 跟着角色走（不能用写死的「继续对话…」把角色专属提示冲掉）
-      input.placeholder = ready ? getRole(this.currentRole).placeholder : '请先到功能助手配置 LLM';
-    }
-    // 按钮三态切换（停止■ / 发送➤ / 加号+）由独立方法统一管理
-    this.syncAddMessageBtnIcon(responding);
-    // 📎 故意不管 ready：选文件是纯本地行为，不该被 LLM 配置挡住。
-    // 未就绪时仍可选；发送链路不再做实时连通性探测，由远程工具装配自行降级。
-    if (banner) banner.style.display = ready ? 'none' : 'block';
+    this.ui.syncReadyState();
   }
 
   private handleSend(): Promise<void> {
