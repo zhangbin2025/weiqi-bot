@@ -63,7 +63,7 @@ import {
 import { AppSnifferProvider } from '../../../../../infrastructure/network/adapters/app/AppSnifferProvider';
 import { loadWebProxyOverride } from '../../../../../infrastructure/config/WebProxyOverride';
 import type { KvKit } from '../../../../../application/skill/kv/KvKit';
-import type { SkillCatalogService } from '../../../../../services/skill-catalog/SkillCatalogService';
+import type { SkillCatalogService, SkillPluginInstaller } from '../../../../../services/skill-catalog/SkillCatalogService';
 import { PromptManager, setActivePromptManager, type PromptEntry } from '../../../../../application/prompt/PromptManager';
 import promptBootstrap from '../../../../../application/prompt/bootstrap-prompts.json';
 import { refreshConversationPrompts } from '../../../../../application/chat/ConversationPrompt';
@@ -81,6 +81,8 @@ import type { OperatorRegistry } from '../../../../../application/plugin/Operato
 import { createHostWorkflowOperators } from '../../../../../application/plugin/HostWorkflowOperators';
 import { createWorkflowStorageOperators } from '../../../../../application/plugin/WorkflowStorageOperators';
 import type { PluginCatalogService } from '../../../../../services/plugin-catalog/PluginCatalogService';
+import type { PluginSystem } from '../../../../../application/plugin/PluginSystem';
+import type { SecretSpecRegistry } from '../../../../../application/skill/primitives/AuthFetchPrimitives';
 import {
   CHAT_ROLES, DEFAULT_ROLE_ID, parseRoleId, type ChatRoleId,
 } from '../../../../../application/chat/ChatRole';
@@ -153,7 +155,7 @@ export class ChatPage {
   /** 插件启停/删除/安装后重建算子表快照（init 内赋值为 async 函数） */
   private refreshOperatorRegistry: () => Promise<void> = async () => { /* init 内覆盖 */ };
   /** 配方声明的凭据规格表：每轮由 loadSkills 用已启用配方刷新，模型无法写入 */
-  private secretSpecs: ReturnType<typeof createSecretSpecRegistry> | undefined;
+  private secretSpecs: SecretSpecRegistry | undefined;
   /** 当前会话的模型角色。角色绑定会话，切换角色会新建会话。 */
   private currentRole: ChatRoleId = DEFAULT_ROLE_ID;
   /** 待发送的本地附件（发送瞬间清空；不进 DOM 的 base64） */
