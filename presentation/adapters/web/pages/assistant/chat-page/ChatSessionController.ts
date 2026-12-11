@@ -15,7 +15,7 @@ import { DEFAULT_ROLE_ID, ROLE_STORAGE_KEY, getRole, parseRoleId } from '../../.
 import { LAST_SESSION_KEY } from './ChatPageUtils';
 
 export interface ChatSessionControllerDeps {
-  history: ChatHistoryManager;
+  getHistory: () => ChatHistoryManager;
   renderer: AssistantRenderer;
   dialog: WebDialog;
   exporter: WebFileExporter;
@@ -36,7 +36,7 @@ export class ChatSessionController {
   async restoreLastSession(): Promise<void> {
     const lastId = localStorage.getItem(LAST_SESSION_KEY);
     if (lastId) {
-      const messages = await this.deps.history.loadSession(lastId);
+      const messages = await this.deps.getHistory().loadSession(lastId);
       if (messages) {
         // 角色从会话数据本身恢复，不靠页面侧映射
         this.deps.getKvKit()?.service.setSessionScope(lastId);
@@ -47,10 +47,10 @@ export class ChatSessionController {
       localStorage.removeItem(LAST_SESSION_KEY);
     }
     // 没有上次会话：取最近一个，仍没有就新建一个空会话
-    const sessions = await this.deps.history.getAllSessions();
+    const sessions = await this.deps.getHistory().getAllSessions();
     if (sessions.length > 0) {
       const recent = sessions.sort((a, b) => b.data.updatedAt - a.data.updatedAt)[0]!;
-      const messages = await this.deps.history.loadSession(recent.sessionId);
+      const messages = await this.deps.getHistory().loadSession(recent.sessionId);
       if (messages) {
         localStorage.setItem(LAST_SESSION_KEY, recent.sessionId);
         this.deps.getKvKit()?.service.setSessionScope(recent.sessionId);
@@ -73,7 +73,7 @@ export class ChatSessionController {
   async renderSession(messages: ChatMessage[]): Promise<void> {
     this.deps.renderer.clearMessages();
     // 恢复附件本体只用于 UI 预览；会话持久化仍然只保存轻量引用。
-    const resolved = await this.deps.history.resolveAttachmentsForModel();
+    const resolved = await this.deps.getHistory().resolveAttachmentsForModel();
     const sorted = [...resolved].sort((a, b) => a.timestamp - b.timestamp);
     const container = document.getElementById('chatContainer');
     for (let index = 0; index < sorted.length; index++) {
@@ -104,7 +104,7 @@ export class ChatSessionController {
 
   /** 本轮结束后回填用户消息附件；其中也包含工具实际送入模型的网页图片/PDF。 */
   async renderLatestUserAttachments(startIndex: number): Promise<void> {
-    const messages = this.deps.history.getMessages();
+    const messages = this.deps.getHistory().getMessages();
     let index = -1;
     for (let i = messages.length - 1; i >= startIndex; i--) {
       if (messages[i]?.role === 'user' && messages[i]?.attachments?.length) { index = i; break; }
@@ -112,7 +112,7 @@ export class ChatSessionController {
     if (index < 0) return;
     // 解析完整消息快照后按历史中的 user 序号定位 DOM，避免中间的提示/工具消息
     // 以及异步渲染时序让附件挂到错误气泡；刷新历史时也走同一套映射。
-    const resolved = (await this.deps.history.resolveAttachmentsForModel())[index];
+    const resolved = (await this.deps.getHistory().resolveAttachmentsForModel())[index];
     if (!resolved?.attachments?.length) return;
     const userOrdinal = messages.slice(0, index + 1).filter((message) => message.role === 'user').length - 1;
     const userBubbles = document.getElementById('chatContainer')?.querySelectorAll<HTMLElement>('.message.user');
@@ -122,7 +122,7 @@ export class ChatSessionController {
 
 
   async newSession(clearUI = true): Promise<void> {
-    const id = await this.deps.history.createSession('新对话');
+    const id = await this.deps.getHistory().createSession('新对话');
     this.deps.getKvKit()?.service.setSessionScope(id);
     localStorage.setItem(LAST_SESSION_KEY, id);
     // 角色固化进会话数据：新建的会话沿用当前角色
@@ -148,7 +148,7 @@ export class ChatSessionController {
   async updateTitle(): Promise<void> {
     const el = document.getElementById('chatTitle');
     if (!el) return;
-    const stored = await this.deps.history.getCurrentSessionWithTitle();
+    const stored = await this.deps.getHistory().getCurrentSessionWithTitle();
     const title = stored ? clampTitle(stored.title) : '新对话';
     el.textContent = title;
     el.setAttribute('title', title); // 桌面端悬停可看全（精炼后本就很短）
@@ -169,9 +169,9 @@ export class ChatSessionController {
 
   async showHistory(): Promise<void> {
     this.deps.toggleMenu(false);
-    const sessions = (await this.deps.history.getAllSessions())
+    const sessions = (await this.deps.getHistory().getAllSessions())
       .sort((a, b) => b.data.updatedAt - a.data.updatedAt);
-    const currentId = this.deps.history.getCurrentSession()?.sessionId;
+    const currentId = this.deps.getHistory().getCurrentSession()?.sessionId;
 
     const cards = sessions.length === 0
       ? '<div class="session-empty">暂无历史会话</div>'
@@ -214,7 +214,7 @@ export class ChatSessionController {
         this.deps.dialog.close();
         const id = card.getAttribute('data-session-id');
         if (!id) return;
-        const messages = await this.deps.history.loadSession(id);
+        const messages = await this.deps.getHistory().loadSession(id);
         if (!messages) return;
         localStorage.setItem(LAST_SESSION_KEY, id);
         this.deps.getKvKit()?.service.setSessionScope(id);
@@ -259,9 +259,9 @@ export class ChatSessionController {
     no.addEventListener('click', () => bar.remove());
     yes.addEventListener('click', () => void (async () => {
       // deleteSession 会清空当前会话指针，是否删掉当前会话必须在调用前判定
-      const wasCurrent = this.deps.history.getCurrentSession()?.sessionId === id;
+      const wasCurrent = this.deps.getHistory().getCurrentSession()?.sessionId === id;
       try {
-        await this.deps.history.deleteSession(id);
+        await this.deps.getHistory().deleteSession(id);
         bar.remove();
         await this.afterSessionDeleted(id, wasCurrent);
       } catch (error) {
@@ -279,7 +279,7 @@ export class ChatSessionController {
    */
   async afterSessionDeleted(sessionId: string, wasCurrent: boolean): Promise<void> {
     await this.deps.getMemoryBindings()?.clearSession(sessionId);
-    await this.deps.history.clearSessionTaskBindings(sessionId);
+    await this.deps.getHistory().clearSessionTaskBindings(sessionId);
     const list = document.querySelector('.session-list');
     const card = Array.from(document.querySelectorAll<HTMLElement>('.session-card'))
       .find((c) => c.getAttribute('data-session-id') === sessionId);
@@ -296,12 +296,12 @@ export class ChatSessionController {
       localStorage.removeItem(LAST_SESSION_KEY);
     }
     // 防御：存储层是异步的，个别实现可能仍列出刚删的 id，显式排除
-    const remaining = (await this.deps.history.getAllSessions())
+    const remaining = (await this.deps.getHistory().getAllSessions())
       .filter((item) => item.sessionId !== sessionId)
       .sort((a, b) => b.data.updatedAt - a.data.updatedAt);
     const next = remaining[0];
     if (next) {
-      const messages = await this.deps.history.loadSession(next.sessionId);
+      const messages = await this.deps.getHistory().loadSession(next.sessionId);
       if (messages) {
         localStorage.setItem(LAST_SESSION_KEY, next.sessionId);
         this.deps.getKvKit()?.service.setSessionScope(next.sessionId);
@@ -328,14 +328,14 @@ export class ChatSessionController {
 
   async exportCurrent(): Promise<void> {
     this.deps.toggleMenu(false);
-    const meta = this.deps.history.getCurrentSession();
+    const meta = this.deps.getHistory().getCurrentSession();
     if (!meta || meta.messages.length === 0) {
       await this.deps.renderer.renderMessage('当前会话暂无消息可导出。', false, null, null, undefined, undefined, false, undefined, undefined, undefined, undefined, undefined, false);
       return;
     }
-    const stored = await this.deps.history.getCurrentSessionWithTitle();
+    const stored = await this.deps.getHistory().getCurrentSessionWithTitle();
     // 导出是独立快照：将附件引用还原为本体，确保 JSON 文件可离线携带。
-    const exportMessages = await this.deps.history.resolveAttachmentsForModel();
+    const exportMessages = await this.deps.getHistory().resolveAttachmentsForModel();
     const filename = `weiqi-chat-${new Date().toISOString().slice(0, 10)}.json`;
     const result = await this.deps.exporter.exportJSON(
       {
@@ -360,7 +360,7 @@ export class ChatSessionController {
 
   async clearCurrent(): Promise<void> {
     this.deps.toggleMenu(false);
-    await this.deps.history.clearCurrentSession();
+    await this.deps.getHistory().clearCurrentSession();
     this.deps.renderer.clearMessages();
     void this.updateTitle();
     this.deps.clearPendingFiles();
