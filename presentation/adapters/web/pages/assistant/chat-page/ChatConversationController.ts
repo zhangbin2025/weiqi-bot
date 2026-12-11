@@ -80,6 +80,7 @@ export class ChatConversationController {
         pdfMode,
         selectPdfPages,
         signal: responseController.signal,
+        ...(titleSessionId ? { sessionId: titleSessionId } : {}),
         onPdfProgress: (filename, completed, total) => {
           const progress = document.getElementById('attachProgress');
           if (progress) {
@@ -96,6 +97,9 @@ export class ChatConversationController {
       const progress = document.getElementById('attachProgress');
       if (progress) { progress.style.display = 'none'; progress.textContent = ''; }
     }
+    // 切换会话会取消本轮；旧请求的 finally 不能再操作新会话 DOM 或面板。
+    if (responseController.signal.aborted
+      || (titleSessionId && history.getCurrentSession()?.sessionId !== titleSessionId)) return;
     await this.deps.sessions.renderLatestUserAttachments(historyStartIndex);
     if (!titleSessionId || history.getCurrentSession()?.sessionId === titleSessionId) {
       await this.deps.sessions.renderTaskPlanActions();
