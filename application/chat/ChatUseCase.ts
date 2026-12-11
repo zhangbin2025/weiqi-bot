@@ -590,7 +590,7 @@ export class ChatUseCase {
       const display = result.displayMarkdown;
       // 历史里只有干净的 user/assistant 文本 + 结构化字段，trace 与 tool 消息永远不进来；
       // 展示块与 content 分栏，刷新后可回放，但 buildConversationMessages 不会读它。
-      const assistantMessageId = `msg:${Date.now()}:${Math.random().toString(36).slice(2, 8)}`;
+          const assistantMessageId = `msg:${Date.now()}:${Math.random().toString(36).slice(2, 8)}`;
       const assistantMessage = {
         messageId: assistantMessageId,
         role: 'assistant' as const, content: safe,
