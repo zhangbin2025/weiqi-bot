@@ -203,6 +203,8 @@ export class ChatPage {
       copyPluginText: (text, button) => this.copyPluginText(text, button),
     });
     this.attachments = new ChatAttachmentController({
+      renderer: this.renderer,
+      exporter: this.exporter,
       getPendingFiles: () => this.pendingFiles,
       isResponding: () => Boolean(this.activeResponseController),
       syncAddMessageBtnIcon: (responding) => this.syncAddMessageBtnIcon(responding),
