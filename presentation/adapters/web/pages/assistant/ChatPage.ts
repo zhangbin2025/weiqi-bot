@@ -70,8 +70,7 @@ import { createSkillDevKit } from '../../../../../application/skill/dev/SkillDev
 import {
   createDefaultSkillCatalog, type SkillCatalogService,
   type SkillCatalogBrowseResult, type SkillBrowseItem,
-  SkillPluginInstaller, skillPluginResourceIds,
-  type SkillPluginAction, type SkillPluginPlan,
+  SkillPluginInstaller, type SkillPluginAction,
 } from '../../../../../services/skill-catalog/SkillCatalogService';
 import { SkillCatalogSources, type SkillSource } from '../../../../../services/skill-catalog/SkillCatalogSources';
 import { clampTitle } from '../../../../../application/chat/SessionTitle';
