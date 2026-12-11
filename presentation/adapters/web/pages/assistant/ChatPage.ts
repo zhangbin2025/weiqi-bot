@@ -31,6 +31,7 @@ import { initializeChatPagePlugins } from './chat-page/ChatPagePluginInitializer
 import { initializeChatPageOperatorRegistry } from './chat-page/ChatPageOperatorRegistryInitializer';
 import { createChatPageSkillRuntime } from './chat-page/ChatPageSkillRuntimeInitializer';
 import { ChatPageRemoteMcpAvailability } from './chat-page/ChatPageRemoteMcpAvailability';
+import { createChatPageUseCase } from './chat-page/ChatPageUseCaseFactory';
 import { buildChatPageBuiltinPanel } from './chat-page/ChatPageBuiltinPanelBuilder';
 import { ChatAttachmentController } from './chat-page/ChatAttachmentController';
 import { ChatPromptController } from './chat-page/ChatPromptController';
@@ -52,7 +53,7 @@ import { WebDialog } from '../../components/Dialog';
 import { TokenUsagePanel } from './TokenUsagePanel';
 import { tokenUsageStore } from '../../../../../infrastructure/token/TokenUsageStore';
 import { installTokenUsageRecorder } from '../../../../../infrastructure/token/installTokenUsageRecorder';
-import { ChatUseCase, type LocalFileInput } from '../../../../../application/chat/ChatUseCase';
+import { type ChatUseCase, type LocalFileInput } from '../../../../../application/chat/ChatUseCase';
 import type { SkillPrimitive, SkillRecipe } from '../../../../../application/skill/SkillTypes';
 import { createBasicPrimitives } from '../../../../../application/skill/primitives/BasicPrimitives';
 import {
@@ -391,37 +392,36 @@ export class ChatPage {
     this.operatorRegistry = operatorRegistry.registry;
     this.refreshOperatorRegistry = operatorRegistry.refresh;
 
-    this.useCase = new ChatUseCase(
+    this.useCase = createChatPageUseCase({
       gateway,
-      this.history,
-      this.renderer,
+      history: this.history,
+      renderer: this.renderer,
       // plugin 角色只挂插件工具集，与闲聊共用同一个标准 tool-calling loop
-      this.plugin?.toolKit,
+      pluginToolKit: this.plugin?.toolKit,
       // 角色由页面持有，用例只读取、不猜测、不持久化
-      () => this.currentRole,      webTools,
-      skillDeps,
-      // Skill 本地数据层：域 / 驱动 / 能力均在 createKvKit() 内注册，装配方只传这一句
+      getRole: () => this.currentRole,
+      webTools,
+      skills: skillDeps,
       kvKit,
-      // 阶段二第 10 参：宿主统一算子表（稳定代理）；不传则 workflow 能力整条不挂。
-      this.operatorRegistry,
-      // 第 11 参：通用内容采集依赖（仅非纯 Web）。纯 Web 传 undefined，工具/说明整条不挂。
+      operatorRegistry: this.operatorRegistry,
       captureDeps,
-      // 第 12 参：通用远程 MCP 适配；协议细节只在宿主内处理。
-      this.remoteToolKitProvider
+      remoteToolKitProvider: this.remoteToolKitProvider
         ? () => this.remoteToolKitProvider!.getToolKit()
         : undefined,
-      this.memoryToolKit,
-      (sessionId) => this.memory.loadBoundMemoryContext(sessionId),
-      this.memoryPlugin ? (sessionId) => createMemoryToolKit(this.memoryPlugin!, async (query) => {
+      memoryToolKit: this.memoryToolKit,
+      loadSessionMemoryContext: (sessionId) => this.memory.loadBoundMemoryContext(sessionId),
+      createSessionMemoryToolKit: this.memoryPlugin ? (sessionId) => createMemoryToolKit(this.memoryPlugin!, async (query) => {
         if (!this.memoryBindings) return;
         const entries = await this.memoryPlugin!.listEntries();
         const normalized = query.toLocaleLowerCase();
-        const terms = normalized === '*' ? [] : normalized.split(/[\s，,、；;：:。.!！?？]+/).filter(Boolean);
-        const matched = entries.filter((entry) => normalized === '*' || terms.some((term) => `${entry.title}\n${entry.content}`.toLocaleLowerCase().includes(term)));
+        const terms = normalized === '*' ? [] : normalized.split(/[\\s，,、；;：:。.!！?？]+/).filter(Boolean);
+        const matched = entries.filter((entry) => normalized === '*' || terms.some((term) => `${entry.title}\\n${entry.content}`.toLocaleLowerCase().includes(term)));
         await this.memoryBindings.bind(sessionId, matched.map((entry) => entry.id));
       }) : undefined,
-      this.githubToolKitProvider ? () => this.githubToolKitProvider!.getToolKitIfEnabled() : undefined,
-    );
+      githubToolKitProvider: this.githubToolKitProvider
+        ? () => this.githubToolKitProvider!.getToolKitIfEnabled()
+        : undefined,
+    });
 
     this.bindUI();
     this.lifecycle = new ChatPageLifecycle({
