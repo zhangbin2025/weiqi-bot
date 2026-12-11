@@ -7,10 +7,10 @@ import { ChatPluginController } from '../chat-page/ChatPluginController';
 import type { PluginSystem } from '../../../../../application/plugin/PluginSystem';
 import type { UserSkillEntry } from '../../../../../application/skill/dev/UserSkillStore';
 import type { SkillRecipe } from '../../../../../application/skill/SkillTypes';
-import type { SkillCatalogService } from '../../../../../services/skill-catalog/SkillCatalogService';
+import type { SkillBrowseItem, SkillCatalogService } from '../../../../../services/skill-catalog/SkillCatalogService';
 import type { SkillSource } from '../../../../../services/skill-catalog/SkillCatalogSources';
 import { buildPluginCard, type PluginPanelCardBuilderDeps } from '../chat-page/PluginPanelCardBuilder';
-import { buildUserSkillCard, type SkillPanelCardBuilderDeps } from '../chat-page/SkillPanelCardBuilder';
+import { buildOnlineSkillCard, buildUserSkillCard, type SkillPanelCardBuilderDeps } from '../chat-page/SkillPanelCardBuilder';
 import { buildSkillSourceManager } from '../chat-page/SkillSourceManager';
 
 function createAction(label: string, onClick: () => void, extraClass?: string): HTMLButtonElement {
@@ -131,6 +131,23 @@ describe('本地技能卡片操作', () => {
     await vi.waitFor(() => expect(remove).toHaveBeenCalledWith('local.note'));
     expect(setFlash).toHaveBeenCalledWith({ text: '已删除本地技能', error: false });
     expect(refresh).toHaveBeenCalledTimes(1);
+  });
+
+
+  it('在线技能安装抛错时显示错误，不产生未处理拒绝', async () => {
+    const showError = vi.fn();
+    const recipe: SkillRecipe = {
+      schemaVersion: 1, id: 'weather.wttr', version: 1, name: '天气',
+      summary: '天气查询', primitives: [], prompt: '查询天气',
+    };
+    const item: SkillBrowseItem = { recipe, state: 'new' };
+    const catalog = { install: vi.fn(async () => { throw new Error('catalog offline'); }) };
+    const card = buildOnlineSkillCard(item, { url: 'https://skills.example/index.json', official: true },
+      skillDeps(catalog as unknown as SkillCatalogService, {
+        showError, confirmInstall: vi.fn(async () => ({ proceed: true })),
+      }));
+    button(card, '安装').click();
+    await vi.waitFor(() => expect(showError).toHaveBeenCalledWith('安装技能失败：catalog offline'));
   });
 
   it('删除失败时显示错误且不刷新列表', async () => {
