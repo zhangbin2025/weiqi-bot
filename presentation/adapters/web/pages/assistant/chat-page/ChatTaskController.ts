@@ -31,9 +31,14 @@ export class ChatTaskController {
         this.deps.getHistory().getAllTaskPlans(), this.deps.getHistory().getSessionTaskIds(sessionId),
       ]);
     } catch (error) {
+      if (panelSeq !== this.taskPanelSeq
+        || this.deps.getHistory().getCurrentSession()?.sessionId !== sessionId) return;
       await this.deps.dialog.show({ type: 'alert', title: '任务读取失败', content: error instanceof Error ? error.message : '暂时无法读取任务。' });
       return;
     }
+    // 面板读取期间可能切换了会话，或用户已打开更新的任务面板；旧结果不能覆盖新状态。
+    if (panelSeq !== this.taskPanelSeq
+      || this.deps.getHistory().getCurrentSession()?.sessionId !== sessionId) return;
     const byId = new Map(plans.map((plan) => [plan.id, plan]));
     const bound = boundIds.map((id) => byId.get(id)).filter((plan): plan is NonNullable<typeof plan> => Boolean(plan));
     const statusText: Record<string, string> = { pending: '未完成', running: '执行中', completed: '已完成', failed: '失败' };
