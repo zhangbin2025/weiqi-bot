@@ -100,7 +100,7 @@ export class ChatConversationController {
     // 切换会话会取消本轮；旧请求的 finally 不能再操作新会话 DOM 或面板。
     if (responseController.signal.aborted
       || (titleSessionId && history.getCurrentSession()?.sessionId !== titleSessionId)) return;
-    await this.deps.sessions.renderLatestUserAttachments(historyStartIndex);
+    await this.deps.sessions.renderLatestUserAttachments(historyStartIndex, titleSessionId);
     if (!titleSessionId || history.getCurrentSession()?.sessionId === titleSessionId) {
       await this.deps.sessions.renderTaskPlanActions();
     }
