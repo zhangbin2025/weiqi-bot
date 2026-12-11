@@ -25,7 +25,7 @@ describe('ChatSessionController 异步恢复', () => {
     };
     const renderer = {
       clearMessages: vi.fn(),
-      renderMessage: vi.fn(async () => {}),
+      renderMessage: vi.fn(async (..._args: unknown[]) => {}),
     };
     const controller = new ChatSessionController({
       getHistory: () => history as unknown as ChatHistoryManager,
