@@ -1,5 +1,6 @@
-import type { OperatorSpec, StepResult } from '../../../../../../domain/plugin/types';
-import type { IPluginRuntime } from '../../../../../../domain/plugin/types';
+import type {
+  IPluginRuntime, OperatorSpec, PluginArtifact, StepResult,
+} from '../../../../../../domain/plugin/types';
 import type { SkillPrimitive } from '../../../../../../application/skill/SkillTypes';
 import {
   createOperatorRegistry,
@@ -14,8 +15,8 @@ export interface ChatPageOperatorRegistryDeps {
   holder: OperatorRegistryHolder;
   primitives: readonly SkillPrimitive[];
   hostOperators: readonly OperatorSpec[];
-  artifacts?: { listActive(): Promise<import('../../../../../../domain/plugin/types').PluginArtifact[]> } | undefined;
-  runtime?: IPluginRuntime | undefined;
+  artifacts?: { listActive(): Promise<PluginArtifact[]> } | undefined;
+  runtime?: IPluginRuntime;
 }
 
 export interface ChatPageOperatorRegistryResult {
