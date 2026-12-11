@@ -222,7 +222,7 @@ export class ChatPage {
       syncReadyState: () => this.syncReadyState(),
     });
     this.sessions = new ChatSessionController({
-      history: this.history,
+      getHistory: () => this.history,
       renderer: this.renderer,
       dialog: this.dialog,
       exporter: this.exporter,
