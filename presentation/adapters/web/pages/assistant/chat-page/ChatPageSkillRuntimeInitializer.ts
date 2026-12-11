@@ -33,12 +33,13 @@ export interface ChatPageSkillRuntime {
 }
 
 /** 装配本地技能库、技能执行原语、依赖插件安装器与 ChatUseCase 技能依赖。 */
-export function createChatPageSkillRuntime(
+export async function createChatPageSkillRuntime(
   deps: ChatPageSkillRuntimeDeps,
-): ChatPageSkillRuntime {
+): Promise<ChatPageSkillRuntime> {
   const userSkills = new UserSkillStore();
   const skillSources = new SkillCatalogSources();
   const secretSpecs = createSecretSpecRegistry();
+  await deps.kvKit.outputService.initialize();
   const skillPrimitives = createSkillRegistry([
     ...createBasicPrimitives(deps.webTools),
     ...deps.capturePrimitives,
