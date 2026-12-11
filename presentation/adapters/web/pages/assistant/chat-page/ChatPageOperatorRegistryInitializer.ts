@@ -1,8 +1,6 @@
-import type {
-  IPluginRuntime, OperatorSpec, PluginArtifact, StepResult,
-} from '../../../../../../domain/plugin/types';
+import type { OperatorSpec, StepResult } from '../../../../../../domain/plugin/types';
+import type { IPluginRuntime } from '../../../../../../domain/plugin/types';
 import type { SkillPrimitive } from '../../../../../../application/skill/SkillTypes';
-import type { PluginArtifactService } from '../../../../../../application/plugin/PluginArtifactService';
 import {
   createOperatorRegistry,
   type OperatorRegistry,
@@ -16,7 +14,7 @@ export interface ChatPageOperatorRegistryDeps {
   holder: OperatorRegistryHolder;
   primitives: readonly SkillPrimitive[];
   hostOperators: readonly OperatorSpec[];
-  artifacts?: PluginArtifactService | undefined;
+  artifacts?: { listActive(): Promise<import('../../../../../../domain/plugin/types').PluginArtifact[]> } | undefined;
   runtime?: IPluginRuntime | undefined;
 }
 
@@ -29,20 +27,11 @@ export interface ChatPageOperatorRegistryResult {
 export async function initializeChatPageOperatorRegistry(
   deps: ChatPageOperatorRegistryDeps,
 ): Promise<ChatPageOperatorRegistryResult> {
-  const artifacts = deps.artifacts ?? {
-    listActive: async () => [] as PluginArtifact[],
-  } as unknown as PluginArtifactService;
-  const runtime = deps.runtime ?? {
-    run: (_code: string, _input: unknown, _spec: unknown): Promise<never> =>
-      Promise.reject(new Error('插件系统未装配，无法执行插件算子')),
-    dispose: async () => { /* 无运行时可释放 */ },
-  } as unknown as IPluginRuntime;
-
   const registryDeps = {
     primitives: deps.primitives,
     hostOperators: deps.hostOperators,
-    artifacts,
-    runtime,
+    ...(deps.artifacts ? { artifacts: deps.artifacts } : {}),
+    ...(deps.runtime ? { runtime: deps.runtime } : {}),
   };
   const rebuild = async (): Promise<OperatorRegistry> => createOperatorRegistry(registryDeps);
   try {
