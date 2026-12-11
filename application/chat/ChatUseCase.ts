@@ -403,6 +403,8 @@ export class ChatUseCase {
       ...(local.attachments.length > 0 ? { attachments: local.attachments } : {}),
     }, sessionIdBeforeAdd);
     const turnSessionId = sessionIdBeforeAdd ?? this.history.getCurrentSession()?.sessionId;
+    const isSessionVisible = (): boolean => !turnSessionId
+      || this.history.getCurrentSession()?.sessionId === turnSessionId;
     const getTurnMessages = (this.history as ChatHistoryManager & {
       getSessionMessages?: (sessionId?: string) => Promise<ReturnType<ChatHistoryManager['getMessages']>>;
     }).getSessionMessages;
@@ -454,8 +456,7 @@ export class ChatUseCase {
       return started;
     };
 
-    const isTurnActive = (): boolean => !options?.signal?.aborted
-      && (!turnSessionId || this.history.getCurrentSession()?.sessionId === turnSessionId);
+    const isTurnActive = (): boolean => !options?.signal?.aborted && isSessionVisible();
     const onTrace = hasRealtimeRenderer
       ? (step: PluginTraceStep): void => {
           if (!isTurnActive()) return;
@@ -613,10 +614,10 @@ export class ChatUseCase {
         );
       }
     } catch (error) {
-      this.renderer.hideTyping();
+      if (isSessionVisible()) this.renderer.hideTyping();
       if (options?.signal?.aborted || (error instanceof DOMException && error.name === 'AbortError')) {
         responseCancelled = true;
-        if (streamStarted && streamedText.trim() && this.renderer.finishStreamingMessage) {
+        if (isSessionVisible() && streamStarted && streamedText.trim() && this.renderer.finishStreamingMessage) {
           const stoppedReply = `${safeReply(streamedText)}\n\n*（本次响应已结束）*`;
           const assistantMessageId = `msg:${Date.now()}:${Math.random().toString(36).slice(2, 8)}`;
           try {
@@ -645,7 +646,7 @@ export class ChatUseCase {
       if (supportsOutputProgress) outputService.setProgressListener(undefined);
       if (isTurnActive()) this.renderer.hideOutputProgress?.();
       // 实时块统一收尾：标题定稿、折叠回去；异常路径也不会一直挂「进行中…」
-      if (realtime && started && this.renderer.finishPluginTrace) {
+      if (isSessionVisible() && realtime && started && this.renderer.finishPluginTrace) {
         try {
           if (responseCancelled) this.renderer.finishPluginTrace(!traceFailed, true);
           else this.renderer.finishPluginTrace(!traceFailed);
