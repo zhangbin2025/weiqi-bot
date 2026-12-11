@@ -554,8 +554,10 @@ export class ChatUseCase {
           } else {
             await append.call(this.history, result.attachments);
           }
+          if (!isTurnActive()) return;
         }
       }
+      if (!isTurnActive()) return;
       this.renderer.hideTyping();
 
       // 兜底：渲染器不支持实时、或 begin 返回 false → 结束后一次性全量渲染。
@@ -564,6 +566,7 @@ export class ChatUseCase {
       if (!realtime && hasObserved && this.renderer.renderPluginTrace) {
         try { await this.renderer.renderPluginTrace(result.trace, traceTitle); } catch { /* ignore */ }
       }
+      if (!isTurnActive()) return;
 
       // 安全边界：所有回复无条件转义+截断（旧实现只在装了插件系统时转义，
       // 那个缺口在这里堵上）。
@@ -573,7 +576,7 @@ export class ChatUseCase {
           try { this.renderer.resetStreamingMessage?.(); } catch { /* ignore */ }
           streamStarted = false;
         }
-        await this.renderHint('模型没有返回内容，请稍后重试或更换模型。');
+        if (isTurnActive()) await this.renderHint('模型没有返回内容，请稍后重试或更换模型。');
         return;
       }
       // 宿主注入链接：不经过模型回复文本，直接走渲染器的 actionUrl 通道。
@@ -597,6 +600,7 @@ export class ChatUseCase {
       const savedAssistantMessage = turnSessionId && this.history.getCurrentSession()?.sessionId !== turnSessionId
         ? await this.history.addMessage(assistantMessage, turnSessionId)
         : await this.history.addMessage(assistantMessage);
+      if (!isTurnActive()) return;
       const assistantTimestamp = savedAssistantMessage?.timestamp;
       if (streamStarted && this.renderer.finishStreamingMessage) {
         await this.renderer.finishStreamingMessage(
