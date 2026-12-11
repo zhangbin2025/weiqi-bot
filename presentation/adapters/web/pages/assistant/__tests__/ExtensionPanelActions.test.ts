@@ -222,9 +222,12 @@ describe('技能源管理', () => {
     await vi.waitFor(() => expect(browse).toHaveBeenCalledTimes(2));
     expect(currentSource.url).toBe('https://next.example/plugins.json');
 
-    // refreshPanel 会替换面板 body 的子节点，旧 manager 已脱离 DOM。
-    const refreshedManager = document.querySelector<HTMLElement>('.plugin-panel__sources');
-    expect(refreshedManager).not.toBeNull();
+    // browse 被调用不代表 Promise.all 和面板渲染已完成；等待新节点实际挂载。
+    const refreshedManager = await vi.waitFor(() => {
+      const element = document.querySelector<HTMLElement>('.plugin-panel__sources');
+      expect(element).not.toBeNull();
+      return element!;
+    });
     button(refreshedManager, '修改').click();
     button(refreshedManager, '恢复官方默认源').click();
     await vi.waitFor(() => expect(resetSource).toHaveBeenCalledTimes(1));
