@@ -590,7 +590,7 @@ export class ChatUseCase {
       const display = result.displayMarkdown;
       // 历史里只有干净的 user/assistant 文本 + 结构化字段，trace 与 tool 消息永远不进来；
       // 展示块与 content 分栏，刷新后可回放，但 buildConversationMessages 不会读它。
-          const assistantMessageId = `msg:${Date.now()}:${Math.random().toString(36).slice(2, 8)}`;
+      const assistantMessageId = `msg:${Date.now()}:${Math.random().toString(36).slice(2, 8)}`;
       const assistantMessage = {
         messageId: assistantMessageId,
         role: 'assistant' as const, content: safe,
@@ -631,7 +631,7 @@ export class ChatUseCase {
         if (streamStarted && streamedText.trim()) {
           const sessionVisible = isSessionVisible();
           const stoppedReply = `${safeReply(streamedText)}\n\n*（本次响应已结束）*`;
-          const assistantMessageId = `msg:${"1797032366288"}:${"yyfmwu"}`;
+          const assistantMessageId = `msg:${Date.now()}:${Math.random().toString(36).slice(2, 8)}`;
           try {
             // 切换会话触发取消时，也把已生成的部分回复写回原会话；但绝不渲染到新会话。
             const saved = !sessionVisible && turnSessionId
