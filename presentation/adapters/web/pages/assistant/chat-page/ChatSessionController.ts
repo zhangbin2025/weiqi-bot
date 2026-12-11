@@ -30,6 +30,8 @@ export interface ChatSessionControllerDeps {
 }
 
 export class ChatSessionController {
+  private renderSessionSequence = 0;
+
   constructor(private readonly deps: ChatSessionControllerDeps) {}
 
   async restoreLastSession(): Promise<void> {
@@ -69,10 +71,17 @@ export class ChatSessionController {
     document.getElementById('chatContainer')?.querySelectorAll('.task-plan-actions').forEach((node) => node.remove());
   }
 
-  async renderSession(messages: ChatMessage[]): Promise<void> {
+  async renderSession(
+    _messages: ChatMessage[],
+    sessionId = this.deps.getHistory().getCurrentSession()?.sessionId,
+  ): Promise<void> {
+    const sequence = ++this.renderSessionSequence;
+    // 显式按目标会话解析附件；不能依赖异步执行期间可能变化的「当前会话」。
+    const resolved = await this.deps.getHistory().resolveAttachmentsForModel(undefined, sessionId);
+    if (sequence !== this.renderSessionSequence
+      || (sessionId && this.deps.getHistory().getCurrentSession()?.sessionId !== sessionId)) return;
+
     this.deps.renderer.clearMessages();
-    // 恢复附件本体只用于 UI 预览；会话持久化仍然只保存轻量引用。
-    const resolved = await this.deps.getHistory().resolveAttachmentsForModel();
     const sorted = [...resolved].sort((a, b) => a.timestamp - b.timestamp);
     const container = document.getElementById('chatContainer');
     for (let index = 0; index < sorted.length; index++) {
@@ -91,6 +100,8 @@ export class ChatSessionController {
           undefined, undefined, undefined, true, msg.messageId,
         );
       }
+      if (sequence !== this.renderSessionSequence
+        || (sessionId && this.deps.getHistory().getCurrentSession()?.sessionId !== sessionId)) return;
       if (msg.attachments?.length) {
         const bubble = container?.querySelectorAll<HTMLElement>('.message').item(index);
         if (bubble) this.deps.attachments.renderMessageAttachments(bubble, msg.attachments);
@@ -98,6 +109,8 @@ export class ChatSessionController {
     }
     void this.updateTitle();
     await this.renderTaskPlanActions();
+    if (sequence !== this.renderSessionSequence
+      || (sessionId && this.deps.getHistory().getCurrentSession()?.sessionId !== sessionId)) return;
     this.scrollToBottom();
   }
 
@@ -147,7 +160,9 @@ export class ChatSessionController {
   async updateTitle(): Promise<void> {
     const el = document.getElementById('chatTitle');
     if (!el) return;
+    const sessionId = this.deps.getHistory().getCurrentSession()?.sessionId;
     const stored = await this.deps.getHistory().getCurrentSessionWithTitle();
+    if (this.deps.getHistory().getCurrentSession()?.sessionId !== sessionId) return;
     const title = stored ? clampTitle(stored.title) : '新对话';
     el.textContent = title;
     el.setAttribute('title', title); // 桌面端悬停可看全（精炼后本就很短）
