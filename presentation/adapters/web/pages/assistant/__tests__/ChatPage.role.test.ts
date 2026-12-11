@@ -170,7 +170,7 @@ describe('readSessionRole：角色来自会话数据，不是页面侧映射', (
       { sessionId: 'dirty', data: { role: 'garbage', messages: [] } },
     ];
     const read = (id: string): Promise<string> =>
-      ((page['roles'] as ChatRoleController).readSessionRole).call(page, id);
+      (page['roles'] as ChatRoleController).readSessionRole(id);
     expect(await read('a')).toBe(DEV);
     expect(await read('a-legacy')).toBe(DEV); // 历史兼容：parseRoleId 旧 id → dev
     expect(await read('b')).toBe('chat');
@@ -220,7 +220,7 @@ describe('角色 UI：锁定态与历史列表徽标', () => {
 
   it('空会话默认隐藏未启用的远程角色', () => {
     const { page, doc } = makeHarness([], { realRoleUI: true });
-    (ChatPage.prototype as unknown as { syncRoleUI: () => void }).syncRoleUI.call(page);
+    (page['roles'] as ChatRoleController).syncRoleUI();
     expect([...doc.querySelectorAll('.role-option')].map((o) => o.textContent)).toHaveLength(2);
     expect(doc.querySelector('.role-option')?.textContent).not.toContain('远程');
   });
