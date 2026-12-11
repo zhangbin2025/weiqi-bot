@@ -33,6 +33,7 @@ import { ChatMemoryController } from './chat-page/ChatMemoryController';
 import { ChatTaskController } from './chat-page/ChatTaskController';
 import { openSkillPluginConfirmDialog } from './chat-page/SkillPluginConfirmDialog';
 import { buildSkillSourceManager } from './chat-page/SkillSourceManager';
+import { buildOnlineSkillCard, buildUserSkillCard } from './chat-page/SkillPanelCardBuilder';
 import {
   applyCategoryFilter, applyCategorySelection, appendCategoryBadge,
   buildCategoryBar, createPanelMessage,
@@ -1912,7 +1913,18 @@ export class ChatPage {
     }
     const present: ExtensionCategory[] = [];
     for (const entry of entries) {
-      const card = this.buildUserSkillCard(entry, catalog);
+      const card = buildUserSkillCard(entry, {
+        catalog,
+        availablePrimitives: this.skillPrimitives,
+        createAction: (label, onClick, extraClass) => this.pluginAction(label, onClick, extraClass),
+        copyText: (text, button) => this.copyPluginText(text, button),
+        renameRow: (actions, id, save, error, cancel) => this.inlineRenameRow(actions, id, save, error, cancel),
+        refresh: () => this.refreshSkillPanel(),
+        setFocus: (focus) => { this.skillPanelFocus = focus; },
+        setFlash: (flash) => { this.skillPanelFlash = flash; },
+        showError: (message) => this.showSkillError(message),
+        confirmInstall: (recipe) => this.confirmSkillPluginInstall(recipe),
+      });
       const category = skillCategory(entry.recipe.id, entry.recipe.category);
       card.dataset['category'] = category;
       card.dataset['panelKey'] = `local:${entry.recipe.id}`;
@@ -1974,7 +1986,18 @@ export class ChatPage {
     } else {
       const present: ExtensionCategory[] = [];
       for (const item of result.items) {
-        const card = this.buildOnlineSkillCard(item, result.source, catalog);
+        const card = buildOnlineSkillCard(item, result.source, {
+        catalog,
+        availablePrimitives: this.skillPrimitives,
+        createAction: (label, onClick, extraClass) => this.pluginAction(label, onClick, extraClass),
+        copyText: (text, button) => this.copyPluginText(text, button),
+        renameRow: (actions, id, save, error, cancel) => this.inlineRenameRow(actions, id, save, error, cancel),
+        refresh: () => this.refreshSkillPanel(),
+        setFocus: (focus) => { this.skillPanelFocus = focus; },
+        setFlash: (flash) => { this.skillPanelFlash = flash; },
+        showError: (message) => this.showSkillError(message),
+        confirmInstall: (recipe) => this.confirmSkillPluginInstall(recipe),
+      });
         const category = skillCategory(item.recipe.id, item.recipe.category);
         card.dataset['category'] = category;
         card.dataset['panelKey'] = `online:${item.recipe.id}`;
@@ -1994,192 +2017,6 @@ export class ChatPage {
     if (noStore) {
       body.prepend(createPanelMessage('已重新读取在线源（忽略浏览器缓存）'));
     }
-  }
-
-  /** 配方卡片共用部分：名称 / 状态 / 元信息 / 触发词 / 原语 / 摘要 */
-  private buildSkillCardHead(recipe: SkillRecipe, state: { text: string; on: boolean }): HTMLElement {
-    const card = document.createElement('div');
-    const category = skillCategory(recipe.id, recipe.category);
-    card.dataset['category'] = category;
-    card.className = 'plugin-panel__card';
-    const head = document.createElement('div');
-    head.className = 'plugin-panel__head';
-    const name = document.createElement('span');
-    name.className = 'plugin-panel__name';
-    name.textContent = recipe.name;
-    const badge = document.createElement('span');
-    badge.className = `plugin-panel__state${state.on ? ' plugin-panel__state--on' : ''}`;
-    badge.textContent = state.text;
-    head.append(name, badge);
-    appendCategoryBadge(head, category);
-    card.appendChild(head);
-
-    const meta = document.createElement('div');
-    meta.className = 'plugin-panel__meta';
-    meta.textContent = `${recipe.id} · v${recipe.version} · 原语：${recipe.primitives.join('、')}`;
-    card.appendChild(meta);
-    const intent = document.createElement('div');
-    intent.className = 'plugin-panel__intent';
-    intent.textContent = recipe.summary;
-    card.appendChild(intent);
-    return card;
-  }
-
-  /** 本地技能卡片（自建 + 已安装）：查看配方 / 启停 / 删除（内联二次确认） */
-  private buildUserSkillCard(entry: UserSkillEntry, catalog: SkillCatalogService): HTMLElement {
-    const recipe = entry.recipe;
-    const unknown = recipe.primitives.filter((n) => !this.skillPrimitives?.has(n));
-    const origin = entry.source === 'online' ? '在线安装' : '自建';
-    const state = unknown.length > 0
-      ? { text: `不可用（缺原语 ${unknown.join('、')}）`, on: false }
-      : { text: `${origin} · ${entry.enabled ? '已启用' : '停用'}`, on: entry.enabled };
-    const card = this.buildSkillCardHead(recipe, state);
-    const actions = document.createElement('div');
-    actions.className = 'plugin-panel__actions';
-
-    const viewBtn = this.pluginAction('查看', () => {
-      const existing = card.querySelector('.plugin-panel__code');
-      if (existing) {
-        existing.remove();
-        viewBtn.textContent = '查看';
-        return;
-      }
-      const pre = document.createElement('pre');
-      pre.className = 'plugin-panel__code';
-      pre.textContent = JSON.stringify(recipe, null, 2);
-      card.appendChild(pre);
-      viewBtn.textContent = '收起';
-    });
-    actions.appendChild(viewBtn);
-    const copyBtn = this.pluginAction('复制', () =>
-      void this.copyPluginText(JSON.stringify(recipe, null, 2), copyBtn));
-    actions.appendChild(copyBtn);
-
-    actions.appendChild(this.pluginAction(entry.enabled ? '停用' : '启用', () => {
-      void (async () => {
-        try {
-          await catalog.userStore().setEnabled(recipe.id, !entry.enabled);
-          // 刷新后定位回这个条目，别让用户从头找。
-          this.skillPanelFocus = { key: `local:${recipe.id}` };
-          await this.refreshSkillPanel();
-        } catch (error) {
-          this.showSkillError(`操作失败：${error instanceof Error ? error.message : String(error)}`);
-        }
-      })();
-    }));
-
-    // 在线安装技能的 id 由发布方维护，只读、不能改名；只给自建条目显示入口。
-    if (entry.source !== 'online') {
-      actions.appendChild(this.pluginAction('改 ID', () => {
-        this.inlineRenameRow(
-          actions, recipe.id,
-          async (newId) => {
-            await catalog.userStore().renameId(recipe.id, newId);
-            this.skillPanelFocus = { key: `local:${newId}` };
-            await this.refreshSkillPanel();
-          },
-          (message) => this.showSkillError(`改 ID 失败：${message}`),
-          () => void this.refreshSkillPanel(),
-        );
-      }));
-    }
-
-    actions.appendChild(this.pluginAction('删除', () => {
-      actions.replaceChildren();
-      const tip = document.createElement('span');
-      tip.textContent = '确认删除这条本地技能？';
-      tip.style.cssText = 'color:#c23b3b;font-size:12px;align-self:center;';
-      actions.appendChild(tip);
-      actions.appendChild(this.pluginAction('确认删除', () => {
-        void (async () => {
-          try {
-            await catalog.userStore().remove(recipe.id);
-            this.skillPanelFlash = { text: '已删除本地技能', error: false };
-            await this.refreshSkillPanel();
-          } catch (error) {
-            this.showSkillError(`删除失败：${error instanceof Error ? error.message : String(error)}`);
-          }
-        })();
-      }, 'plugin-panel__danger'));
-      actions.appendChild(this.pluginAction('取消', () => void this.refreshSkillPanel()));
-    }, 'plugin-panel__danger'));
-
-    card.appendChild(actions);
-    return card;
-  }
-
-  /**
-   * 在线源里的配方：状态来自 browse()（已装 / 有更新 / 未安装 / 缺原语不可用）。
-   * 安装 / 更新写进本地库后切到「我的技能」并定位该条目再刷新面板。
-   */
-  private buildOnlineSkillCard(
-    item: SkillBrowseItem, source: SkillSource, catalog: SkillCatalogService,
-  ): HTMLElement {
-    const recipe = item.recipe;
-    const origin = source.official ? '官方源' : '自定义源';
-    const stateText: Record<SkillBrowseItem['state'], string> = {
-      new: `未安装 · ${origin}`,
-      installed: `已安装 · ${origin}`,
-      update: `有更新 · ${origin}`,
-      unavailable: item.reason ?? '不可用',
-    };
-    const state = {
-      text: stateText[item.state],
-      on: item.state === 'installed' || item.state === 'update',
-    };
-    const card = this.buildSkillCardHead(recipe, state);
-    const actions = document.createElement('div');
-    actions.className = 'plugin-panel__actions';
-    const viewBtn = this.pluginAction('查看', () => {
-      const existing = card.querySelector('.plugin-panel__code');
-      if (existing) {
-        existing.remove();
-        viewBtn.textContent = '查看';
-        return;
-      }
-      const pre = document.createElement('pre');
-      pre.className = 'plugin-panel__code';
-      pre.textContent = JSON.stringify(recipe, null, 2);
-      card.appendChild(pre);
-      viewBtn.textContent = '收起';
-    });
-    actions.appendChild(viewBtn);
-    const copyBtn = this.pluginAction('复制', () =>
-      void this.copyPluginText(JSON.stringify(recipe, null, 2), copyBtn));
-    actions.appendChild(copyBtn);
-    if (item.state === 'new' || item.state === 'update') {
-      actions.appendChild(this.pluginAction(item.state === 'update' ? '更新' : '安装', () => {
-        void (async () => {
-          // 依赖插件闸门：先只读推导本次要顺带装 / 启用的插件，再弹框让用户拍板。
-          // 无插件依赖（散文配方 / 依赖都已满足）→ actions 为空，直接装技能且不弹框。
-          const gate = await this.confirmSkillPluginInstall(recipe);
-          if (!gate.proceed) {
-            // 放弃 / blockers / 依赖处理失败：本次不装技能，也不装 / 启用任何插件。
-            // 面板仍刷新一次，好让 flash / 已装插件状态如实呈现。
-            await this.refreshSkillPanel();
-            return;
-          }
-          const out = await catalog.install(recipe);
-          // 依赖插件处理回执与技能安装回执合并成一条 flash，别让后者盖掉前者。
-          const prefix = gate.note !== undefined ? `${gate.note} ` : '';
-          this.skillPanelFlash = { text: `${prefix}${out.message}`, error: !out.ok };
-          if (out.ok) {
-            // 安装 / 更新后仍停留在「在线技能」列表，并定位到刚操作的条目：
-            // 刷新后按钮状态会变为「已安装」，用户能直接看到操作结果。
-            // 保持用户当前分类筛选不变；若筛选会隐藏目标，定位时临时显示该卡片。
-            this.skillPanelFocus = { key: `online:${recipe.id}`, reveal: true };
-          }
-          await this.refreshSkillPanel();
-        })();
-      }, 'plugin-panel__primary'));
-    } else if (item.state === 'installed') {
-      const done = this.pluginAction('已安装', () => { /* 本地已有，无需再装 */ });
-      done.disabled = true;
-      actions.appendChild(done);
-    }
-    // unavailable：只展示原因，不给安装按钮
-    card.appendChild(actions);
-    return card;
   }
 
   private applySkillFlash(body: HTMLElement): void {
