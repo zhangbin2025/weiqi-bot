@@ -1,5 +1,5 @@
 import type { ChatUseCase } from '../../../../../../application/chat/ChatUseCase';
-import type { ChatRoleId } from '../../../../../../application/chat/ChatRole';
+import { getRole, type ChatRoleId } from '../../../../../../application/chat/ChatRole';
 import type { TokenUsagePanel } from '../TokenUsagePanel';
 import type { ChatAttachmentController } from './ChatAttachmentController';
 import type { ChatMemoryController } from './ChatMemoryController';
@@ -159,10 +159,7 @@ export class ChatPageUiController {
   }
 
   private rolePlaceholder(): string {
-    const role = this.deps.getCurrentRole();
-    if (role === 'dev') return '描述技能或插件需求，或直接说触发词验收…';
-    if (role === 'remote') return '描述需要远程处理的事项…';
-    return '继续对话…';
+    return getRole(this.deps.getCurrentRole()).placeholder;
   }
 
   private toggleAddMessageMenu(force?: boolean): void {
