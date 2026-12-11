@@ -444,8 +444,8 @@ export class ChatHistoryManager {
     return plan;
   }
 
-  async setCurrentTaskPlanStatus(status: TaskPlanStatus, _sessionId?: string): Promise<TaskPlan | null> {
-    const current = await this.getCurrentTaskPlan();
+  async setCurrentTaskPlanStatus(status: TaskPlanStatus, sessionId?: string): Promise<TaskPlan | null> {
+    const current = await this.getCurrentTaskPlan(sessionId);
     if (!current) return null;
     const record = await this.readTaskRecord(current.id);
     if (!record) return null;
@@ -454,8 +454,8 @@ export class ChatHistoryManager {
     return plan;
   }
 
-  async updateCurrentTaskPlanStep(stepId: string, status: TaskStepStatus, result?: string, _sessionId?: string): Promise<TaskPlan | null> {
-    const current = await this.getCurrentTaskPlan();
+  async updateCurrentTaskPlanStep(stepId: string, status: TaskStepStatus, result?: string, sessionId?: string): Promise<TaskPlan | null> {
+    const current = await this.getCurrentTaskPlan(sessionId);
     if (!current || current.status !== 'running') return null;
     const record = await this.readTaskRecord(current.id);
     if (!record) return null;
@@ -475,7 +475,9 @@ export class ChatHistoryManager {
     return plan;
   }
 
-  async appendTaskExecutionEvent(event: Omit<TaskExecutionEvent, 'id' | 'timestamp'>, _sessionId?: string): Promise<void> {
+  async appendTaskExecutionEvent(event: Omit<TaskExecutionEvent, 'id' | 'timestamp'>, sessionId?: string): Promise<void> {
+    if (sessionId && !(await this.getSessionTaskIds(sessionId)).includes(event.planId)) return;
+    if (await this.getActiveTaskId() !== event.planId) return;
     const record = await this.readTaskRecord(event.planId);
     if (!record || record.taskPlan.status !== 'running') return;
     const trace = [...record.taskExecutionTrace, {
@@ -488,9 +490,10 @@ export class ChatHistoryManager {
     return (await this.readTaskRecord(taskId))?.taskExecutionTrace ?? [];
   }
 
-  async getCurrentTaskExecutionTrace(_sessionId?: string): Promise<TaskExecutionEvent[]> {
+  async getCurrentTaskExecutionTrace(sessionId?: string): Promise<TaskExecutionEvent[]> {
     const taskId = await this.getActiveTaskId();
-    return taskId ? this.getTaskExecutionTrace(taskId) : [];
+    if (!taskId || (sessionId && !(await this.getSessionTaskIds(sessionId)).includes(taskId))) return [];
+    return this.getTaskExecutionTrace(taskId);
   }
 
   private async readCurrentSessionData(): Promise<ChatSessionData> {
