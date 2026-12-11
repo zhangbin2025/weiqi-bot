@@ -6,8 +6,8 @@ function makePage() {
   const page = Object.create(ChatPage.prototype) as ChatPage & Record<string, any>;
   page['currentRole'] = 'dev';
   page['renderer'] = { renderMessage: vi.fn().mockResolvedValue(undefined) };
-  page['newSession'] = vi.fn().mockResolvedValue(undefined);
-  page['autoResize'] = vi.fn();
+  page['sessions'] = { newSession: vi.fn().mockResolvedValue(undefined) };
+  page['attachments'] = { autoResize: vi.fn() };
   page['handleSend'] = vi.fn().mockResolvedValue(undefined);
   return page;
 }
@@ -27,7 +27,7 @@ describe('ChatPage URL task deep link', () => {
 
     const input = document.getElementById('userInput') as HTMLTextAreaElement;
     expect(page['currentRole']).toBe('chat');
-    expect(page['newSession']).toHaveBeenCalledOnce();
+    expect((page['sessions'] as { newSession: ReturnType<typeof vi.fn> }).newSession).toHaveBeenCalledOnce();
     // Pass the URL as-is; do not assume this is a game-download request.
     expect(input.value).toBe(url);
 
