@@ -376,12 +376,13 @@ export class ChatUseCase {
 
     // 本地附件：宿主在发送瞬间预处理，不劳模型「决定」读取。
     const sessionIdAtStart = options?.sessionId ?? this.history.getCurrentSession()?.sessionId;
+    const isInitialSessionActive = (): boolean => !options?.signal?.aborted
+      && (!sessionIdAtStart || this.history.getCurrentSession()?.sessionId === sessionIdAtStart);
     const local = options?.files?.length
       ? await prepareLocalFiles(options.files, options.pdfMode ?? 'text', options.selectPdfPages, options.onPdfProgress)
       : { attachments: [] as ChatAttachment[], notes: [] as string[] };
     // 文件转换可能耗时；期间用户切换会话会 abort 本轮。不得再向新会话页面写入旧消息。
-    if (options?.signal?.aborted
-      || (sessionIdAtStart && this.history.getCurrentSession()?.sessionId !== sessionIdAtStart)) return;
+    if (!isInitialSessionActive()) return;
 
     // 用户气泡 + 落盘（附件作为独立字段，不进 content）
     const bubbleText = local.notes.length
@@ -392,8 +393,10 @@ export class ChatUseCase {
       bubbleText, true, null, null, undefined, undefined, false,
       undefined, undefined, undefined, undefined, undefined, true, userMessageId,
     );
+    if (!isInitialSessionActive()) return;
     for (const a of local.attachments) {
       await this.renderHint(describeAttachment(a));
+      if (!isInitialSessionActive()) return;
     }
     const sessionIdBeforeAdd = sessionIdAtStart;
     await this.history.addMessage({
@@ -402,6 +405,7 @@ export class ChatUseCase {
       content: userText,
       ...(local.attachments.length > 0 ? { attachments: local.attachments } : {}),
     }, sessionIdBeforeAdd);
+    if (!isInitialSessionActive()) return;
     const turnSessionId = sessionIdBeforeAdd ?? this.history.getCurrentSession()?.sessionId;
     const isSessionVisible = (): boolean => !turnSessionId
       || this.history.getCurrentSession()?.sessionId === turnSessionId;
@@ -411,6 +415,7 @@ export class ChatUseCase {
     const turnMessages = typeof getTurnMessages === 'function'
       ? await getTurnMessages.call(this.history, turnSessionId)
       : this.history.getMessages();
+    if (!isInitialSessionActive()) return;
     // 首条消息先落一个即时可用的短兜底标题（0 网络请求、不打断对话）。
     // 模型精炼由页面拿到 gateway 后旁路执行，覆盖这里的值。
     if (turnMessages.filter((m) => m.role === 'user').length === 1) {
