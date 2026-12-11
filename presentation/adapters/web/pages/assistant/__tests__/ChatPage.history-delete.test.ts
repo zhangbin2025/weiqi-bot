@@ -149,7 +149,7 @@ describe('历史会话卡片：删除入口与二次确认', () => {
       { sessionId: 'b', data: { updatedAt: 1, messages: [], title: '会话 b' } },
     ]);
     document.body.innerHTML = `<div class="session-list">${card('a', ' session-card--active')}${card('b')}</div>`;
-    (page.bindSessionCards as () => void)();
+    (page['sessions'] as ChatSessionController).bindSessionCards();
 
     (document.querySelector('.session-card .session-card__delete') as HTMLButtonElement).click();
     await flush();
@@ -170,7 +170,7 @@ describe('历史会话卡片：删除入口与二次确认', () => {
       { sessionId: 'a', data: { updatedAt: 1, messages: [], title: '会话 a' } },
     ]);
     document.body.innerHTML = `<div class="session-list">${card('a')}</div>`;
-    (page.bindSessionCards as () => void)();
+    (page['sessions'] as ChatSessionController).bindSessionCards();
     (document.querySelector('.session-card__delete') as HTMLButtonElement).click();
     await flush();
     const no = [...document.querySelectorAll('.session-card__confirm button')]
@@ -190,7 +190,7 @@ describe('历史会话卡片：删除入口与二次确认', () => {
       throw new Error('存储只读');
     });
     document.body.innerHTML = `<div class="session-list">${card('a')}</div>`;
-    (page.bindSessionCards as () => void)();
+    (page['sessions'] as ChatSessionController).bindSessionCards();
     (document.querySelector('.session-card__delete') as HTMLButtonElement).click();
     await flush();
     (document.querySelector('.session-card__confirm-yes') as HTMLButtonElement).click();
@@ -207,7 +207,7 @@ describe('删除当前会话后的收尾', () => {
       { sessionId: 'b', data: { updatedAt: 2, messages: [], role: 'plugin' } },
     ]);
     document.body.innerHTML = `<div class="session-list">${card('a', ' session-card--active')}${card('b')}</div>`;
-    (page.bindSessionCards as () => void)();
+    (page['sessions'] as ChatSessionController).bindSessionCards();
     (document.querySelector('.session-card__delete') as HTMLButtonElement).click();
     await flush();
     (document.querySelector('.session-card__confirm-yes') as HTMLButtonElement).click();
@@ -220,7 +220,7 @@ describe('删除当前会话后的收尾', () => {
       { sessionId: 'a', data: { updatedAt: 3, messages: [], title: '会话 a' } },
     ]);
     document.body.innerHTML = `<div class="session-list">${card('a', ' session-card--active')}</div>`;
-    (page.bindSessionCards as () => void)();
+    (page['sessions'] as ChatSessionController).bindSessionCards();
     (document.querySelector('.session-card__delete') as HTMLButtonElement).click();
     await flush();
     (document.querySelector('.session-card__confirm-yes') as HTMLButtonElement).click();
@@ -235,7 +235,7 @@ describe('删除当前会话后的收尾', () => {
       { sessionId: 'b', data: { updatedAt: 2, messages: [], title: '会话 b' } },
     ]);
     document.body.innerHTML = `<div class="session-list">${card('a', ' session-card--active')}${card('b')}</div>`;
-    (page.bindSessionCards as () => void)();
+    (page['sessions'] as ChatSessionController).bindSessionCards();
     // 点第二张卡片的删除按钮
     (document.querySelector('[data-session-id="b"] .session-card__delete') as HTMLButtonElement).click();
     await flush();
