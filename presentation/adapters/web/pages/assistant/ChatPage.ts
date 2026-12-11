@@ -497,8 +497,7 @@ export class ChatPage {
       // plugin 角色只挂插件工具集，与闲聊共用同一个标准 tool-calling loop
       this.plugin?.toolKit,
       // 角色由页面持有，用例只读取、不猜测、不持久化
-      () => this.currentRole,
-      webTools,
+      () => this.currentRole,      webTools,
       skillDeps,
       // Skill 本地数据层：域 / 驱动 / 能力均在 createKvKit() 内注册，装配方只传这一句
       kvKit,
@@ -997,8 +996,7 @@ export class ChatPage {
         setCategoryFilter: (category) => { this.pluginCategoryFilter = category; },
         setFocus: (focus) => { this.pluginPanelFocus = focus; },
         showError: (message) => this.showPluginError(message),
-      });
-      const category = pluginCategory(artifact.pointId, artifact.category);
+      });      const category = pluginCategory(artifact.pointId, artifact.category);
       card.dataset['category'] = category;
       card.dataset['panelKey'] = `local:${artifact.id}`;
       present.push(category);
@@ -1497,8 +1495,7 @@ export class ChatPage {
     this.pluginPanelFlash = undefined;
     if (flash !== undefined) {
       const tip = createPanelMessage(flash.text);
-      if (flash.error) tip.style.color = '#c23b3b';
-      body.prepend(tip);
+      if (flash.error) tip.style.color = '#c23b3b';      body.prepend(tip);
     }
     // 跟着本次渲染一起消费定位目标（每条渲染完成路径都会走到这里）。
     const focus = this.pluginPanelFocus;
@@ -1818,7 +1815,18 @@ export class ChatPage {
     showPanelError('skillPanelBody', 'skillPanelRoot', message);
   }
 
-  private confirmSkillPluginInstall(recipe: SkillRecipe): Promise<{ proceed: boolean; note?: string }> {,    return confirmSkillPluginInstall(recipe, {,      getInstaller: () => this.skillPluginInstaller,,      createAction: (label, onClick, extraClass) => this.pluginAction(label, onClick, extraClass),,      setFlash: (flash) => { this.skillPanelFlash = flash; },,      refreshOperatorRegistry: () => this.refreshOperatorRegistry(),,      refreshPluginPanel: () => this.refreshPluginPanel(),,      isPluginPanelOpen: () => document.getElementById('pluginPanelRoot') !== null,,    });,  },  // ---------- 工具 ----------
+  private confirmSkillPluginInstall(recipe: SkillRecipe): Promise<{ proceed: boolean; note?: string }> {
+    return confirmSkillPluginInstall(recipe, {
+      getInstaller: () => this.skillPluginInstaller,
+      createAction: (label, onClick, extraClass) => this.pluginAction(label, onClick, extraClass),
+      setFlash: (flash) => { this.skillPanelFlash = flash; },
+      refreshOperatorRegistry: () => this.refreshOperatorRegistry(),
+      refreshPluginPanel: () => this.refreshPluginPanel(),
+      isPluginPanelOpen: () => document.getElementById('pluginPanelRoot') !== null,
+    });
+  }
+
+  // ---------- 工具 ----------
 
   private formatTime(ts: number): string {
     const d = new Date(ts);
