@@ -15,6 +15,7 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { ChatPage } from '../ChatPage';
 import { ChatRoleController } from '../chat-page/ChatRoleController';
 import { ChatSessionController } from '../chat-page/ChatSessionController';
+import { ChatConversationController } from '../chat-page/ChatConversationController';
 import { CHAT_ROLES, getRole, type ChatRoleId } from '@application/chat/ChatRole';
 
 // 2026-11-24：plugin / skill-dev 合并为 dev「开发」。
@@ -295,6 +296,24 @@ describe('远程角色不可用：保持会话角色，不降级为闲聊', () =
       refineSessionTitle: async () => null,
     };
     page['refreshRemoteAvailability'] = async () => { availabilityChecks++; };
+    // ChatPage 现在只负责委托；发送行为由独立 ConversationController 承担。
+    // Object.create 绕过页面构造，因此测试需显式装配该控制器。
+    page['conversation'] = new ChatConversationController({
+      renderer: page['renderer'] as never,
+      dialog: page['dialog'] as never,
+      getHistory: () => page['history'] as never,
+      getUseCase: () => page['useCase'] as never,
+      getPendingFiles: () => page['pendingFiles'] as never,
+      clearPendingFiles: () => { page['pendingFiles'] = []; },
+      getActiveResponseController: () => page['activeResponseController'] as AbortController | null,
+      setActiveResponseController: (controller) => { page['activeResponseController'] = controller; },
+      setCurrentRole: (role) => { page['currentRole'] = role; },
+      syncReadyState: () => {},
+      hasPlugin: () => false,
+      refreshPluginPanel: async () => {},
+      attachments: page['attachments'] as never,
+      sessions: page['sessions'] as never,
+    });
 
     await (page.handleSend as () => Promise<void>)();
 
