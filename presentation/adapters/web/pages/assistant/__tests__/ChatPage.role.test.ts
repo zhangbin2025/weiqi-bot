@@ -122,7 +122,7 @@ beforeEach(() => {
 describe('角色锁定：已有聊天记录不能切换', () => {
   it('有记录时拒绝切换，角色不变、不新建会话、不改写会话数据，并给出提示', async () => {
     const { page, calls } = makeHarness([{ role: 'user', content: '写个规则', timestamp: 1 }]);
-    await (page.switchRole as (r: string) => Promise<void>)(DEV);
+    await ((page['roles'] as ChatRoleController).switchRole)(DEV);
     expect(page['currentRole']).toBe('chat');
     expect(calls.createSession).toBe(0);
     expect(calls.setRole).toHaveLength(0);
@@ -132,14 +132,14 @@ describe('角色锁定：已有聊天记录不能切换', () => {
 
   it('点当前角色是 no-op（不弹提示、不新建会话）', async () => {
     const { page, calls } = makeHarness([{ role: 'user', content: '你好', timestamp: 1 }]);
-    await (page.switchRole as (r: string) => Promise<void>)('chat');
+    await ((page['roles'] as ChatRoleController).switchRole)('chat');
     expect(calls.render).toHaveLength(0);
     expect(calls.createSession).toBe(0);
   });
 
   it('空会话允许直接切换：改写本会话角色，不新建会话（不留空会话垃圾）', async () => {
     const { page, calls } = makeHarness([]);
-    await (page.switchRole as (r: string) => Promise<void>)(DEV);
+    await ((page['roles'] as ChatRoleController).switchRole)(DEV);
     expect(page['currentRole']).toBe(DEV);
     expect(calls.setRole).toContain(DEV);
     expect(calls.createSession).toBe(0);
@@ -148,8 +148,8 @@ describe('角色锁定：已有聊天记录不能切换', () => {
 
   it('清空后（无消息）同一会话可再切角色', async () => {
     const { page, calls } = makeHarness([]);
-    await (page.switchRole as (r: string) => Promise<void>)(DEV);
-    await (page.switchRole as (r: string) => Promise<void>)('chat');
+    await ((page['roles'] as ChatRoleController).switchRole)(DEV);
+    await ((page['roles'] as ChatRoleController).switchRole)('chat');
     expect(page['currentRole']).toBe('chat');
     expect(calls.setRole).toEqual([DEV, 'chat']);
   });
@@ -166,7 +166,7 @@ describe('readSessionRole：角色来自会话数据，不是页面侧映射', (
       { sessionId: 'dirty', data: { role: 'garbage', messages: [] } },
     ];
     const read = (id: string): Promise<string> =>
-      (page.readSessionRole as (id: string) => Promise<string>).call(page, id);
+      ((page['roles'] as ChatRoleController).readSessionRole).call(page, id);
     expect(await read('a')).toBe(DEV);
     expect(await read('a-legacy')).toBe(DEV); // 历史兼容：parseRoleId 旧 id → dev
     expect(await read('b')).toBe('chat');
