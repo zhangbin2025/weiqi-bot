@@ -31,6 +31,7 @@ import { initializeChatPagePlugins } from './chat-page/ChatPagePluginInitializer
 import { initializeChatPageOperatorRegistry } from './chat-page/ChatPageOperatorRegistryInitializer';
 import { createChatPageSkillRuntime } from './chat-page/ChatPageSkillRuntimeInitializer';
 import { ChatPageRemoteMcpAvailability } from './chat-page/ChatPageRemoteMcpAvailability';
+import { buildChatPageBuiltinPanel } from './chat-page/ChatPageBuiltinPanelBuilder';
 import { ChatAttachmentController } from './chat-page/ChatAttachmentController';
 import { ChatPromptController } from './chat-page/ChatPromptController';
 import { ChatRoleController } from './chat-page/ChatRoleController';
@@ -41,8 +42,6 @@ import { ChatSkillController } from './chat-page/ChatSkillController';
 import { ChatPluginController } from './chat-page/ChatPluginController';
 import { ChatConversationController } from './chat-page/ChatConversationController';
 import { ChatPageUiController } from './chat-page/ChatPageUiController';
-import { buildGitHubBuiltinCard } from './chat-page/GitHubBuiltinCardBuilder';
-import { buildRemoteMcpBuiltinCard } from './chat-page/RemoteMcpBuiltinCardBuilder';
 import {
   buildInlineRenameRow, copyExtensionText, createExtensionAction,
 } from './chat-page/ExtensionPanelActions';
@@ -529,20 +528,15 @@ export class ChatPage {
 
   /** 内置插件由宿主提供，不从在线源安装；连接配置与凭据由宿主管理。 */
   private async refreshBuiltinPanel(body: HTMLElement, seq: number): Promise<void> {
-    body.replaceChildren();
-    body.appendChild(buildRemoteMcpBuiltinCard({
+    buildChatPageBuiltinPanel(body, seq, {
       kv: this.kvKit?.service,
-      provider: this.remoteToolKitProvider,
-      sequence: seq,
+      remoteProvider: this.remoteToolKitProvider,
+      githubProvider: this.githubToolKitProvider,
       isCurrentSequence: (sequence) => this.plugins.isCurrentSequence(sequence),
       isRemoteAvailable: () => this.remoteAvailability.isAvailable,
       refreshRemoteAvailability: (updateRoleUi) => this.remoteAvailability.refresh(updateRoleUi),
-    }));
-    body.appendChild(buildGitHubBuiltinCard({
-      kv: this.kvKit?.service,
-      provider: this.githubToolKitProvider,
-    }));
-    body.appendChild(this.memory.buildMemoryBuiltinCard());
+      buildMemoryCard: () => this.memory.buildMemoryBuiltinCard(),
+    });
   }
 
   /** 在线条目卡片。安装/更新按钮只在 new / update 时出现；成功后切本地页 */
