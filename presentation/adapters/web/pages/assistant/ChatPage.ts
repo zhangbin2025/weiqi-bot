@@ -36,7 +36,7 @@ import { buildSkillSourceManager } from './chat-page/SkillSourceManager';
 import { buildOnlineSkillCard, buildUserSkillCard } from './chat-page/SkillPanelCardBuilder';
 import { buildCatalogCard, buildPluginCard } from './chat-page/PluginPanelCardBuilder';
 import {
-  applyCategoryFilter, applyCategorySelection, buildCategoryBar, createPanelMessage,
+  applyCategoryFilter, applyCategorySelection, buildCategoryBar, createPanelMessage, showPanelError,
 } from './chat-page/ExtensionPanelUi';
 import { ChatHistoryManager, type ChatMessage, type ChatSession } from '../../../../../application/assistant/ChatHistoryManager';
 import { IndexedDBChatAttachmentStore } from '../../../../../infrastructure/storage/adapters/web/IndexedDBChatAttachmentStore';
@@ -1611,22 +1611,9 @@ export class ChatPage {
   }
 
   private showPluginError(message: string): void {
-    const body = document.getElementById('pluginPanelBody')
-      ?? document.getElementById('pluginPanelRoot');
-    if (!body) return;
-    const tip = document.createElement('div');
-    tip.className = 'plugin-panel__empty';
-    tip.style.color = '#c23b3b';
-    tip.textContent = message;
-    body.prepend(tip);
-    setTimeout(() => tip.remove(), 3000);
+    showPanelError('pluginPanelBody', 'pluginPanelRoot', message);
   }
 
-  // ---------- 技能管理面板 ----------
-  // 复用插件面板的 DOM helper（pluginAction / pluginPanelMessage 都是纯展示、无状态）
-  // 与 plugin-panel__* CSS，避免两套样式。配方全部用 textContent，绝不拼 innerHTML。
-
-  /** ⋮ →「🧠 技能」：两个标签共用同一个 dialog，默认「我的技能」 */
   private async showSkillPanel(): Promise<void> {
     this.toggleMenu(false);
     this.skillPanelFocus = undefined;
@@ -1828,15 +1815,7 @@ export class ChatPage {
   }
 
   private showSkillError(message: string): void {
-    const body = document.getElementById('skillPanelBody')
-      ?? document.getElementById('skillPanelRoot');
-    if (!body) return;
-    const tip = document.createElement('div');
-    tip.className = 'plugin-panel__empty';
-    tip.style.color = '#c23b3b';
-    tip.textContent = message;
-    body.prepend(tip);
-    setTimeout(() => tip.remove(), 3000);
+    showPanelError('skillPanelBody', 'skillPanelRoot', message);
   }
 
   private confirmSkillPluginInstall(recipe: SkillRecipe): Promise<{ proceed: boolean; note?: string }> {,    return confirmSkillPluginInstall(recipe, {,      getInstaller: () => this.skillPluginInstaller,,      createAction: (label, onClick, extraClass) => this.pluginAction(label, onClick, extraClass),,      setFlash: (flash) => { this.skillPanelFlash = flash; },,      refreshOperatorRegistry: () => this.refreshOperatorRegistry(),,      refreshPluginPanel: () => this.refreshPluginPanel(),,      isPluginPanelOpen: () => document.getElementById('pluginPanelRoot') !== null,,    });,  },  // ---------- 工具 ----------
