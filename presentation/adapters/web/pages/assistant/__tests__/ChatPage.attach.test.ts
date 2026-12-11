@@ -95,7 +95,7 @@ describe('ChatPage 附件按钮早期绑定', () => {
   });
 
   it('图片预览按可视区域适配，并支持双指捏合放大', () => {
-    const { page } = harness();
+    const { page, attachments } = harness();
     attachments.openImagePreview('data:image/png;base64,AA==', 'table.png');
     const overlay = document.querySelector<HTMLElement>('.chat-image-lightbox')!;
     const stage = overlay.querySelector<HTMLElement>('.chat-image-lightbox-stage')!;
@@ -133,7 +133,7 @@ describe('ChatPage 附件按钮早期绑定', () => {
   });
 
   it('粘贴 CSV 时生成 CSV 附件，保留原有简短指令且不把表格放进输入框', () => {
-    const { doc, page } = harness();
+    const { doc, page, attachments } = harness();
     const input = doc.getElementById('userInput') as HTMLTextAreaElement;
     input.value = '请导入这份对阵表';
     const pasted = '台次,黑方,白方\n1,张三,李四';
@@ -150,7 +150,7 @@ describe('ChatPage 附件按钮早期绑定', () => {
   });
 
   it('普通长文本超过 1000 字符后转为 TXT 附件且不截断', async () => {
-    const { page, doc } = harness();
+    const { page, doc, attachments } = harness();
     const input = doc.getElementById('userInput') as HTMLTextAreaElement;
     const content = '围'.repeat(LARGE_INPUT_TEXT_THRESHOLD + 1);
     input.value = content;
