@@ -16,8 +16,8 @@ export interface ChatPageOperatorRegistryDeps {
   holder: OperatorRegistryHolder;
   primitives: readonly SkillPrimitive[];
   hostOperators: readonly OperatorSpec[];
-  artifacts?: PluginArtifactService;
-  runtime?: IPluginRuntime;
+  artifacts?: PluginArtifactService | undefined;
+  runtime?: IPluginRuntime | undefined;
 }
 
 export interface ChatPageOperatorRegistryResult {
