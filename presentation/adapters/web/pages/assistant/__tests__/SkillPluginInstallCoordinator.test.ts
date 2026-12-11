@@ -55,6 +55,17 @@ function createAction(label: string, onClick: () => void, extraClass?: string): 
   return button;
 }
 
+async function confirmDialog(): Promise<void> {
+  await vi.waitFor(() => {
+    expect(document.getElementById('skillPluginConfirmOverlay')).not.toBeNull();
+  });
+  const overlay = document.getElementById('skillPluginConfirmOverlay')!;
+  const confirm = Array.from(overlay.querySelectorAll('button'))
+    .find((item) => item.textContent === '确认安装（技能 + 依赖插件）');
+  if (!confirm) throw new Error('确认弹框缺少确认按钮');
+  confirm.click();
+}
+
 function deps(overrides: Partial<SkillPluginInstallCoordinatorDeps> = {}) {
   const installer = {
     plan: vi.fn(async () => plan()),
@@ -145,7 +156,9 @@ describe('confirmSkillPluginInstall：依赖插件闸门', () => {
 
   it('确认后 apply；启用插件才刷新算子表，面板打开时刷新插件面板', async () => {
     const setup = deps();
-    const result = await confirmSkillPluginInstall(recipe, setup.value);
+    const pending = confirmSkillPluginInstall(recipe, setup.value);
+    await confirmDialog();
+    const result = await pending;
     expect(result).toEqual({ proceed: true, note: '依赖插件处理完成' });
     expect(setup.installer.plan).toHaveBeenCalledWith(recipe);
     expect(setup.installer.apply).toHaveBeenCalledTimes(1);
@@ -160,8 +173,9 @@ describe('confirmSkillPluginInstall：依赖插件闸门', () => {
     setup.installer.apply.mockResolvedValue({
       ok: true, message: '依赖已安装', installed: ['插件'], enabled: [], failures: [],
     });
-    await expect(confirmSkillPluginInstall(recipe, setup.value))
-      .resolves.toEqual({ proceed: true, note: '依赖已安装' });
+    const pending = confirmSkillPluginInstall(recipe, setup.value);
+    await confirmDialog();
+    await expect(pending).resolves.toEqual({ proceed: true, note: '依赖已安装' });
     expect(setup.value.refreshOperatorRegistry).not.toHaveBeenCalled();
     expect(setup.value.refreshPluginPanel).not.toHaveBeenCalled();
   });
@@ -171,8 +185,9 @@ describe('confirmSkillPluginInstall：依赖插件闸门', () => {
     setup.installer.apply.mockResolvedValue({
       ok: false, message: '依赖插件处理失败', installed: [], enabled: [], failures: ['bad'],
     });
-    await expect(confirmSkillPluginInstall(recipe, setup.value))
-      .resolves.toEqual({ proceed: false });
+    const pending = confirmSkillPluginInstall(recipe, setup.value);
+    await confirmDialog();
+    await expect(pending).resolves.toEqual({ proceed: false });
     expect(setup.value.setFlash).toHaveBeenCalledWith({
       text: expect.stringContaining('已放弃安装技能'),
       error: true,
