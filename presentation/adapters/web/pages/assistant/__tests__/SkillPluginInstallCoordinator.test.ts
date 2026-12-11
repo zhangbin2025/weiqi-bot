@@ -80,7 +80,7 @@ function deps(overrides: Partial<SkillPluginInstallCoordinatorDeps> = {}) {
 
 describe('confirmSkillPluginInstall：依赖插件闸门', () => {
   it('没有插件依赖时直接放行；没有 installer 也不阻断无依赖技能', async () => {
-    const noDependencies = { ...recipe, workflow: undefined } as SkillRecipe;
+    const { workflow: _workflow, ...noDependencies } = recipe;
     const missing = deps({ getInstaller: () => undefined });
     await expect(confirmSkillPluginInstall(noDependencies, missing.value))
       .resolves.toEqual({ proceed: true });
