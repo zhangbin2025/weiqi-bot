@@ -36,8 +36,7 @@ import { buildSkillSourceManager } from './chat-page/SkillSourceManager';
 import { buildOnlineSkillCard, buildUserSkillCard } from './chat-page/SkillPanelCardBuilder';
 import { buildCatalogCard, buildPluginCard } from './chat-page/PluginPanelCardBuilder';
 import {
-  applyCategoryFilter, applyCategorySelection, appendCategoryBadge,
-  buildCategoryBar, createPanelMessage,
+  applyCategoryFilter, applyCategorySelection, buildCategoryBar, createPanelMessage,
 } from './chat-page/ExtensionPanelUi';
 import { ChatHistoryManager, type ChatMessage, type ChatSession } from '../../../../../application/assistant/ChatHistoryManager';
 import { IndexedDBChatAttachmentStore } from '../../../../../infrastructure/storage/adapters/web/IndexedDBChatAttachmentStore';
@@ -70,8 +69,8 @@ import { isValidResourceId, normalizeResourceId, RESOURCE_ID_HINT } from '../../
 import { createSkillDevKit } from '../../../../../application/skill/dev/SkillDevTools';
 import {
   createDefaultSkillCatalog, type SkillCatalogService,
-  type SkillCatalogBrowseResult, type SkillBrowseItem,
-  SkillPluginInstaller, type SkillPluginAction,
+  type SkillCatalogBrowseResult,
+  SkillPluginInstaller,
 } from '../../../../../services/skill-catalog/SkillCatalogService';
 import { SkillCatalogSources, type SkillSource } from '../../../../../services/skill-catalog/SkillCatalogSources';
 import { clampTitle } from '../../../../../application/chat/SessionTitle';
@@ -97,7 +96,7 @@ import type {
 } from '../../../../../domain/plugin/types';
 import { PluginCatalogService } from '../../../../../services/plugin-catalog/PluginCatalogService';
 import type {
-  CatalogBrowseResult, CatalogEntry, CatalogSource,
+  CatalogBrowseResult, CatalogSource,
 } from '../../../../../services/plugin-catalog/PluginCatalogTypes';
 import {
   CHAT_ROLES, DEFAULT_ROLE_ID, ROLE_STORAGE_KEY,
