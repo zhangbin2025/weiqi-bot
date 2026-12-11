@@ -21,11 +21,11 @@ interface Harness {
   calls: { created: number; loaded: string[]; dialogContent: string };
 }
 
-function makeHarness(currentId: string | null, sessions: Array<{ sessionId: string; data: Record<string, unknown> }>) {
+function makeHarness(currentId: string | null, sessionData: Array<{ sessionId: string; data: Record<string, unknown> }>) {
   const deleted: string[] = [];
   const calls = { created: 0, loaded: [] as string[], dialogContent: '' };
   let current = currentId;
-  const store = sessions.map((s) => ({ ...s }));
+  const store = sessionData.map((s) => ({ ...s }));
 
   const page = Object.create(ChatPage.prototype) as ChatPage & Record<string, unknown>;
   page['currentRole'] = 'chat';
@@ -66,7 +66,7 @@ function makeHarness(currentId: string | null, sessions: Array<{ sessionId: stri
     syncReadyState: () => {},
   });
   roles.syncRoleUI = () => {};
-  const sessions = new ChatSessionController({
+  const sessionController = new ChatSessionController({
     getHistory: () => page['history'] as never,
     renderer: page['renderer'] as never,
     dialog: page['dialog'] as never,
@@ -83,12 +83,12 @@ function makeHarness(currentId: string | null, sessions: Array<{ sessionId: stri
       '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
     })[c]!),
   });
-  sessions.newSession = async () => {
+  sessionController.newSession = async () => {
     await (page['history'] as { createSession: () => Promise<string> }).createSession();
   };
-  sessions.renderSession = async () => {};
+  sessionController.renderSession = async () => {};
   page['roles'] = roles;
-  page['sessions'] = sessions;
+  page['sessions'] = sessionController;
 
   return { page, deleted, calls };
 }
