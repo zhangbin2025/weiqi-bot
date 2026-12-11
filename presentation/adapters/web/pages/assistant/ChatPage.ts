@@ -414,8 +414,8 @@ export class ChatPage {
         if (!this.memoryBindings) return;
         const entries = await this.memoryPlugin!.listEntries();
         const normalized = query.toLocaleLowerCase();
-        const terms = normalized === '*' ? [] : normalized.split(/[\\s，,、；;：:。.!！?？]+/).filter(Boolean);
-        const matched = entries.filter((entry) => normalized === '*' || terms.some((term) => `${entry.title}\\n${entry.content}`.toLocaleLowerCase().includes(term)));
+        const terms = normalized === '*' ? [] : normalized.split(/[\s，,、；;：:。.!！?？]+/).filter(Boolean);
+        const matched = entries.filter((entry) => normalized === '*' || terms.some((term) => `${entry.title}\n${entry.content}`.toLocaleLowerCase().includes(term)));
         await this.memoryBindings.bind(sessionId, matched.map((entry) => entry.id));
       }) : undefined,
       githubToolKitProvider: this.githubToolKitProvider
@@ -500,11 +500,6 @@ export class ChatPage {
 
   private handleSend(): Promise<void> {
     return this.conversation.handleSend();
-  }
-
-  /** 插件启用、凭据齐全且连接验证成功，才允许选择远程角色。 */
-  private refreshRemoteAvailability(updateRoleUi = true): Promise<void> {
-    return this.remoteAvailability.refresh(updateRoleUi);
   }
 
   // ---------- 模型角色 ----------
