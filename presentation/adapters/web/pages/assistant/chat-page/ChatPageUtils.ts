@@ -103,3 +103,17 @@ export function detectPastedTableFormat(value: string): PastedTableFormat | null
   }
   return null;
 }
+
+/** 页面统一时间格式，供历史、记忆等面板复用。 */
+export function formatChatPageTime(ts: number): string {
+  const d = new Date(ts);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+/** 将用户内容安全编码为 HTML 文本。 */
+export function escapeChatPageHtml(raw: string): string {
+  return raw
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
