@@ -125,6 +125,8 @@ export interface SendOptions {
   onPdfProgress?: (filename: string, completed: number, total: number) => void;
   /** 用户结束当前消息响应。 */
   signal?: AbortSignal;
+  /** 发送开始时绑定的会话；异步预处理期间切换页面焦点也不能改变消息归属。 */
+  sessionId?: string;
 }
 
 /**
@@ -373,9 +375,13 @@ export class ChatUseCase {
     });
 
     // 本地附件：宿主在发送瞬间预处理，不劳模型「决定」读取。
+    const sessionIdAtStart = options?.sessionId ?? this.history.getCurrentSession()?.sessionId;
     const local = options?.files?.length
       ? await prepareLocalFiles(options.files, options.pdfMode ?? 'text', options.selectPdfPages, options.onPdfProgress)
       : { attachments: [] as ChatAttachment[], notes: [] as string[] };
+    // 文件转换可能耗时；期间用户切换会话会 abort 本轮。不得再向新会话页面写入旧消息。
+    if (options?.signal?.aborted
+      || (sessionIdAtStart && this.history.getCurrentSession()?.sessionId !== sessionIdAtStart)) return;
 
     // 用户气泡 + 落盘（附件作为独立字段，不进 content）
     const bubbleText = local.notes.length
@@ -389,13 +395,13 @@ export class ChatUseCase {
     for (const a of local.attachments) {
       await this.renderHint(describeAttachment(a));
     }
-    const sessionIdBeforeAdd = this.history.getCurrentSession()?.sessionId;
+    const sessionIdBeforeAdd = sessionIdAtStart;
     await this.history.addMessage({
       messageId: userMessageId,
       role: 'user',
       content: userText,
       ...(local.attachments.length > 0 ? { attachments: local.attachments } : {}),
-    });
+    }, sessionIdBeforeAdd);
     const turnSessionId = sessionIdBeforeAdd ?? this.history.getCurrentSession()?.sessionId;
     const getTurnMessages = (this.history as ChatHistoryManager & {
       getSessionMessages?: (sessionId?: string) => Promise<ReturnType<ChatHistoryManager['getMessages']>>;
@@ -448,8 +454,11 @@ export class ChatUseCase {
       return started;
     };
 
+    const isTurnActive = (): boolean => !options?.signal?.aborted
+      && (!turnSessionId || this.history.getCurrentSession()?.sessionId === turnSessionId);
     const onTrace = hasRealtimeRenderer
       ? (step: PluginTraceStep): void => {
+          if (!isTurnActive()) return;
           if (step.phase !== 'observe' && !started) return;
           if (!ensureStarted()) return;
           try {
@@ -486,7 +495,7 @@ export class ChatUseCase {
     );
     const onText = canStream
       ? (delta: string): void => {
-          if (!delta) return;
+          if (!delta || !isTurnActive()) return;
           if (!streamStarted) {
             this.renderer.hideTyping();
             try { streamStarted = this.renderer.beginStreamingMessage?.() === true; } catch { streamStarted = false; }
@@ -500,6 +509,7 @@ export class ChatUseCase {
         }
       : undefined;
     const onToolCallProgress = (name: string, argumentsSoFar: string): void => {
+      if (!isTurnActive()) return;
       if (name !== 'output_append' || !latestOutputProgress || latestOutputProgress.status !== 'writing') return;
       const taskId = readPartialJsonStringField(argumentsSoFar, 'taskId');
       if (taskId !== latestOutputProgress.taskId) return;
@@ -510,7 +520,7 @@ export class ChatUseCase {
       this.renderer.showOutputProgress?.(`正在生成 ${latestOutputProgress.filename} · ${count} 字`);
     };
     const onTextReset = (): void => {
-      if (!streamStarted) return;
+      if (!isTurnActive() || !streamStarted) return;
       try { this.renderer.resetStreamingMessage?.(); } catch { /* ignore */ }
       streamStarted = false;
       streamedText = '';
@@ -524,6 +534,7 @@ export class ChatUseCase {
         onTrace, onText, onTextReset, onToolCallProgress, turnSessionId, options?.signal,
         () => taskUpgradeRequested,
       );
+      if (!isTurnActive()) return;
       // 工具这一轮读到的资源落进用户消息，下一轮追问能重放。
       // 用 duck typing 兼容旧实现 / 测试替身：没有该方法就跳过，不抛错。
       if (result.attachments.length) {
@@ -624,6 +635,7 @@ export class ChatUseCase {
         try { await this.renderer.finishStreamingMessage(safeReply(streamedText)); } catch { /* preserve original error */ }
         streamStarted = false;
       }
+      if (!isTurnActive()) return;
       traceFailed = true;
       const message = error instanceof Error ? error.message : String(error);
       await this.renderHint(message === CONTEXT_CAPACITY_NOTICE || isContextOverflowError(error)
@@ -631,7 +643,7 @@ export class ChatUseCase {
         : `❌ 对话失败：${message}`);
     } finally {
       if (supportsOutputProgress) outputService.setProgressListener(undefined);
-      this.renderer.hideOutputProgress?.();
+      if (isTurnActive()) this.renderer.hideOutputProgress?.();
       // 实时块统一收尾：标题定稿、折叠回去；异常路径也不会一直挂「进行中…」
       if (realtime && started && this.renderer.finishPluginTrace) {
         try {
