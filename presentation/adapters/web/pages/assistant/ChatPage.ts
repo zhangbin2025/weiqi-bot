@@ -33,6 +33,7 @@ import { ChatMemoryController } from './chat-page/ChatMemoryController';
 import { ChatTaskController } from './chat-page/ChatTaskController';
 import { ChatSkillController } from './chat-page/ChatSkillController';
 import { ChatPluginController } from './chat-page/ChatPluginController';
+import { ChatConversationController } from './chat-page/ChatConversationController';
 import { buildGitHubBuiltinCard } from './chat-page/GitHubBuiltinCardBuilder';
 import { buildRemoteMcpBuiltinCard } from './chat-page/RemoteMcpBuiltinCardBuilder';
 import {
@@ -127,6 +128,7 @@ export class ChatPage {
   private readonly tasks: ChatTaskController;
   private readonly skills: ChatSkillController;
   private readonly plugins: ChatPluginController;
+  private readonly conversation: ChatConversationController;
   private history!: ChatHistoryManager;
   private useCase!: ChatUseCase;
   /** 全局提示词登记中心；独立于会话持久化，宿主 UI 只读展示。 */
@@ -248,6 +250,22 @@ export class ChatPage {
       copyText: (value, button) => copyExtensionText(value, button),
       renameRow: (actions, id, save, error, cancel) => buildInlineRenameRow(actions, id, save, error, cancel, createExtensionAction),
       confirmInstall: (recipe) => this.confirmSkillPluginInstall(recipe),
+    });
+    this.conversation = new ChatConversationController({
+      renderer: this.renderer,
+      dialog: this.dialog,
+      getHistory: () => this.history,
+      getUseCase: () => this.useCase,
+      getPendingFiles: () => this.pendingFiles,
+      clearPendingFiles: () => { this.pendingFiles = []; },
+      getActiveResponseController: () => this.activeResponseController,
+      setActiveResponseController: (controller) => { this.activeResponseController = controller; },
+      setCurrentRole: (role) => { this.currentRole = role; },
+      syncReadyState: () => this.syncReadyState(),
+      hasPlugin: () => this.plugin !== undefined,
+      refreshPluginPanel: () => this.refreshPluginPanel(),
+      attachments: this.attachments,
+      sessions: this.sessions,
     });
     // 在任何消息可能被渲染前注册附件下载处理器；首次生成附件与历史回放
     // 必须使用同一条导出路径（尤其是 Android 的 file:save / SAF 桥接）。
@@ -722,93 +740,8 @@ export class ChatPage {
     if (banner) banner.style.display = ready ? 'none' : 'block';
   }
 
-  private async handleSend(): Promise<void> {
-    if (this.activeResponseController) {
-      this.activeResponseController.abort();
-      return;
-    }
-    const input = document.getElementById('userInput') as HTMLTextAreaElement | null;
-    if (!input) return;
-    if (input.disabled) {
-      // 未配置 LLM 时输入被禁用，但附件按钮仍可用；别让用户点了发送没反应。
-      const banner = document.getElementById('notReady');
-      if (banner) banner.style.display = 'block';
-      return;
-    }
-    const text = input.value.trim();
-    const files = this.pendingFiles;
-    const modeEl = document.getElementById('pdfMode') as HTMLSelectElement | null;
-    const pdfMode = modeEl?.value === 'images' ? 'images' : 'text';
-    // 纯附件无文字时补一句明确的问题，不让模型对着一张图猜用户要什么
-    if (!text && files.length === 0) return;
-    const selectPdfPages = async (pageCount: number, limit: number): Promise<string | null> => {
-      const value = await this.dialog.show({
-        type: 'prompt',
-        title: '选择 PDF 转换页码',
-        content: `PDF 共 ${pageCount} 页，默认自动转换上限为 ${limit} 页。请输入要转换的页码范围（例如：1-20,25,30-${pageCount}）；取消则跳过该 PDF。`,
-        inputPlaceholder: `1-${limit}`,
-        inputDefaultValue: `1-${limit}`,
-        confirmText: '转换',
-        cancelText: '跳过',
-      });
-      return typeof value === 'string' ? value : null;
-    };
-    input.value = '';
-    this.attachments.autoResize(input);
-    this.pendingFiles = [];
-    this.attachments.renderAttachPreview();
-    // 会话标题：首轮发送后旁路请模型概括成短标题。
-    // 发起前记下 sessionId —— 模型返回前用户可能切走，写回时必须复核。
-    const isFirstUserTurn = (this.history.getCurrentSession()?.messages ?? [])
-      .filter((m) => m.role === 'user').length === 0;
-    const titleSessionId = this.history.getCurrentSession()?.sessionId;
-    const titleSourceText = text || '请阅读我附加的文件并说明其内容。';
-    const historyStartIndex = this.history.getMessages().length;
-    const responseController = new AbortController();
-    this.activeResponseController = responseController;
-    this.syncReadyState();
-    try {
-      await this.useCase.send(titleSourceText, {
-        ...(files.length > 0 ? { files } : {}),
-        pdfMode,
-        selectPdfPages,
-        signal: responseController.signal,
-        onPdfProgress: (filename, completed, total) => {
-          const progress = document.getElementById('attachProgress');
-          if (progress) {
-            progress.style.display = 'block';
-            progress.textContent = `正在转换 ${filename}：${completed}/${total} 页`;
-          }
-        },
-      });
-    } finally {
-      if (this.activeResponseController === responseController) {
-        this.activeResponseController = null;
-        this.syncReadyState();
-      }
-      const progress = document.getElementById('attachProgress');
-      if (progress) { progress.style.display = 'none'; progress.textContent = ''; }
-    }
-    await this.sessions.renderLatestUserAttachments(historyStartIndex);
-    if (!titleSessionId || this.history.getCurrentSession()?.sessionId === titleSessionId) {
-      await this.sessions.renderTaskPlanActions();
-    }
-    if (isFirstUserTurn && titleSessionId && !responseController.signal.aborted) {
-      // 先立刻刷新一次：send() 已写入短兜底标题，短输入（无需精炼）也要能看到。
-      void this.sessions.updateTitle();
-      // 刻意 fire-and-forget：标题只是展示增强，不该拖慢主流程，更不能让一个
-      // 可能挂起的模型请求卡住 handleSend 收尾。精炼结果由 refineSessionTitle
-      // 直接写进会话存储，页面离开只是少一次即时刷新，数据不会丢；失败静默降级。
-      void this.useCase.refineSessionTitle(titleSourceText, titleSessionId)
-        .then((refined) => { if (refined) void this.sessions.updateTitle(); })
-        .catch(() => { /* 标题精炼失败不影响对话 */ });
-    }
-    // Agent 可能在本轮里启停/新建/删除插件。若面板正开着，立即重列，
-    // 避免用户看到的是发送前的旧状态（「模型说已启用，面板仍禁用」的一半成因）。
-    // 面板没打开时 refreshPluginPanel 会因找不到 root 直接返回，成本为零。
-    if (this.plugin && document.getElementById('pluginPanelRoot')) {
-      await this.refreshPluginPanel();
-    }
+  private handleSend(): Promise<void> {
+    return this.conversation.handleSend();
   }
 
   /** 插件启用、凭据齐全且连接验证成功，才允许选择远程角色。 */
@@ -847,34 +780,8 @@ export class ChatPage {
    * 从功能助手转交的未知棋谱 URL：固定使用 chat 角色并创建独立新会话。
    * 保留用户原先的默认角色偏好，只把本次会话锁定为 chat。
    */
-  private async handleUrlTaskNavigation(rawUrl: string): Promise<void> {
-    let parsed: URL;
-    try {
-      parsed = new URL(rawUrl);
-    } catch {
-      await this.renderer.renderMessage('收到的链接格式无效，无法交给 LLM 读取。', false, null, null, undefined, undefined, false, undefined, undefined, undefined, undefined, undefined, false);
-      return;
-    }
-    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
-      await this.renderer.renderMessage('目前只支持读取 http / https 网页链接。', false, null, null, undefined, undefined, false, undefined, undefined, undefined, undefined, undefined, false);
-      return;
-    }
-
-    const preferredRole = localStorage.getItem(ROLE_STORAGE_KEY);
-    this.currentRole = 'chat';
-    await this.sessions.newSession();
-    // newSession 会把当前会话角色写为 chat；但这次是一次性委托，不覆盖用户
-    // 下次手动新建会话时的默认角色偏好。
-    if (preferredRole === null) localStorage.removeItem(ROLE_STORAGE_KEY);
-    else localStorage.setItem(ROLE_STORAGE_KEY, preferredRole);
-
-    const input = document.getElementById('userInput') as HTMLTextAreaElement | null;
-    if (!input) return;
-    // 只传递用户提交的 URL，不预设任务类型；由 LLM 自行判断页面内容与处理方式。
-    input.value = rawUrl;
-    this.attachments.autoResize(input);
-    // 未配置 / 凭据不可用时 handleSend 会保留输入并显示现有 notReady 提示。
-    await this.handleSend();
+  private handleUrlTaskNavigation(rawUrl: string): Promise<void> {
+    return this.conversation.handleUrlTaskNavigation(rawUrl);
   }
 
   private refreshPluginPanel(noStore = false): Promise<void> {
