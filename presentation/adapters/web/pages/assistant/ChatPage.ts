@@ -205,8 +205,15 @@ export class ChatPage {
       closeMenu: () => this.toggleMenu(false),
       copyPluginText: (text, button) => this.copyPluginText(text, button),
     });
+    this.attachments = new ChatAttachmentController({
+      renderer: this.renderer,
+      exporter: this.exporter,
+      getPendingFiles: () => this.pendingFiles,
+      isResponding: () => Boolean(this.activeResponseController),
+      syncAddMessageBtnIcon: (responding) => this.syncAddMessageBtnIcon(responding),
+    });
     this.roles = new ChatRoleController({
-      history: this.history,
+      getHistory: () => this.history,
       renderer: this.renderer,
       getCurrentRole: () => this.currentRole,
       setCurrentRole: (role) => { this.currentRole = role; },
@@ -228,13 +235,6 @@ export class ChatPage {
       clearPendingFiles: () => { this.pendingFiles = []; },
       formatTime: (timestamp) => this.formatTime(timestamp),
       escapeHtml: (value) => this.escapeHtml(value),
-    });
-    this.attachments = new ChatAttachmentController({
-      renderer: this.renderer,
-      exporter: this.exporter,
-      getPendingFiles: () => this.pendingFiles,
-      isResponding: () => Boolean(this.activeResponseController),
-      syncAddMessageBtnIcon: (responding) => this.syncAddMessageBtnIcon(responding),
     });
     // 在任何消息可能被渲染前注册附件下载处理器；首次生成附件与历史回放
     // 必须使用同一条导出路径（尤其是 Android 的 file:save / SAF 桥接）。
