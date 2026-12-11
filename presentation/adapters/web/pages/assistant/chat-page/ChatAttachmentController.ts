@@ -1,5 +1,5 @@
 /**
- * ChatPage 的附件输入与待发送附件预览。
+ * ChatPage 的附件输入、消息附件展示与下载。
  * 仅通过窄依赖访问页面附件队列和发送状态，不持有 ChatPage。
  */
 import type { LocalFileInput } from '../../../../../../application/chat/ChatUseCase';
@@ -114,6 +114,7 @@ export class ChatAttachmentController {
   }
 
 
+  /** 图片/PDF/文本文件以预览或文件卡片展示，并提供独立下载入口。 */
   renderMessageAttachments(bubble: HTMLElement, entries: ChatAttachmentEntry[]): void {
     bubble.querySelector('.msg-attachments')?.remove();
     const holder = document.createElement('div');
@@ -425,10 +426,5 @@ export class ChatAttachmentController {
     document.addEventListener('keydown', onKeyDown);
     close.focus();
   }
-
-  /**
-   * 从功能助手转交的未知棋谱 URL：固定使用 chat 角色并创建独立新会话。
-   * 保留用户原先的默认角色偏好，只把本次会话锁定为 chat。
-   */
 
 }
