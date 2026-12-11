@@ -34,6 +34,7 @@ import { ChatPageRemoteMcpAvailability } from './chat-page/ChatPageRemoteMcpAvai
 import { createChatPageUseCase } from './chat-page/ChatPageUseCaseFactory';
 import { buildChatPageBuiltinPanel } from './chat-page/ChatPageBuiltinPanelBuilder';
 import { initializeChatPagePrompts } from './chat-page/ChatPagePromptInitializer';
+import type { PromptManager } from '../../../../../application/prompt/PromptManager';
 import { handleChatPageDeepLinks } from './chat-page/ChatPageDeepLinkHandler';
 import { initializeChatPageNetwork } from './chat-page/ChatPageNetworkInitializer';
 import { formatChatPageTime, escapeChatPageHtml } from './chat-page/ChatPageUtils';
