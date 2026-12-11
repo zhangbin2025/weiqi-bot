@@ -171,7 +171,7 @@ describe('ChatSessionController 异步恢复', () => {
     document.body.innerHTML = '<div id="chatContainer"><div class="message user"></div></div>';
     const rendering = controller.renderLatestUserAttachments(0, 'old');
     currentSessionId = 'new';
-    resolve([{ role: 'user', content: 'old', timestamp: 1, attachments: [{ id: 'a', data: 'file' }] } as ChatMessage]);
+    resolve([{ role: 'user', content: 'old', timestamp: 1, attachments: [{ id: 'a' }] } as unknown as ChatMessage]);
     await rendering;
     expect(renderMessageAttachments).not.toHaveBeenCalled();
   });
