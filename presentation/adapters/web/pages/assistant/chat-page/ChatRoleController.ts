@@ -22,10 +22,6 @@ export class ChatRoleController {
     return this.deps.getCurrentRole();
   }
 
-  getCurrentRole(): ChatRoleId {
-    return this.deps.getCurrentRole();
-  }
-
   setCurrentRole(role: ChatRoleId): void {
     this.deps.setCurrentRole(role);
   }
