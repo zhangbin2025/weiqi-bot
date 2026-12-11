@@ -12,6 +12,8 @@
  */
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { ChatPage } from '../ChatPage';
+import { ChatRoleController } from '../chat-page/ChatRoleController';
+import { ChatSessionController } from '../chat-page/ChatSessionController';
 
 interface Harness {
   page: ChatPage & Record<string, unknown>;
@@ -52,21 +54,41 @@ function makeHarness(currentId: string | null, sessions: Array<{ sessionId: stri
     show: async (opts: { content: string }) => { calls.dialogContent = opts.content; },
     close: () => {},
   };
-  page['newSession'] = async () => {
-    await (page['history'] as { createSession: () => Promise<string> }).createSession();
-  };
-  page['renderSession'] = async () => {};
-  page['readSessionRole'] = async () => 'chat';
-  page['syncRoleUI'] = () => {};
   page['syncReadyState'] = () => {};
   page['toggleMenu'] = () => {};
-  page['updateTitle'] = () => {};
-  page['scrollToBottom'] = () => {};
-  page['formatTime'] = () => '2026-11-16 21:00';
-  page['escapeHtml'] = (t: string) => String(t).replace(/[&<>"']/g, (c) => ({
-    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
-  })[c]!);
-  page['sessionTitleFromSession'] = () => '测试会话';
+  const roles = new ChatRoleController({
+    getHistory: () => page['history'] as never,
+    renderer: page['renderer'] as never,
+    getCurrentRole: () => page['currentRole'] as never,
+    setCurrentRole: (role) => { page['currentRole'] = role; },
+    remoteAvailable: () => false,
+    toggleMenu: () => {},
+    syncReadyState: () => {},
+  });
+  roles.syncRoleUI = () => {};
+  const sessions = new ChatSessionController({
+    getHistory: () => page['history'] as never,
+    renderer: page['renderer'] as never,
+    dialog: page['dialog'] as never,
+    exporter: {} as never,
+    attachments: { renderAttachPreview() {} } as never,
+    roles,
+    getKvKit: () => undefined,
+    getMemoryBindings: () => undefined,
+    toggleMenu: () => {},
+    syncReadyState: () => {},
+    clearPendingFiles: () => {},
+    formatTime: () => '2026-11-16 21:00',
+    escapeHtml: (value) => String(value).replace(/[&<>"']/g, (c) => ({
+      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+    })[c]!),
+  });
+  sessions.newSession = async () => {
+    await (page['history'] as { createSession: () => Promise<string> }).createSession();
+  };
+  sessions.renderSession = async () => {};
+  page['roles'] = roles;
+  page['sessions'] = sessions;
 
   return { page, deleted, calls };
 }
@@ -102,7 +124,7 @@ describe('历史会话卡片：删除入口与二次确认', () => {
     const { page, calls } = makeHarness('a', [
       { sessionId: 'a', data: { updatedAt: 2, messages: [], title: '会话 a' } },
     ]);
-    await (page.showHistory as () => Promise<void>)();
+    await (page['sessions'] as ChatSessionController).showHistory();
     expect(calls.dialogContent).toContain('session-history-panel');
     expect(calls.dialogContent).toContain('class="session-history-panel"');
     expect(calls.dialogContent).toContain('session-card__delete');
@@ -111,7 +133,7 @@ describe('历史会话卡片：删除入口与二次确认', () => {
 
     // 把渲染结果放进 DOM，验证点删除按钮只出现确认栏、不打开会话
     document.body.innerHTML = calls.dialogContent;
-    (page.bindSessionCards as () => void)();
+    (page['sessions'] as ChatSessionController).bindSessionCards();
     (document.querySelector('.session-card__delete') as HTMLButtonElement)
       .dispatchEvent(new Event('click', { bubbles: true }));
     await flush();
