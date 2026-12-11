@@ -58,4 +58,83 @@ describe('ChatSessionController 异步恢复', () => {
     expect(renderer.renderMessage).toHaveBeenCalledTimes(1);
     expect(renderer.renderMessage.mock.calls[0]?.[0]).toBe('new session');
   });
+  it('快速连续选择两个历史会话时，按最后一次点击的会话完成切换', async () => {
+    const loadA = deferred<ChatMessage[]>();
+    const loadB = deferred<ChatMessage[]>();
+    let currentSessionId = 'initial';
+    let currentRole = 'chat';
+    const loadSession = vi.fn((id: string) => {
+      const pending = id === 'a' ? loadA.promise : loadB.promise;
+      return pending.then((messages) => {
+        currentSessionId = id;
+        return messages;
+      });
+    });
+    const messages = {
+      a: [{ role: 'assistant', content: 'session A', timestamp: 1 }] as ChatMessage[],
+      b: [{ role: 'assistant', content: 'session B', timestamp: 2 }] as ChatMessage[],
+    };
+    const history = {
+      getCurrentSession: () => ({ sessionId: currentSessionId, messages: [] }),
+      loadSession,
+      resolveAttachmentsForModel: vi.fn(async (_indexes?: readonly number[], sessionId?: string) =>
+        sessionId === 'a' ? messages.a : messages.b),
+      getCurrentSessionWithTitle: vi.fn(async () => ({
+        sessionId: currentSessionId, messages: [], title: currentSessionId,
+      })),
+      clearSessionTaskBindings: vi.fn(async () => {}),
+    };
+    const renderer = {
+      clearMessages: vi.fn(),
+      renderMessage: vi.fn(async () => {}),
+    };
+    const roles = {
+      readSessionRole: vi.fn(async (id: string) => id),
+      setCurrentRole: vi.fn((role: string) => { currentRole = role; }),
+      syncRoleUI: vi.fn(),
+      getCurrentRole: () => currentRole,
+      writeSessionRole: vi.fn(async () => {}),
+    };
+    Object.defineProperty(globalThis, 'localStorage', {
+      configurable: true,
+      value: {
+        setItem() {}, getItem() { return null; }, removeItem() {},
+      },
+    });
+    document.body.innerHTML = '<div id="chatContainer"></div>'
+      + '<div class="session-card" data-session-id="a"></div>'
+      + '<div class="session-card" data-session-id="b"></div>';
+    const controller = new ChatSessionController({
+      getHistory: () => history as unknown as ChatHistoryManager,
+      renderer: renderer as unknown as AssistantRenderer,
+      dialog: { close: vi.fn() } as unknown as ChatSessionControllerDeps['dialog'],
+      exporter: {} as ChatSessionControllerDeps['exporter'],
+      attachments: { renderMessageAttachments: vi.fn() } as unknown as ChatSessionControllerDeps['attachments'],
+      roles: roles as unknown as ChatSessionControllerDeps['roles'],
+      getKvKit: () => undefined,
+      getMemoryBindings: () => undefined,
+      toggleMenu: () => {},
+      syncReadyState: vi.fn(),
+      clearPendingFiles: () => {},
+      formatTime: String,
+      escapeHtml: (value) => value,
+    });
+    controller.bindSessionCards();
+
+    document.querySelector<HTMLElement>('[data-session-id="a"]')!.click();
+    document.querySelector<HTMLElement>('[data-session-id="b"]')!.click();
+    await vi.waitFor(() => expect(loadSession).toHaveBeenCalledTimes(1));
+    expect(loadSession).toHaveBeenNthCalledWith(1, 'a');
+
+    loadA.resolve(messages.a);
+    await vi.waitFor(() => expect(loadSession).toHaveBeenCalledTimes(2));
+    expect(loadSession).toHaveBeenNthCalledWith(2, 'b');
+    loadB.resolve(messages.b);
+
+    await vi.waitFor(() => expect(renderer.renderMessage).toHaveBeenCalledTimes(1));
+    expect(currentSessionId).toBe('b');
+    expect(currentRole).toBe('b');
+    expect(renderer.renderMessage.mock.calls[0]?.[0]).toBe('session B');
+  });
+
 });
