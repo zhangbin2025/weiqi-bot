@@ -1,7 +1,7 @@
 import type { AssistantRenderer } from '../AssistantRenderer';
 import type { ChatHistoryManager } from '../../../../../../application/assistant/ChatHistoryManager';
 import type { ChatUseCase, LocalFileInput } from '../../../../../../application/chat/ChatUseCase';
-import type { ChatRoleId } from '../../../../../../application/chat/ChatRole';
+import { ROLE_STORAGE_KEY, type ChatRoleId } from '../../../../../../application/chat/ChatRole';
 import type { WebDialog } from '../../../components/Dialog';
 import type { ChatAttachmentController } from './ChatAttachmentController';
 import type { ChatSessionController } from './ChatSessionController';
@@ -130,11 +130,11 @@ export class ChatConversationController {
       return;
     }
 
-    const preferredRole = localStorage.getItem('chat:preferredRole');
+    const preferredRole = localStorage.getItem(ROLE_STORAGE_KEY);
     this.deps.setCurrentRole('chat');
     await this.deps.sessions.newSession();
-    if (preferredRole === null) localStorage.removeItem('chat:preferredRole');
-    else localStorage.setItem('chat:preferredRole', preferredRole);
+    if (preferredRole === null) localStorage.removeItem(ROLE_STORAGE_KEY);
+    else localStorage.setItem(ROLE_STORAGE_KEY, preferredRole);
 
     const input = document.getElementById('userInput') as HTMLTextAreaElement | null;
     if (!input) return;
