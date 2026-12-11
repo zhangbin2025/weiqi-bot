@@ -34,6 +34,9 @@ import { ChatTaskController } from './chat-page/ChatTaskController';
 import { ChatSkillController } from './chat-page/ChatSkillController';
 import { ChatPluginController } from './chat-page/ChatPluginController';
 import { buildGitHubBuiltinCard } from './chat-page/GitHubBuiltinCardBuilder';
+import {
+  buildInlineRenameRow, copyExtensionText, createExtensionAction,
+} from './chat-page/ExtensionPanelActions';
 import { confirmSkillPluginInstall } from './chat-page/SkillPluginInstallCoordinator';
 import { ChatHistoryManager, type ChatMessage, type ChatSession } from '../../../../../application/assistant/ChatHistoryManager';
 import { IndexedDBChatAttachmentStore } from '../../../../../infrastructure/storage/adapters/web/IndexedDBChatAttachmentStore';
@@ -62,7 +65,6 @@ import {
   createAuthFetchPrimitives, createSecretSpecRegistry,
 } from '../../../../../application/skill/primitives/AuthFetchPrimitives';
 import { UserSkillStore } from '../../../../../application/skill/dev/UserSkillStore';
-import { isValidResourceId, normalizeResourceId, RESOURCE_ID_HINT } from '../../../../../application/skill/ResourceId';
 import { createSkillDevKit } from '../../../../../application/skill/dev/SkillDevTools';
 import {
   createDefaultSkillCatalog, type SkillCatalogService,
@@ -176,7 +178,7 @@ export class ChatPage {
       getPlugin: () => this.plugin,
       dialog: this.dialog,
       closeMenu: () => this.toggleMenu(false),
-      copyPluginText: (text, button) => this.copyPluginText(text, button),
+      copyPluginText: (text, button) => copyExtensionText(text, button),
     });
     this.attachments = new ChatAttachmentController({
       renderer: this.renderer,
@@ -230,10 +232,10 @@ export class ChatPage {
       toggleMenu: (force) => this.toggleMenu(force),
       getPlugin: () => this.plugin,
       getCatalog: () => this.catalog,
-      createAction: (label, onClick, extraClass) => this.pluginAction(label, onClick, extraClass),
-      copyText: (value, button) => this.copyPluginText(value, button),
+      createAction: (label, onClick, extraClass) => createExtensionAction(label, onClick, extraClass),
+      copyText: (value, button) => copyExtensionText(value, button),
       formatTime: (timestamp) => this.formatTime(timestamp),
-      renameRow: (actions, id, save, error, cancel) => this.inlineRenameRow(actions, id, save, error, cancel),
+      renameRow: (actions, id, save, error, cancel) => buildInlineRenameRow(actions, id, save, error, cancel, createExtensionAction),
       refreshOperatorRegistry: () => this.refreshOperatorRegistry(),
       refreshBuiltinPanel: (body, sequence) => this.refreshBuiltinPanel(body, sequence),
     });
@@ -242,9 +244,9 @@ export class ChatPage {
       toggleMenu: (force) => this.toggleMenu(force),
       getCatalog: () => this.skillCatalog,
       getAvailablePrimitives: () => this.skillPrimitives,
-      createAction: (label, onClick, extraClass) => this.pluginAction(label, onClick, extraClass),
-      copyText: (value, button) => this.copyPluginText(value, button),
-      renameRow: (actions, id, save, error, cancel) => this.inlineRenameRow(actions, id, save, error, cancel),
+      createAction: (label, onClick, extraClass) => createExtensionAction(label, onClick, extraClass),
+      copyText: (value, button) => copyExtensionText(value, button),
+      renameRow: (actions, id, save, error, cancel) => buildInlineRenameRow(actions, id, save, error, cancel, createExtensionAction),
       confirmInstall: (recipe) => this.confirmSkillPluginInstall(recipe),
     });
     // 在任何消息可能被渲染前注册附件下载处理器；首次生成附件与历史回放
@@ -1033,88 +1035,10 @@ export class ChatPage {
 
   /** 在线条目卡片。安装/更新按钮只在 new / update 时出现；成功后切本地页 */
 
-  private pluginAction(label: string, onClick: () => void, extraClass = ''): HTMLButtonElement {
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.textContent = label;
-    if (extraClass) btn.className = extraClass;
-    btn.addEventListener('click', onClick);
-    return btn;
-  }
-
-
-  private async copyPluginText(text: string, btn: HTMLButtonElement): Promise<void> {
-    const original = btn.textContent ?? '复制';
-    const done = (): void => {
-      btn.textContent = '已复制';
-      setTimeout(() => { btn.textContent = original; }, 2000);
-    };
-    try {
-      await navigator.clipboard.writeText(text);
-      done();
-    } catch {
-      // 非安全上下文 / WebView 兑底：textarea + execCommand
-      const textarea = document.createElement('textarea');
-      textarea.value = text;
-      textarea.style.position = 'fixed';
-      textarea.style.opacity = '0';
-      document.body.appendChild(textarea);
-      textarea.select();
-      try { document.execCommand('copy'); } catch { /* 克隆失败也给出反馈 */ }
-      textarea.remove();
-      done();
-    }
-  }
-
-  /**
-   * 内联「改 ID」输入行：与删除二次确认同款（actions.replaceChildren()），
-   * 不嵌套单例 WebDialog、不依赖 window.confirm。
-   * onSave 只负责落库；调用方各自处理刷新 / focus / 错误展示。
-   */
-  private inlineRenameRow(
-    actions: HTMLElement, currentId: string,
-    onSave: (newId: string) => Promise<void>,
-    onError: (message: string) => void,
-    onCancel: () => void,
-  ): void {
-    actions.replaceChildren();
-    const tip = document.createElement('span');
-    tip.textContent = '新 ID：';
-    tip.style.cssText = 'font-size:12px;align-self:center;';
-    const input = document.createElement('input');
-    input.type = 'text';
-    input.value = currentId;
-    input.className = 'plugin-panel__source-input';
-    input.setAttribute('aria-label', '新的发布用 id');
-    const save = this.pluginAction('保存', () => {
-      void (async () => {
-        const raw = input.value.trim();
-        if (!isValidResourceId(raw)) {
-          onError(`id 不合法：${RESOURCE_ID_HINT}。这条规则与 weiqi-assets 资源仓一致。`);
-          return;
-        }
-        const newId = normalizeResourceId(raw);
-        if (newId === currentId) {
-          onError('新 id 与当前相同，无需改动。');
-          return;
-        }
-        try {
-          await onSave(newId);
-        } catch (error) {
-          onError(error instanceof Error ? error.message : String(error));
-        }
-      })();
-    }, 'plugin-panel__primary');
-    const cancel = this.pluginAction('取消', onCancel);
-    actions.append(tip, input, save, cancel);
-    input.focus();
-    input.select();
-  }
-
   private confirmSkillPluginInstall(recipe: SkillRecipe): Promise<{ proceed: boolean; note?: string }> {
     return confirmSkillPluginInstall(recipe, {
       getInstaller: () => this.skillPluginInstaller,
-      createAction: (label, onClick, extraClass) => this.pluginAction(label, onClick, extraClass),
+      createAction: (label, onClick, extraClass) => createExtensionAction(label, onClick, extraClass),
       setFlash: (flash) => this.skills.setFlash(flash),
       refreshOperatorRegistry: () => this.refreshOperatorRegistry(),
       refreshPluginPanel: () => this.refreshPluginPanel(),
