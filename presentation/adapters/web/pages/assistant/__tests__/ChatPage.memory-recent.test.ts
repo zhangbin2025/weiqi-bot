@@ -1,11 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
 import { ChatMemoryController } from '../chat-page/ChatMemoryController';
-import type { MemoryPlugin } from '../../../../../application/memory/MemoryPlugin';
-import type { ChatHistoryManager } from '../../../../../application/assistant/ChatHistoryManager';
-import type { MemorySessionBindingStore } from '../../../../../infrastructure/memory/MemorySessionBindingStore';
-import type { ChatUseCase } from '../../../../../application/chat/ChatUseCase';
+import type { MemoryPlugin } from '../../../../../../application/memory/MemoryPlugin';
+import type { ChatHistoryManager } from '../../../../../../application/assistant/ChatHistoryManager';
+import type { MemorySessionBindingStore } from '../../../../../../infrastructure/memory/MemorySessionBindingStore';
+import type { ChatUseCase } from '../../../../../../application/chat/ChatUseCase';
 import type { WebDialog } from '../../../components/Dialog';
-import type { WebFileExporter } from '../../../../../infrastructure/utils/export/WebFileExporter';
+import type { WebFileExporter } from '../../../../../../infrastructure/utils/export/WebFileExporter';
 
 const makeEntry = (id: string) => ({
   id,
