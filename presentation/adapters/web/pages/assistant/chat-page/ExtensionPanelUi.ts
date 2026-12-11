@@ -78,3 +78,14 @@ export function applyCategorySelection(
   if (bar) buildCategoryBar(bar, present, next, onSelect, createAction);
   applyCategoryFilter(body, next);
 }
+/** 面板内短暂显示操作错误；具体挂载到哪个面板由调用方指定。 */
+export function showPanelError(bodyId: string, rootId: string, message: string): void {
+  const body = document.getElementById(bodyId) ?? document.getElementById(rootId);
+  if (!body) return;
+  const tip = document.createElement('div');
+  tip.className = 'plugin-panel__empty';
+  tip.style.color = '#c23b3b';
+  tip.textContent = message;
+  body.prepend(tip);
+  setTimeout(() => tip.remove(), 3000);
+}
