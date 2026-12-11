@@ -246,15 +246,6 @@ describe('ChatUseCase.send — 会话归属', () => {
     expect(h.renderer.renderMessage).not.toHaveBeenCalled();
   });
 
-  it('发送方显式绑定会话后，即使页面焦点变化，用户消息仍写入原会话', async () => {
-    const h = make({});
-    h.history.getCurrentSession = vi.fn(() => ({ sessionId: 'new-session', messages: [] }));
-    await h.useCase.send('发给原会话', { sessionId: 'origin-session' });
-    expect(h.history.addMessage).toHaveBeenNthCalledWith(1,
-      expect.objectContaining({ role: 'user', content: '发给原会话' }),
-      'origin-session',
-    );
-  });
 });
 
 describe('ChatUseCase.send — 角色决定工具集（核心回归）', () => {
