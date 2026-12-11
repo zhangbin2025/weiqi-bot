@@ -9,7 +9,6 @@ import type { KvKit } from '../../../../../../application/skill/kv/KvKit';
 import type { MemorySessionBindingStore } from '../../../../../../infrastructure/memory/MemorySessionBindingStore';
 import type { ChatAttachmentController } from './ChatAttachmentController';
 import type { ChatRoleController } from './ChatRoleController';
-import type { LocalFileInput } from '../../../../../../application/chat/ChatUseCase';
 import { clampTitle } from '../../../../../../application/chat/SessionTitle';
 import { DEFAULT_ROLE_ID, ROLE_STORAGE_KEY, getRole, parseRoleId } from '../../../../../../application/chat/ChatRole';
 import { LAST_SESSION_KEY } from './ChatPageUtils';
@@ -127,7 +126,7 @@ export class ChatSessionController {
     localStorage.setItem(LAST_SESSION_KEY, id);
     // 角色固化进会话数据：新建的会话沿用当前角色
     // （切换角色时会先改 currentRole 再调这里）
-    await this.deps.roles.writeSessionRole(this.deps.roles.deps.getCurrentRole());
+    await this.deps.roles.writeSessionRole(this.deps.roles.getCurrentRole());
     if (clearUI) {
       this.deps.renderer.clearMessages();
       void this.updateTitle();
@@ -342,7 +341,7 @@ export class ChatSessionController {
         sessionId: meta.sessionId,
         title: clampTitle(stored?.title ?? this.sessionTitle(meta)),
         // 角色是会话固有属性，导出一并带上，避免回灌后角色丢失
-        role: this.deps.roles.deps.getCurrentRole(),
+        role: this.deps.roles.getCurrentRole(),
         messages: exportMessages,
       },
       filename,
