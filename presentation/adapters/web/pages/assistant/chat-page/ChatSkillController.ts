@@ -100,7 +100,7 @@ export class ChatSkillController {
     try {
       entries = await catalog.userStore().list();
     } catch (error) {
-      if (seq !== this.refreshSequence || !root.isConnected) return;
+      if (!this.isCurrentRefresh(seq, root, body)) return;
       body.appendChild(createPanelMessage(
         `读取本地技能失败：${error instanceof Error ? error.message : String(error)}`,
       ));
@@ -143,7 +143,7 @@ export class ChatSkillController {
     try {
       result = await catalog.browse(noStore);
     } catch (error) {
-      if (seq !== this.refreshSequence || !body.isConnected) return;
+      if (!this.isCurrentRefresh(seq, document.getElementById('skillPanelRoot'), body)) return;
       body.replaceChildren();
       body.appendChild(createPanelMessage(
         `读取技能源失败：${error instanceof Error ? error.message : String(error)}`,
