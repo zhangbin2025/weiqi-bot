@@ -735,7 +735,7 @@ export class ChatUseCase {
     let taskPlan = resumeCurrentTask ? currentTaskPlan : null;
     if (taskPlan?.status === 'failed') {
       const setStatus = (this.history as ChatHistoryManager & { setCurrentTaskPlanStatus?: (status: TaskPlan['status']) => Promise<TaskPlan | null> }).setCurrentTaskPlanStatus;
-      if (typeof setStatus === 'function') taskPlan = await setStatus.call(this.history, 'running') ?? taskPlan;
+      if (typeof setStatus === 'function') taskPlan = await setStatus.call(this.history, 'running', turnSessionId) ?? taskPlan;
     }
     if (taskPlan) {
       // 本轮已明确绑定并恢复当前任务：过程块应显示已升级状态，而不是再次邀请升级。
@@ -904,10 +904,10 @@ export class ChatUseCase {
         onToolResult: async (name, _argumentsJson, outcome) => {
           if (!turnTaskId) return;
           const appendEvent = (this.history as ChatHistoryManager & {
-            appendTaskExecutionEvent?: (event: { planId: string; toolName: string; success: boolean; detail: string }) => Promise<void>;
+            appendTaskExecutionEvent?: (event: { planId: string; toolName: string; success: boolean; detail: string }, sessionId?: string) => Promise<void>;
           }).appendTaskExecutionEvent;
           if (typeof appendEvent === 'function') {
-            await appendEvent.call(this.history, { planId: turnTaskId, toolName: name, success: outcome.ok, detail: outcome.detail });
+            await appendEvent.call(this.history, { planId: turnTaskId, toolName: name, success: outcome.ok, detail: outcome.detail }, turnSessionId);
           }
         },
         isTaskUpgradeRequested: () => isTaskUpgradeRequested?.() === true,
