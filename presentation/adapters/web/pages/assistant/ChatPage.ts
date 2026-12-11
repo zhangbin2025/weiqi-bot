@@ -354,7 +354,7 @@ export class ChatPage {
       kvKit,
       webTools,
       capturePrimitives,
-      catalog: this.catalog,
+      pluginCatalog: this.catalog,
       pluginArtifacts: this.plugin?.artifacts,
       getOperatorNames: () => [...(this.operatorRegistryHolder.item?.specs.keys() ?? [])],
     });
