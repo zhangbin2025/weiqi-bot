@@ -348,7 +348,7 @@ export class ChatPage {
       ? createBrowserCapturePrimitives(captureDeps)
       : [];
     // 技能是安装制：本地库是唯一生效来源，在线源只浏览/安装，绝不自动叠加。
-    const skillRuntime = createChatPageSkillRuntime({
+    const skillRuntime = await createChatPageSkillRuntime({
       kvKit,
       webTools,
       capturePrimitives,
