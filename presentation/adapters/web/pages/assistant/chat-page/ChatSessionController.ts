@@ -31,36 +31,51 @@ export interface ChatSessionControllerDeps {
 
 export class ChatSessionController {
   private renderSessionSequence = 0;
+  private sessionSelectionSequence = 0;
+  private sessionLoadQueue: Promise<void> = Promise.resolve();
 
   constructor(private readonly deps: ChatSessionControllerDeps) {}
 
+  /** 串行化会话加载，避免多个异步 loadSession 按完成顺序而非点击顺序改写当前会话。 */
+  private loadSessionInOrder(sessionId: string): Promise<ChatMessage[] | null> {
+    const pending = this.sessionLoadQueue.then(() => this.deps.getHistory().loadSession(sessionId));
+    this.sessionLoadQueue = pending.then(() => undefined, () => undefined);
+    return pending;
+  }
+
   async restoreLastSession(): Promise<void> {
+    const selection = ++this.sessionSelectionSequence;
     const lastId = localStorage.getItem(LAST_SESSION_KEY);
     if (lastId) {
-      const messages = await this.deps.getHistory().loadSession(lastId);
+      const messages = await this.loadSessionInOrder(lastId);
+      if (selection !== this.sessionSelectionSequence) return;
       if (messages) {
-        // 角色从会话数据本身恢复，不靠页面侧映射
         this.deps.getKvKit()?.service.setSessionScope(lastId);
-        this.deps.roles.setCurrentRole(await this.deps.roles.readSessionRole(lastId));
-        await this.renderSession(messages);
+        const role = await this.deps.roles.readSessionRole(lastId);
+        if (selection !== this.sessionSelectionSequence) return;
+        this.deps.roles.setCurrentRole(role);
+        await this.renderSession(messages, lastId);
         return;
       }
       localStorage.removeItem(LAST_SESSION_KEY);
     }
-    // 没有上次会话：取最近一个，仍没有就新建一个空会话
     const sessions = await this.deps.getHistory().getAllSessions();
+    if (selection !== this.sessionSelectionSequence) return;
     if (sessions.length > 0) {
       const recent = sessions.sort((a, b) => b.data.updatedAt - a.data.updatedAt)[0]!;
-      const messages = await this.deps.getHistory().loadSession(recent.sessionId);
+      const messages = await this.loadSessionInOrder(recent.sessionId);
+      if (selection !== this.sessionSelectionSequence) return;
       if (messages) {
         localStorage.setItem(LAST_SESSION_KEY, recent.sessionId);
         this.deps.getKvKit()?.service.setSessionScope(recent.sessionId);
-        this.deps.roles.setCurrentRole(await this.deps.roles.readSessionRole(recent.sessionId));
-        await this.renderSession(messages);
+        const role = await this.deps.roles.readSessionRole(recent.sessionId);
+        if (selection !== this.sessionSelectionSequence) return;
+        this.deps.roles.setCurrentRole(role);
+        await this.renderSession(messages, recent.sessionId);
         return;
       }
     }
-    // 全新会话沿用上次角色偏好。远程服务不可用不改变角色；发送时明确提示错误。
+    if (selection !== this.sessionSelectionSequence) return;
     const rememberedRole = parseRoleId(localStorage.getItem(ROLE_STORAGE_KEY)) ?? DEFAULT_ROLE_ID;
     this.deps.roles.setCurrentRole(rememberedRole);
     await this.newSession(false);
@@ -134,12 +149,14 @@ export class ChatSessionController {
 
 
   async newSession(clearUI = true): Promise<void> {
+    const selection = ++this.sessionSelectionSequence;
     const id = await this.deps.getHistory().createSession('新对话');
+    if (selection !== this.sessionSelectionSequence) return;
     this.deps.getKvKit()?.service.setSessionScope(id);
     localStorage.setItem(LAST_SESSION_KEY, id);
     // 角色固化进会话数据：新建的会话沿用当前角色
-    // （切换角色时会先改 currentRole 再调这里）
     await this.deps.roles.writeSessionRole(this.deps.roles.getCurrentRole());
+    if (selection !== this.sessionSelectionSequence) return;
     if (clearUI) {
       this.deps.renderer.clearMessages();
       void this.updateTitle();
@@ -228,14 +245,16 @@ export class ChatSessionController {
         this.deps.dialog.close();
         const id = card.getAttribute('data-session-id');
         if (!id) return;
-        const messages = await this.deps.getHistory().loadSession(id);
-        if (!messages) return;
+        const selection = ++this.sessionSelectionSequence;
+        const messages = await this.loadSessionInOrder(id);
+        if (selection !== this.sessionSelectionSequence || !messages) return;
         localStorage.setItem(LAST_SESSION_KEY, id);
         this.deps.getKvKit()?.service.setSessionScope(id);
-        // 关键：打开历史会话必须恢复它自己的角色，否则会用上一个会话的角色
-        // 去解释这段历史（system prompt / 插件能力全错）。
-        this.deps.roles.setCurrentRole(await this.deps.roles.readSessionRole(id));
-        await this.renderSession(messages);
+        const role = await this.deps.roles.readSessionRole(id);
+        if (selection !== this.sessionSelectionSequence) return;
+        this.deps.roles.setCurrentRole(role);
+        await this.renderSession(messages, id);
+        if (selection !== this.sessionSelectionSequence) return;
         this.deps.roles.syncRoleUI();
         this.deps.syncReadyState();
       });
@@ -292,8 +311,10 @@ export class ChatSessionController {
    * 角色始终跟随实际打开的会话，避免用旧角色解释新会话。
    */
   async afterSessionDeleted(sessionId: string, wasCurrent: boolean): Promise<void> {
+    const selection = wasCurrent ? ++this.sessionSelectionSequence : this.sessionSelectionSequence;
     await this.deps.getMemoryBindings()?.clearSession(sessionId);
     await this.deps.getHistory().clearSessionTaskBindings(sessionId);
+    if (wasCurrent && selection !== this.sessionSelectionSequence) return;
     const list = document.querySelector('.session-list');
     const card = Array.from(document.querySelectorAll<HTMLElement>('.session-card'))
       .find((c) => c.getAttribute('data-session-id') === sessionId);
@@ -313,20 +334,25 @@ export class ChatSessionController {
     const remaining = (await this.deps.getHistory().getAllSessions())
       .filter((item) => item.sessionId !== sessionId)
       .sort((a, b) => b.data.updatedAt - a.data.updatedAt);
+    if (selection !== this.sessionSelectionSequence) return;
     const next = remaining[0];
     if (next) {
-      const messages = await this.deps.getHistory().loadSession(next.sessionId);
+      const messages = await this.loadSessionInOrder(next.sessionId);
+      if (selection !== this.sessionSelectionSequence) return;
       if (messages) {
         localStorage.setItem(LAST_SESSION_KEY, next.sessionId);
         this.deps.getKvKit()?.service.setSessionScope(next.sessionId);
-        this.deps.roles.setCurrentRole(await this.deps.roles.readSessionRole(next.sessionId));
-        await this.renderSession(messages);
+        const role = await this.deps.roles.readSessionRole(next.sessionId);
+        if (selection !== this.sessionSelectionSequence) return;
+        this.deps.roles.setCurrentRole(role);
+        await this.renderSession(messages, next.sessionId);
       } else {
         await this.newSession();
       }
     } else {
       await this.newSession();
     }
+    if (selection !== this.sessionSelectionSequence) return;
     this.deps.roles.syncRoleUI();
     this.deps.syncReadyState();
   }
