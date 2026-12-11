@@ -15,7 +15,7 @@ import {
   buildCatalogCard, type PluginPanelCardBuilderDeps,
 } from '../chat-page/PluginPanelCardBuilder';
 import {
-  buildUserSkillCard, type SkillPanelCardBuilderDeps,
+  buildOnlineSkillCard, buildUserSkillCard, type SkillPanelCardBuilderDeps,
 } from '../chat-page/SkillPanelCardBuilder';
 import type { WebDialog } from '../../../components/Dialog';
 import type { CatalogEntry } from '../../../../../services/plugin-catalog/PluginCatalogTypes';
@@ -47,7 +47,7 @@ function dialog(): WebDialog {
 
 function pluginDom(): void {
   document.body.innerHTML = '<div class="plugin-panel" id="pluginPanelRoot">'
-    + '<div id="pluginPanelTabs"></div><div id="pluginPanelCategories"></div>'
+    + '<div id="pluginPanelTabs"></div><div class="plugin-panel__categories" id="pluginPanelCategories"></div>'
     + '<div id="pluginPanelBody"></div></div>';
 }
 
@@ -348,8 +348,12 @@ describe('技能 Controller / Builder：本地、在线筛选与卡片动作', (
     // 通过卡片真实安装回调进入 Controller 的刷新与 focus 管线。
     target.querySelector<HTMLButtonElement>('.plugin-panel__primary')!.click();
     await vi.waitFor(() => expect(install).toHaveBeenCalled());
-    await vi.waitFor(() => expect(target.classList.contains('plugin-panel__card--focus')).toBe(true));
-    expect(target.hidden).toBe(false);
+    await vi.waitFor(() => {
+      const refreshedTarget = cards('skillPanelBody')
+        .find((card) => card.dataset['panelKey'] === 'online:weather.wttr');
+      expect(refreshedTarget?.classList.contains('plugin-panel__card--focus')).toBe(true);
+      expect(refreshedTarget?.hidden).toBe(false);
+    });
     expect(categoryButtons().find((button) => button.textContent === '围棋')!
       .classList.contains('plugin-panel__category--active')).toBe(true);
     expect(catalog.browse).toHaveBeenCalledTimes(2);
