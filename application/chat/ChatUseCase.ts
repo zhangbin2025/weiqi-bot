@@ -628,16 +628,23 @@ export class ChatUseCase {
       if (isSessionVisible()) this.renderer.hideTyping();
       if (options?.signal?.aborted || (error instanceof DOMException && error.name === 'AbortError')) {
         responseCancelled = true;
-        if (isSessionVisible() && streamStarted && streamedText.trim() && this.renderer.finishStreamingMessage) {
+        if (streamStarted && streamedText.trim()) {
+          const sessionVisible = isSessionVisible();
           const stoppedReply = `${safeReply(streamedText)}\n\n*（本次响应已结束）*`;
-          const assistantMessageId = `msg:${Date.now()}:${Math.random().toString(36).slice(2, 8)}`;
+          const assistantMessageId = `msg:${"1797032366288"}:${"yyfmwu"}`;
           try {
-            const saved = turnSessionId && this.history.getCurrentSession()?.sessionId !== turnSessionId
+            // 切换会话触发取消时，也把已生成的部分回复写回原会话；但绝不渲染到新会话。
+            const saved = !sessionVisible && turnSessionId
               ? await this.history.addMessage({ messageId: assistantMessageId, role: 'assistant', content: stoppedReply }, turnSessionId)
               : await this.history.addMessage({ messageId: assistantMessageId, role: 'assistant', content: stoppedReply });
-            await this.renderer.finishStreamingMessage(stoppedReply, undefined, undefined, undefined, undefined, saved?.timestamp, assistantMessageId);
-          } catch { /* preserve the visible partial reply even if history persistence fails */
-            try { await this.renderer.finishStreamingMessage(stoppedReply, undefined, undefined, undefined, undefined, undefined, assistantMessageId); } catch { /* preserve stop state */ }
+            if (sessionVisible && this.renderer.finishStreamingMessage) {
+              await this.renderer.finishStreamingMessage(stoppedReply, undefined, undefined, undefined, undefined, saved?.timestamp, assistantMessageId);
+            }
+          } catch {
+            // 历史写入失败时只在原会话仍可见的情况下结束流式气泡。
+            if (sessionVisible && this.renderer.finishStreamingMessage) {
+              try { await this.renderer.finishStreamingMessage(stoppedReply, undefined, undefined, undefined, undefined, undefined, assistantMessageId); } catch { /* preserve stop state */ }
+            }
           }
           streamStarted = false;
         }
