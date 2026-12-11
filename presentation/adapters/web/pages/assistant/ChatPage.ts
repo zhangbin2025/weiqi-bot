@@ -34,9 +34,6 @@ import { ChatTaskController } from './chat-page/ChatTaskController';
 import { ChatSkillController } from './chat-page/ChatSkillController';
 import { ChatPluginController } from './chat-page/ChatPluginController';
 import { confirmSkillPluginInstall } from './chat-page/SkillPluginInstallCoordinator';
-import {
-  createPanelMessage,
-} from './chat-page/ExtensionPanelUi';
 import { ChatHistoryManager, type ChatMessage, type ChatSession } from '../../../../../application/assistant/ChatHistoryManager';
 import { IndexedDBChatAttachmentStore } from '../../../../../infrastructure/storage/adapters/web/IndexedDBChatAttachmentStore';
 import { FavoriteService } from '../../../../../services/favorite/FavoriteService';
@@ -99,9 +96,7 @@ import {
 } from '../../../../../application/chat/ChatRole';
 
 import {
-  CATEGORY_ALL, LARGE_INPUT_TEXT_THRESHOLD, LAST_SESSION_KEY,
-  detectPastedTableFormat, pluginCategory,
-  type CategoryFilter, type ExtensionCategory,
+  LARGE_INPUT_TEXT_THRESHOLD, LAST_SESSION_KEY, detectPastedTableFormat,
 } from './chat-page/ChatPageUtils';
 export {
   CATEGORY_ALL, EXTENSION_CATEGORIES, LARGE_INPUT_TEXT_THRESHOLD,
@@ -113,14 +108,6 @@ export type { CategoryFilter, ExtensionCategory, PastedTableFormat } from './cha
 const CHAT_CATEGORY = 'chat-conversation';
 const DB_NAME = 'weiqi-assistant';
 const DB_STORE = 'favorites';
-
-/** 面板操作后的定位目标：按卡片 data-panel-key 找回刚操作的条目。
- *  enableHint 为真时，额外在列表顶部插一条「需手动启用」的醒目提示（仅插件新装）。 */
-interface PanelFocus {
-  key: string;
-  enableHint?: boolean;
-  reveal?: boolean;
-}
 
 export class ChatPage {
   private readonly renderer = new AssistantRenderer();
