@@ -23,6 +23,8 @@ export const EXTENSION_CATEGORIES = [
 export type ExtensionCategory = (typeof EXTENSION_CATEGORIES)[number];
 
 /** 「全部」哨兵：不是分类，不会出现在资源上；默认筛选值 */
+export const LAST_SESSION_KEY = 'chat:lastSessionId';
+
 export const CATEGORY_ALL = '__all__' as const;
 export type CategoryFilter = ExtensionCategory | typeof CATEGORY_ALL;
 
