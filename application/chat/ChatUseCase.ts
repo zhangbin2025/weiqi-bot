@@ -398,13 +398,14 @@ export class ChatUseCase {
       await this.renderHint(describeAttachment(a));
       if (!isInitialSessionActive()) return;
     }
-    const sessionIdBeforeAdd = sessionIdAtStart;
+    // 当前会话仍与发送起点一致；沿用历史管理器原有单参数写入契约。
     await this.history.addMessage({
       messageId: userMessageId,
       role: 'user',
       content: userText,
       ...(local.attachments.length > 0 ? { attachments: local.attachments } : {}),
-    }, sessionIdBeforeAdd);
+    });
+    const sessionIdBeforeAdd = sessionIdAtStart;
     if (!isInitialSessionActive()) return;
     const turnSessionId = sessionIdBeforeAdd ?? this.history.getCurrentSession()?.sessionId;
     const isSessionVisible = (): boolean => !turnSessionId
