@@ -96,7 +96,7 @@ import type {
 } from '../../../../../domain/plugin/types';
 import { PluginCatalogService } from '../../../../../services/plugin-catalog/PluginCatalogService';
 import {
-  CHAT_ROLES, DEFAULT_ROLE_ID, getRole, parseRoleId, type ChatRoleId,
+  CHAT_ROLES, DEFAULT_ROLE_ID, parseRoleId, type ChatRoleId,
 } from '../../../../../application/chat/ChatRole';
 
 import {
