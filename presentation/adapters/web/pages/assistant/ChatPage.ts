@@ -33,6 +33,8 @@ import { createChatPageSkillRuntime } from './chat-page/ChatPageSkillRuntimeInit
 import { ChatPageRemoteMcpAvailability } from './chat-page/ChatPageRemoteMcpAvailability';
 import { createChatPageUseCase } from './chat-page/ChatPageUseCaseFactory';
 import { buildChatPageBuiltinPanel } from './chat-page/ChatPageBuiltinPanelBuilder';
+import { initializeChatPagePrompts } from './chat-page/ChatPagePromptInitializer';
+import { handleChatPageDeepLinks } from './chat-page/ChatPageDeepLinkHandler';
 import { ChatAttachmentController } from './chat-page/ChatAttachmentController';
 import { ChatPromptController } from './chat-page/ChatPromptController';
 import { ChatRoleController } from './chat-page/ChatRoleController';
@@ -56,18 +58,14 @@ import { installTokenUsageRecorder } from '../../../../../infrastructure/token/i
 import { type ChatUseCase, type LocalFileInput } from '../../../../../application/chat/ChatUseCase';
 import type { SkillPrimitive, SkillRecipe } from '../../../../../application/skill/SkillTypes';
 import { createBasicPrimitives } from '../../../../../application/skill/primitives/BasicPrimitives';
-import {
-  createBrowserCapturePrimitives,
-  refreshBrowserCapturePrompt,
-  type BrowserCaptureDeps,
-} from '../../../../../application/chat/BrowserCapture';
+import { createBrowserCapturePrimitives, type BrowserCaptureDeps } from '../../../../../application/chat/BrowserCapture';
 import { AppSnifferProvider } from '../../../../../infrastructure/network/adapters/app/AppSnifferProvider';
 import { loadWebProxyOverride } from '../../../../../infrastructure/config/WebProxyOverride';
 import type { KvKit } from '../../../../../application/skill/kv/KvKit';
 import type { SkillCatalogService, SkillPluginInstaller } from '../../../../../services/skill-catalog/SkillCatalogService';
-import { PromptManager, setActivePromptManager, type PromptEntry } from '../../../../../application/prompt/PromptManager';
-import promptBootstrap from '../../../../../application/prompt/bootstrap-prompts.json';
-import { refreshConversationPrompts } from '../../../../../application/chat/ConversationPrompt';
+
+
+
 import { OpenAIModelGateway } from '../../../../../infrastructure/llm/OpenAIModelGateway';
 import { loadLLMConfig, DEFAULT_LLM_TIMEOUT_MS } from '../../../../../infrastructure/llm/LLMCredentialStore';
 import type { RemoteMcpToolKitProvider } from '../../../../../infrastructure/mcp/RemoteMcpToolKitProvider';
@@ -290,16 +288,7 @@ export class ChatPage {
     installTokenUsageRecorder();
 
     // 内置提示词随宿主发布；用户插件在插件系统装配后按顺序覆盖。
-    this.promptManager = new PromptManager();
-    await this.promptManager.initialize(promptBootstrap.prompts.map((prompt) => ({
-      ...prompt,
-      source: `宿主内置 v${promptBootstrap.version}`,
-      version: 1,
-      updatedAt: 0,
-    } as PromptEntry)));
-    setActivePromptManager(this.promptManager);
-    refreshConversationPrompts();
-    refreshBrowserCapturePrompt();
+    this.promptManager = await initializeChatPagePrompts();
 
     const storage = await initializeChatPageStorage({
       dbName: DB_NAME,
@@ -441,31 +430,11 @@ export class ChatPage {
     this.roles.syncRoleUI();
     this.syncReadyState();
 
-    // 深链：无棋谱 Provider 可处理的 URL 会从抓谱页带 ?url= 跳到这里。
-    // 先清理参数避免刷新 / 返回时重复发起，再强制新建 chat 角色会话交给 LLM。
-    const params = new URLSearchParams(window.location.search);
-    const urlTask = params.get('url');
-    if (urlTask) {
-      params.delete('url');
-      const query = params.toString();
-      const cleanHref = window.location.pathname
-        + (query ? `?${query}` : '')
-        + window.location.hash;
-      window.history.replaceState(window.history.state, '', cleanHref);
-      void this.handleUrlTaskNavigation(urlTask).catch(async (error) => {
-        console.error('[ChatPage] URL 读取任务启动失败:', error);
-        await this.renderer.renderMessage(
-          `无法启动 URL 读取任务：${error instanceof Error ? error.message : String(error)}`,
-          false, null, null, undefined, undefined, false, undefined, undefined, undefined, undefined, undefined, false,
-        );
-      });
-    }
-
-    // 深链：赛事详情页 ⚙️ 菜单的「管理插件 →」带 ?panel=plugins 进来，
-    // 初始化完成后直接打开插件管理面板，用户不用再点一次右上角菜单。
-    if (new URLSearchParams(window.location.search).get('panel') === 'plugins') {
-      void this.plugins.showPanel();
-    }
+    handleChatPageDeepLinks({
+      renderer: this.renderer,
+      handleUrlTaskNavigation: (url) => this.handleUrlTaskNavigation(url),
+      showPluginPanel: () => this.plugins.showPanel(),
+    });
   }
 
   // ---------- UI 绑定 ----------
