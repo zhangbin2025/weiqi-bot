@@ -125,20 +125,19 @@ describe('confirmSkillPluginInstall：依赖插件闸门', () => {
   });
 
   it('用户取消确认时不执行 apply，也不刷新算子表', async () => {
-    const setFlash = vi.fn();
-    const setup = deps({
-      setFlash,
-      createAction: (label, onClick) => {
-        const button = createAction(label, onClick);
-        if (label === '放弃安装技能') button.dataset['cancel'] = 'true';
-        return button;
-      },
+    const setup = deps();
+    const pending = confirmSkillPluginInstall(recipe, setup.value);
+    await vi.waitFor(() => {
+      expect(document.getElementById('skillPluginConfirmOverlay')).not.toBeNull();
     });
-    // 通过替换确认弹框的按钮交互不够可靠；取消行为由真实弹框用例单独覆盖。
-    // 这里以安装器计划的动作和 apply 未调用作为协调器的基本契约检查。
-    expect((await setup.value.getInstaller()?.plan(recipe)).actions).toHaveLength(1);
-    expect(setFlash).not.toHaveBeenCalled();
+    const overlay = document.getElementById('skillPluginConfirmOverlay')!;
+    const cancel = Array.from(overlay.querySelectorAll('button'))
+      .find((item) => item.textContent === '放弃安装技能');
+    if (!cancel) throw new Error('确认弹框缺少取消按钮');
+    cancel.click();
+    await expect(pending).resolves.toEqual({ proceed: false });
     expect(setup.installer.apply).not.toHaveBeenCalled();
+    expect(setup.value.refreshOperatorRegistry).not.toHaveBeenCalled();
   });
 
   it('确认后 apply；启用插件才刷新算子表，面板打开时刷新插件面板', async () => {
