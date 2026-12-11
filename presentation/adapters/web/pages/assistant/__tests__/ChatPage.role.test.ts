@@ -227,7 +227,7 @@ describe('角色 UI：锁定态与历史列表徽标', () => {
 
   it('空会话按钮是 ▾、无锁定提示、当前可用角色可选', () => {
     const { page, doc } = makeHarness([], { realRoleUI: true });
-    (ChatPage.prototype as unknown as { syncRoleUI: () => void }).syncRoleUI.call(page);
+    (page['roles'] as ChatRoleController).syncRoleUI();
     const btn = doc.getElementById('roleBtn')!;
     expect(btn.textContent).toContain('▾');
     expect(btn.textContent).not.toContain('🔒');
