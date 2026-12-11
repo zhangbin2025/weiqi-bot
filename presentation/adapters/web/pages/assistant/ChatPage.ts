@@ -26,6 +26,7 @@
 import { AssistantRenderer } from './AssistantRenderer';
 import { ChatPageLifecycle } from './chat-page/ChatPageLifecycle';
 import { ChatAttachmentInputController } from './chat-page/ChatAttachmentInputController';
+import { ChatPromptController } from './chat-page/ChatPromptController';
 import { ChatHistoryManager, type ChatMessage, type ChatSession } from '../../../../../application/assistant/ChatHistoryManager';
 import { IndexedDBChatAttachmentStore } from '../../../../../infrastructure/storage/adapters/web/IndexedDBChatAttachmentStore';
 import { FavoriteService } from '../../../../../services/favorite/FavoriteService';
@@ -64,7 +65,6 @@ import {
 import { SkillCatalogSources, type SkillSource } from '../../../../../services/skill-catalog/SkillCatalogSources';
 import { clampTitle } from '../../../../../application/chat/SessionTitle';
 import { PromptManager, setActivePromptManager, type PromptEntry } from '../../../../../application/prompt/PromptManager';
-import { applyEnabledPromptPlugins } from '../../../../../application/prompt/PromptPluginService';
 import promptBootstrap from '../../../../../application/prompt/bootstrap-prompts.json';
 import { refreshConversationPrompts } from '../../../../../application/chat/ConversationPrompt';
 import { describeAttachment, type ChatAttachment } from '../../../../../application/chat/ChatAttachment';
@@ -128,6 +128,7 @@ export class ChatPage {
   private readonly exporter = new WebFileExporter();
   private lifecycle!: ChatPageLifecycle;
   private readonly attachments: ChatAttachmentInputController;
+  private readonly promptController: ChatPromptController;
   private history!: ChatHistoryManager;
   private useCase!: ChatUseCase;
   /** 全局提示词登记中心；独立于会话持久化，宿主 UI 只读展示。 */
@@ -196,6 +197,13 @@ export class ChatPage {
   private activeResponseController: AbortController | null = null;
 
   constructor() {
+    this.promptController = new ChatPromptController({
+      getPromptManager: () => this.promptManager,
+      getPlugin: () => this.plugin,
+      dialog: this.dialog,
+      closeMenu: () => this.toggleMenu(false),
+      copyPluginText: (text, button) => this.copyPluginText(text, button),
+    });
     this.attachments = new ChatAttachmentInputController({
       getPendingFiles: () => this.pendingFiles,
       isResponding: () => Boolean(this.activeResponseController),
@@ -267,7 +275,7 @@ export class ChatPage {
     try {
       this.plugin = await createPluginSystem({
         onArtifactChange: async () => {
-          await this.reloadPromptPlugins();
+          await this.promptController.reloadPromptPlugins();
           await this.refreshOperatorRegistry();
         },
       });
@@ -283,7 +291,7 @@ export class ChatPage {
       this.plugin = undefined;
       this.catalog = undefined;
     }
-    await this.reloadPromptPlugins();
+    await this.promptController.reloadPromptPlugins();
     // 网络工具依赖：代理地址由入口注入（三端分流，线上只给纯 Web），超时
     // 沿用已配置的 LLM timeoutMs —— 不引入任何新数值。chat 角色才用得到。
     const gateway = this.plugin?.gateway ?? new OpenAIModelGateway();
@@ -568,7 +576,7 @@ export class ChatPage {
     document.getElementById('miExport')?.addEventListener('click', () => void this.exportCurrent());
     document.getElementById('miClear')?.addEventListener('click', () => void this.clearCurrent());
     document.getElementById('miPlugin')?.addEventListener('click', () => void this.showPluginPanel());
-    document.getElementById('miPrompts')?.addEventListener('click', () => void this.showPromptPanel());
+    document.getElementById('miPrompts')?.addEventListener('click', () => void this.promptController.showPromptPanel());
     document.getElementById('miSkill')?.addEventListener('click', () => void this.showSkillPanel());
     document.getElementById('miToken')?.addEventListener('click', () => {
       this.toggleMenu(false);
@@ -1598,164 +1606,6 @@ export class ChatPage {
   // ---------- 用户提示词插件 ----------
 
   /** 已启用提示词插件按更新时间从早到晚执行，最后一个覆盖同 ID 的内容生效。 */
-  private async reloadPromptPlugins(): Promise<void> {
-    if (!this.promptManager) return;
-    await this.promptManager.initialize(promptBootstrap.prompts.map((prompt) => ({
-      ...prompt,
-      source: `宿主内置 v${promptBootstrap.version}`,
-      version: 1,
-      updatedAt: 0,
-    } as PromptEntry)));
-    if (!this.plugin) {
-      refreshConversationPrompts();
-      refreshBrowserCapturePrompt();
-      return;
-    }
-    try {
-      const result = await applyEnabledPromptPlugins(this.promptManager, this.plugin.artifacts, this.plugin.runtime);
-      for (const error of result.errors) console.warn('[prompts] 用户提示词插件：', error);
-    } catch (error) {
-      console.warn('[prompts] 读取用户提示词插件失败：', error);
-    }
-    refreshConversationPrompts();
-    refreshBrowserCapturePrompt();
-  }
-
-  // ---------- 提示词列表（只读） ----------
-
-  private async showPromptPanel(): Promise<void> {
-    this.toggleMenu(false);
-    void this.dialog.show({
-      type: 'custom',
-      title: '提示词目录（只读）',
-      content: '<div style="text-align:left;max-width:100%;min-width:0;overflow-x:hidden"><div id="promptPanelBody" style="max-height:60vh;max-width:100%;min-width:0;overflow-y:auto;overflow-x:hidden;box-sizing:border-box"></div></div>',
-      buttons: [{ id: 'close', text: '关闭' }],
-    });
-    const promptDialog = document.querySelector<HTMLElement>('.web-dialog');
-    if (promptDialog) {
-      promptDialog.style.width = '500px';
-      promptDialog.style.maxWidth = 'calc(100vw - 40px)';
-      promptDialog.style.boxSizing = 'border-box';
-    }
-    const body = document.getElementById('promptPanelBody');
-    if (!body) return;
-    body.replaceChildren();
-    body.style.cssText = 'max-height:60vh;max-width:100%;min-width:0;overflow-y:auto;overflow-x:hidden;box-sizing:border-box';
-
-    const entries = [...(this.promptManager?.list() ?? [])].sort((a, b) =>
-      (a.module ?? '未分类').localeCompare(b.module ?? '未分类')
-      || (a.level ?? 'unknown').localeCompare(b.level ?? 'unknown')
-      || a.id.localeCompare(b.id));
-    if (entries.length === 0) {
-      const empty = document.createElement('p');
-      empty.textContent = '暂无可用提示词。';
-      body.appendChild(empty);
-      return;
-    }
-
-    const levelOrder = ['core', 'entry', 'help', 'tool'];
-    const levelLabels: Record<string, string> = {
-      core: '全局基础', entry: '模块入口', help: '详细帮助', tool: '工具说明', unknown: '未标注等级',
-    };
-    const policyLabels: Record<string, string> = {
-      always: '始终加载', on_demand: '按需加载', contextual: '条件加载',
-    };
-    const moduleLabels: Record<string, string> = {
-      chat: '对话', task: '任务', memory: '记忆', skill: '技能', plugin: '插件',
-      browser: '浏览器', remote: '远程访问', web: '网页', intent: '意图识别',
-      files: '文件', system: '系统',
-    };
-
-    const makeDetails = (label: string, count: number, depth: number): HTMLDetailsElement => {
-      const details = document.createElement('details');
-      details.open = false;
-      details.style.cssText = `border:1px solid #e5e7eb;border-radius:8px;margin:${depth === 0 ? '0 0 9px' : '6px 0'};overflow:hidden;min-width:0`;
-      const summary = document.createElement('summary');
-      summary.textContent = `${label}（${count}）`;
-      summary.style.cssText = `padding:${depth === 0 ? '10px' : '8px 10px'};cursor:pointer;font-size:${depth === 0 ? '14px' : '13px'};font-weight:600;background:${depth === 0 ? '#f7f6fc' : '#fbfbfd'};overflow-wrap:anywhere`;
-      details.appendChild(summary);
-      const content = document.createElement('div');
-      content.style.cssText = `padding:${depth === 0 ? '0 9px 8px' : '0 8px 7px'};min-width:0`;
-      details.appendChild(content);
-      return details;
-    };
-
-    const modules = new Map<string, typeof entries>();
-    for (const entry of entries) {
-      const key = entry.module || '未分类';
-      const group = modules.get(key) ?? [];
-      group.push(entry);
-      modules.set(key, group);
-    }
-
-    for (const [module, moduleEntries] of modules) {
-      const moduleLabel = moduleLabels[module] ? `${moduleLabels[module]} · ${module}` : module;
-      const moduleDetails = makeDetails(moduleLabel, moduleEntries.length, 0);
-      const moduleBody = moduleDetails.lastElementChild as HTMLElement;
-      const levels = new Map<string, typeof entries>();
-      for (const entry of moduleEntries) {
-        const key = entry.level || 'unknown';
-        const group = levels.get(key) ?? [];
-        group.push(entry);
-        levels.set(key, group);
-      }
-      const orderedLevels = [...levels.entries()].sort(([a], [b]) => {
-        const ai = levelOrder.indexOf(a);
-        const bi = levelOrder.indexOf(b);
-        return (ai < 0 ? levelOrder.length : ai) - (bi < 0 ? levelOrder.length : bi) || a.localeCompare(b);
-      });
-
-      for (const [level, levelEntries] of orderedLevels) {
-        const levelDetails = makeDetails(levelLabels[level] ?? level, levelEntries.length, 1);
-        const levelBody = levelDetails.lastElementChild as HTMLElement;
-        for (const entry of levelEntries) {
-          const item = document.createElement('details');
-          item.style.cssText = 'border-top:1px solid #eee;padding:7px 2px;min-width:0';
-          const summary = document.createElement('summary');
-          summary.style.cssText = 'cursor:pointer;min-width:0;overflow-wrap:anywhere';
-          const name = document.createElement('strong');
-          name.textContent = entry.name;
-          name.style.cssText = 'font-size:13px;font-weight:600';
-          const id = document.createElement('div');
-          id.textContent = entry.id;
-          id.style.cssText = 'font-size:11px;color:#888;line-height:1.45;overflow-wrap:anywhere;word-break:break-word;margin-top:2px';
-          summary.append(name, id);
-
-          const detail = document.createElement('div');
-          detail.style.cssText = 'padding:7px 0 2px;min-width:0';
-          const meta = document.createElement('div');
-          meta.textContent = `加载：${policyLabels[entry.loadPolicy ?? ''] ?? '未标注'} · 来源：${entry.source}`;
-          meta.style.cssText = 'font-size:11px;color:#888;line-height:1.45;overflow-wrap:anywhere;margin-bottom:6px';
-          const content = document.createElement('pre');
-          content.textContent = entry.content;
-          content.style.cssText = 'margin:0;padding:9px;border-radius:6px;background:#f7f7fa;font-family:inherit;font-size:12px;line-height:1.6;white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word;max-width:100%;box-sizing:border-box';
-          const actions = document.createElement('div');
-          actions.style.cssText = 'display:flex;justify-content:flex-end;margin-top:7px';
-          const copyButton = document.createElement('button');
-          copyButton.type = 'button';
-          copyButton.textContent = '复制提示词';
-          copyButton.style.cssText = 'font-size:12px;padding:4px 9px;border:1px solid #d1d5db;border-radius:6px;background:transparent;color:inherit;cursor:pointer';
-          copyButton.addEventListener('click', (event) => {
-            event.stopPropagation();
-            void this.copyPluginText(entry.content, copyButton);
-          });
-          actions.appendChild(copyButton);
-          detail.append(meta, content, actions);
-          item.append(summary, detail);
-          levelBody.appendChild(item);
-        }
-        moduleBody.appendChild(levelDetails);
-      }
-      body.appendChild(moduleDetails);
-    }
-  }
-
-  // ---------- 插件管理面板（人工确认闸门） ----------
-
-  /**
-   * 列出全部工件，提供「查看完整源码 / 复制 / 启停 / 删除」。
-   * 动态文本一律 textContent 构造 —— 插件名、id、源码都来自用户/LLM，绝不能拼进 innerHTML。
-   */
   private async showPluginPanel(): Promise<void> {
     this.toggleMenu(false);
     // 每次重新打开面板都从干净状态开始，别把上次会话残留的定位目标带过来。
