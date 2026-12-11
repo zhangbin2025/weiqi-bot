@@ -29,6 +29,7 @@ import { initializeChatPageStorage } from './chat-page/ChatPageStorageInitialize
 import { initializeChatPageMemory } from './chat-page/ChatPageMemoryInitializer';
 import { initializeChatPagePlugins } from './chat-page/ChatPagePluginInitializer';
 import { initializeChatPageOperatorRegistry } from './chat-page/ChatPageOperatorRegistryInitializer';
+import { createChatPageSkillRuntime } from './chat-page/ChatPageSkillRuntimeInitializer';
 import { ChatAttachmentController } from './chat-page/ChatAttachmentController';
 import { ChatPromptController } from './chat-page/ChatPromptController';
 import { ChatRoleController } from './chat-page/ChatRoleController';
@@ -51,8 +52,7 @@ import { WebDialog } from '../../components/Dialog';
 import { TokenUsagePanel } from './TokenUsagePanel';
 import { tokenUsageStore } from '../../../../../infrastructure/token/TokenUsageStore';
 import { installTokenUsageRecorder } from '../../../../../infrastructure/token/installTokenUsageRecorder';
-import { ChatUseCase, type LocalFileInput, type SkillDeps } from '../../../../../application/chat/ChatUseCase';
-import { createSkillRegistry } from '../../../../../application/skill/SkillRegistry';
+import { ChatUseCase, type LocalFileInput } from '../../../../../application/chat/ChatUseCase';
 import type { SkillPrimitive, SkillRecipe } from '../../../../../application/skill/SkillTypes';
 import { createBasicPrimitives } from '../../../../../application/skill/primitives/BasicPrimitives';
 import {
@@ -63,17 +63,7 @@ import {
 import { AppSnifferProvider } from '../../../../../infrastructure/network/adapters/app/AppSnifferProvider';
 import { loadWebProxyOverride } from '../../../../../infrastructure/config/WebProxyOverride';
 import type { KvKit } from '../../../../../application/skill/kv/KvKit';
-import { collectSecretSpecs } from '../../../../../application/skill/SecretSpec';
-import {
-  createAuthFetchPrimitives, createSecretSpecRegistry,
-} from '../../../../../application/skill/primitives/AuthFetchPrimitives';
-import { UserSkillStore } from '../../../../../application/skill/dev/UserSkillStore';
-import { createSkillDevKit } from '../../../../../application/skill/dev/SkillDevTools';
-import {
-  createDefaultSkillCatalog, type SkillCatalogService,
-  SkillPluginInstaller,
-} from '../../../../../services/skill-catalog/SkillCatalogService';
-import { SkillCatalogSources } from '../../../../../services/skill-catalog/SkillCatalogSources';
+import type { SkillCatalogService } from '../../../../../services/skill-catalog/SkillCatalogService';
 import { PromptManager, setActivePromptManager, type PromptEntry } from '../../../../../application/prompt/PromptManager';
 import promptBootstrap from '../../../../../application/prompt/bootstrap-prompts.json';
 import { refreshConversationPrompts } from '../../../../../application/chat/ConversationPrompt';
@@ -358,67 +348,19 @@ export class ChatPage {
       ? createBrowserCapturePrimitives(captureDeps)
       : [];
     // 技能是安装制：本地库是唯一生效来源，在线源只浏览/安装，绝不自动叠加。
-    // - primitives 是宿主内置且固定的执行器注册表（基础 web 原语 + display 通用展示原语
-    //   + 赛事导入两阶段原语），
-    //   同时供 selectSkills 挂工具、面板标「缺原语不可装」、SkillCatalogService 安装校验；
-    // - 本地技能库 / 在线源管理 / 面板 / 开发工具共用同一批实例；
-    // - 装配失败也不阻塞对话页，绝不在运行时加载 / 执行远程 JS。
-    const userSkills = new UserSkillStore();
-    const skillSources = new SkillCatalogSources();
-    // 本地数据层：原语并入宿主注册表（供技能配方引用 / 面板校验），
-    // kit 同时交给 ChatUseCase 做 chat 角色的恒定工具注入与 system 说明。
-    // 通用凭据规格表：装配期空表，每轮 loadSkills 用「已启用配方」刷新。
-    // http_fetch_auth 只按 secretKey 查这里，allowedHosts / header 拼法模型传不进来。
-    const secretSpecs = createSecretSpecRegistry();
-    this.secretSpecs = secretSpecs;
-    await kvKit.outputService.initialize();
-    const skillPrimitives = createSkillRegistry([
-      ...createBasicPrimitives(webTools),
-      ...capturePrimitives,
-      ...kvKit.primitives,
-      // 通用带凭据直连：模型只给 url + secretKey，域名白名单 / header / 重认证
-      // 状态全由配方 secrets 声明，宿主按 secretKey 查表执行。
-      ...createAuthFetchPrimitives({
-        kv: kvKit.service,
-        specs: secretSpecs,
-        timeoutMs: webTools.timeoutMs,
-      }),
-    ]);
-    this.skillPrimitives = skillPrimitives;
-    this.skillCatalog = createDefaultSkillCatalog({
-      users: userSkills, sources: skillSources, primitives: skillPrimitives,
+    const skillRuntime = createChatPageSkillRuntime({
+      kvKit,
+      webTools,
+      capturePrimitives,
+      catalog: this.catalog,
+      pluginArtifacts: this.plugin?.artifacts,
+      getOperatorNames: () => [...(this.operatorRegistryHolder.item?.specs.keys() ?? [])],
     });
-    // 依赖插件编排复用同一批实例：在线插件目录（this.catalog）+ 本地工件服务
-    // （this.plugin.artifacts），与「🧩 插件」面板共用，绝不另起一套存储/沙箱。
-    // 插件系统装配失败时两者缺省 → 有依赖的技能走 blockers 如实拒绝安装。
-    const installerDeps: {
-      catalog?: PluginCatalogService;
-      artifacts?: PluginArtifactService;
-    } = {};
-    if (this.catalog !== undefined) installerDeps.catalog = this.catalog;
-    if (this.plugin?.artifacts !== undefined) installerDeps.artifacts = this.plugin.artifacts;
-    this.skillPluginInstaller = new SkillPluginInstaller(installerDeps);
-    const skillDeps: SkillDeps = {
-      loadSkills: async () => {
-        const recipes = await this.skillCatalog!.loadSkills();
-        try {
-          this.secretSpecs?.replace(collectSecretSpecs(recipes));
-        } catch {
-          // 多条配方声明了同名但不一致的凭据：宁可本轮不认任何规格，
-          // 也不要静默挑一份把凭据发到不确定的 host。
-          this.secretSpecs?.replace([]);
-        }
-        return recipes;
-      },
-      primitives: skillPrimitives,
-      // 只有「开发」角色会挂这俩工具；闲聊角色完全不接触。
-      // operatorNames 是惰性 getter：算子表在本段之后才装配/刷新，闭包每轮再取值。
-      devKit: createSkillDevKit({
-        users: userSkills,
-        primitives: skillPrimitives,
-        operatorNames: () => [...(this.operatorRegistryHolder.item?.specs.keys() ?? [])],
-      }),
-    };
+    this.secretSpecs = skillRuntime.secretSpecs;
+    this.skillPrimitives = skillRuntime.skillPrimitives;
+    this.skillCatalog = skillRuntime.skillCatalog;
+    this.skillPluginInstaller = skillRuntime.skillPluginInstaller;
+    const skillDeps = skillRuntime.skillDeps;
 
     // 阶段二装配：宿主统一算子表。deps 三件都复用装配根现成实例/工厂：
     // - primitives：createBasicPrimitives(webTools)（上面 skillPrimitives 用的同一份工厂/依赖）；
