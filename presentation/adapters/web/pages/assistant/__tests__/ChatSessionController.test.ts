@@ -38,7 +38,7 @@ describe('ChatSessionController 异步恢复', () => {
       getMemoryBindings: () => undefined,
       toggleMenu: () => {},
       syncReadyState: () => {},
-      abortCurrentResponse: vi.fn(),
+      abortCurrentResponse,
       clearPendingFiles: () => {},
       formatTime: String,
       escapeHtml: (value) => value,
@@ -89,6 +89,7 @@ describe('ChatSessionController 异步恢复', () => {
       clearMessages: vi.fn(),
       renderMessage: vi.fn(async () => {}),
     };
+    const abortCurrentResponse = vi.fn();
     const roles = {
       readSessionRole: vi.fn(async (id: string) => id),
       setCurrentRole: vi.fn((role: string) => { currentRole = role; }),
@@ -124,6 +125,7 @@ describe('ChatSessionController 异步恢复', () => {
 
     document.querySelector<HTMLElement>('[data-session-id="a"]')!.click();
     document.querySelector<HTMLElement>('[data-session-id="b"]')!.click();
+    expect(abortCurrentResponse).toHaveBeenCalledTimes(2);
     await vi.waitFor(() => expect(loadSession).toHaveBeenCalledTimes(1));
     expect(loadSession).toHaveBeenNthCalledWith(1, 'a');
 
@@ -136,6 +138,41 @@ describe('ChatSessionController 异步恢复', () => {
     expect(currentSessionId).toBe('b');
     expect(currentRole).toBe('b');
     expect(renderer.renderMessage.mock.calls[0]?.[0]).toBe('session B');
+  });
+
+  it('附件异步解析期间切换会话，不把旧会话附件挂到新页面', async () => {
+    let currentSessionId = 'old';
+    let resolve!: (messages: ChatMessage[]) => void;
+    const pending = new Promise<ChatMessage[]>((done) => { resolve = done; });
+    const history = {
+      getCurrentSession: () => ({ sessionId: currentSessionId, messages: [] }),
+      getMessages: () => [{ role: 'user', content: 'old', timestamp: 1, attachments: [{ id: 'a' }] }],
+      getSessionMessages: vi.fn(async () => [{ role: 'user', content: 'old', timestamp: 1, attachments: [{ id: 'a' }] }]),
+      resolveAttachmentsForModel: vi.fn(() => pending),
+    };
+    const renderMessageAttachments = vi.fn();
+    const controller = new ChatSessionController({
+      getHistory: () => history as unknown as ChatHistoryManager,
+      renderer: {} as AssistantRenderer,
+      dialog: {} as ChatSessionControllerDeps['dialog'],
+      exporter: {} as ChatSessionControllerDeps['exporter'],
+      attachments: { renderMessageAttachments } as unknown as ChatSessionControllerDeps['attachments'],
+      roles: {} as ChatSessionControllerDeps['roles'],
+      getKvKit: () => undefined,
+      getMemoryBindings: () => undefined,
+      toggleMenu: () => {},
+      syncReadyState: () => {},
+      abortCurrentResponse: () => {},
+      clearPendingFiles: () => {},
+      formatTime: String,
+      escapeHtml: (value) => value,
+    });
+    document.body.innerHTML = '<div id="chatContainer"><div class="message user"></div></div>';
+    const rendering = controller.renderLatestUserAttachments(0, 'old');
+    currentSessionId = 'new';
+    resolve([{ role: 'user', content: 'old', timestamp: 1, attachments: [{ id: 'a', data: 'file' }] } as ChatMessage]);
+    await rendering;
+    expect(renderMessageAttachments).not.toHaveBeenCalled();
   });
 
 });
