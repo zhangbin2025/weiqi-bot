@@ -109,7 +109,7 @@ export class ChatPluginController {
     try {
       artifacts = await plugin.artifacts.list();
     } catch (error) {
-      if (seq !== this.refreshSequence || !root.isConnected) return;
+      if (!this.isCurrentPanel(seq, root, body)) return;
       body.appendChild(createPanelMessage(
         `读取插件失败：${error instanceof Error ? error.message : String(error)}`,
       ));
@@ -153,7 +153,7 @@ export class ChatPluginController {
     try {
       [result, source] = await Promise.all([catalog.browse(noStore), catalog.currentSource()]);
     } catch (error) {
-      if (seq !== this.refreshSequence || !body.isConnected) return;
+      if (!this.isCurrentPanel(seq, document.getElementById('pluginPanelRoot'), body)) return;
       body.replaceChildren();
       body.appendChild(createPanelMessage(
         `读取插件源失败：${error instanceof Error ? error.message : String(error)}`,
