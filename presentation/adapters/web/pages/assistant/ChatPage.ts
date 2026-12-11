@@ -1006,7 +1006,10 @@ export class ChatPage {
     if (targetBubble) this.attachments.renderMessageAttachments(targetBubble, resolved.attachments);
   }
 
-  /** 图片/PDF/文本文件以预览或文件卡片展示，并提供独立下载入口。 */
+  /**
+   * 从功能助手转交的未知棋谱 URL：固定使用 chat 角色并创建独立新会话。
+   * 保留用户原先的默认角色偏好，只把本次会话锁定为 chat。
+   */
   private async handleUrlTaskNavigation(rawUrl: string): Promise<void> {
     let parsed: URL;
     try {
