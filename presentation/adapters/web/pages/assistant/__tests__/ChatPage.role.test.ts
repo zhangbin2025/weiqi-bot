@@ -13,6 +13,8 @@
 
 import { describe, it, expect, beforeEach } from 'vitest';
 import { ChatPage } from '../ChatPage';
+import { ChatRoleController } from '../chat-page/ChatRoleController';
+import { ChatSessionController } from '../chat-page/ChatSessionController';
 import { CHAT_ROLES, getRole } from '@application/chat/ChatRole';
 
 // 2026-11-24：plugin / skill-dev 合并为 dev「开发」。
@@ -67,19 +69,44 @@ function makeHarness(
     show: async (opts: { content: string }) => { calls.dialogContent = opts.content; },
     close() {},
   };
-  // UI 组要测真实 syncRoleUI，不能 mock 掉；其余组用计数 mock 即可
-  if (!opts.realRoleUI) page['syncRoleUI'] = () => { calls.syncUI++; };
   page['syncReadyState'] = () => {};
-  page['toggleRoleMenu'] = () => {};
   page['toggleMenu'] = () => {};
-  page['renderSession'] = async () => {};
-  page['updateTitle'] = () => {};
-  page['scrollToBottom'] = () => {};
   page['formatTime'] = () => '10:00';
   page['escapeHtml'] = (t: string) => String(t).replace(/[&<>"']/g, (c) => ({
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
   })[c]!);
-  page['sessionTitleFromSession'] = () => '标题';
+
+  const roles = new ChatRoleController({
+    getHistory: () => page['history'] as never,
+    renderer: page['renderer'] as never,
+    getCurrentRole: () => page['currentRole'] as typeof DEFAULT_ROLE_ID,
+    setCurrentRole: (role) => { page['currentRole'] = role; },
+    remoteAvailable: () => Boolean(page['remoteAvailable']),
+    toggleMenu: () => {},
+    syncReadyState: () => {},
+  });
+  // 非 UI 用例只记录同步次数；UI 用例保留真实 DOM 渲染。
+  if (!opts.realRoleUI) roles.syncRoleUI = () => { calls.syncUI++; };
+  const sessions = new ChatSessionController({
+    getHistory: () => page['history'] as never,
+    renderer: page['renderer'] as never,
+    dialog: page['dialog'] as never,
+    exporter: {} as never,
+    attachments: {} as never,
+    roles,
+    getKvKit: () => undefined,
+    getMemoryBindings: () => undefined,
+    toggleMenu: () => {},
+    syncReadyState: () => {},
+    clearPendingFiles: () => {},
+    formatTime: () => '10:00',
+    escapeHtml: (value) => String(value).replace(/[&<>"']/g, (c) => ({
+      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+    })[c]!),
+  });
+  sessions.renderSession = async () => {};
+  page['roles'] = roles;
+  page['sessions'] = sessions;
 
   return { page, calls, doc };
 }
@@ -160,7 +187,7 @@ describe('打开历史会话：恢复它自己的角色', () => {
     page['_msgs'] = [{ role: 'user', content: '启用', timestamp: 1 }];
     document.body.innerHTML = '<div class="session-card" data-session-id="hist1"></div>';
 
-    (page.bindSessionCards as () => void)();
+    (page['sessions'] as ChatSessionController).bindSessionCards();
     document.querySelector('.session-card')!.dispatchEvent(new Event('click'));
     await new Promise((r) => setTimeout(r, 20)); // 等 async click handler
 
@@ -174,7 +201,7 @@ describe('角色 UI：锁定态与历史列表徽标', () => {
     const { page, doc } = makeHarness([{ role: 'user', content: '启用', timestamp: 1 }], { realRoleUI: true });
     page['currentRole'] = DEV;
     page['remoteAvailable'] = true;
-    (ChatPage.prototype as unknown as { syncRoleUI: () => void }).syncRoleUI.call(page);
+    (page['roles'] as ChatRoleController).syncRoleUI();
 
     const btn = doc.getElementById('roleBtn')!;
     expect(btn.textContent).toContain('🔒');
@@ -211,7 +238,7 @@ describe('角色 UI：锁定态与历史列表徽标', () => {
       { sessionId: 'a', data: { role: DEV, updatedAt: 3, messages: [] } },
       { sessionId: 'old', data: { updatedAt: 2, messages: [] } },
     ];
-    await (page.showHistory as () => Promise<void>)();
+    await (page['sessions'] as ChatSessionController).showHistory();
     expect(calls.dialogContent).toContain(DEV_BADGE);
     expect(calls.dialogContent).toContain('💬 闲聊（旧）');
     expect(calls.dialogContent).toContain('session-history-panel');
@@ -240,7 +267,7 @@ describe('远程角色不可用：保持会话角色，不降级为闲聊', () =
       data: { role: 'remote', updatedAt: 10, messages: [{ role: 'user', content: '检查服务器', timestamp: 1 }] },
     }];
     page['renderSession'] = async () => {};
-    await (page.restoreLastSession as () => Promise<void>)();
+    await (page['sessions'] as ChatSessionController).restoreLastSession();
     expect(page['currentRole']).toBe('remote');
     expect(calls.setRole).toHaveLength(0);
   });
