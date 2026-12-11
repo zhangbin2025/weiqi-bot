@@ -1,6 +1,9 @@
 /** @vitest-environment jsdom */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PluginArtifact } from '../../../../../domain/plugin/types';
+import type { WebDialog } from '../../../components/Dialog';
+import type { PluginCatalogService } from '../../../../../services/plugin-catalog/PluginCatalogService';
+import { ChatPluginController } from '../chat-page/ChatPluginController';
 import type { PluginSystem } from '../../../../../application/plugin/PluginSystem';
 import type { UserSkillEntry } from '../../../../../application/skill/dev/UserSkillStore';
 import type { SkillRecipe } from '../../../../../application/skill/SkillTypes';
@@ -169,6 +172,45 @@ describe('技能源管理', () => {
     await vi.waitFor(() => expect(resetSource).toHaveBeenCalledTimes(1));
     expect(setFlash).toHaveBeenLastCalledWith({ text: '已恢复官方默认源', error: false });
     expect(refresh).toHaveBeenCalledTimes(2);
+  });
+
+
+  it('插件自定义源保存后重新读取；恢复默认源后再次刷新', async () => {
+    let currentSource = { url: 'https://custom.example/plugins.json', official: false };
+    const setSource = vi.fn(async (url: string) => { currentSource = { url, official: false }; });
+    const resetSource = vi.fn(async () => { currentSource = { url: 'https://official.example/plugins.json', official: true }; });
+    const browse = vi.fn(async () => ({ entries: [], failures: [] }));
+    const catalog = {
+      browse, currentSource: vi.fn(async () => currentSource), setSource, resetSource,
+    };
+    const dialog: WebDialog = {
+      show: vi.fn(async (options: { content?: string }) => { document.body.innerHTML = options.content ?? ''; }),
+    } as unknown as WebDialog;
+    const controller = new ChatPluginController({
+      dialog, toggleMenu: vi.fn(), getPlugin: () => undefined,
+      getCatalog: () => catalog as unknown as PluginCatalogService,
+      createAction, copyText: vi.fn(async () => {}), formatTime: String,
+      renameRow: vi.fn(), refreshOperatorRegistry: vi.fn(async () => {}),
+      refreshBuiltinPanel: vi.fn(async () => {}),
+    });
+    controller.setTab('online');
+    document.body.innerHTML = '<div id="pluginPanelRoot"><div id="pluginPanelTabs"></div>'
+      + '<div id="pluginPanelCategories"></div><div id="pluginPanelBody"></div></div>';
+    await controller.refreshPanel();
+    const manager = document.querySelector('.plugin-panel__sources')!;
+    button(manager, '修改').click();
+    manager.querySelector<HTMLInputElement>('input')!.value = 'https://next.example/plugins.json';
+    button(manager, '保存').click();
+    await vi.waitFor(() => expect(setSource).toHaveBeenCalledWith('https://next.example/plugins.json'));
+    await vi.waitFor(() => expect(browse).toHaveBeenCalledTimes(2));
+    expect(currentSource.url).toBe('https://next.example/plugins.json');
+
+    const refreshedManager = document.querySelector('.plugin-panel__sources')!;
+    button(refreshedManager, '修改').click();
+    button(refreshedManager, '恢复官方默认源').click();
+    await vi.waitFor(() => expect(resetSource).toHaveBeenCalledTimes(1));
+    await vi.waitFor(() => expect(browse).toHaveBeenCalledTimes(3));
+    expect(currentSource.official).toBe(true);
   });
 
   it('空地址不保存；保存失败时显示错误且不刷新', async () => {
