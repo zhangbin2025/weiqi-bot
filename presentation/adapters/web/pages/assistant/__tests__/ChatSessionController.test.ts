@@ -90,7 +90,6 @@ describe('ChatSessionController 异步恢复', () => {
       renderMessage: vi.fn(async () => {}),
     };
     const abortCurrentResponse = vi.fn();
-    const abortCurrentResponse = vi.fn();
     const roles = {
       readSessionRole: vi.fn(async (id: string) => id),
       setCurrentRole: vi.fn((role: string) => { currentRole = role; }),
