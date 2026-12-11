@@ -5,8 +5,8 @@ import {
 } from '../../../../../../infrastructure/github/GitHubToolKitProvider';
 
 export interface GitHubBuiltinCardDeps {
-  kv?: Pick<KvService, 'readRaw' | 'put' | 'remove'>;
-  provider?: Pick<GitHubToolKitProvider, 'testConnection'>;
+  kv?: Pick<KvService, 'readRaw' | 'put' | 'remove'> | undefined;
+  provider?: Pick<GitHubToolKitProvider, 'testConnection'> | undefined;
 }
 
 /** 构建宿主内置 GitHub 插件配置卡片；凭据只保存在本地 secrets 域。 */
