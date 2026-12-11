@@ -58,7 +58,7 @@ export async function createChatPageSkillRuntime(
   });
 
   const installerDeps: {
-    catalog?: SkillCatalogService;
+    catalog?: PluginCatalogService;
     artifacts?: PluginArtifactService;
   } = {};
   if (deps.pluginCatalog !== undefined) installerDeps.catalog = deps.pluginCatalog;
