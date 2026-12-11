@@ -35,6 +35,7 @@ import { createChatPageUseCase } from './chat-page/ChatPageUseCaseFactory';
 import { buildChatPageBuiltinPanel } from './chat-page/ChatPageBuiltinPanelBuilder';
 import { initializeChatPagePrompts } from './chat-page/ChatPagePromptInitializer';
 import { handleChatPageDeepLinks } from './chat-page/ChatPageDeepLinkHandler';
+import { formatChatPageTime, escapeChatPageHtml } from './chat-page/ChatPageUtils';
 import { ChatAttachmentController } from './chat-page/ChatAttachmentController';
 import { ChatPromptController } from './chat-page/ChatPromptController';
 import { ChatRoleController } from './chat-page/ChatRoleController';
@@ -518,15 +519,7 @@ export class ChatPage {
 
   // ---------- 工具 ----------
 
-  private formatTime(ts: number): string {
-    const d = new Date(ts);
-    const pad = (n: number) => String(n).padStart(2, '0');
-    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
-  }
+  private formatTime(ts: number): string { return formatChatPageTime(ts); }
 
-  private escapeHtml(raw: string): string {
-    return raw
-      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
-  }
+  private escapeHtml(raw: string): string { return escapeChatPageHtml(raw); }
 }
