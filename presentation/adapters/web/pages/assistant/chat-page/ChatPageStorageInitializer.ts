@@ -22,6 +22,7 @@ export interface ChatPageStorageResult {
 /** 初始化对话页共享的本地存储、会话历史与宿主工具客户端。 */
 export async function initializeChatPageStorage(
   config: ChatPageStorageConfig,
+  onToolClientsReady: (clients: Pick<ChatPageStorageResult, 'kvKit' | 'remoteToolKitProvider' | 'githubToolKitProvider'>) => Promise<void>,
 ): Promise<ChatPageStorageResult> {
   const storage = new IndexedDBAdapter<{
     id: string;
@@ -34,6 +35,7 @@ export async function initializeChatPageStorage(
   const kvKit = getKvKit();
   const remoteToolKitProvider = new RemoteMcpToolKitProvider(kvKit.service);
   const githubToolKitProvider = new GitHubToolKitProvider(kvKit.service);
+  await onToolClientsReady({ kvKit, remoteToolKitProvider, githubToolKitProvider });
 
   const attachmentStore = new IndexedDBChatAttachmentStore();
   await attachmentStore.initialize();
