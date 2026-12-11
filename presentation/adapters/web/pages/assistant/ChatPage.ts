@@ -76,7 +76,6 @@ import type { SkillCatalogService, SkillPluginInstaller } from '../../../../../s
 import type { RemoteMcpToolKitProvider } from '../../../../../infrastructure/mcp/RemoteMcpToolKitProvider';
 import type { GitHubToolKitProvider } from '../../../../../infrastructure/github/GitHubToolKitProvider';
 import type { MemorySessionBindingStore } from '../../../../../infrastructure/memory/MemorySessionBindingStore';
-import { createMemoryToolKit } from '../../../../../application/memory/MemoryTools';
 import type { MemoryPlugin } from '../../../../../application/memory/MemoryPlugin';
 import type { PluginArtifactService } from '../../../../../application/plugin/PluginArtifactService';
 import type { OperatorRegistry } from '../../../../../application/plugin/OperatorRegistry';
@@ -386,14 +385,9 @@ export class ChatPage {
         : undefined,
       memoryToolKit: this.memoryToolKit,
       loadSessionMemoryContext: (sessionId) => this.memory.loadBoundMemoryContext(sessionId),
-      createSessionMemoryToolKit: this.memoryPlugin ? (sessionId) => createMemoryToolKit(this.memoryPlugin!, async (query) => {
-        if (!this.memoryBindings) return;
-        const entries = await this.memoryPlugin!.listEntries();
-        const normalized = query.toLocaleLowerCase();
-        const terms = normalized === '*' ? [] : normalized.split(/[\s，,、；;：:。.!！?？]+/).filter(Boolean);
-        const matched = entries.filter((entry) => normalized === '*' || terms.some((term) => `${entry.title}\n${entry.content}`.toLocaleLowerCase().includes(term)));
-        await this.memoryBindings.bind(sessionId, matched.map((entry) => entry.id));
-      }) : undefined,
+      createSessionMemoryToolKit: this.memoryPlugin
+        ? (sessionId) => this.memory.createSessionMemoryToolKit(sessionId)
+        : undefined,
       githubToolKitProvider: this.githubToolKitProvider
         ? () => this.githubToolKitProvider!.getToolKitIfEnabled()
         : undefined,
