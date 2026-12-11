@@ -105,8 +105,12 @@ function makeHarness(
     })[c]!),
   });
   sessions.renderSession = async () => {};
+  sessions.renderLatestUserAttachments = async () => {};
+  sessions.renderTaskPlanActions = async () => {};
+  sessions.updateTitle = async () => {};
   page['roles'] = roles;
   page['sessions'] = sessions;
+  page['attachments'] = { autoResize() {}, renderAttachPreview() {} };
 
   return { page, calls, doc };
 }
@@ -266,7 +270,6 @@ describe('远程角色不可用：保持会话角色，不降级为闲聊', () =
       sessionId: 'remote-session',
       data: { role: 'remote', updatedAt: 10, messages: [{ role: 'user', content: '检查服务器', timestamp: 1 }] },
     }];
-    page['renderSession'] = async () => {};
     await (page['sessions'] as ChatSessionController).restoreLastSession();
     expect(page['currentRole']).toBe('remote');
     expect(calls.setRole).toHaveLength(0);
@@ -280,11 +283,7 @@ describe('远程角色不可用：保持会话角色，不降级为闲聊', () =
     page['remoteAvailable'] = false;
     page['pendingFiles'] = [];
     page['activeResponseController'] = null;
-    page['autoResize'] = () => {};
-    page['renderAttachPreview'] = () => {};
     page['syncReadyState'] = () => {};
-    page['renderLatestUserAttachments'] = async () => {};
-    page['renderTaskPlanActions'] = async () => {};
     page['history'] = {
       ...(page['history'] as Record<string, unknown>),
       getMessages: () => [],
