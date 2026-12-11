@@ -25,6 +25,7 @@
 
 import { AssistantRenderer } from './AssistantRenderer';
 import { ChatPageLifecycle } from './chat-page/ChatPageLifecycle';
+import { ChatAttachmentInputController } from './chat-page/ChatAttachmentInputController';
 import { ChatHistoryManager, type ChatMessage, type ChatSession } from '../../../../../application/assistant/ChatHistoryManager';
 import { IndexedDBChatAttachmentStore } from '../../../../../infrastructure/storage/adapters/web/IndexedDBChatAttachmentStore';
 import { FavoriteService } from '../../../../../services/favorite/FavoriteService';
@@ -126,6 +127,7 @@ export class ChatPage {
   private readonly tokenPanel = new TokenUsagePanel(this.dialog, tokenUsageStore);
   private readonly exporter = new WebFileExporter();
   private lifecycle!: ChatPageLifecycle;
+  private readonly attachments: ChatAttachmentInputController;
   private history!: ChatHistoryManager;
   private useCase!: ChatUseCase;
   /** 全局提示词登记中心；独立于会话持久化，宿主 UI 只读展示。 */
@@ -194,6 +196,11 @@ export class ChatPage {
   private activeResponseController: AbortController | null = null;
 
   constructor() {
+    this.attachments = new ChatAttachmentInputController({
+      getPendingFiles: () => this.pendingFiles,
+      isResponding: () => Boolean(this.activeResponseController),
+      syncAddMessageBtnIcon: (responding) => this.syncAddMessageBtnIcon(responding),
+    });
     // 在任何消息可能被渲染前注册附件下载处理器；首次生成附件与历史回放
     // 必须使用同一条导出路径（尤其是 Android 的 file:save / SAF 桥接）。
     this.renderer.setAttachmentDownloadHandler((blob, filename) => this.downloadAttachment('', blob, filename));
@@ -203,7 +210,7 @@ export class ChatPage {
   async init(options?: { proxyUrl?: string }): Promise<void> {
     // 附件按钮是纯 DOM 行为，必须第一时间可用：后面 IndexedDB / 插件系统 /
     // 会话恢复任何一个 await 卡住或抛错，都不该让用户点 📎 毫无反应。
-    this.bindAttachUI();
+    this.attachments.bindAttachUI();
     // Token 统计旁路装配（幂等）：与功能助手页入口共用同一注册器，
     // 保证「全部 LLM 请求」都被记录；未装配的环境 emit 是空操作。
     installTokenUsageRecorder();
@@ -507,7 +514,7 @@ export class ChatPage {
   // ---------- UI 绑定 ----------
 
   private bindUI(): void {
-    this.bindAttachUI();
+    this.attachments.bindAttachUI();
     document.getElementById('memoryBtn')?.addEventListener('click', () => {
       this.closeAddMessageMenu();
       void this.showMemoryPanel();
@@ -543,8 +550,8 @@ export class ChatPage {
         void this.handleSend();
       }
     });
-    input?.addEventListener('input', () => this.handleInput(input));
-    input?.addEventListener('paste', (event) => this.handlePaste(event as ClipboardEvent, input));
+    input?.addEventListener('input', () => this.attachments.handleInput(input));
+    input?.addEventListener('paste', (event) => this.attachments.handlePaste(event as ClipboardEvent, input));
     // 输入框禁用期间无法接收键盘事件，因此在文档级用 Escape 结束当前响应。
     document.addEventListener('keydown', (event) => {
       if (event.key === 'Escape' && this.activeResponseController) {
@@ -587,7 +594,7 @@ export class ChatPage {
    * 是原生桥接，可能挂起，不能让附件按钮等它回来才可用。幂等。
    */
   bindEarlyUI(): void {
-    this.bindAttachUI();
+    this.attachments.bindAttachUI();
   }
 
   /**
@@ -605,57 +612,6 @@ export class ChatPage {
 
   private closeAddMessageMenu(): void {
     this.toggleAddMessageMenu(false);
-  }
-
-  private bindAttachUI(): void {
-    const attachBtn = document.getElementById('attachBtn') as HTMLButtonElement | null;
-    const attachInput = document.getElementById('attachInput') as HTMLInputElement | null;
-    if (attachBtn && attachInput) {
-      attachBtn.onclick = () => attachInput.click();
-      attachInput.onchange = () => {
-        if (attachInput.files) {
-          for (const file of Array.from(attachInput.files)) this.pendingFiles.push(file);
-        }
-        // 允许连续选同一个文件：清空 input 的 value
-        attachInput.value = '';
-        this.renderAttachPreview();
-      };
-    }
-  }
-
-  /** 大段粘贴内容直接转附件；CSV/TSV 表格无论长度都转为表格附件。 */
-  private handlePaste(event: ClipboardEvent, input: HTMLTextAreaElement): void {
-    const pasted = event.clipboardData?.getData('text/plain');
-    if (!pasted) return;
-    const tableFormat = detectPastedTableFormat(pasted);
-    if (!tableFormat && Array.from(pasted).length <= LARGE_INPUT_TEXT_THRESHOLD) return;
-    event.preventDefault();
-    const extension = tableFormat ?? 'txt';
-    const mimeType = tableFormat === 'csv' ? 'text/csv;charset=utf-8'
-      : tableFormat === 'tsv' ? 'text/tab-separated-values;charset=utf-8'
-        : 'text/plain;charset=utf-8';
-    const filename = tableFormat ? `粘贴表格.${extension}` : '粘贴内容.txt';
-    this.pendingFiles.push(new File([pasted], filename, { type: mimeType }));
-    this.renderAttachPreview();
-    this.autoResize(input);
-  }
-
-  /** 手动输入的兜底：超过阈值后整段移入 TXT 附件，不截断、不丢字符。 */
-  private handleInput(input: HTMLTextAreaElement): void {
-    this.autoResize(input);
-    this.syncAddMessageBtnIcon(Boolean(this.activeResponseController));
-    if (Array.from(input.value).length <= LARGE_INPUT_TEXT_THRESHOLD) return;
-    const content = input.value;
-    input.value = '';
-    this.pendingFiles.push(new File([content], '输入内容.txt', { type: 'text/plain;charset=utf-8' }));
-    this.renderAttachPreview();
-    this.autoResize(input);
-    this.syncAddMessageBtnIcon(Boolean(this.activeResponseController));
-  }
-
-  private autoResize(input: HTMLTextAreaElement): void {
-    input.style.height = 'auto';
-    input.style.height = Math.min(input.scrollHeight, 120) + 'px';
   }
 
   private toggleMenu(force?: boolean): void {
@@ -719,48 +675,6 @@ export class ChatPage {
     if (banner) banner.style.display = ready ? 'none' : 'block';
   }
 
-  /** 是否 PDF：用于附件预览图标与页数转换分流。 */
-  private isPdfFile(file: { name: string; type: string }): boolean {
-    return /\.pdf$/i.test(file.name) || file.type === 'application/pdf';
-  }
-
-  /** 附件预览：只显示文件名，绝不把 base64 / 文件内容拼进 DOM */
-  private renderAttachPreview(): void {
-    const root = document.getElementById('attachPreview');
-    const mode = document.getElementById('attachMode');
-    const btn = document.getElementById('attachBtn');
-    if (!root) return;
-    root.textContent = '';
-    const has = this.pendingFiles.length > 0;
-    const hasPdf = this.pendingFiles.some((f) => this.isPdfFile(f));
-    root.style.display = has ? 'flex' : 'none';
-    if (mode) mode.style.display = hasPdf ? 'flex' : 'none';
-    btn?.classList.toggle('attach-btn--on', has);
-    this.pendingFiles.forEach((file, index) => {
-      const chip = document.createElement('span');
-      chip.className = 'attach-chip';
-      const name = document.createElement('span');
-      name.className = 'attach-chip__name';
-      const lowerName = file.name.toLowerCase();
-      const icon = this.isPdfFile(file) || /\.(?:txt|csv|tsv)$/.test(lowerName)
-        ? (/\.csv$/.test(lowerName) || /\.tsv$/.test(lowerName) ? '📊' : '📄')
-        : '🖼️';
-      name.textContent = `${icon} ${file.name}`;
-      const remove = document.createElement('button');
-      remove.type = 'button';
-      remove.className = 'attach-chip__x';
-      remove.title = '移除';
-      remove.setAttribute('aria-label', `移除 ${file.name}`);
-      remove.textContent = '×';
-      remove.addEventListener('click', () => {
-        this.pendingFiles.splice(index, 1);
-        this.renderAttachPreview();
-      });
-      chip.append(name, remove);
-      root.append(chip);
-    });
-  }
-
   private async handleSend(): Promise<void> {
     if (this.activeResponseController) {
       this.activeResponseController.abort();
@@ -793,9 +707,9 @@ export class ChatPage {
       return typeof value === 'string' ? value : null;
     };
     input.value = '';
-    this.autoResize(input);
+    this.attachments.autoResize(input);
     this.pendingFiles = [];
-    this.renderAttachPreview();
+    this.attachments.renderAttachPreview();
     // 会话标题：首轮发送后旁路请模型概括成短标题。
     // 发起前记下 sessionId —— 模型返回前用户可能切走，写回时必须复核。
     const isFirstUserTurn = (this.history.getCurrentSession()?.messages ?? [])
@@ -1426,7 +1340,7 @@ export class ChatPage {
     if (!input) return;
     // 只传递用户提交的 URL，不预设任务类型；由 LLM 自行判断页面内容与处理方式。
     input.value = rawUrl;
-    this.autoResize(input);
+    this.attachments.autoResize(input);
     // 未配置 / 凭据不可用时 handleSend 会保留输入并显示现有 notReady 提示。
     await this.handleSend();
   }
@@ -1444,7 +1358,7 @@ export class ChatPage {
     }
     // 新会话不该把上一个会话里没发的附件带过去
     this.pendingFiles = [];
-    this.renderAttachPreview();
+    this.attachments.renderAttachPreview();
     this.toggleMenu(false);
     this.syncRoleUI();
     this.syncReadyState();
@@ -1674,7 +1588,7 @@ export class ChatPage {
     this.renderer.clearMessages();
     void this.updateTitle();
     this.pendingFiles = [];
-    this.renderAttachPreview();
+    this.attachments.renderAttachPreview();
     // 清空后没有聊天记录了，角色解锁（按钮由 🔒 变回 ▾）
     this.syncRoleUI();
     this.syncReadyState();
