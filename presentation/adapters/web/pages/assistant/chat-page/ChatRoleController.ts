@@ -6,7 +6,7 @@ import type { AssistantRenderer } from '../AssistantRenderer';
 import { CHAT_ROLES, DEFAULT_ROLE_ID, ROLE_STORAGE_KEY, getRole, parseRoleId, type ChatRoleId } from '../../../../../../application/chat/ChatRole';
 
 export interface ChatRoleControllerDeps {
-  history: ChatHistoryManager;
+  getHistory: () => ChatHistoryManager;
   renderer: AssistantRenderer;
   getCurrentRole: () => ChatRoleId;
   setCurrentRole: (role: ChatRoleId) => void;
@@ -23,20 +23,20 @@ export class ChatRoleController {
   }
 
   async readSessionRole(sessionId: string): Promise<ChatRoleId> {
-    const sessions = await this.deps.history.getAllSessions();
+    const sessions = await this.deps.getHistory().getAllSessions();
     const data = sessions.find((s) => s.sessionId === sessionId)?.data;
     return parseRoleId(data?.role) ?? DEFAULT_ROLE_ID;
   }
 
   /** 把角色固化进当前会话数据（一旦写入，后续保存都会保留） */
   async writeSessionRole(role: ChatRoleId): Promise<void> {
-    await this.deps.history.setCurrentSessionRole(role);
+    await this.deps.getHistory().setCurrentSessionRole(role);
     localStorage.setItem(ROLE_STORAGE_KEY, role); // 只用于「全新用户默认角色」
   }
 
   /** 当前会话是否已有聊天记录（有则角色锁定，不允许切换） */
   currentSessionHasMessages(): boolean {
-    return (this.deps.history.getCurrentSession()?.messages.length ?? 0) > 0;
+    return (this.deps.getHistory().getCurrentSession()?.messages.length ?? 0) > 0;
   }
 
   /**
