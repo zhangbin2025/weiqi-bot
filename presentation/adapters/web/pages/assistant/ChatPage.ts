@@ -45,7 +45,7 @@ import {
   buildInlineRenameRow, copyExtensionText, createExtensionAction,
 } from './chat-page/ExtensionPanelActions';
 import { confirmSkillPluginInstall } from './chat-page/SkillPluginInstallCoordinator';
-import type { ChatHistoryManager, ChatMessage, ChatSession } from '../../../../../application/assistant/ChatHistoryManager';
+import type { ChatHistoryManager } from '../../../../../application/assistant/ChatHistoryManager';
 import { WebFileExporter } from '../../../../../infrastructure/utils/export/WebFileExporter';
 import { WebDialog } from '../../components/Dialog';
 import { TokenUsagePanel } from './TokenUsagePanel';
