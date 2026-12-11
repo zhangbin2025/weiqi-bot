@@ -2,6 +2,7 @@ import type { KvKit } from '../../../../../../application/skill/kv/KvKit';
 import type { SkillPrimitive } from '../../../../../../application/skill/SkillTypes';
 import type { SkillDeps } from '../../../../../../application/chat/ChatUseCase';
 import type { PluginArtifactService } from '../../../../../../application/plugin/PluginArtifactService';
+import type { PluginCatalogService } from '../../../../../../services/plugin-catalog/PluginCatalogService';
 import { createSkillRegistry } from '../../../../../../application/skill/SkillRegistry';
 import { createBasicPrimitives } from '../../../../../../application/skill/primitives/BasicPrimitives';
 import {
@@ -19,7 +20,7 @@ export interface ChatPageSkillRuntimeDeps {
   kvKit: KvKit;
   webTools: { readonly proxyUrl: string; timeoutMs: number };
   capturePrimitives: readonly SkillPrimitive[];
-  catalog?: SkillCatalogService | undefined;
+  pluginCatalog?: PluginCatalogService | undefined;
   pluginArtifacts?: PluginArtifactService | undefined;
   getOperatorNames(): string[];
 }
@@ -60,7 +61,7 @@ export async function createChatPageSkillRuntime(
     catalog?: SkillCatalogService;
     artifacts?: PluginArtifactService;
   } = {};
-  if (deps.catalog !== undefined) installerDeps.catalog = deps.catalog;
+  if (deps.pluginCatalog !== undefined) installerDeps.catalog = deps.pluginCatalog;
   if (deps.pluginArtifacts !== undefined) installerDeps.artifacts = deps.pluginArtifacts;
   const skillPluginInstaller = new SkillPluginInstaller(installerDeps);
 
