@@ -25,6 +25,9 @@
 
 import { AssistantRenderer } from './AssistantRenderer';
 import { ChatPageLifecycle } from './chat-page/ChatPageLifecycle';
+import { initializeChatPageStorage } from './chat-page/ChatPageStorageInitializer';
+import { initializeChatPageMemory } from './chat-page/ChatPageMemoryInitializer';
+import { initializeChatPagePlugins } from './chat-page/ChatPagePluginInitializer';
 import { ChatAttachmentController } from './chat-page/ChatAttachmentController';
 import { ChatPromptController } from './chat-page/ChatPromptController';
 import { ChatRoleController } from './chat-page/ChatRoleController';
@@ -42,9 +45,6 @@ import {
 } from './chat-page/ExtensionPanelActions';
 import { confirmSkillPluginInstall } from './chat-page/SkillPluginInstallCoordinator';
 import { ChatHistoryManager, type ChatMessage, type ChatSession } from '../../../../../application/assistant/ChatHistoryManager';
-import { IndexedDBChatAttachmentStore } from '../../../../../infrastructure/storage/adapters/web/IndexedDBChatAttachmentStore';
-import { FavoriteService } from '../../../../../services/favorite/FavoriteService';
-import { IndexedDBAdapter } from '../../../../../infrastructure/storage/adapters/web/IndexedDBAdapter';
 import { WebFileExporter } from '../../../../../infrastructure/utils/export/WebFileExporter';
 import { WebDialog } from '../../components/Dialog';
 import { TokenUsagePanel } from './TokenUsagePanel';
@@ -61,7 +61,6 @@ import {
 } from '../../../../../application/chat/BrowserCapture';
 import { AppSnifferProvider } from '../../../../../infrastructure/network/adapters/app/AppSnifferProvider';
 import { loadWebProxyOverride } from '../../../../../infrastructure/config/WebProxyOverride';
-import { getKvKit } from '../../../../../application/skill/kv/KvKit';
 import type { KvKit } from '../../../../../application/skill/kv/KvKit';
 import { collectSecretSpecs } from '../../../../../application/skill/SecretSpec';
 import {
@@ -81,12 +80,10 @@ import { OpenAIModelGateway } from '../../../../../infrastructure/llm/OpenAIMode
 import { loadLLMConfig, DEFAULT_LLM_TIMEOUT_MS } from '../../../../../infrastructure/llm/LLMCredentialStore';
 import { RemoteMcpToolKitProvider, REMOTE_MCP_TOKEN_KEY } from '../../../../../infrastructure/mcp/RemoteMcpToolKitProvider';
 import { GitHubToolKitProvider } from '../../../../../infrastructure/github/GitHubToolKitProvider';
-import { IndexedDBMemoryPlugin } from '../../../../../infrastructure/memory/IndexedDBMemoryPlugin';
 import { MemorySessionBindingStore } from '../../../../../infrastructure/memory/MemorySessionBindingStore';
 import { createMemoryToolKit } from '../../../../../application/memory/MemoryTools';
 import type { MemoryPlugin } from '../../../../../application/memory/MemoryPlugin';
 import { loadRemoteMcpConfig } from '../../../../../application/plugin/RemoteMcpConfig';
-import { createPluginSystem, type PluginSystem } from '../../../../../application/plugin/PluginSystem';
 import type { PluginArtifactService } from '../../../../../application/plugin/PluginArtifactService';
 import { createOperatorRegistry, type OperatorRegistry, type OperatorRegistryDeps } from '../../../../../application/plugin/OperatorRegistry';
 import { createHostWorkflowOperators } from '../../../../../application/plugin/HostWorkflowOperators';
@@ -309,36 +306,22 @@ export class ChatPage {
     refreshConversationPrompts();
     refreshBrowserCapturePrompt();
 
-    const storage = new IndexedDBAdapter<{ id: string; category: string; key: string; createdAt: number }>(
-      DB_NAME, DB_STORE,
-    );
-    await storage.initialize();
-    const kvKit = getKvKit();
+    const storage = await initializeChatPageStorage({
+      dbName: DB_NAME,
+      dbStore: DB_STORE,
+      chatCategory: CHAT_CATEGORY,
+    });
+    const { kvKit } = storage;
     this.kvKit = kvKit;
-    this.remoteToolKitProvider = new RemoteMcpToolKitProvider(kvKit.service);
-    this.githubToolKitProvider = new GitHubToolKitProvider(kvKit.service);
+    this.history = storage.history;
+    this.remoteToolKitProvider = storage.remoteToolKitProvider;
+    this.githubToolKitProvider = storage.githubToolKitProvider;
     await this.refreshRemoteAvailability(false);
-    const attachmentStore = new IndexedDBChatAttachmentStore();
-    await attachmentStore.initialize();
-    this.history = new ChatHistoryManager(
-      new FavoriteService(storage), CHAT_CATEGORY,
-      (sessionId) => kvKit.service.clearSession(sessionId),
-      attachmentStore,
-    );
     // 默认记忆插件只初始化本地 IndexedDB，不读取记忆内容；内容读取仍由用户指令触发。
-    try {
-      const memory = new IndexedDBMemoryPlugin();
-      await memory.initialize();
-      this.memoryPlugin = memory;
-      this.memoryBindings = new MemorySessionBindingStore();
-      await this.memoryBindings.initialize();
-      this.memoryToolKit = createMemoryToolKit(memory);
-    } catch (error) {
-      console.warn('[memory] 本地记忆插件初始化失败：', error);
-      this.memoryPlugin = undefined;
-      this.memoryBindings = undefined;
-      this.memoryToolKit = undefined;
-    }
+    const memory = await initializeChatPageMemory();
+    this.memoryPlugin = memory.memoryPlugin;
+    this.memoryBindings = memory.memoryBindings;
+    this.memoryToolKit = memory.memoryToolKit;
     this.renderer.setMessageActions({
       onDelete: (role, content, timestamp, messageId) =>
         this.history.deleteMessage(role, content, timestamp, messageId),
@@ -346,25 +329,12 @@ export class ChatPage {
 
     // 插件系统作为「可选能力」装配：装上了也只在 plugin 角色下启用。
     // 任何装配异常都不阻塞对话页：降级为纯聊天是设计内的兜底，不是错误吞掉。
-    try {
-      this.plugin = await createPluginSystem({
-        onArtifactChange: async () => {
-          await this.promptController.reloadPromptPlugins();
-          await this.refreshOperatorRegistry();
-        },
-      });
-      // 在线平台与本地插件共用同一个工件服务 + 沙箱运行时：
-      // 安装 = create（写前先 QuickJS 试跑）、更新 = revise，
-      // 绝不绕过「默认停用」的人工闸门与 QuickJS 隔离。
-      this.catalog = new PluginCatalogService({
-        artifacts: this.plugin.artifacts,
-        runtime: this.plugin.runtime,
-        behaviors: this.plugin.behaviors,
-      });
-    } catch {
-      this.plugin = undefined;
-      this.catalog = undefined;
-    }
+    const plugins = await initializeChatPagePlugins(async () => {
+      await this.promptController.reloadPromptPlugins();
+      await this.refreshOperatorRegistry();
+    });
+    this.plugin = plugins.plugin;
+    this.catalog = plugins.catalog;
     await this.promptController.reloadPromptPlugins();
     // 网络工具依赖：代理地址由入口注入（三端分流，线上只给纯 Web），超时
     // 沿用已配置的 LLM timeoutMs —— 不引入任何新数值。chat 角色才用得到。
