@@ -200,6 +200,7 @@ export class ChatPage {
       getMemoryBindings: () => this.memoryBindings,
       toggleMenu: (force) => this.toggleMenu(force),
       syncReadyState: () => this.syncReadyState(),
+      abortCurrentResponse: () => this.activeResponseController?.abort(),
       clearPendingFiles: () => { this.pendingFiles = []; },
       formatTime: formatChatPageTime,
       escapeHtml: escapeChatPageHtml,
