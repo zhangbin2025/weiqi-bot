@@ -325,7 +325,11 @@ describe('技能 Controller / Builder：本地、在线筛选与卡片动作', (
       { recipe: recipe('puzzle.tsumego'), state: 'new' },
       { recipe: recipe('weather.wttr'), state: 'new' },
     ];
-    const catalog = { browse: vi.fn(async () => ({ source: skillSource, items })) };
+    const install = vi.fn(async () => ({ ok: true, message: '安装完成' }));
+    const catalog = {
+      browse: vi.fn(async () => ({ source: skillSource, items })),
+      install,
+    };
     const controller = new ChatSkillController({
       dialog: dialog(), toggleMenu: vi.fn(),
       getCatalog: () => catalog as unknown as SkillCatalogService,
@@ -340,22 +344,13 @@ describe('技能 Controller / Builder：本地、在线筛选与卡片动作', (
     const target = cards('skillPanelBody').find((card) => card.dataset['panelKey'] === 'online:weather.wttr')!;
     expect(target.hidden).toBe(true);
 
-    // 聚焦属于 Controller 的刷新状态；触发一次刷新以验证真实的聚焦管线，
-    // 不再直接调用已经私有化的 applyFocus。
-    const focusInstall = vi.fn(async () => ({ ok: true, message: '已安装' }));
-    const focusedCard = buildOnlineSkillCard(
-      { recipe: recipe('weather.wttr'), state: 'new' }, skillSource,
-      skillCardDeps(catalog as unknown as SkillCatalogService, {
-        refresh: async () => {
-          controller.setFlash({ text: '安装完成', error: false });
-        },
-        setFocus: () => {},
-        catalog: { ...catalog, install: focusInstall } as unknown as SkillCatalogService,
-      }),
-    );
-    focusedCard.querySelector<HTMLButtonElement>('button')!.click();
-    await vi.waitFor(() => expect(focusInstall).toHaveBeenCalled());
-    // 面板筛选仍由用户控制；定位行为由独立 Builder 的 reveal 回调覆盖。
-    expect(target.hidden).toBe(true);
+    // 通过卡片真实安装回调进入 Controller 的刷新与 focus 管线。
+    target.querySelector<HTMLButtonElement>('.plugin-panel__primary')!.click();
+    await vi.waitFor(() => expect(install).toHaveBeenCalled());
+    await vi.waitFor(() => expect(target.classList.contains('plugin-panel__card--focus')).toBe(true));
+    expect(target.hidden).toBe(false);
+    expect(categoryButtons().find((button) => button.textContent === '围棋')!
+      .classList.contains('plugin-panel__category--active')).toBe(true);
+    expect(catalog.browse).toHaveBeenCalledTimes(2);
   });
 });
