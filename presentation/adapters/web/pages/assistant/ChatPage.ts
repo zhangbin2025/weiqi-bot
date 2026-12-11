@@ -32,6 +32,10 @@ import { ChatSessionController } from './chat-page/ChatSessionController';
 import { ChatMemoryController } from './chat-page/ChatMemoryController';
 import { ChatTaskController } from './chat-page/ChatTaskController';
 import { openSkillPluginConfirmDialog } from './chat-page/SkillPluginConfirmDialog';
+import {
+  applyCategoryFilter, applyCategorySelection, appendCategoryBadge,
+  buildCategoryBar, createPanelMessage,
+} from './chat-page/ExtensionPanelUi';
 import { ChatHistoryManager, type ChatMessage, type ChatSession } from '../../../../../application/assistant/ChatHistoryManager';
 import { IndexedDBChatAttachmentStore } from '../../../../../infrastructure/storage/adapters/web/IndexedDBChatAttachmentStore';
 import { FavoriteService } from '../../../../../services/favorite/FavoriteService';
@@ -951,7 +955,7 @@ export class ChatPage {
     body.replaceChildren();
     const plugin = this.plugin;
     if (!plugin) {
-      body.appendChild(this.pluginPanelMessage('插件系统未就绪（当前只能自由聊天）。'));
+      body.appendChild(createPanelMessage('插件系统未就绪（当前只能自由聊天）。'));
       this.applyFlash(body);
       return;
     }
@@ -961,7 +965,7 @@ export class ChatPage {
       artifacts = await plugin.artifacts.list();
     } catch (error) {
       if (seq !== this.pluginPanelSeq || !root.isConnected) return;
-      body.appendChild(this.pluginPanelMessage(
+      body.appendChild(createPanelMessage(
         `读取插件失败：${error instanceof Error ? error.message : String(error)}`,
       ));
       this.applyFlash(body);
@@ -972,7 +976,7 @@ export class ChatPage {
     if (document.getElementById('pluginPanelBody') !== body) return;
 
     if (artifacts.length === 0) {
-      body.appendChild(this.pluginPanelMessage(
+      body.appendChild(createPanelMessage(
         '当前没有插件。切到「在线插件」标签可浏览并安装远程插件；或切到「插件开发」角色让智能体编写。',
       ));
       this.applyFlash(body);
@@ -993,7 +997,7 @@ export class ChatPage {
         this.selectPluginCategory(next);
       });
     }
-    this.applyCategoryFilter(body, this.pluginCategoryFilter);
+    applyCategoryFilter(body, this.pluginCategoryFilter);
     this.applyFlash(body);
   }
 
@@ -1292,11 +1296,11 @@ export class ChatPage {
     body.replaceChildren();
     const catalog = this.catalog;
     if (!catalog) {
-      body.appendChild(this.pluginPanelMessage('插件系统未就绪，在线插件不可用。'));
+      body.appendChild(createPanelMessage('插件系统未就绪，在线插件不可用。'));
       this.applyFlash(body);
       return;
     }
-    body.appendChild(this.pluginPanelMessage('正在读取插件源…'));
+    body.appendChild(createPanelMessage('正在读取插件源…'));
 
     let result: CatalogBrowseResult;
     let source: CatalogSource;
@@ -1305,7 +1309,7 @@ export class ChatPage {
     } catch (error) {
       if (seq !== this.pluginPanelSeq || !body.isConnected) return;
       body.replaceChildren();
-      body.appendChild(this.pluginPanelMessage(
+      body.appendChild(createPanelMessage(
         `读取插件源失败：${error instanceof Error ? error.message : String(error)}`,
       ));
       this.applyFlash(body);
@@ -1316,7 +1320,7 @@ export class ChatPage {
 
     body.replaceChildren();
     for (const failure of result.failures) {
-      const tip = this.pluginPanelMessage(`源不可达：${failure.reason}`);
+      const tip = createPanelMessage(`源不可达：${failure.reason}`);
       tip.style.color = '#c23b3b';
       body.appendChild(tip);
     }
@@ -1325,7 +1329,7 @@ export class ChatPage {
     // 插件管理里只显示插件：type: tool 是声明镜像（执行器由宿主内置）。
     const plugins = result.entries.filter((e) => e.kind === 'plugin');
     if (plugins.length === 0) {
-      body.appendChild(this.pluginPanelMessage(
+      body.appendChild(createPanelMessage(
         result.failures.length > 0
           ? '暂时没有可显示的插件。'
           : '当前源里没有插件。',
@@ -1347,11 +1351,11 @@ export class ChatPage {
           this.selectPluginCategory(next);
         });
       }
-      this.applyCategoryFilter(body, this.pluginCategoryFilter);
+      applyCategoryFilter(body, this.pluginCategoryFilter);
     }
     this.applyFlash(body);
     if (noStore) {
-      body.prepend(this.pluginPanelMessage('已重新读取在线源（忽略浏览器缓存）'));
+      body.prepend(createPanelMessage('已重新读取在线源（忽略浏览器缓存）'));
     }
   }
 
@@ -1446,7 +1450,7 @@ export class ChatPage {
     const name = document.createElement('span');
     name.className = 'plugin-panel__name';
     name.textContent = entry.name;
-    this.appendCategoryBadge(head, pluginCategory(entry.pointId, entry.category));
+    appendCategoryBadge(head, pluginCategory(entry.pointId, entry.category));
     const state = document.createElement('span');
     state.className = 'plugin-panel__state';
     const stateText: Record<CatalogEntry['state'], string> = {
@@ -1562,78 +1566,26 @@ export class ChatPage {
    */
   private selectPluginCategory(next: CategoryFilter): void {
     this.pluginCategoryFilter = next;
-    this.applyCategorySelection('pluginPanelCategories', 'pluginPanelBody', next,
-      (n) => this.selectPluginCategory(n));
+    applyCategorySelection('pluginPanelCategories', 'pluginPanelBody', next,
+      (n) => this.selectPluginCategory(n), (label, onClick, extraClass) =>
+        this.pluginAction(label, onClick, extraClass));
   }
 
   private selectSkillCategory(next: CategoryFilter): void {
     this.skillCategoryFilter = next;
-    this.applyCategorySelection('skillPanelCategories', 'skillPanelBody', next,
-      (n) => this.selectSkillCategory(n));
+    applyCategorySelection('skillPanelCategories', 'skillPanelBody', next,
+      (n) => this.selectSkillCategory(n), (label, onClick, extraClass) =>
+        this.pluginAction(label, onClick, extraClass));
   }
 
-  private applyCategorySelection(
-    barId: string, bodyId: string, next: CategoryFilter,
-    onSelect: (n: CategoryFilter) => void,
-  ): void {
-    const body = document.getElementById(bodyId);
-    const bar = document.getElementById(barId);
-    if (!body) return;
-    const present: ExtensionCategory[] = [];
-    body.querySelectorAll<HTMLElement>('.plugin-panel__card').forEach((card) => {
-      const c = normalizeCategory(card.dataset['category']);
-      if (c !== undefined && !present.includes(c)) present.push(c);
-      card.hidden = false;
-    });
-    if (bar) this.buildCategoryBar(bar, present, next, onSelect);
-    this.applyCategoryFilter(body, next);
-  }
-
-  /**
-   * 分类标签条：「全部 + 本列表实际出现的分类」，单选、默认全部。
-   * 只展示列表里已经存在的分类（不摆一排永远点不出东西的空标签）；
-   * 从未分类兜底推导出来的标签也照常可筛。计数按本次渲染的条目算。
-   */
   private buildCategoryBar(
     container: HTMLElement,
     present: readonly ExtensionCategory[],
     current: CategoryFilter,
     onSelect: (next: CategoryFilter) => void,
   ): void {
-    container.replaceChildren();
-    const seen = new Set<ExtensionCategory>();
-    const ordered: ExtensionCategory[] = [];
-    for (const c of EXTENSION_CATEGORIES) {
-      if (present.includes(c) && !seen.has(c)) { seen.add(c); ordered.push(c); }
-    }
-    // 当前筛选值若因列表变化不再存在，仍保留按钮：让用户能点回「全部」，
-    // 而不是卡在一个看不见的筛选状态里。
-    if (current !== CATEGORY_ALL && !seen.has(current)) ordered.unshift(current);
-    const makeBtn = (label: string, value: CategoryFilter): HTMLButtonElement => {
-      const btn = this.pluginAction(label, () => onSelect(value), 'plugin-panel__category');
-      btn.dataset['category'] = value;
-      if (value === current) btn.classList.add('plugin-panel__category--active');
-      return btn;
-    };
-    container.appendChild(makeBtn('全部', CATEGORY_ALL));
-    for (const c of ordered) container.appendChild(makeBtn(c, c));
-  }
-
-  /** 卡片头部的小分类标签：纯展示，textContent 防注入 */
-  private appendCategoryBadge(head: HTMLElement, category: ExtensionCategory): void {
-    const tag = document.createElement('span');
-    tag.className = 'plugin-panel__category-tag';
-    tag.textContent = category;
-    head.appendChild(tag);
-  }
-
-  /** 按当前筛选隐藏不匹配的卡片；只对 .plugin-panel__card 生效，
-   *  源管理器 / flash / enable-hint / 空态提示一律不动。 */
-  private applyCategoryFilter(body: HTMLElement, selected: CategoryFilter): void {
-    if (selected === CATEGORY_ALL) return;
-    body.querySelectorAll<HTMLElement>('.plugin-panel__card').forEach((card) => {
-      if (card.dataset['category'] !== selected) card.hidden = true;
-    });
+    buildCategoryBar(container, present, current, onSelect,
+      (label, onClick, extraClass) => this.pluginAction(label, onClick, extraClass));
   }
 
   /** 一次性操作反馈：随下一次面板渲染出现，随后清空 */
@@ -1641,7 +1593,7 @@ export class ChatPage {
     const flash = this.pluginPanelFlash;
     this.pluginPanelFlash = undefined;
     if (flash !== undefined) {
-      const tip = this.pluginPanelMessage(flash.text);
+      const tip = createPanelMessage(flash.text);
       if (flash.error) tip.style.color = '#c23b3b';
       body.prepend(tip);
     }
@@ -1677,13 +1629,6 @@ export class ChatPage {
     }
   }
 
-  private pluginPanelMessage(text: string): HTMLElement {
-    const div = document.createElement('div');
-    div.className = 'plugin-panel__empty';
-    div.textContent = text;
-    return div;
-  }
-
   private pluginAction(label: string, onClick: () => void, extraClass = ''): HTMLButtonElement {
     const btn = document.createElement('button');
     btn.type = 'button';
@@ -1702,7 +1647,7 @@ export class ChatPage {
     const name = document.createElement('span');
     name.className = 'plugin-panel__name';
     name.textContent = artifact.name;
-    this.appendCategoryBadge(head, pluginCategory(artifact.pointId, artifact.category));
+    appendCategoryBadge(head, pluginCategory(artifact.pointId, artifact.category));
     const state = document.createElement('span');
     state.className = `plugin-panel__state${artifact.enabled ? ' plugin-panel__state--on' : ''}`;
     state.textContent = artifact.enabled ? '已启用' : '停用';
@@ -1940,7 +1885,7 @@ export class ChatPage {
     body.replaceChildren();
     const catalog = this.skillCatalog;
     if (!catalog) {
-      body.appendChild(this.pluginPanelMessage('技能系统未就绪。'));
+      body.appendChild(createPanelMessage('技能系统未就绪。'));
       this.applySkillFlash(body);
       return;
     }
@@ -1949,7 +1894,7 @@ export class ChatPage {
       entries = await catalog.userStore().list();
     } catch (error) {
       if (seq !== this.skillPanelSeq || !root.isConnected) return;
-      body.appendChild(this.pluginPanelMessage(
+      body.appendChild(createPanelMessage(
         `读取本地技能失败：${error instanceof Error ? error.message : String(error)}`,
       ));
       this.applySkillFlash(body);
@@ -1958,7 +1903,7 @@ export class ChatPage {
     if (seq !== this.skillPanelSeq || !root.isConnected) return;
     if (document.getElementById('skillPanelBody') !== body) return;
     if (entries.length === 0) {
-      body.appendChild(this.pluginPanelMessage(
+      body.appendChild(createPanelMessage(
         '本地还没有技能。切到「在线技能」标签安装官方配方，或用「🧠 技能开发」角色让智能体自建。',
       ));
       this.applySkillFlash(body);
@@ -1979,7 +1924,7 @@ export class ChatPage {
         this.selectSkillCategory(next);
       });
     }
-    this.applyCategoryFilter(body, this.skillCategoryFilter);
+    applyCategoryFilter(body, this.skillCategoryFilter);
     this.applySkillFlash(body);
   }
 
@@ -1988,18 +1933,18 @@ export class ChatPage {
     body.replaceChildren();
     const catalog = this.skillCatalog;
     if (!catalog) {
-      body.appendChild(this.pluginPanelMessage('技能系统未就绪。'));
+      body.appendChild(createPanelMessage('技能系统未就绪。'));
       this.applySkillFlash(body);
       return;
     }
-    body.appendChild(this.pluginPanelMessage('正在读取技能源…'));
+    body.appendChild(createPanelMessage('正在读取技能源…'));
     let result: SkillCatalogBrowseResult;
     try {
       result = await catalog.browse(noStore);
     } catch (error) {
       if (seq !== this.skillPanelSeq || !body.isConnected) return;
       body.replaceChildren();
-      body.appendChild(this.pluginPanelMessage(
+      body.appendChild(createPanelMessage(
         `读取技能源失败：${error instanceof Error ? error.message : String(error)}`,
       ));
       this.applySkillFlash(body);
@@ -2010,13 +1955,13 @@ export class ChatPage {
 
     body.replaceChildren();
     if (result.error !== undefined) {
-      const tip = this.pluginPanelMessage(`源不可达：${result.error}`);
+      const tip = createPanelMessage(`源不可达：${result.error}`);
       tip.style.color = '#c23b3b';
       body.appendChild(tip);
     }
     body.appendChild(this.buildSkillSourceManager(catalog, result.source));
     if (result.items.length === 0) {
-      body.appendChild(this.pluginPanelMessage(
+      body.appendChild(createPanelMessage(
         result.error !== undefined ? '暂时没有可显示的配方。' : '当前源里没有技能配方。',
       ));
     } else {
@@ -2036,11 +1981,11 @@ export class ChatPage {
           this.selectSkillCategory(next);
         });
       }
-      this.applyCategoryFilter(body, this.skillCategoryFilter);
+      applyCategoryFilter(body, this.skillCategoryFilter);
     }
     this.applySkillFlash(body);
     if (noStore) {
-      body.prepend(this.pluginPanelMessage('已重新读取在线源（忽略浏览器缓存）'));
+      body.prepend(createPanelMessage('已重新读取在线源（忽略浏览器缓存）'));
     }
   }
 
@@ -2126,7 +2071,7 @@ export class ChatPage {
     badge.className = `plugin-panel__state${state.on ? ' plugin-panel__state--on' : ''}`;
     badge.textContent = state.text;
     head.append(name, badge);
-    this.appendCategoryBadge(head, category);
+    appendCategoryBadge(head, category);
     card.appendChild(head);
 
     const meta = document.createElement('div');
@@ -2301,7 +2246,7 @@ export class ChatPage {
     const flash = this.skillPanelFlash;
     this.skillPanelFlash = undefined;
     if (flash !== undefined) {
-      const tip = this.pluginPanelMessage(flash.text);
+      const tip = createPanelMessage(flash.text);
       if (flash.error) tip.style.color = '#c23b3b';
       body.prepend(tip);
     }
