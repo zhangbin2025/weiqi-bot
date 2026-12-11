@@ -35,6 +35,7 @@ import { createChatPageUseCase } from './chat-page/ChatPageUseCaseFactory';
 import { buildChatPageBuiltinPanel } from './chat-page/ChatPageBuiltinPanelBuilder';
 import { initializeChatPagePrompts } from './chat-page/ChatPagePromptInitializer';
 import { handleChatPageDeepLinks } from './chat-page/ChatPageDeepLinkHandler';
+import { initializeChatPageNetwork } from './chat-page/ChatPageNetworkInitializer';
 import { formatChatPageTime, escapeChatPageHtml } from './chat-page/ChatPageUtils';
 import { ChatAttachmentController } from './chat-page/ChatAttachmentController';
 import { ChatPromptController } from './chat-page/ChatPromptController';
@@ -59,16 +60,18 @@ import { installTokenUsageRecorder } from '../../../../../infrastructure/token/i
 import { type ChatUseCase, type LocalFileInput } from '../../../../../application/chat/ChatUseCase';
 import type { SkillPrimitive, SkillRecipe } from '../../../../../application/skill/SkillTypes';
 import { createBasicPrimitives } from '../../../../../application/skill/primitives/BasicPrimitives';
-import { createBrowserCapturePrimitives, type BrowserCaptureDeps } from '../../../../../application/chat/BrowserCapture';
-import { AppSnifferProvider } from '../../../../../infrastructure/network/adapters/app/AppSnifferProvider';
-import { loadWebProxyOverride } from '../../../../../infrastructure/config/WebProxyOverride';
+import type { BrowserCaptureDeps } from '../../../../../application/chat/BrowserCapture';
+
+
+
+
 import type { KvKit } from '../../../../../application/skill/kv/KvKit';
 import type { SkillCatalogService, SkillPluginInstaller } from '../../../../../services/skill-catalog/SkillCatalogService';
 
 
 
-import { OpenAIModelGateway } from '../../../../../infrastructure/llm/OpenAIModelGateway';
-import { loadLLMConfig, DEFAULT_LLM_TIMEOUT_MS } from '../../../../../infrastructure/llm/LLMCredentialStore';
+
+
 import type { RemoteMcpToolKitProvider } from '../../../../../infrastructure/mcp/RemoteMcpToolKitProvider';
 import type { GitHubToolKitProvider } from '../../../../../infrastructure/github/GitHubToolKitProvider';
 import type { MemorySessionBindingStore } from '../../../../../infrastructure/memory/MemorySessionBindingStore';
@@ -322,27 +325,9 @@ export class ChatPage {
     this.plugin = plugins.plugin;
     this.catalog = plugins.catalog;
     await this.promptController.reloadPromptPlugins();
-    // 网络工具依赖：代理地址由入口注入（三端分流，线上只给纯 Web），超时
-    // 沿用已配置的 LLM timeoutMs —— 不引入任何新数值。chat 角色才用得到。
-    const gateway = this.plugin?.gateway ?? new OpenAIModelGateway();
-    // web 工具每次执行都读 /proxy 覆盖值（单一真相源）：入口注入的 proxyUrl
-    // 只是没有覆盖值时的兜底，避免在 ChatPage 里固化一份运行期快照。
-    const injectedProxyUrl = options?.proxyUrl ?? 'https://api.weiqi.lol';
-    const config = loadLLMConfig();
-    const webTools = {
-      get proxyUrl(): string { return loadWebProxyOverride() ?? injectedProxyUrl; },
-      timeoutMs: config?.timeoutMs ?? DEFAULT_LLM_TIMEOUT_MS,
-    };
-    // 通用浏览器内容采集：复用 game.ts 里同款能力探测（AppSnifferProvider 的 WeiqiApp UA 判定），
-    // 不引入新的环境判断。纯 Web 得到 undefined → 算子 / 工具 / 系统说明整条不注册。
-    // timeoutMs 直接用上面 webTools 的既有配置值，零新增数值。
-    const appSniffer = new AppSnifferProvider();
-    const captureDeps: BrowserCaptureDeps | undefined = appSniffer.isAvailable()
-      ? { sniffer: appSniffer, timeoutMs: webTools.timeoutMs }
-      : undefined;
-    const capturePrimitives = captureDeps
-      ? createBrowserCapturePrimitives(captureDeps)
-      : [];
+    // 网络工具依赖由独立初始化器统一装配，沿用现有代理与超时配置。
+    const network = initializeChatPageNetwork(this.plugin?.gateway, options?.proxyUrl);
+    const { gateway, webTools, captureDeps, capturePrimitives } = network;
     // 技能是安装制：本地库是唯一生效来源，在线源只浏览/安装，绝不自动叠加。
     const skillRuntime = await createChatPageSkillRuntime({
       kvKit,
