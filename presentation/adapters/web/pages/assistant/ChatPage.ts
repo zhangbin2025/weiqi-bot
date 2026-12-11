@@ -64,13 +64,8 @@ import { createBasicPrimitives } from '../../../../../application/skill/primitiv
 import type { BrowserCaptureDeps } from '../../../../../application/chat/BrowserCapture';
 
 
-
-
 import type { KvKit } from '../../../../../application/skill/kv/KvKit';
 import type { SkillCatalogService, SkillPluginInstaller } from '../../../../../services/skill-catalog/SkillCatalogService';
-
-
-
 
 
 import type { RemoteMcpToolKitProvider } from '../../../../../infrastructure/mcp/RemoteMcpToolKitProvider';
@@ -393,7 +388,7 @@ export class ChatPage {
         : undefined,
     });
 
-    this.bindUI();
+    this.ui.bindUI();
     this.lifecycle = new ChatPageLifecycle({
       getSecretSpecs: () => this.secretSpecs,
       getKvKit: () => this.kvKit,
@@ -416,12 +411,6 @@ export class ChatPage {
       handleUrlTaskNavigation: (url) => this.conversation.handleUrlTaskNavigation(url),
       showPluginPanel: () => this.plugins.showPanel(),
     });
-  }
-
-  // ---------- UI 绑定 ----------
-
-  private bindUI(): void {
-    this.ui.bindUI();
   }
 
   /**
@@ -448,18 +437,8 @@ export class ChatPage {
     this.ui.syncReadyState();
   }
 
-  // ---------- 模型角色 ----------
+  // ---------- 内置面板 ----------
 
-  /**
-   * 从会话数据里读角色。角色归属会话本身（ChatSessionData.role），
-   * 不依赖页面侧 localStorage —— 换设备 / 清缓存 / 从历史列表打开都不会弄错。
-   * 老会话没有 role 字段时回退默认（闲聊），向后兼容。
-   */
-  /**
-   * 从功能助手转交的未知棋谱 URL：固定使用 chat 角色并创建独立新会话。
-   * 保留用户原先的默认角色偏好，只把本次会话锁定为 chat。
-   */
-  /** 内置插件由宿主提供，不从在线源安装；连接配置与凭据由宿主管理。 */
   private async refreshBuiltinPanel(body: HTMLElement, seq: number): Promise<void> {
     buildChatPageBuiltinPanel(body, seq, {
       kv: this.kvKit?.service,
@@ -472,8 +451,6 @@ export class ChatPage {
     });
   }
 
-  /** 在线条目卡片。安装/更新按钮只在 new / update 时出现；成功后切本地页 */
-
   private confirmSkillPluginInstall(recipe: SkillRecipe): Promise<{ proceed: boolean; note?: string }> {
     return confirmSkillPluginInstall(recipe, {
       getInstaller: () => this.skillPluginInstaller,
@@ -484,7 +461,5 @@ export class ChatPage {
       isPluginPanelOpen: () => document.getElementById('pluginPanelRoot') !== null,
     });
   }
-
-  // ---------- 工具 ----------
 
 }
