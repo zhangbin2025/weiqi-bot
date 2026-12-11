@@ -27,6 +27,8 @@ import { AssistantRenderer } from './AssistantRenderer';
 import { ChatPageLifecycle } from './chat-page/ChatPageLifecycle';
 import { ChatAttachmentController } from './chat-page/ChatAttachmentController';
 import { ChatPromptController } from './chat-page/ChatPromptController';
+import { ChatRoleController } from './chat-page/ChatRoleController';
+import { ChatSessionController } from './chat-page/ChatSessionController';
 import { ChatHistoryManager, type ChatMessage, type ChatSession } from '../../../../../application/assistant/ChatHistoryManager';
 import { IndexedDBChatAttachmentStore } from '../../../../../infrastructure/storage/adapters/web/IndexedDBChatAttachmentStore';
 import { FavoriteService } from '../../../../../services/favorite/FavoriteService';
@@ -94,7 +96,7 @@ import {
 } from '../../../../../application/chat/ChatRole';
 
 import {
-  CATEGORY_ALL, EXTENSION_CATEGORIES, LARGE_INPUT_TEXT_THRESHOLD,
+  CATEGORY_ALL, EXTENSION_CATEGORIES, LARGE_INPUT_TEXT_THRESHOLD, LAST_SESSION_KEY,
   detectPastedTableFormat, pluginCategory, skillCategory,
   type CategoryFilter,
 } from './chat-page/ChatPageUtils';
@@ -106,7 +108,6 @@ export type { CategoryFilter, ExtensionCategory, PastedTableFormat } from './cha
 
 /** 与功能助手 'chat-session' 隔离，导出/清空天然只覆盖对话页会话 */
 const CHAT_CATEGORY = 'chat-conversation';
-const LAST_SESSION_KEY = 'chat:lastSessionId';
 const DB_NAME = 'weiqi-assistant';
 const DB_STORE = 'favorites';
 
@@ -127,6 +128,8 @@ export class ChatPage {
   private lifecycle!: ChatPageLifecycle;
   private readonly attachments: ChatAttachmentController;
   private readonly promptController: ChatPromptController;
+  private readonly roles: ChatRoleController;
+  private readonly sessions: ChatSessionController;
   private history!: ChatHistoryManager;
   private useCase!: ChatUseCase;
   /** 全局提示词登记中心；独立于会话持久化，宿主 UI 只读展示。 */
@@ -201,6 +204,30 @@ export class ChatPage {
       dialog: this.dialog,
       closeMenu: () => this.toggleMenu(false),
       copyPluginText: (text, button) => this.copyPluginText(text, button),
+    });
+    this.roles = new ChatRoleController({
+      history: this.history,
+      renderer: this.renderer,
+      getCurrentRole: () => this.currentRole,
+      setCurrentRole: (role) => { this.currentRole = role; },
+      remoteAvailable: () => this.remoteAvailable,
+      toggleMenu: (force) => this.toggleMenu(force),
+      syncReadyState: () => this.syncReadyState(),
+    });
+    this.sessions = new ChatSessionController({
+      history: this.history,
+      renderer: this.renderer,
+      dialog: this.dialog,
+      exporter: this.exporter,
+      attachments: this.attachments,
+      roles: this.roles,
+      getKvKit: () => this.kvKit,
+      getMemoryBindings: () => this.memoryBindings,
+      toggleMenu: (force) => this.toggleMenu(force),
+      syncReadyState: () => this.syncReadyState(),
+      clearPendingFiles: () => { this.pendingFiles = []; },
+      formatTime: (timestamp) => this.formatTime(timestamp),
+      escapeHtml: (value) => this.escapeHtml(value),
     });
     this.attachments = new ChatAttachmentController({
       renderer: this.renderer,
@@ -488,8 +515,8 @@ export class ChatPage {
     this.lifecycle.bindSecretPromptLinks();
     this.lifecycle.bindPrefLinks();
     // 先恢复上次会话（它会顺带定下该会话的角色），再刷新角色 UI 与输入状态
-    await this.restoreLastSession();
-    this.syncRoleUI();
+    await this.sessions.restoreLastSession();
+    this.roles.syncRoleUI();
     this.syncReadyState();
 
     // 深链：无棋谱 Provider 可处理的 URL 会从抓谱页带 ?url= 跳到这里。
@@ -571,10 +598,10 @@ export class ChatPage {
     // 菜单八项 + 遮罩关闭
     document.getElementById('menuBtn')?.addEventListener('click', () => this.toggleMenu());
     document.getElementById('menuOverlay')?.addEventListener('click', () => this.toggleMenu(false));
-    document.getElementById('miNew')?.addEventListener('click', () => void this.newSession());
-    document.getElementById('miHistory')?.addEventListener('click', () => void this.showHistory());
-    document.getElementById('miExport')?.addEventListener('click', () => void this.exportCurrent());
-    document.getElementById('miClear')?.addEventListener('click', () => void this.clearCurrent());
+    document.getElementById('miNew')?.addEventListener('click', () => void this.sessions.newSession());
+    document.getElementById('miHistory')?.addEventListener('click', () => void this.sessions.showHistory());
+    document.getElementById('miExport')?.addEventListener('click', () => void this.sessions.exportCurrent());
+    document.getElementById('miClear')?.addEventListener('click', () => void this.sessions.clearCurrent());
     document.getElementById('miPlugin')?.addEventListener('click', () => void this.showPluginPanel());
     document.getElementById('miPrompts')?.addEventListener('click', () => void this.promptController.showPromptPanel());
     document.getElementById('miSkill')?.addEventListener('click', () => void this.showSkillPanel());
@@ -586,13 +613,13 @@ export class ChatPage {
     // 标题栏角色选择器
     document.getElementById('roleBtn')?.addEventListener('click', (e) => {
       e.stopPropagation();
-      this.toggleRoleMenu();
+      this.roles.toggleRoleMenu();
     });
     // 点页面别处收起角色下拉
     document.addEventListener('click', (e) => {
       const target = e.target as HTMLElement | null;
       if (target && !target.closest('#roleBtn') && !target.closest('#roleMenu')) {
-        this.toggleRoleMenu(false);
+        this.roles.toggleRoleMenu(false);
       }
     });
   }
@@ -750,18 +777,18 @@ export class ChatPage {
       const progress = document.getElementById('attachProgress');
       if (progress) { progress.style.display = 'none'; progress.textContent = ''; }
     }
-    await this.renderLatestUserAttachments(historyStartIndex);
+    await this.sessions.renderLatestUserAttachments(historyStartIndex);
     if (!titleSessionId || this.history.getCurrentSession()?.sessionId === titleSessionId) {
-      await this.renderTaskPlanActions();
+      await this.sessions.renderTaskPlanActions();
     }
     if (isFirstUserTurn && titleSessionId && !responseController.signal.aborted) {
       // 先立刻刷新一次：send() 已写入短兜底标题，短输入（无需精炼）也要能看到。
-      void this.updateTitle();
+      void this.sessions.updateTitle();
       // 刻意 fire-and-forget：标题只是展示增强，不该拖慢主流程，更不能让一个
       // 可能挂起的模型请求卡住 handleSend 收尾。精炼结果由 refineSessionTitle
       // 直接写进会话存储，页面离开只是少一次即时刷新，数据不会丢；失败静默降级。
       void this.useCase.refineSessionTitle(titleSourceText, titleSessionId)
-        .then((refined) => { if (refined) void this.updateTitle(); })
+        .then((refined) => { if (refined) void this.sessions.updateTitle(); })
         .catch(() => { /* 标题精炼失败不影响对话 */ });
     }
     // Agent 可能在本轮里启停/新建/删除插件。若面板正开着，立即重列，
@@ -794,7 +821,7 @@ export class ChatPage {
         await provider.dispose().catch(() => { /* 连接验证结果优先 */ });
       }
     }
-    if (updateRoleUi && previous !== this.remoteAvailable) this.syncRoleUI();
+    if (updateRoleUi && previous !== this.remoteAvailable) this.roles.syncRoleUI();
   }
 
   // ---------- 模型角色 ----------
@@ -804,208 +831,6 @@ export class ChatPage {
    * 不依赖页面侧 localStorage —— 换设备 / 清缓存 / 从历史列表打开都不会弄错。
    * 老会话没有 role 字段时回退默认（闲聊），向后兼容。
    */
-  private async readSessionRole(sessionId: string): Promise<ChatRoleId> {
-    const sessions = await this.history.getAllSessions();
-    const data = sessions.find((s) => s.sessionId === sessionId)?.data;
-    return parseRoleId(data?.role) ?? DEFAULT_ROLE_ID;
-  }
-
-  /** 把角色固化进当前会话数据（一旦写入，后续保存都会保留） */
-  private async writeSessionRole(role: ChatRoleId): Promise<void> {
-    await this.history.setCurrentSessionRole(role);
-    localStorage.setItem(ROLE_STORAGE_KEY, role); // 只用于「全新用户默认角色」
-  }
-
-  /** 当前会话是否已有聊天记录（有则角色锁定，不允许切换） */
-  private currentSessionHasMessages(): boolean {
-    return (this.history.getCurrentSession()?.messages.length ?? 0) > 0;
-  }
-
-  /**
-   * 切换角色 = 新建会话。但**已有聊天记录的会话不能切换** ——
-   * 角色决定 system prompt 与背景知识，中途换角色会让同一段历史被
-   * 两套不同的知识体系解释，上下文彻底乱套。用户须先新建会话。
-   */
-  private async switchRole(roleId: ChatRoleId): Promise<void> {
-    const role = getRole(roleId);
-    this.toggleRoleMenu(false);
-
-    if (role.id === this.currentRole) return; // 点当前角色，什么都不做
-
-    if (this.currentSessionHasMessages()) {
-      await this.renderer.renderMessage(
-        `当前会话已有聊天记录，角色已固定为「${getRole(this.currentRole).label}」，不能切换。`
-        + '请点右上角「新建会话」后再选择角色。',
-        false, null, null, undefined, undefined, false, undefined, undefined, undefined, undefined, undefined, false,
-      );
-      return;
-    }
-
-    // 空会话允许直接换角色：没有历史需要保持一致的解释口径。
-    // 直接改写这个空会话的角色，不另建会话 —— 避免留下一堆空会话垃圾。
-    this.currentRole = role.id;
-    await this.writeSessionRole(role.id);
-    await this.renderer.renderMessage(
-      `已切换到「${role.label}」角色：${role.description}。`,
-      false, null, null, undefined, undefined, false,
-      undefined, undefined, undefined, undefined, undefined, false,
-    );
-    this.syncRoleUI();
-    this.syncReadyState();
-  }
-
-  /** 角色是否被当前会话锁定（供 UI 显示「已固定」提示） */
-  private isRoleLocked(): boolean {
-    return this.currentSessionHasMessages();
-  }
-
-  /** 标题栏角色按钮 + 下拉：常驻可见，一眼知道当前是什么角色、是否已锁定 */
-  private syncRoleUI(): void {
-    const role = getRole(this.currentRole);
-    const locked = this.isRoleLocked();
-    const btn = document.getElementById('roleBtn');
-    if (btn) {
-      // 动态文本一律 textContent，绝不拼进 innerHTML
-      btn.textContent = locked
-        ? `${role.icon} ${role.label} 🔒`
-        : `${role.icon} ${role.label} ▾`;
-      btn.setAttribute('aria-label', locked
-        ? `当前角色：${role.label}，本会话已固定`
-        : `当前角色：${role.label}，点击切换`);
-      btn.classList.toggle('role-btn--locked', locked);
-    }
-    const input = document.getElementById('userInput') as HTMLTextAreaElement | null;
-    if (input && !input.disabled) input.placeholder = role.placeholder;
-
-    const menu = document.getElementById('roleMenu');
-    if (menu) {
-      menu.textContent = '';
-      if (locked) {
-        const hint = document.createElement('div');
-        hint.className = 'role-menu__hint';
-        hint.textContent = '本会话已有聊天记录，角色已固定。新建会话后可重新选择。';
-        menu.append(hint);
-      }
-      for (const item of CHAT_ROLES.filter((candidate) => candidate.id !== 'remote' || this.remoteAvailable || candidate.id === this.currentRole)) {
-        const row = document.createElement('button');
-        row.type = 'button';
-        const isCurrent = item.id === this.currentRole;
-        const disabled = locked && !isCurrent;
-        row.className = 'role-option'
-          + (isCurrent ? ' is-active' : '')
-          + (disabled ? ' is-disabled' : '');
-        row.disabled = disabled;
-        const title = document.createElement('span');
-        title.className = 'role-option__title';
-        title.textContent = `${item.icon} ${item.label}`;
-        const desc = document.createElement('span');
-        desc.className = 'role-option__desc';
-        desc.textContent = disabled ? '当前会话已锁定，新建会话后可切换' : item.id === 'remote' && !this.remoteAvailable ? '当前远程服务不可用，发送时由远程工具装配降级处理' : item.description;
-        row.append(title, desc);
-        if (!disabled) row.addEventListener('click', () => void this.switchRole(item.id));
-        menu.append(row);
-      }
-    }
-  }
-
-  private toggleRoleMenu(force?: boolean): void {
-    const menu = document.getElementById('roleMenu');
-    if (!menu) return;
-    const show = force ?? (menu.style.display !== 'block');
-    menu.style.display = show ? 'block' : 'none';
-    // 切换角色菜单时顺手关掉右上角菜单，避免两层浮层叠着
-    if (show) this.toggleMenu(false);
-  }
-
-  // ---------- 会话管理 ----------
-
-  private async restoreLastSession(): Promise<void> {
-    const lastId = localStorage.getItem(LAST_SESSION_KEY);
-    if (lastId) {
-      const messages = await this.history.loadSession(lastId);
-      if (messages) {
-        // 角色从会话数据本身恢复，不靠页面侧映射
-        this.kvKit?.service.setSessionScope(lastId);
-        this.currentRole = await this.readSessionRole(lastId);
-        await this.renderSession(messages);
-        return;
-      }
-      localStorage.removeItem(LAST_SESSION_KEY);
-    }
-    // 没有上次会话：取最近一个，仍没有就新建一个空会话
-    const sessions = await this.history.getAllSessions();
-    if (sessions.length > 0) {
-      const recent = sessions.sort((a, b) => b.data.updatedAt - a.data.updatedAt)[0]!;
-      const messages = await this.history.loadSession(recent.sessionId);
-      if (messages) {
-        localStorage.setItem(LAST_SESSION_KEY, recent.sessionId);
-        this.kvKit?.service.setSessionScope(recent.sessionId);
-        this.currentRole = await this.readSessionRole(recent.sessionId);
-        await this.renderSession(messages);
-        return;
-      }
-    }
-    // 全新会话沿用上次角色偏好。远程服务不可用不改变角色；发送时明确提示错误。
-    const rememberedRole = parseRoleId(localStorage.getItem(ROLE_STORAGE_KEY)) ?? DEFAULT_ROLE_ID;
-    this.currentRole = rememberedRole;
-    await this.newSession(false);
-  }
-
-  /** 旧版计划操作区已移除；任务创建后立即执行。 */
-  private async renderTaskPlanActions(): Promise<void> {
-    document.getElementById('chatContainer')?.querySelectorAll('.task-plan-actions').forEach((node) => node.remove());
-  }
-
-  private async renderSession(messages: ChatMessage[]): Promise<void> {
-    this.renderer.clearMessages();
-    // 恢复附件本体只用于 UI 预览；会话持久化仍然只保存轻量引用。
-    const resolved = await this.history.resolveAttachmentsForModel();
-    const sorted = [...resolved].sort((a, b) => a.timestamp - b.timestamp);
-    const container = document.getElementById('chatContainer');
-    for (let index = 0; index < sorted.length; index++) {
-      const msg = sorted[index]!;
-      // 历史恢复不用打字机，避免刷新后逐字动画
-      if (msg.displayMarkdown) {
-        await this.renderer.renderMessage(
-          msg.content, msg.role === 'user', null, null,
-          msg.actionUrl, msg.actionText, false, undefined, msg.timestamp,
-          undefined, msg.displayMarkdown, undefined, true, msg.messageId,
-        );
-      } else {
-        await this.renderer.renderMessage(
-          msg.content, msg.role === 'user', null, null,
-          msg.actionUrl, msg.actionText, false, undefined, msg.timestamp,
-          undefined, undefined, undefined, true, msg.messageId,
-        );
-      }
-      if (msg.attachments?.length) {
-        const bubble = container?.querySelectorAll<HTMLElement>('.message').item(index);
-        if (bubble) this.attachments.renderMessageAttachments(bubble, msg.attachments);
-      }
-    }
-    void this.updateTitle();
-    await this.renderTaskPlanActions();
-    this.scrollToBottom();
-  }
-
-  /** 本轮结束后回填用户消息附件；其中也包含工具实际送入模型的网页图片/PDF。 */
-  private async renderLatestUserAttachments(startIndex: number): Promise<void> {
-    const messages = this.history.getMessages();
-    let index = -1;
-    for (let i = messages.length - 1; i >= startIndex; i--) {
-      if (messages[i]?.role === 'user' && messages[i]?.attachments?.length) { index = i; break; }
-    }
-    if (index < 0) return;
-    // 解析完整消息快照后按历史中的 user 序号定位 DOM，避免中间的提示/工具消息
-    // 以及异步渲染时序让附件挂到错误气泡；刷新历史时也走同一套映射。
-    const resolved = (await this.history.resolveAttachmentsForModel())[index];
-    if (!resolved?.attachments?.length) return;
-    const userOrdinal = messages.slice(0, index + 1).filter((message) => message.role === 'user').length - 1;
-    const userBubbles = document.getElementById('chatContainer')?.querySelectorAll<HTMLElement>('.message.user');
-    const targetBubble = userBubbles?.item(userOrdinal) ?? userBubbles?.item(userBubbles.length - 1);
-    if (targetBubble) this.attachments.renderMessageAttachments(targetBubble, resolved.attachments);
-  }
-
   /**
    * 从功能助手转交的未知棋谱 URL：固定使用 chat 角色并创建独立新会话。
    * 保留用户原先的默认角色偏好，只把本次会话锁定为 chat。
@@ -1025,7 +850,7 @@ export class ChatPage {
 
     const preferredRole = localStorage.getItem(ROLE_STORAGE_KEY);
     this.currentRole = 'chat';
-    await this.newSession();
+    await this.sessions.newSession();
     // newSession 会把当前会话角色写为 chat；但这次是一次性委托，不覆盖用户
     // 下次手动新建会话时的默认角色偏好。
     if (preferredRole === null) localStorage.removeItem(ROLE_STORAGE_KEY);
@@ -1040,259 +865,6 @@ export class ChatPage {
     await this.handleSend();
   }
 
-  private async newSession(clearUI = true): Promise<void> {
-    const id = await this.history.createSession('新对话');
-    this.kvKit?.service.setSessionScope(id);
-    localStorage.setItem(LAST_SESSION_KEY, id);
-    // 角色固化进会话数据：新建的会话沿用当前角色
-    // （切换角色时会先改 currentRole 再调这里）
-    await this.writeSessionRole(this.currentRole);
-    if (clearUI) {
-      this.renderer.clearMessages();
-      void this.updateTitle();
-    }
-    // 新会话不该把上一个会话里没发的附件带过去
-    this.pendingFiles = [];
-    this.attachments.renderAttachPreview();
-    this.toggleMenu(false);
-    this.syncRoleUI();
-    this.syncReadyState();
-  }
-
-  /**
-   * 标题栏显示会话数据里的 title（模型精炼后的短标题写在这里）。
-   * 此前这里从消息里重算，导致 ChatUseCase 写进存储的 title 根本没被读到。
-   * 统一再过一次 clampTitle，保证任何来源的标题都不超展示上限。
-   */
-  private async updateTitle(): Promise<void> {
-    const el = document.getElementById('chatTitle');
-    if (!el) return;
-    const stored = await this.history.getCurrentSessionWithTitle();
-    const title = stored ? clampTitle(stored.title) : '新对话';
-    el.textContent = title;
-    el.setAttribute('title', title); // 桌面端悬停可看全（精炼后本就很短）
-  }
-
-  /** 兜底标题：第一条 user 消息压平后截断到展示上限（不碰附件/base64） */
-  private sessionTitle(meta: { sessionId: string; messages: ChatMessage[] }): string {
-    const first = meta.messages.find((m) => m.role === 'user');
-    return first ? clampTitle(first.content) : '新对话';
-  }
-
-  private scrollToBottom(): void {
-    const container = document.getElementById('chatContainer');
-    if (container) container.scrollTop = container.scrollHeight;
-  }
-
-  // ---------- 历史会话弹框：卡片式，显示时间 + 摘要 ----------
-
-  private async showHistory(): Promise<void> {
-    this.toggleMenu(false);
-    const sessions = (await this.history.getAllSessions())
-      .sort((a, b) => b.data.updatedAt - a.data.updatedAt);
-    const currentId = this.history.getCurrentSession()?.sessionId;
-
-    const cards = sessions.length === 0
-      ? '<div class="session-empty">暂无历史会话</div>'
-      : sessions.map((s) => {
-        const active = s.sessionId === currentId ? ' session-card--active' : '';
-        const time = this.formatTime(s.data.updatedAt);
-        const summary = this.escapeHtml(this.sessionTitleFromSession(s));
-        // 角色标识：从会话数据本身读取。老会话（角色字段落地前创建的）
-        // 没有 role，按默认闲聊回退，并标「旧」提示这是回退值而非确证。
-        const stored = parseRoleId(s.data.role);
-        const role = getRole(stored ?? DEFAULT_ROLE_ID);
-        const roleLabel = stored ? `${role.icon} ${role.label}` : `${role.icon} ${role.label}（旧）`;
-        const roleBadge = `<span class="session-card__role">${this.escapeHtml(roleLabel)}</span>`;
-        return `<div class="session-card${active}" data-session-id="${this.escapeHtml(s.sessionId)}">
-          <div class="session-card__body">
-            <div class="session-card__time">${time}${roleBadge}</div>
-            <div class="session-card__summary">${summary}</div>
-          </div>
-          <button type="button" class="session-card__delete" title="删除会话" aria-label="删除会话">🗑</button>
-        </div>`;
-      }).join('');
-
-    // show() 是阻塞式 Promise（点「关闭」才 resolve），不能 await 后再绑事件；
-    // 先发起显示（DOM 同步插入），再绑定卡片点击。
-    void this.dialog.show({
-      // alert 类型不渲染任何按钮，用户只能点遮罩关闭；用 custom 给一个明确的关闭入口。
-      type: 'custom',
-      title: '历史会话',
-      content: `<div class="session-history-panel"><div class="session-list">${cards}</div></div>`,
-      buttons: [{ id: 'close', text: '关闭' }],
-    });
-    this.bindSessionCards();
-  }
-
-  private bindSessionCards(): void {
-    document.querySelectorAll<HTMLElement>('.session-card').forEach((card) => {
-      card.addEventListener('click', async (event) => {
-        // 删除按钮在卡片内，冒泡上来的点击不能顺手把会话又打开一遍
-        if ((event.target as HTMLElement).closest('.session-card__delete')) return;
-        this.dialog.close();
-        const id = card.getAttribute('data-session-id');
-        if (!id) return;
-        const messages = await this.history.loadSession(id);
-        if (!messages) return;
-        localStorage.setItem(LAST_SESSION_KEY, id);
-        this.kvKit?.service.setSessionScope(id);
-        // 关键：打开历史会话必须恢复它自己的角色，否则会用上一个会话的角色
-        // 去解释这段历史（system prompt / 插件能力全错）。
-        this.currentRole = await this.readSessionRole(id);
-        await this.renderSession(messages);
-        this.syncRoleUI();
-        this.syncReadyState();
-      });
-      const deleteBtn = card.querySelector<HTMLButtonElement>('.session-card__delete');
-      deleteBtn?.addEventListener('click', (event) => {
-        event.stopPropagation();
-        void this.confirmDeleteSession(card);
-      });
-    });
-  }
-
-  /**
-   * 删除会话走卡片内联二次确认：WebDialog 是单例，不能嵌套弹确认框；
-   * window.confirm 在 WebView 里行为不可控，与插件面板的删除保持一致。
-   * 卡片上的会话标题只用于确认文案，textContent 写入防注入。
-   */
-  private async confirmDeleteSession(card: HTMLElement): Promise<void> {
-    const id = card.getAttribute('data-session-id');
-    if (!id || card.querySelector('.session-card__confirm')) return;
-
-    const summary = card.querySelector('.session-card__summary')?.textContent ?? '';
-    const bar = document.createElement('div');
-    bar.className = 'session-card__confirm';
-    // 整个确认栏的点击都不得冒泡到卡片（卡片 click = 打开该会话）
-    bar.addEventListener('click', (e) => e.stopPropagation());
-    const tip = document.createElement('span');
-    tip.textContent = summary ? `确认删除「${summary}」？` : '确认删除该会话？';
-    const yes = document.createElement('button');
-    yes.type = 'button';
-    yes.className = 'session-card__confirm-yes';
-    yes.textContent = '确认删除';
-    const no = document.createElement('button');
-    no.type = 'button';
-    no.textContent = '取消';
-    no.addEventListener('click', () => bar.remove());
-    yes.addEventListener('click', () => void (async () => {
-      // deleteSession 会清空当前会话指针，是否删掉当前会话必须在调用前判定
-      const wasCurrent = this.history.getCurrentSession()?.sessionId === id;
-      try {
-        await this.history.deleteSession(id);
-        bar.remove();
-        await this.afterSessionDeleted(id, wasCurrent);
-      } catch (error) {
-        tip.textContent = `删除失败：${error instanceof Error ? error.message : String(error)}`;
-      }
-    })());
-    bar.append(tip, yes, no);
-    card.append(bar);
-  }
-
-  /**
-   * 删除后的页面收尾：列表即时刷新（不重开 dialog），若删的是当前会话，
-   * 视图不能停在一个已删除的会话上 —— 切到剩余最近会话，没有就新建空会话。
-   * 角色始终跟随实际打开的会话，避免用旧角色解释新会话。
-   */
-  private async afterSessionDeleted(sessionId: string, wasCurrent: boolean): Promise<void> {
-    await this.memoryBindings?.clearSession(sessionId);
-    await this.history.clearSessionTaskBindings(sessionId);
-    const list = document.querySelector('.session-list');
-    const card = Array.from(document.querySelectorAll<HTMLElement>('.session-card'))
-      .find((c) => c.getAttribute('data-session-id') === sessionId);
-    card?.remove();
-    if (list && !list.querySelector('.session-card')) {
-      const empty = document.createElement('div');
-      empty.className = 'session-empty';
-      empty.textContent = '暂无历史会话';
-      list.append(empty);
-    }
-
-    if (!wasCurrent) return;
-    if (sessionId === localStorage.getItem(LAST_SESSION_KEY)) {
-      localStorage.removeItem(LAST_SESSION_KEY);
-    }
-    // 防御：存储层是异步的，个别实现可能仍列出刚删的 id，显式排除
-    const remaining = (await this.history.getAllSessions())
-      .filter((item) => item.sessionId !== sessionId)
-      .sort((a, b) => b.data.updatedAt - a.data.updatedAt);
-    const next = remaining[0];
-    if (next) {
-      const messages = await this.history.loadSession(next.sessionId);
-      if (messages) {
-        localStorage.setItem(LAST_SESSION_KEY, next.sessionId);
-        this.kvKit?.service.setSessionScope(next.sessionId);
-        this.currentRole = await this.readSessionRole(next.sessionId);
-        await this.renderSession(messages);
-      } else {
-        await this.newSession();
-      }
-    } else {
-      await this.newSession();
-    }
-    this.syncRoleUI();
-    this.syncReadyState();
-  }
-
-  private sessionTitleFromSession(s: ChatSession): string {
-    const stored = s.data.title?.trim();
-    return stored
-      ? clampTitle(stored)
-      : this.sessionTitle({ sessionId: s.sessionId, messages: s.data.messages ?? [] });
-  }
-
-  // ---------- 导出 / 清空（仅当前会话） ----------
-
-  private async exportCurrent(): Promise<void> {
-    this.toggleMenu(false);
-    const meta = this.history.getCurrentSession();
-    if (!meta || meta.messages.length === 0) {
-      await this.renderer.renderMessage('当前会话暂无消息可导出。', false, null, null, undefined, undefined, false, undefined, undefined, undefined, undefined, undefined, false);
-      return;
-    }
-    const stored = await this.history.getCurrentSessionWithTitle();
-    // 导出是独立快照：将附件引用还原为本体，确保 JSON 文件可离线携带。
-    const exportMessages = await this.history.resolveAttachmentsForModel();
-    const filename = `weiqi-chat-${new Date().toISOString().slice(0, 10)}.json`;
-    const result = await this.exporter.exportJSON(
-      {
-        sessionId: meta.sessionId,
-        title: clampTitle(stored?.title ?? this.sessionTitle(meta)),
-        // 角色是会话固有属性，导出一并带上，避免回灌后角色丢失
-        role: this.currentRole,
-        messages: exportMessages,
-      },
-      filename,
-    );
-    const hasAttachments = meta.messages.some((m) => m.attachments?.length);
-    const note = result.success && hasAttachments
-      ? '（包含 PDF/图片附件本体，文件可能较大，请自行保管）'
-      : '';
-    await this.renderer.renderMessage(
-      (result.success ? `已导出当前会话（${meta.messages.length} 条消息）` : `导出失败：${result.error ?? '未知错误'}`) + note,
-      false, null, null, undefined, undefined, false,
-      undefined, undefined, undefined, undefined, undefined, false,
-    );
-  }
-
-  private async clearCurrent(): Promise<void> {
-    this.toggleMenu(false);
-    await this.history.clearCurrentSession();
-    this.renderer.clearMessages();
-    void this.updateTitle();
-    this.pendingFiles = [];
-    this.attachments.renderAttachPreview();
-    // 清空后没有聊天记录了，角色解锁（按钮由 🔒 变回 ▾）
-    this.syncRoleUI();
-    this.syncReadyState();
-    await this.renderer.renderMessage('当前会话已清空。', false, null, null, undefined, undefined, false, undefined, undefined, undefined, undefined, undefined, false);
-  }
-
-  // ---------- 用户提示词插件 ----------
-
-  /** 已启用提示词插件按更新时间从早到晚执行，最后一个覆盖同 ID 的内容生效。 */
   private async showPluginPanel(): Promise<void> {
     this.toggleMenu(false);
     // 每次重新打开面板都从干净状态开始，别把上次会话残留的定位目标带过来。
