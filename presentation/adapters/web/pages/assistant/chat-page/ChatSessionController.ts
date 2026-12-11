@@ -39,7 +39,7 @@ export class ChatSessionController {
       if (messages) {
         // 角色从会话数据本身恢复，不靠页面侧映射
         this.deps.getKvKit()?.service.setSessionScope(lastId);
-        this.deps.roles.setCurrentRole await this.deps.roles.readSessionRole(lastId);
+        this.deps.roles.setCurrentRole(await this.deps.roles.readSessionRole(lastId));
         await this.renderSession(messages);
         return;
       }
@@ -53,14 +53,14 @@ export class ChatSessionController {
       if (messages) {
         localStorage.setItem(LAST_SESSION_KEY, recent.sessionId);
         this.deps.getKvKit()?.service.setSessionScope(recent.sessionId);
-        this.deps.roles.setCurrentRole await this.deps.roles.readSessionRole(recent.sessionId);
+        this.deps.roles.setCurrentRole(await this.deps.roles.readSessionRole(recent.sessionId));
         await this.renderSession(messages);
         return;
       }
     }
     // 全新会话沿用上次角色偏好。远程服务不可用不改变角色；发送时明确提示错误。
     const rememberedRole = parseRoleId(localStorage.getItem(ROLE_STORAGE_KEY)) ?? DEFAULT_ROLE_ID;
-    this.deps.roles.setCurrentRole rememberedRole;
+    this.deps.roles.setCurrentRole(rememberedRole);
     await this.newSession(false);
   }
 
@@ -219,7 +219,7 @@ export class ChatSessionController {
         this.deps.getKvKit()?.service.setSessionScope(id);
         // 关键：打开历史会话必须恢复它自己的角色，否则会用上一个会话的角色
         // 去解释这段历史（system prompt / 插件能力全错）。
-        this.deps.roles.setCurrentRole await this.deps.roles.readSessionRole(id);
+        this.deps.roles.setCurrentRole(await this.deps.roles.readSessionRole(id));
         await this.renderSession(messages);
         this.deps.roles.syncRoleUI();
         this.deps.syncReadyState();
@@ -304,7 +304,7 @@ export class ChatSessionController {
       if (messages) {
         localStorage.setItem(LAST_SESSION_KEY, next.sessionId);
         this.deps.getKvKit()?.service.setSessionScope(next.sessionId);
-        this.deps.roles.setCurrentRole await this.deps.roles.readSessionRole(next.sessionId);
+        this.deps.roles.setCurrentRole(await this.deps.roles.readSessionRole(next.sessionId));
         await this.renderSession(messages);
       } else {
         await this.newSession();
