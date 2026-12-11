@@ -44,7 +44,7 @@ import {
   buildInlineRenameRow, copyExtensionText, createExtensionAction,
 } from './chat-page/ExtensionPanelActions';
 import { confirmSkillPluginInstall } from './chat-page/SkillPluginInstallCoordinator';
-import { ChatHistoryManager, type ChatMessage, type ChatSession } from '../../../../../application/assistant/ChatHistoryManager';
+import type { ChatHistoryManager, ChatMessage, ChatSession } from '../../../../../application/assistant/ChatHistoryManager';
 import { WebFileExporter } from '../../../../../infrastructure/utils/export/WebFileExporter';
 import { WebDialog } from '../../components/Dialog';
 import { TokenUsagePanel } from './TokenUsagePanel';
@@ -78,9 +78,10 @@ import promptBootstrap from '../../../../../application/prompt/bootstrap-prompts
 import { refreshConversationPrompts } from '../../../../../application/chat/ConversationPrompt';
 import { OpenAIModelGateway } from '../../../../../infrastructure/llm/OpenAIModelGateway';
 import { loadLLMConfig, DEFAULT_LLM_TIMEOUT_MS } from '../../../../../infrastructure/llm/LLMCredentialStore';
-import { RemoteMcpToolKitProvider, REMOTE_MCP_TOKEN_KEY } from '../../../../../infrastructure/mcp/RemoteMcpToolKitProvider';
-import { GitHubToolKitProvider } from '../../../../../infrastructure/github/GitHubToolKitProvider';
-import { MemorySessionBindingStore } from '../../../../../infrastructure/memory/MemorySessionBindingStore';
+import { REMOTE_MCP_TOKEN_KEY } from '../../../../../infrastructure/mcp/RemoteMcpToolKitProvider';
+import type { RemoteMcpToolKitProvider } from '../../../../../infrastructure/mcp/RemoteMcpToolKitProvider';
+import type { GitHubToolKitProvider } from '../../../../../infrastructure/github/GitHubToolKitProvider';
+import type { MemorySessionBindingStore } from '../../../../../infrastructure/memory/MemorySessionBindingStore';
 import { createMemoryToolKit } from '../../../../../application/memory/MemoryTools';
 import type { MemoryPlugin } from '../../../../../application/memory/MemoryPlugin';
 import { loadRemoteMcpConfig } from '../../../../../application/plugin/RemoteMcpConfig';
@@ -91,7 +92,7 @@ import { createWorkflowStorageOperators } from '../../../../../application/plugi
 import type {
   IPluginRuntime, OperatorSpec, PluginArtifact, StepResult,
 } from '../../../../../domain/plugin/types';
-import { PluginCatalogService } from '../../../../../services/plugin-catalog/PluginCatalogService';
+import type { PluginCatalogService } from '../../../../../services/plugin-catalog/PluginCatalogService';
 import {
   CHAT_ROLES, DEFAULT_ROLE_ID, parseRoleId, type ChatRoleId,
 } from '../../../../../application/chat/ChatRole';
