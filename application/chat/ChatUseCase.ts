@@ -734,7 +734,7 @@ export class ChatUseCase {
     const resumeCurrentTask = isResumableTaskPlan(currentTaskPlan) && belongsToCurrentSession;
     let taskPlan = resumeCurrentTask ? currentTaskPlan : null;
     if (taskPlan?.status === 'failed') {
-      const setStatus = (this.history as ChatHistoryManager & { setCurrentTaskPlanStatus?: (status: TaskPlan['status']) => Promise<TaskPlan | null> }).setCurrentTaskPlanStatus;
+      const setStatus = (this.history as ChatHistoryManager & { setCurrentTaskPlanStatus?: (status: TaskPlan['status'], sessionId?: string) => Promise<TaskPlan | null> }).setCurrentTaskPlanStatus;
       if (typeof setStatus === 'function') taskPlan = await setStatus.call(this.history, 'running', turnSessionId) ?? taskPlan;
     }
     if (taskPlan) {
