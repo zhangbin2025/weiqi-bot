@@ -179,16 +179,20 @@ export function buildOnlineSkillCard(
   if (item.state === 'new' || item.state === 'update') {
     actions.appendChild(deps.createAction(item.state === 'update' ? '更新' : '安装', () => {
       void (async () => {
-        const gate = await deps.confirmInstall(recipe);
-        if (!gate.proceed) {
+        try {
+          const gate = await deps.confirmInstall(recipe);
+          if (!gate.proceed) {
+            await deps.refresh();
+            return;
+          }
+          const out = await catalog.install(recipe);
+          const prefix = gate.note !== undefined ? `${gate.note} ` : '';
+          deps.setFlash({ text: `${prefix}${out.message}`, error: !out.ok });
+          if (out.ok) deps.setFocus({ key: `online:${recipe.id}`, reveal: true });
           await deps.refresh();
-          return;
+        } catch (error) {
+          deps.showError(`安装技能失败：${error instanceof Error ? error.message : String(error)}`);
         }
-        const out = await catalog.install(recipe);
-        const prefix = gate.note !== undefined ? `${gate.note} ` : '';
-        deps.setFlash({ text: `${prefix}${out.message}`, error: !out.ok });
-        if (out.ok) deps.setFocus({ key: `online:${recipe.id}`, reveal: true });
-        await deps.refresh();
       })();
     }, 'plugin-panel__primary'));
   } else if (item.state === 'installed') {
