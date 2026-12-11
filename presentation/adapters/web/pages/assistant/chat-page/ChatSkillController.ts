@@ -2,9 +2,8 @@ import type { WebDialog } from '../../../components/Dialog';
 import type { SkillPrimitive, SkillRecipe } from '../../../../../../application/skill/SkillTypes';
 import type { UserSkillEntry } from '../../../../../../application/skill/dev/UserSkillStore';
 import type {
-  SkillCatalogBrowseResult, SkillCatalogService, SkillBrowseItem,
+  SkillCatalogBrowseResult, SkillCatalogService,
 } from '../../../../../../services/skill-catalog/SkillCatalogService';
-import type { SkillSource } from '../../../../../../services/skill-catalog/SkillCatalogSources';
 import {
   CATEGORY_ALL, skillCategory, type CategoryFilter, type ExtensionCategory,
 } from './ChatPageUtils';
