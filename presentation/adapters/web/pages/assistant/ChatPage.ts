@@ -99,8 +99,8 @@ import {
 
 import {
   CATEGORY_ALL, EXTENSION_CATEGORIES, LARGE_INPUT_TEXT_THRESHOLD, LAST_SESSION_KEY,
-  detectPastedTableFormat, pluginCategory, skillCategory,
-  type CategoryFilter,
+  detectPastedTableFormat, normalizeCategory, pluginCategory, skillCategory,
+  type CategoryFilter, type ExtensionCategory,
 } from './chat-page/ChatPageUtils';
 export {
   CATEGORY_ALL, EXTENSION_CATEGORIES, LARGE_INPUT_TEXT_THRESHOLD,
