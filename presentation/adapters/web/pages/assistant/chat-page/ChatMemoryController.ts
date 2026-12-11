@@ -26,17 +26,21 @@ export class ChatMemoryController {
 
   /** 内置记忆插件卡片：负责导入/导出；条目浏览与会话绑定由 Chat 页记忆弹层管理。 */
   async loadBoundMemoryContext(sessionId: string): Promise<string> {
-    if (!this.deps.getMemoryPlugin() || !this.deps.getMemoryBindings()) return '';
-    const ids = await this.deps.getMemoryBindings().list(sessionId);
-    const entries = await this.deps.getMemoryPlugin().readEntries(ids);
+    const memory = this.deps.getMemoryPlugin();
+    const bindings = this.deps.getMemoryBindings();
+    if (!memory || !bindings) return '';
+    const ids = await bindings.list(sessionId);
+    const entries = await memory.readEntries(ids);
     return entries.map((entry) => entry.content).join('\n\n');
   }
 
   /** 「最近使用」按绑定关系的 updatedAt 从新到旧列出可恢复的记忆；只展示，不自动绑定。 */
   async recentMemoryEntries(sessionId: string): Promise<Array<{ id: string; title: string; summary: string; characterCount: number; sourceTitle: string; updatedAt: number }>> {
-    if (!this.deps.getMemoryPlugin() || !this.deps.getMemoryBindings()) return [];
+    const memory = this.deps.getMemoryPlugin();
+    const memoryBindings = this.deps.getMemoryBindings();
+    if (!memory || !memoryBindings) return [];
     const [bindings, sessions, entries] = await Promise.all([
-      this.deps.getMemoryBindings().listRecentBindings(), this.deps.getHistory().getAllSessions(), this.deps.getMemoryPlugin().listEntries(),
+      memoryBindings.listRecentBindings(), this.deps.getHistory().getAllSessions(), memory.listEntries(),
     ]);
     const sessionById = new Map(sessions.map((session) => [session.sessionId, session]));
     const entryById = new Map(entries.map((entry) => [entry.id, entry]));
@@ -62,11 +66,12 @@ export class ChatMemoryController {
 
   /** 根据当前会话内容对记忆条目做轻量相关性排序；推荐不等于绑定。 */
   async recommendMemoryEntries(sessionId: string): Promise<Array<{ id: string; title: string; summary: string; characterCount: number }>> {
-    if (!this.deps.getMemoryPlugin()) return [];
+    const memory = this.deps.getMemoryPlugin();
+    if (!memory) return [];
     const session = this.deps.getHistory().getCurrentSession();
     const messages = session?.sessionId === sessionId ? session.messages : [];
     const query = messages.slice(-8).map((message) => message.content).join(' ').slice(-4000).toLocaleLowerCase();
-    const entries = await this.deps.getMemoryPlugin().listEntries();
+    const entries = await memory.listEntries();
     const segments = query.match(/[\p{Script=Han}]+|[a-z0-9_-]{3,}/giu) ?? [];
     const terms = segments.flatMap((segment) => {
       if (!/^[\p{Script=Han}]+$/u.test(segment)) return [segment];
@@ -104,8 +109,9 @@ export class ChatMemoryController {
     query: string,
     excludedIds: ReadonlySet<string>,
   ): Promise<{ entries: Awaited<ReturnType<MemoryPlugin['listEntries']>>; matches: Awaited<ReturnType<MemoryPlugin['listEntries']>> }> {
-    if (!this.deps.getMemoryPlugin()) return { entries: [], matches: [] };
-    const entries = await this.deps.getMemoryPlugin().listEntries();
+    const memory = this.deps.getMemoryPlugin();
+    if (!memory) return { entries: [], matches: [] };
+    const entries = await memory.listEntries();
     const searchTerms = query.match(/[\p{Script=Han}]{2,}|[a-z0-9_-]{3,}/giu) ?? [query];
     const matches = entries.filter((entry) => !excludedIds.has(entry.id)
       && searchTerms.some((term) => `${entry.title} ${entry.summary}`.toLocaleLowerCase().includes(term)));
@@ -115,7 +121,9 @@ export class ChatMemoryController {
   async showMemoryPanel(): Promise<void> {
     const panelSeq = ++this.memoryPanelSeq;
     const sessionId = this.deps.getHistory().getCurrentSession()?.sessionId;
-    if (!sessionId || !this.deps.getMemoryPlugin() || !this.deps.getMemoryBindings()) {
+    const memory = this.deps.getMemoryPlugin();
+    const memoryBindings = this.deps.getMemoryBindings();
+    if (!sessionId || !memory || !memoryBindings) {
       await this.deps.dialog.show({ type: 'alert', title: '记忆不可用', content: '当前记忆服务尚未就绪。' });
       return;
     }
@@ -124,7 +132,7 @@ export class ChatMemoryController {
     let entries: Awaited<ReturnType<MemoryPlugin['listEntries']>>;
     try {
       [boundIds, entries] = await Promise.all([
-        this.deps.getMemoryBindings().list(sessionId), this.deps.getMemoryPlugin().listEntries(),
+        memoryBindings.list(sessionId), memory.listEntries(),
       ]);
     } catch (error) {
       await this.deps.dialog.show({ type: 'alert', title: '记忆读取失败', content: error instanceof Error ? error.message : '暂时无法读取记忆。' });
@@ -208,7 +216,7 @@ export class ChatMemoryController {
       const id = button.dataset['memoryId'];
       if (!id) return;
       this.deps.dialog.close();
-      void this.deps.getMemoryBindings()!.unbind(sessionId, id).then(() => this.showMemoryPanel());
+      void memoryBindings.unbind(sessionId, id).then(() => this.showMemoryPanel());
     }));
 
     const search = document.getElementById('memory-search') as HTMLInputElement | null;
@@ -248,8 +256,8 @@ export class ChatMemoryController {
     bindButton?.addEventListener('click', () => {
       const panel = document.querySelector<HTMLElement>('.memory-panel');
       const ids = panel ? Array.from(panel.querySelectorAll<HTMLInputElement>('.memory-select:checked')).map((input) => input.value) : [];
-      void this.deps.getMemoryBindings()!.bind(sessionId, ids).then(async () => {
-        const count = (await this.deps.getMemoryBindings()!.list(sessionId)).length;
+      void memoryBindings.bind(sessionId, ids).then(async () => {
+        const count = (await memoryBindings.list(sessionId)).length;
         const button = document.getElementById('memoryBtn');
         if (button) button.title = `管理当前会话记忆（已绑定 ${count} 条）`;
       });
