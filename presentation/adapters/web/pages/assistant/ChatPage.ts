@@ -101,7 +101,7 @@ import {
 
 import {
   CATEGORY_ALL, EXTENSION_CATEGORIES, LARGE_INPUT_TEXT_THRESHOLD,
-  detectPastedTableFormat, normalizeCategory, pluginCategory, skillCategory,
+  detectPastedTableFormat, pluginCategory, skillCategory,
   type CategoryFilter,
 } from './chat-page/ChatPageUtils';
 export {
