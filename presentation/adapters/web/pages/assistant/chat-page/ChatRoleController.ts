@@ -18,6 +18,10 @@ export interface ChatRoleControllerDeps {
 export class ChatRoleController {
   constructor(private readonly deps: ChatRoleControllerDeps) {}
 
+  getCurrentRole(): ChatRoleId {
+    return this.deps.getCurrentRole();
+  }
+
   setCurrentRole(role: ChatRoleId): void {
     this.deps.setCurrentRole(role);
   }
