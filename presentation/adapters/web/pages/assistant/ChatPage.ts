@@ -32,6 +32,7 @@ import { ChatSessionController } from './chat-page/ChatSessionController';
 import { ChatMemoryController } from './chat-page/ChatMemoryController';
 import { ChatTaskController } from './chat-page/ChatTaskController';
 import { openSkillPluginConfirmDialog } from './chat-page/SkillPluginConfirmDialog';
+import { buildSkillSourceManager } from './chat-page/SkillSourceManager';
 import {
   applyCategoryFilter, applyCategorySelection, appendCategoryBadge,
   buildCategoryBar, createPanelMessage,
@@ -1959,7 +1960,13 @@ export class ChatPage {
       tip.style.color = '#c23b3b';
       body.appendChild(tip);
     }
-    body.appendChild(this.buildSkillSourceManager(catalog, result.source));
+    body.appendChild(buildSkillSourceManager(result.source, {
+      catalog,
+      createAction: (label, onClick, extraClass) => this.pluginAction(label, onClick, extraClass),
+      refresh: (force) => this.refreshSkillPanel(force),
+      setFlash: (flash) => { this.skillPanelFlash = flash; },
+      showError: (message) => this.showSkillError(message),
+    }));
     if (result.items.length === 0) {
       body.appendChild(createPanelMessage(
         result.error !== undefined ? '暂时没有可显示的配方。' : '当前源里没有技能配方。',
@@ -1987,73 +1994,6 @@ export class ChatPage {
     if (noStore) {
       body.prepend(createPanelMessage('已重新读取在线源（忽略浏览器缓存）'));
     }
-  }
-
-  /** 当前技能源面板：默认只显示一行，点「修改」展开配置（单源，可恢复官方默认） */
-  private buildSkillSourceManager(catalog: SkillCatalogService, source: SkillSource): HTMLElement {
-    const box = document.createElement('div');
-    box.className = 'plugin-panel__sources';
-    const head = document.createElement('div');
-    head.className = 'plugin-panel__sources-head';
-    const info = document.createElement('span');
-    info.className = 'plugin-panel__source-current';
-    info.textContent = source.official ? `官方 · ${source.url}` : source.url;
-    const editBtn = this.pluginAction('修改', () => {
-      config.hidden = !config.hidden;
-      editBtn.textContent = config.hidden ? '修改' : '收起';
-      if (!config.hidden) input.focus();
-    }, 'plugin-panel__primary');
-    // 手动刷新放在「修改」右侧，与插件源面板一致。
-    const refreshBtn = this.pluginAction('刷新', () => {
-      void this.refreshSkillPanel(true);
-    });
-    refreshBtn.title = '忽略浏览器缓存，重新读取在线源';
-    head.append(info, editBtn, refreshBtn);
-    box.appendChild(head);
-
-    const config = document.createElement('div');
-    config.className = 'plugin-panel__source-config';
-    config.hidden = true;
-    const row = document.createElement('div');
-    row.className = 'plugin-panel__source-add';
-    const input = document.createElement('input');
-    input.type = 'url';
-    input.value = source.url;
-    input.className = 'plugin-panel__source-input';
-    const saveBtn = this.pluginAction('保存', () => {
-      const raw = input.value.trim();
-      if (!raw) return;
-      void (async () => {
-        try {
-          await catalog.setSource(raw);
-          this.skillPanelFlash = { text: '技能源已更新', error: false };
-          await this.refreshSkillPanel();
-        } catch (error) {
-          this.showSkillError(`保存失败：${error instanceof Error ? error.message : String(error)}`);
-        }
-      })();
-    }, 'plugin-panel__primary');
-    row.append(input, saveBtn);
-    config.appendChild(row);
-    if (!source.official) {
-      config.appendChild(this.pluginAction('恢复官方默认源', () => {
-        void (async () => {
-          try {
-            await catalog.resetSource();
-            this.skillPanelFlash = { text: '已恢复官方默认源', error: false };
-            await this.refreshSkillPanel();
-          } catch (error) {
-            this.showSkillError(`恢复失败：${error instanceof Error ? error.message : String(error)}`);
-          }
-        })();
-      }));
-    }
-    const hint = document.createElement('div');
-    hint.className = 'plugin-panel__sources-hint';
-    hint.textContent = '自定义源内容未经官方审核；技能配方只声明宿主已有的原语，绝不执行远程代码。';
-    config.appendChild(hint);
-    box.appendChild(config);
-    return box;
   }
 
   /** 配方卡片共用部分：名称 / 状态 / 元信息 / 触发词 / 原语 / 摘要 */
