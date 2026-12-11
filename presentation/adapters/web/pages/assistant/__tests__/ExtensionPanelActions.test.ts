@@ -89,7 +89,7 @@ describe('本地插件卡片操作', () => {
     button(card, '确认删除').click();
     await vi.waitFor(() => expect(remove).toHaveBeenCalledWith('local.rank'));
     expect(refreshOperatorRegistry).toHaveBeenCalledTimes(1);
-    expect(refreshPluginPanel).toHaveBeenCalledTimes(1);
+    await vi.waitFor(() => expect(refreshPluginPanel).toHaveBeenCalledTimes(1));
   });
 
   it('启用失败时显示错误，不刷新面板', async () => {
@@ -222,7 +222,9 @@ describe('技能源管理', () => {
     await vi.waitFor(() => expect(browse).toHaveBeenCalledTimes(2));
     expect(currentSource.url).toBe('https://next.example/plugins.json');
 
-    const refreshedManager = document.querySelector('.plugin-panel__sources')!;
+    // refreshPanel 会替换面板 body 的子节点，旧 manager 已脱离 DOM。
+    const refreshedManager = document.querySelector<HTMLElement>('.plugin-panel__sources');
+    expect(refreshedManager).not.toBeNull();
     button(refreshedManager, '修改').click();
     button(refreshedManager, '恢复官方默认源').click();
     await vi.waitFor(() => expect(resetSource).toHaveBeenCalledTimes(1));
@@ -243,6 +245,7 @@ describe('技能源管理', () => {
     );
     button(manager, '修改').click();
     const input = manager.querySelector('input')!;
+    input.value = '';
     button(manager, '保存').click();
     expect(setSource).not.toHaveBeenCalled();
     input.value = 'https://broken.example/skills.json';
