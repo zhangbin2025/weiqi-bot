@@ -24,6 +24,7 @@
  */
 
 import { AssistantRenderer } from './AssistantRenderer';
+import { ChatPageLifecycle } from './chat-page/ChatPageLifecycle';
 import { ChatHistoryManager, type ChatMessage, type ChatSession } from '../../../../../application/assistant/ChatHistoryManager';
 import { IndexedDBChatAttachmentStore } from '../../../../../infrastructure/storage/adapters/web/IndexedDBChatAttachmentStore';
 import { FavoriteService } from '../../../../../services/favorite/FavoriteService';
@@ -49,13 +50,7 @@ import type { KvKit } from '../../../../../application/skill/kv/KvKit';
 import { collectSecretSpecs } from '../../../../../application/skill/SecretSpec';
 import {
   createAuthFetchPrimitives, createSecretSpecRegistry,
-  SECRET_PROMPT_SCHEME,
 } from '../../../../../application/skill/primitives/AuthFetchPrimitives';
-import { openSecretPromptDialog } from './SecretPromptDialog';
-import {
-  PREF_ADD_SCHEME,
-  parsePrefAddHref, prefAddUserMessage,
-} from './PrefLink';
 import { UserSkillStore, type UserSkillEntry } from '../../../../../application/skill/dev/UserSkillStore';
 import { isValidResourceId, normalizeResourceId, RESOURCE_ID_HINT } from '../../../../../application/skill/ResourceId';
 import { createSkillDevKit } from '../../../../../application/skill/dev/SkillDevTools';
@@ -130,6 +125,7 @@ export class ChatPage {
   /** Token 消耗面板：与插件/技能面板共用同一个单例 WebDialog */
   private readonly tokenPanel = new TokenUsagePanel(this.dialog, tokenUsageStore);
   private readonly exporter = new WebFileExporter();
+  private lifecycle!: ChatPageLifecycle;
   private history!: ChatHistoryManager;
   private useCase!: ChatUseCase;
   /** 全局提示词登记中心；独立于会话持久化，宿主 UI 只读展示。 */
@@ -464,9 +460,18 @@ export class ChatPage {
     );
 
     this.bindUI();
-    this.bindLifecycle();
-    this.bindSecretPromptLinks();
-    this.bindPrefLinks();
+    this.lifecycle = new ChatPageLifecycle({
+      getSecretSpecs: () => this.secretSpecs,
+      getKvKit: () => this.kvKit,
+      getUseCase: () => this.useCase,
+      getPlugin: () => this.plugin,
+      getMemoryPlugin: () => this.memoryPlugin,
+      getMemoryBindings: () => this.memoryBindings,
+      getRemoteToolKitProvider: () => this.remoteToolKitProvider,
+    });
+    this.lifecycle.bindLifecycle();
+    this.lifecycle.bindSecretPromptLinks();
+    this.lifecycle.bindPrefLinks();
     // 先恢复上次会话（它会顺带定下该会话的角色），再刷新角色 UI 与输入状态
     await this.restoreLastSession();
     this.syncRoleUI();
@@ -497,77 +502,6 @@ export class ChatPage {
     if (new URLSearchParams(window.location.search).get('panel') === 'plugins') {
       void this.showPluginPanel();
     }
-  }
-
-  /**
-   * 通用凭据配置链接（secret-prompt:<key>）→ 按 key 查规格 → 打开录入 / 修改弹框。
-   *
-   * 用 document 事件委托而非给每个 a 标签绑 click ——
-   * 回复走 marked + 打字机异步注入 DOM，渲染完成时链接可能还没出现；委托也能
-   * 覆盖历史消息恢复里重新渲染出来的旧链接。
-   *
-   * 弹框保存成功后回灌一条用户消息，走正常 useCase.send() 路径：
-   * LLM 在新一轮里重新调 http_fetch_auth，这次宿主能读到凭据直接成功。
-   * 用户看到的是自己发出的一条确认消息，不是宿主偷偷替他说话。
-   */
-  private bindSecretPromptLinks(): void {
-    document.addEventListener('click', (event) => {
-      const target = event.target as HTMLElement | null;
-      const link = target?.closest<HTMLAnchorElement>('a[href^="secret-prompt:"]');
-      if (!link) return;
-      event.preventDefault();
-      const key = link.getAttribute('href')?.slice(SECRET_PROMPT_SCHEME.length) ?? '';
-      const spec = this.secretSpecs?.get(key);
-      if (!spec || !this.kvKit) return;
-      openSecretPromptDialog(this.kvKit.service, spec, () => {
-        void this.useCase.send('凭据已配置好，请继续刚才的请求。');
-      });
-    });
-  }
-
-  /**
-   * 本地偏好写入链接（通用 prefs-add:<domain>:<key>:<value>）→ 回灌一条用户消息交给 LLM。
-   *
-   * 与 secret-prompt: 的**关键差别**：这里宿主一行存储都不写。prefs 域是
-   * readable / model 写，就是设计给「LLM 调用本地存储接口」用的；宿主只负责把
-   * 用户点了一下这个事实变成一条正常用户消息，读写由 LLM 按技能配方调 kv_read /
-   * kv_write 完成，回执也由 LLM 给。这样模型上下文里始终有这份偏好，不会出现
-   * 「宿主偷偷写了，模型下一轮却不知道」的劈叉。
-   *
-   * 2026-11-19 通用化：宿主**不认识任何业务键名**（weather.watchlist /
-   * stock.watchlist 都由配方声明），新增 skill 存偏好只改配方、不改宿主。
-   *
-   * 用 document 事件委托（同 secret-prompt:）：回复走 marked +
-   * 打字机异步注入 DOM，委托也能覆盖历史消息恢复后重新渲染出来的旧链接。
-   * 链接只经形状校验，不携带整份待写入结构 / URL / JSON。
-   */
-  private bindPrefLinks(): void {
-    document.addEventListener('click', (event) => {
-      const target = event.target as HTMLElement | null;
-      const href = target?.closest<HTMLAnchorElement>(
-        `a[href^="${PREF_ADD_SCHEME}"]`,
-      )?.getAttribute('href') ?? null;
-      if (!href) return;
-      event.preventDefault(); // 本 scheme 一律不交给浏览器导航
-      const parsed = parsePrefAddHref(href);
-      if (!parsed) return; // 形状不合法：绝不把脏 href 回灌成用户消息
-      void this.useCase.send(prefAddUserMessage(parsed));
-    });
-  }
-
-  /**
-   * 对话页是独立多页应用，页面真正卸载时显式终止插件的 QuickJS Worker。
-   * 进入 bfcache（event.persisted）时不 dispose —— 返回页面还要继续用同一套插件系统。
-   */
-  private bindLifecycle(): void {
-    window.addEventListener('pagehide', (event) => {
-      if (event.persisted) return;
-      // dispose() 是异步的；卸载阶段无法 await，显式吞掉 rejection 避免 floating promise。
-      void this.plugin?.dispose().catch(() => { /* 卸载阶段不抛 */ });
-      void this.memoryPlugin?.dispose().catch(() => { /* 卸载阶段不抛 */ });
-      void this.memoryBindings?.dispose().catch(() => { /* 卸载阶段不抛 */ });
-      void this.remoteToolKitProvider?.dispose().catch(() => { /* 卸载阶段不抛 */ });
-    });
   }
 
   // ---------- UI 绑定 ----------
