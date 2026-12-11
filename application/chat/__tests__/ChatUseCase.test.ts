@@ -225,6 +225,18 @@ describe('ChatUseCase.send — 基础设施（两个角色共通）', () => {
   });
 });
 
+describe('ChatUseCase.send — 会话归属', () => {
+  it('发送方显式绑定会话后，即使页面焦点变化，用户消息仍写入原会话', async () => {
+    const h = make({});
+    h.history.getCurrentSession = vi.fn(() => ({ sessionId: 'new-session', messages: [] }));
+    await h.useCase.send('发给原会话', { sessionId: 'origin-session' });
+    expect(h.history.addMessage).toHaveBeenNthCalledWith(1,
+      expect.objectContaining({ role: 'user', content: '发给原会话' }),
+      'origin-session',
+    );
+  });
+});
+
 describe('ChatUseCase.send — 角色决定工具集（核心回归）', () => {
   it('闲聊角色不挂插件工具：即使注入了 kit，也只调一次网关、不执行插件工具', async () => {
     for (const text of ['启用', '写个规则', '查看插件', '你好']) {
