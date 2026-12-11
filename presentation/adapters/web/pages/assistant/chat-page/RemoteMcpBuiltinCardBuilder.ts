@@ -7,8 +7,8 @@ import {
 } from '../../../../../../infrastructure/mcp/RemoteMcpToolKitProvider';
 
 export interface RemoteMcpBuiltinCardDeps {
-  kv?: Pick<KvService, 'readRaw' | 'put' | 'remove'>;
-  provider?: Pick<RemoteMcpToolKitProvider, 'testConnection' | 'dispose'>;
+  kv?: Pick<KvService, 'readRaw' | 'put' | 'remove'> | undefined;
+  provider?: Pick<RemoteMcpToolKitProvider, 'testConnection' | 'dispose'> | undefined;
   isCurrentSequence(sequence: number): boolean;
   sequence: number;
   isRemoteAvailable(): boolean;
