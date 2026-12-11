@@ -9,6 +9,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { ChatPage, detectPastedTableFormat, LARGE_INPUT_TEXT_THRESHOLD } from '../ChatPage';
 import { ChatAttachmentController } from '../chat-page/ChatAttachmentController';
+import { ChatPageUiController } from '../chat-page/ChatPageUiController';
 
 function harness() {
   const doc = document;
@@ -30,6 +31,24 @@ function harness() {
     syncAddMessageBtnIcon: (responding) => (page['syncAddMessageBtnIcon'] as (value: boolean) => void).call(page, responding),
   });
   page['attachments'] = attachments;
+  page['handleSend'] = vi.fn().mockResolvedValue(undefined);
+  page['ui'] = new ChatPageUiController({
+    attachments,
+    memory: { showMemoryPanel: vi.fn() } as never,
+    tasks: { showTaskPanel: vi.fn() } as never,
+    sessions: {
+      newSession: vi.fn(), showHistory: vi.fn(), exportCurrent: vi.fn(), clearCurrent: vi.fn(),
+    } as never,
+    plugins: { showPanel: vi.fn() } as never,
+    promptController: { showPromptPanel: vi.fn() } as never,
+    skills: { showPanel: vi.fn() } as never,
+    tokenPanel: { open: vi.fn() } as never,
+    roles: { toggleRoleMenu: vi.fn() } as never,
+    getUseCase: () => page['useCase'] as never,
+    getCurrentRole: () => 'chat',
+    getActiveResponseController: () => (page['activeResponseController'] as AbortController | null) ?? null,
+    handleSend: () => (page['handleSend'] as () => Promise<void>)(),
+  });
   // renderAttachPreview 只碰 DOM，不碰 history/useCase
   return { doc, page, attachments, exporter };
 }
