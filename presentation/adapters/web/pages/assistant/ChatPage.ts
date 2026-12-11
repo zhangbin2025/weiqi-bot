@@ -72,7 +72,6 @@ import {
   SkillPluginInstaller,
 } from '../../../../../services/skill-catalog/SkillCatalogService';
 import { SkillCatalogSources } from '../../../../../services/skill-catalog/SkillCatalogSources';
-import { clampTitle } from '../../../../../application/chat/SessionTitle';
 import { PromptManager, setActivePromptManager, type PromptEntry } from '../../../../../application/prompt/PromptManager';
 import promptBootstrap from '../../../../../application/prompt/bootstrap-prompts.json';
 import { refreshConversationPrompts } from '../../../../../application/chat/ConversationPrompt';
@@ -84,7 +83,7 @@ import { IndexedDBMemoryPlugin } from '../../../../../infrastructure/memory/Inde
 import { MemorySessionBindingStore } from '../../../../../infrastructure/memory/MemorySessionBindingStore';
 import { createMemoryToolKit } from '../../../../../application/memory/MemoryTools';
 import type { MemoryPlugin } from '../../../../../application/memory/MemoryPlugin';
-import { loadRemoteMcpConfig, saveRemoteMcpConfig } from '../../../../../application/plugin/RemoteMcpConfig';
+import { loadRemoteMcpConfig } from '../../../../../application/plugin/RemoteMcpConfig';
 import { createPluginSystem, type PluginSystem } from '../../../../../application/plugin/PluginSystem';
 import type { PluginArtifactService } from '../../../../../application/plugin/PluginArtifactService';
 import { createOperatorRegistry, type OperatorRegistry, type OperatorRegistryDeps } from '../../../../../application/plugin/OperatorRegistry';
