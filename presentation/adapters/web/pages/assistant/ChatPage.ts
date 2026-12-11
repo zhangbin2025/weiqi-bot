@@ -1473,13 +1473,6 @@ export class ChatPage {
         this.pluginAction(label, onClick, extraClass));
   }
 
-  private selectSkillCategory(next: CategoryFilter): void {
-    this.skillCategoryFilter = next;
-    applyCategorySelection('skillPanelCategories', 'skillPanelBody', next,
-      (n) => this.selectSkillCategory(n), (label, onClick, extraClass) =>
-        this.pluginAction(label, onClick, extraClass));
-  }
-
   private buildCategoryBar(
     container: HTMLElement,
     present: readonly ExtensionCategory[],
