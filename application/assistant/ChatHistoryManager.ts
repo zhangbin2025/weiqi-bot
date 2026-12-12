@@ -85,7 +85,6 @@ export class ChatHistoryManager {
   private readonly category: string;
   private currentSessionId: string | null = null;
   private currentMessages: ChatMessage[] = [];
-  private readonly onSessionClear: ((sessionId: string) => Promise<void>) | undefined;
   private readonly taskManager: ChatTaskManager;
   private readonly attachmentManager: ChatAttachmentManager;
   private readonly sessionLifecycle: ChatSessionLifecycleManager;
@@ -101,7 +100,6 @@ export class ChatHistoryManager {
   ) {
     this.favoriteService = favoriteService;
     this.category = category;
-    this.onSessionClear = onSessionClear;
     this.attachmentManager = new ChatAttachmentManager(attachmentStore, () => this.getAllSessions());
     this.sessionLifecycle = new ChatSessionLifecycleManager(
       favoriteService,
