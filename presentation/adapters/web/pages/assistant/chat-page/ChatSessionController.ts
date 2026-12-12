@@ -343,6 +343,13 @@ export class ChatSessionController {
     const card = Array.from(document.querySelectorAll<HTMLElement>('.session-card'))
       .find((item) => item.getAttribute('data-session-id') === sessionId);
     card?.remove();
+    const list = document.querySelector('.session-home .session-list');
+    if (list && !list.querySelector('.session-card')) {
+      const empty = document.createElement('div');
+      empty.className = 'session-empty';
+      empty.textContent = '还没有会话，输入内容开始新的对话';
+      list.append(empty);
+    }
 
     if (!wasCurrent) return;
     this.deps.getKvKit()?.service.setSessionScope(null);
