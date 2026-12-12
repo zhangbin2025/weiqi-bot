@@ -98,75 +98,18 @@ export class AssistantUseCase implements IAssistantUseCase {
     this.taskService.setChatHistoryManager(chatHistoryManager);
     this.historyService.setChatHistoryManager(chatHistoryManager);
     // 同时更新 CommandHandler 的 chatHistoryManager
-    (this.commandHandler as any).chatHistoryManager = chatHistoryManager;
+    this.commandHandler.setChatHistoryManager(chatHistoryManager);
   }
+  /** 更新可选会话服务；页面初始化完成后调用。 */
+  setSessionService(sessionService: ISessionService): void {
+    this.sessionService = sessionService;
+  }
+
   /**
    * 初始化
    */
   async init(): Promise<void> {
     // 不再需要 showCompletedTasks,因为任务结果已经通过 updateMessageByTaskId 更新到消息历史中
-  }
-
-  /**
-   * 查询并显示已完成的任务
-   */
-  private async showCompletedTasks(): Promise<void> {
-    try {
-      // 检查是否在 App 环境中
-      if (typeof window === 'undefined' || !window.TaskBridge) {
-        console.log('Not in App environment or TaskBridge not available');
-        return;
-      }
-
-      // 获取已完成的任务列表
-      const completedTasks = await window.TaskBridge.getCompletedTasks();
-
-      if (!completedTasks || completedTasks.length === 0) {
-        console.log('No completed tasks');
-        return;
-      }
-
-      console.log(`Found ${completedTasks.length} completed tasks`);
-
-      // 按时间排序(已在后端排序,这里只是确保)
-      completedTasks.sort((a, b) => (b.completedAt || 0) - (a.completedAt || 0));
-
-      // 显示每个任务的结果
-      for (const task of completedTasks) {
-        await this.showTaskResult(task);
-
-        // 删除已显示的任务
-        try {
-          await window.TaskBridge.deleteTask(task.id);
-          console.log(`Deleted task: ${task.id}`);
-        } catch (error) {
-          console.error(`Failed to delete task ${task.id}:`, error);
-        }
-      }
-    } catch (error) {
-      console.error('Failed to show completed tasks:', error);
-    }
-  }
-
-  /**
-   * 显示单个任务的结果
-   */
-  private async showTaskResult(task: any): Promise<void> {
-    // 构造回复消息
-    let responseText = `✅ ${task.title || '任务完成'}\n\n${task.message || '任务已成功完成'}`;
-
-    // 如果有详情链接,添加导航链接
-    if (task.detailUrl) {
-      // 构造完整的 URL
-      const fullUrl = task.detailUrl.startsWith('http')
-        ? task.detailUrl
-        : `http://localhost:8088${task.detailUrl}`;
-
-      responseText += `\n\n[查看详情](${fullUrl})`;
-    }
-
-    // 显示回复
-    await this.messageService.renderAndStoreMessage(responseText, false);
   }
 
   /**
@@ -410,13 +353,6 @@ export class AssistantUseCase implements IAssistantUseCase {
 
 💡 直接用自然语言告诉我您想做什么，我会自动识别您的意图！`;
     await this.messageService.renderAndStoreMessage(helpText, false);
-  }
-  /**
-   * 处理未知意图
-   */
-  private async handleUnknown(): Promise<void> {
-    const text = '抱歉,我不太理解您的意思,请换一种说法试试。';
-    await this.messageService.renderAndStoreMessage(text, false);
   }
   /** 会话与历史管理：保持原有对外方法，具体操作委托给 HistoryService。 */
   async newSession(): Promise<void> {
