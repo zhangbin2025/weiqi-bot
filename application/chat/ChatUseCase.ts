@@ -47,6 +47,9 @@ import { safeReply } from './safeReply';
 import { createTaskPlanToolKit, createTaskResourceToolKit } from './TaskPlanTools';
 import { createHelpToolKit } from './HelpTools';
 import type { TaskPlan } from './TaskPlan';
+import type { SkillPrimitive, SkillRecipe } from '../skill/SkillTypes';
+import type { SkillDevKit } from '../skill/dev/SkillDevTools';
+import type { SkillRouteInput } from '../skill/SkillRouter';
 import { beginUserTurn } from '../skill/SkillTurn';
 
 /** 拦截「/」开头：chat 页零命令体系，配置请回功能助手 */
