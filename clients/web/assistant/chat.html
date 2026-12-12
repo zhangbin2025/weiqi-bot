@@ -213,6 +213,39 @@
         }
         .session-history-panel .session-empty { color: #999; font-size: 14px; text-align: center; padding: 20px 0; }
 
+        /* 首页会话列表：复用现有聊天卡片风格，输入框仍固定在页面底部。 */
+        .session-home { overflow-y: auto; }
+        .session-home-head { padding: 12px 12px 8px; color: #777; font-size: 13px; font-weight: 600; }
+        .session-home .session-list { display: flex; flex-direction: column; gap: 8px; padding: 4px 12px 16px; }
+        .session-home .session-card {
+            display: flex; align-items: flex-start; flex-wrap: wrap; gap: 10px;
+            padding: 12px; border: 1px solid #e8e8e8; border-radius: 10px;
+            background: #fff; cursor: pointer; transition: border-color .15s, background .15s;
+        }
+        .session-home .session-card:hover { border-color: #667eea; background: #f7f7ff; }
+        .session-home .session-card__body { flex: 1; min-width: 0; }
+        .session-home .session-card__time { margin-bottom: 4px; color: #999; font-size: 12px; }
+        .session-home .session-card__summary { color: #333; font-size: 14px; line-height: 1.45; overflow-wrap: anywhere; }
+        .session-home .session-card__delete {
+            flex: 0 0 auto; padding: 4px 8px; border: 1px solid #f0d4d4;
+            border-radius: 6px; background: #fff6f6; color: #c23b3b;
+            font-size: 12px; cursor: pointer; font-family: inherit;
+        }
+        .session-home .session-card__confirm {
+            display: flex; align-items: center; flex-wrap: wrap; gap: 8px;
+            width: 100%; margin-top: 8px; padding-top: 8px;
+            border-top: 1px solid #f0d4d4; color: #c23b3b; font-size: 12px;
+        }
+        .session-home .session-card__confirm > span { flex: 1 1 100%; }
+        .session-home .session-card__confirm button {
+            padding: 4px 10px; border: 1px solid #dcdcf0; border-radius: 6px;
+            background: #f7f6ff; color: #5546a8; font-size: 12px; cursor: pointer;
+        }
+        .session-home .session-card__confirm .session-card__confirm-yes {
+            border-color: #f0d4d4; background: #fff6f6; color: #c23b3b; font-weight: 600;
+        }
+        .session-home .session-empty { padding: 28px 12px; color: #999; font-size: 13px; text-align: center; }
+
         /* 复用渲染器 showTyping 需要的类名（功能页 CSS 里未定义） */
         .typing-indicator { display: flex; align-items: center; gap: 8px; padding: 0 12px; margin-bottom: 12px; }
         .message-avatar { font-size: 20px; }
@@ -608,6 +641,7 @@
 <body>
     <div class="page-container">
         <div class="wechat-header">
+            <button class="toolbar-btn" id="backToSessions" title="返回会话列表" type="button" style="display:none;">‹</button>
             <h1 class="wechat-title" id="chatTitle">AI 对话</h1>
             <!-- 模型角色选择器：默认闲聊，用户显式选定后才加载对应提示词/背景知识 -->
             <div class="role-picker">
@@ -616,6 +650,8 @@
             </div>
             <button class="toolbar-btn" id="menuBtn" title="会话操作">⋮</button>
         </div>
+
+        <div class="chat-container session-home" id="sessionHome" style="display:none;"></div>
 
         <div class="chat-container" id="chatContainer">
             <div class="status">
@@ -638,7 +674,7 @@
         <div id="attachProgress" role="status" aria-live="polite"></div>
 
         <div class="input-container">
-            <textarea class="input-textarea" id="userInput" placeholder="继续对话…" rows="1" disabled></textarea>
+            <textarea class="input-textarea" id="userInput" placeholder="输入内容，开始新的对话…" rows="1" disabled></textarea>
             <button class="add-message-btn" id="addMessageBtn" title="附加消息" type="button" aria-label="附加消息" aria-expanded="false">+</button>
             <div class="add-message-menu" id="addMessageMenu" role="menu">
                 <button class="attach-btn" id="attachBtn" title="附加 PDF / 图片 / CSV / 文本" type="button" role="menuitem"><span class="add-menu-icon" aria-hidden="true">📎</span><span>附加文件</span></button>
@@ -650,14 +686,6 @@
 
         <!-- 右上角菜单：会话操作 + 插件管理 + 技能管理 + Token 消耗 -->
         <div class="command-menu" id="commandMenu">
-            <div class="command-item" id="miNew">
-                <div class="command-icon">➕</div>
-                <div class="command-title">新建会话</div>
-            </div>
-            <div class="command-item" id="miHistory">
-                <div class="command-icon">📋</div>
-                <div class="command-title">历史会话</div>
-            </div>
             <div class="command-item" id="miExport">
                 <div class="command-icon">📤</div>
                 <div class="command-title">导出会话</div>
