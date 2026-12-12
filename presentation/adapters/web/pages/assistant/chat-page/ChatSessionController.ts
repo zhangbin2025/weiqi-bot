@@ -76,7 +76,8 @@ export class ChatSessionController {
     this.deps.abortCurrentResponse();
     ++this.sessionSelectionSequence;
     ++this.renderSessionSequence;
-    this.deps.getHistory().unloadCurrentSession();
+    // 保留旧会话的内存指针，直到新会话真正创建；已 abort 的请求仍携带原 sessionId，
+    // 避免清空指针后异步收尾把消息误创建成一个孤立会话。
     this.deps.getKvKit()?.service.setSessionScope(null);
     this.deps.clearPendingFiles();
     this.deps.attachments.renderAttachPreview();
