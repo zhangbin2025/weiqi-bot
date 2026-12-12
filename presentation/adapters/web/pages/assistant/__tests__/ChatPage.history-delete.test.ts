@@ -78,6 +78,7 @@ function makeHarness(currentId: string | null, sessionData: Array<{ sessionId: s
     getMemoryBindings: () => undefined,
     toggleMenu: () => {},
     syncReadyState: () => {},
+    abortCurrentResponse: () => {},
     clearPendingFiles: () => {},
     formatTime: () => '2026-11-16 21:00',
     escapeHtml: (value) => String(value).replace(/[&<>"']/g, (c) => ({
