@@ -77,6 +77,7 @@ export class ChatSessionController {
     ++this.sessionSelectionSequence;
     ++this.renderSessionSequence;
     this.deps.getHistory().unloadCurrentSession();
+    this.deps.getKvKit()?.service.setSessionScope(null);
     this.deps.clearPendingFiles();
     this.deps.attachments.renderAttachPreview();
     this.deps.syncReadyState();
