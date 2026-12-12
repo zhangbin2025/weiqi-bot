@@ -272,7 +272,7 @@ describe('ChatPage 附件按钮早期绑定', () => {
     // bindUI 会绑定 click 事件；mock handleSend 验证调用
     let sent = false;
     page['handleSend'] = async () => { sent = true; };
-    (page['bindUI'] as () => void).call(page);
+    (page['ui'] as ChatPageUiController).bindUI();
     (doc.getElementById('addMessageBtn') as HTMLButtonElement).click();
     expect(sent).toBe(true);
     expect(doc.getElementById('addMessageMenu')!.classList.contains('is-open')).toBe(false);
@@ -283,7 +283,7 @@ describe('ChatPage 附件按钮早期绑定', () => {
     page['useCase'] = { isReady: () => true };
     const input = doc.getElementById('userInput') as HTMLTextAreaElement;
     input.value = '';
-    (page['bindUI'] as () => void).call(page);
+    (page['ui'] as ChatPageUiController).bindUI();
     (doc.getElementById('addMessageBtn') as HTMLButtonElement).click();
     expect(doc.getElementById('addMessageMenu')!.classList.contains('is-open')).toBe(true);
   });
