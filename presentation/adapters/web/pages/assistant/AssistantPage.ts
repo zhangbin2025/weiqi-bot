@@ -336,7 +336,7 @@ export class AssistantPage {
       // 更新 UIController 的 sessionService 引用
       (this.uiController as any).sessionService = this.sessionService;
       // 更新 AssistantUseCase 的 sessionService 引用
-      (this.useCase as any).sessionService = this.sessionService;
+      this.useCase.setSessionService(this.sessionService);
     } catch (error) {
       // localStorage 不可用时，静默失败
       // SessionService 是可选功能，不影响核心功能
