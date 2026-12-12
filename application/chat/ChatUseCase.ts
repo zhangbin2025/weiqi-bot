@@ -55,7 +55,6 @@ import type { BrowserCaptureDeps } from './BrowserCapture';
 import { safeReply } from './safeReply';
 import { createChatStreamingOutput } from './ChatStreamingOutput';
 import { createTaskPlanToolKit, createTaskResourceToolKit } from './TaskPlanTools';
-import { buildTaskResourcesContext, isResumableTaskPlan } from './TaskPlan';
 import type { TaskPlan } from './TaskPlan';
 import type { SkillPrimitive, SkillRecipe } from '../skill/SkillTypes';
 import type { SkillDevKit } from '../skill/dev/SkillDevTools';
@@ -622,14 +621,14 @@ export class ChatUseCase {
     // 其余分支沿用旧行为（chat 走 chat 超集，精简装配走基础 web kit）。
     let kit: ToolKit;
     if (usePlugin && devMode) {
-      kit = await this.buildDevToolKit(messages, hasLocalAttachments, onTrace, turnSessionId, signal);
+      kit = await buildDevToolKit(this.getToolKitDeps(), messages, hasLocalAttachments, onTrace, turnSessionId, signal);
     } else if (remoteMode) {
-      kit = await this.buildRemoteToolKit(messages, hasLocalAttachments, onTrace, turnSessionId, signal);
+      kit = await buildRemoteToolKit(this.getToolKitDeps(), messages, hasLocalAttachments, onTrace, turnSessionId, signal);
     } else if (usePlugin) {
       kit = this.pluginToolKit!;
     } else if (this.skills || this.kvKit || this.captureDeps || this.webTools) {
       // chat 工具统一由 buildChatToolKit 拼装：基础网络、任务计划、技能、kv 与采集工具。
-      kit = await this.buildChatToolKit(messages, hasLocalAttachments, devMode, onTrace, turnSessionId, signal);
+      kit = await buildChatToolKit(this.getToolKitDeps(), messages, hasLocalAttachments, devMode, onTrace, turnSessionId, signal);
     } else {
       kit = createWebToolKit(this.webTools!);
     }
@@ -736,27 +735,6 @@ export class ChatUseCase {
       getPreviousSkillIds: () => this.previousSkillIds,
       setPreviousSkillIds: (ids: string[]) => { this.previousSkillIds = ids; },
     };
-  }
-
-  private buildChatToolKit(
-    messages: ModelMessage[], hasNewParts: boolean, devMode: boolean,
-    onTrace?: (step: PluginTraceStep) => void, sessionId?: string, signal?: AbortSignal,
-  ): Promise<ToolKit> {
-    return buildChatToolKit(this.getToolKitDeps(), messages, hasNewParts, devMode, onTrace, sessionId, signal);
-  }
-
-  private buildRemoteToolKit(
-    messages: ModelMessage[], hasNewParts: boolean,
-    onTrace?: (step: PluginTraceStep) => void, sessionId?: string, signal?: AbortSignal,
-  ): Promise<ToolKit> {
-    return buildRemoteToolKit(this.getToolKitDeps(), messages, hasNewParts, onTrace, sessionId, signal);
-  }
-
-  private buildDevToolKit(
-    messages: ModelMessage[], hasNewParts: boolean,
-    onTrace?: (step: PluginTraceStep) => void, sessionId?: string, signal?: AbortSignal,
-  ): Promise<ToolKit> {
-    return buildDevToolKit(this.getToolKitDeps(), messages, hasNewParts, onTrace, sessionId, signal);
   }
 
   /** 提示类消息：只渲染，绝不写历史 */
