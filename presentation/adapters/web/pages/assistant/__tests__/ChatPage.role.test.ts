@@ -46,7 +46,7 @@ function makeHarness(
   const doc = document;
   doc.body.innerHTML = `
     <button id="roleBtn"></button><div id="roleMenu"></div>
-    <textarea id="userInput"></textarea><div id="chatTitle"></div>`;
+    <textarea id="userInput"></textarea><div id="chatTitle"></div><div id="sessionHome"></div><div id="chatContainer"></div><button id="backToSessions"></button>`;
 
   const calls = {
     render: [] as string[], createSession: 0, setRole: [] as string[],
@@ -246,11 +246,11 @@ describe('角色 UI：锁定态与历史列表徽标', () => {
       { sessionId: 'old', data: { updatedAt: 2, messages: [] } },
     ];
     await (page['sessions'] as ChatSessionController).showHistory();
-    expect(calls.dialogContent).toContain(DEV_BADGE);
-    expect(calls.dialogContent).toContain('💬 闲聊（旧）');
-    expect(calls.dialogContent).toContain('session-history-panel');
-    expect(calls.dialogContent).toContain('class="session-history-panel"');
-    expect(calls.dialogContent).toContain('session-card__role');
+    const home = doc.getElementById('sessionHome')!;
+    expect(home.innerHTML).toContain(DEV_BADGE);
+    expect(home.innerHTML).toContain('💬 闲聊（旧）');
+    expect(home.innerHTML).toContain('session-home');
+    expect(home.innerHTML).toContain('session-card__role');
   });
 });
 
@@ -272,16 +272,18 @@ describe('远程角色不可用：保持会话角色，不降级为闲聊', () =
     expect(calls.setRole).toHaveLength(0);
   });
 
-  it('恢复最近的远程会话时，即使服务不可用也保留远程角色', async () => {
-    const { page, calls } = makeHarness([]);
+  it('进入 Assistant 时只显示列表，不自动加载最近的远程会话', async () => {
+    const { page, calls, doc } = makeHarness([]);
     page['remoteAvailable'] = false;
     page['_sessions'] = [{
       sessionId: 'remote-session',
       data: { role: 'remote', updatedAt: 10, messages: [{ role: 'user', content: '检查服务器', timestamp: 1 }] },
     }];
     await (page['sessions'] as ChatSessionController).restoreLastSession();
-    expect(page['currentRole']).toBe('remote');
+    expect(page['currentRole']).toBe('chat');
     expect(calls.setRole).toHaveLength(0);
+    expect(doc.getElementById('sessionHome')?.innerHTML).toContain('remote-session');
+    expect(doc.getElementById('chatContainer')?.style.display).toBe('none');
   });
 
   it('远程角色发送时不再做实时连通性探测，直接交给发送链路降级处理', async () => {
