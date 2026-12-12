@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { DisplayBlockRenderer } from '../DisplayBlockRenderer';
 
-const parse = vi.fn();
+const { parse } = vi.hoisted(() => ({ parse: vi.fn() }));
 
 vi.mock('marked', () => ({
   marked: {
