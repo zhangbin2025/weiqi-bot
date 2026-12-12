@@ -55,6 +55,7 @@ import {
   type BrowserCaptureDeps,
 } from './BrowserCapture';
 import { safeReply } from './safeReply';
+import { createChatStreamingOutput } from './ChatStreamingOutput';
 import { createTaskPlanToolKit, createTaskResourceToolKit } from './TaskPlanTools';
 import { createHelpToolKit } from './HelpTools';
 import { buildTaskResourcesContext, isResumableTaskPlan } from './TaskPlan';
@@ -393,28 +394,8 @@ export class ChatUseCase {
         : `正在生成 ${progress.filename} · ${count} 字`;
       this.renderer.showOutputProgress?.(label);
     });
-    let streamStarted = false;
-    let streamedText = '';
-    const canStream = Boolean(
-      this.renderer.beginStreamingMessage
-      && this.renderer.appendStreamingMessage
-      && this.renderer.finishStreamingMessage,
-    );
-    const onText = canStream
-      ? (delta: string): void => {
-          if (!delta || !isTurnActive()) return;
-          if (!streamStarted) {
-            this.renderer.hideTyping();
-            try { streamStarted = this.renderer.beginStreamingMessage?.() === true; } catch { streamStarted = false; }
-            if (!streamStarted) {
-              this.renderer.showTyping();
-              return;
-            }
-          }
-          streamedText += delta;
-          try { this.renderer.appendStreamingMessage?.(delta); } catch { /* 纯展示回调不能中断模型 */ }
-        }
-      : undefined;
+    const streamingOutput = createChatStreamingOutput(this.renderer, isTurnActive);
+    const onText = streamingOutput.onText;
     const onToolCallProgress = (name: string, argumentsSoFar: string): void => {
       if (!isTurnActive()) return;
       if (name !== 'output_append' || !latestOutputProgress || latestOutputProgress.status !== 'writing') return;
@@ -426,11 +407,10 @@ export class ChatUseCase {
       const count = characters.toLocaleString('zh-CN');
       this.renderer.showOutputProgress?.(`正在生成 ${latestOutputProgress.filename} · ${count} 字`);
     };
-    const onTextReset = (): void => {
-      if (!isTurnActive() || !streamStarted) return;
-      try { this.renderer.resetStreamingMessage?.(); } catch { /* ignore */ }
-      streamStarted = false;
-      streamedText = '';
+    const onTextReset = streamingOutput.onTextReset;
+    try { this.renderer.resetStreamingMessage?.(); } catch { /* ignore */ }
+      streamingOutput.markFinished();
+      /* stream text reset by ChatStreamingOutput */
       this.renderer.showTyping();
     };
     try {
@@ -472,9 +452,9 @@ export class ChatUseCase {
       // 那个缺口在这里堵上）。
       const safe = safeReply(result.reply);
       if (!safe.trim()) {
-        if (streamStarted) {
+        if (streamingOutput.isStarted) {
           try { this.renderer.resetStreamingMessage?.(); } catch { /* ignore */ }
-          streamStarted = false;
+          streamingOutput.markFinished();
         }
         if (isTurnActive()) await this.renderHint('模型没有返回内容，请稍后重试或更换模型。');
         return;
@@ -502,12 +482,12 @@ export class ChatUseCase {
         : await this.history.addMessage(assistantMessage);
       if (!isTurnActive()) return;
       const assistantTimestamp = savedAssistantMessage?.timestamp;
-      if (streamStarted && this.renderer.finishStreamingMessage) {
+      if (streamingOutput.isStarted && this.renderer.finishStreamingMessage) {
         await this.renderer.finishStreamingMessage(
           safe, link?.url, link?.label, display, result.assistantAttachments,
           assistantTimestamp, assistantMessageId,
         );
-        streamStarted = false;
+        streamingOutput.markFinished();
       } else if (display) {
         await this.renderer.renderMessage(
           safe, false, null, null,
@@ -527,9 +507,9 @@ export class ChatUseCase {
       if (isSessionVisible()) this.renderer.hideTyping();
       if (options?.signal?.aborted || (error instanceof DOMException && error.name === 'AbortError')) {
         responseCancelled = true;
-        if (streamStarted && streamedText.trim()) {
+        if (streamingOutput.isStarted && streamingOutput.text.trim()) {
           const sessionVisible = isSessionVisible();
-          const stoppedReply = `${safeReply(streamedText)}\n\n*（本次响应已结束）*`;
+          const stoppedReply = `${safeReply(streamingOutput.text)}\n\n*（本次响应已结束）*`;
           const assistantMessageId = `msg:${Date.now()}:${Math.random().toString(36).slice(2, 8)}`;
           try {
             // 切换会话触发取消时，也把已生成的部分回复写回原会话；但绝不渲染到新会话。
@@ -545,13 +525,13 @@ export class ChatUseCase {
               try { await this.renderer.finishStreamingMessage(stoppedReply, undefined, undefined, undefined, undefined, undefined, assistantMessageId); } catch { /* preserve stop state */ }
             }
           }
-          streamStarted = false;
+          streamingOutput.markFinished();
         }
         return;
       }
-      if (streamStarted && streamedText.trim() && this.renderer.finishStreamingMessage) {
-        try { await this.renderer.finishStreamingMessage(safeReply(streamedText)); } catch { /* preserve original error */ }
-        streamStarted = false;
+      if (streamingOutput.isStarted && streamingOutput.text.trim() && this.renderer.finishStreamingMessage) {
+        try { await this.renderer.finishStreamingMessage(safeReply(streamingOutput.text)); } catch { /* preserve original error */ }
+        streamingOutput.markFinished();
       }
       if (!isTurnActive()) return;
       traceLifecycle.markFailed();
