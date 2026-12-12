@@ -72,6 +72,7 @@ export class ChatSessionController {
     this.deps.abortCurrentResponse();
     ++this.sessionSelectionSequence;
     ++this.renderSessionSequence;
+    this.deps.getHistory().unloadCurrentSession();
     this.deps.clearPendingFiles();
     this.deps.attachments.renderAttachPreview();
     this.deps.syncReadyState();
