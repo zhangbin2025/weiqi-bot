@@ -58,6 +58,27 @@ describe('任务记录与在线单例', () => {
     expect((await history.getCurrentTaskPlan())?.status).toBe('completed');
   });
 
+  it('任务步骤、状态和执行记录更新必须属于调用方会话', async () => {
+    const { history } = makeManager();
+    const firstSession = await history.createSession('会话一');
+    const firstTask = await history.saveTaskPlan(draft, firstSession);
+    const secondSession = await history.createSession('会话二');
+    const secondTask = await history.saveTaskPlan({ ...draft, title: '会话二任务' }, secondSession);
+
+    // 会话一的迟到回调不能操作当前由会话二激活的任务。
+    expect(await history.updateCurrentTaskPlanStep('inspect', 'completed', '越权更新', firstSession)).toBeNull();
+    expect(await history.setCurrentTaskPlanStatus('failed', firstSession)).toBeNull();
+    await history.appendTaskExecutionEvent({
+      planId: secondTask.id, toolName: 'late_tool', success: true, detail: '来自会话一的迟到事件',
+    }, firstSession);
+
+    expect((await history.getTaskPlan(secondTask.id))?.status).toBe('running');
+    expect((await history.getTaskPlan(secondTask.id))?.steps[0]?.status).toBe('pending');
+    expect(await history.getTaskExecutionTrace(secondTask.id)).toEqual([]);
+    expect(await history.getCurrentTaskExecutionTrace(firstSession)).toEqual([]);
+    expect((await history.getTaskPlan(firstTask.id))?.status).toBe('pending');
+  });
+
   it('支持数字步骤序号，已完成任务不能再更新步骤', async () => {
     const { history } = makeManager();
     await history.createSession();

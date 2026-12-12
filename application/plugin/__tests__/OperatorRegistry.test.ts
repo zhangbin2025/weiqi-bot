@@ -100,6 +100,27 @@ function deps(
   return { primitives, artifacts: fakeArtifacts(all), runtime };
 }
 
+describe('createOperatorRegistry：可选插件运行时', () => {
+  it('插件系统未装配时仍注册宿主算子，不需要伪造工件服务或沙箱', async () => {
+    const hostOperator = {
+      name: 'host_only',
+      idempotent: true,
+      description: '宿主算子',
+      inputSchema: { type: 'object' },
+      outputSchema: {},
+      kind: 'pure' as const,
+      run: async () => ({ value: 'HOST_VALUE' }),
+    };
+    const registry = await createOperatorRegistry({
+      primitives: [],
+      hostOperators: [hostOperator],
+    });
+
+    expect(registry.get('host_only')).toBe(hostOperator);
+    await expect(registry.run('host_only', {})).resolves.toEqual({ value: 'HOST_VALUE' });
+  });
+});
+
 describe('createOperatorRegistry：结构化参数与 Schema 边界', () => {
   it('把同一个原生参数对象传给内置原语，不做 JSON 往返', async () => {
     const primitive = fakePrimitive('identity', null);

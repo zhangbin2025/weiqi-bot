@@ -37,9 +37,9 @@ export interface OperatorRegistryDeps {
   /** 宿主内置原语；接线方传 createBasicPrimitives(webDeps) 的返回值 */
   primitives: readonly SkillPrimitive[];
   /** 工件服务；插件算子从 listActive() 取已启用工件 */
-  artifacts: PluginArtifactService;
-  /** QuickJS 沙箱运行时（QuickJsRuntime：一次 run = 一次性 Worker） */
-  runtime: IPluginRuntime;
+  artifacts?: Pick<PluginArtifactService, 'listActive'>;
+  /** 插件系统未装配时允许缺省；没有启用工件就不会调用沙箱。 */
+  runtime?: IPluginRuntime;
   /** 算子适配注册表；由装配根注入，缺省时用默认注册表（测试便利） */
   adapters?: OperatorAdapterRegistry;
   /** 可信宿主 Workflow 算子（不作为模型工具，也不经过插件沙箱）。 */
@@ -108,11 +108,13 @@ export async function createOperatorRegistry(deps: OperatorRegistryDeps): Promis
   const adapters = deps.adapters ?? createOperatorAdapters();
   let active: PluginArtifact[] = [];
   try {
-    active = await deps.artifacts.listActive();
+    active = deps.artifacts ? await deps.artifacts.listActive() : [];
   } catch {
     active = [];
   }
   for (const artifact of active) {
+    // 插件系统未装配时没有沙箱运行时；不注册需要执行插件代码的算子。
+    if (!deps.runtime) continue;
     const adapter = adapters[artifact.pointId];
     if (!adapter) continue; // 未声明算子适配的扩展点不进算子表（通用规则，不是特判）
     // 存量工件可能来自旧版持久化数据（exposes[].params）。单个旧/损坏工件不能

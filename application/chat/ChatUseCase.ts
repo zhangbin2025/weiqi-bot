@@ -125,6 +125,8 @@ export interface SendOptions {
   onPdfProgress?: (filename: string, completed: number, total: number) => void;
   /** 用户结束当前消息响应。 */
   signal?: AbortSignal;
+  /** 发送开始时绑定的会话；异步预处理期间切换页面焦点也不能改变消息归属。 */
+  sessionId?: string;
 }
 
 /**
@@ -373,9 +375,14 @@ export class ChatUseCase {
     });
 
     // 本地附件：宿主在发送瞬间预处理，不劳模型「决定」读取。
+    const sessionIdAtStart = options?.sessionId ?? this.history.getCurrentSession()?.sessionId;
+    const isInitialSessionActive = (): boolean => !options?.signal?.aborted
+      && (!sessionIdAtStart || this.history.getCurrentSession()?.sessionId === sessionIdAtStart);
     const local = options?.files?.length
       ? await prepareLocalFiles(options.files, options.pdfMode ?? 'text', options.selectPdfPages, options.onPdfProgress)
       : { attachments: [] as ChatAttachment[], notes: [] as string[] };
+    // 文件转换可能耗时；期间用户切换会话会 abort 本轮。不得再向新会话页面写入旧消息。
+    if (!isInitialSessionActive()) return;
 
     // 用户气泡 + 落盘（附件作为独立字段，不进 content）
     const bubbleText = local.notes.length
@@ -386,23 +393,30 @@ export class ChatUseCase {
       bubbleText, true, null, null, undefined, undefined, false,
       undefined, undefined, undefined, undefined, undefined, true, userMessageId,
     );
+    if (!isInitialSessionActive()) return;
     for (const a of local.attachments) {
       await this.renderHint(describeAttachment(a));
+      if (!isInitialSessionActive()) return;
     }
-    const sessionIdBeforeAdd = this.history.getCurrentSession()?.sessionId;
+    // 当前会话仍与发送起点一致；沿用历史管理器原有单参数写入契约。
     await this.history.addMessage({
       messageId: userMessageId,
       role: 'user',
       content: userText,
       ...(local.attachments.length > 0 ? { attachments: local.attachments } : {}),
     });
+    const sessionIdBeforeAdd = sessionIdAtStart;
+    if (!isInitialSessionActive()) return;
     const turnSessionId = sessionIdBeforeAdd ?? this.history.getCurrentSession()?.sessionId;
+    const isSessionVisible = (): boolean => !turnSessionId
+      || this.history.getCurrentSession()?.sessionId === turnSessionId;
     const getTurnMessages = (this.history as ChatHistoryManager & {
       getSessionMessages?: (sessionId?: string) => Promise<ReturnType<ChatHistoryManager['getMessages']>>;
     }).getSessionMessages;
     const turnMessages = typeof getTurnMessages === 'function'
       ? await getTurnMessages.call(this.history, turnSessionId)
       : this.history.getMessages();
+    if (!isInitialSessionActive()) return;
     // 首条消息先落一个即时可用的短兜底标题（0 网络请求、不打断对话）。
     // 模型精炼由页面拿到 gateway 后旁路执行，覆盖这里的值。
     if (turnMessages.filter((m) => m.role === 'user').length === 1) {
@@ -448,8 +462,10 @@ export class ChatUseCase {
       return started;
     };
 
+    const isTurnActive = (): boolean => !options?.signal?.aborted && isSessionVisible();
     const onTrace = hasRealtimeRenderer
       ? (step: PluginTraceStep): void => {
+          if (!isTurnActive()) return;
           if (step.phase !== 'observe' && !started) return;
           if (!ensureStarted()) return;
           try {
@@ -470,6 +486,7 @@ export class ChatUseCase {
     const supportsOutputProgress = typeof outputService?.setProgressListener === 'function';
     let latestOutputProgress: { taskId: string; filename: string; characters: number; status: 'writing' | 'completed' } | undefined;
     if (supportsOutputProgress) outputService.setProgressListener((progress) => {
+      if (!isTurnActive()) return;
       latestOutputProgress = progress;
       const count = progress.characters.toLocaleString('zh-CN');
       const label = progress.status === 'completed'
@@ -486,7 +503,7 @@ export class ChatUseCase {
     );
     const onText = canStream
       ? (delta: string): void => {
-          if (!delta) return;
+          if (!delta || !isTurnActive()) return;
           if (!streamStarted) {
             this.renderer.hideTyping();
             try { streamStarted = this.renderer.beginStreamingMessage?.() === true; } catch { streamStarted = false; }
@@ -500,6 +517,7 @@ export class ChatUseCase {
         }
       : undefined;
     const onToolCallProgress = (name: string, argumentsSoFar: string): void => {
+      if (!isTurnActive()) return;
       if (name !== 'output_append' || !latestOutputProgress || latestOutputProgress.status !== 'writing') return;
       const taskId = readPartialJsonStringField(argumentsSoFar, 'taskId');
       if (taskId !== latestOutputProgress.taskId) return;
@@ -510,7 +528,7 @@ export class ChatUseCase {
       this.renderer.showOutputProgress?.(`正在生成 ${latestOutputProgress.filename} · ${count} 字`);
     };
     const onTextReset = (): void => {
-      if (!streamStarted) return;
+      if (!isTurnActive() || !streamStarted) return;
       try { this.renderer.resetStreamingMessage?.(); } catch { /* ignore */ }
       streamStarted = false;
       streamedText = '';
@@ -524,6 +542,7 @@ export class ChatUseCase {
         onTrace, onText, onTextReset, onToolCallProgress, turnSessionId, options?.signal,
         () => taskUpgradeRequested,
       );
+      if (!isTurnActive()) return;
       // 工具这一轮读到的资源落进用户消息，下一轮追问能重放。
       // 用 duck typing 兼容旧实现 / 测试替身：没有该方法就跳过，不抛错。
       if (result.attachments.length) {
@@ -536,8 +555,10 @@ export class ChatUseCase {
           } else {
             await append.call(this.history, result.attachments);
           }
+          if (!isTurnActive()) return;
         }
       }
+      if (!isTurnActive()) return;
       this.renderer.hideTyping();
 
       // 兜底：渲染器不支持实时、或 begin 返回 false → 结束后一次性全量渲染。
@@ -546,6 +567,7 @@ export class ChatUseCase {
       if (!realtime && hasObserved && this.renderer.renderPluginTrace) {
         try { await this.renderer.renderPluginTrace(result.trace, traceTitle); } catch { /* ignore */ }
       }
+      if (!isTurnActive()) return;
 
       // 安全边界：所有回复无条件转义+截断（旧实现只在装了插件系统时转义，
       // 那个缺口在这里堵上）。
@@ -555,7 +577,7 @@ export class ChatUseCase {
           try { this.renderer.resetStreamingMessage?.(); } catch { /* ignore */ }
           streamStarted = false;
         }
-        await this.renderHint('模型没有返回内容，请稍后重试或更换模型。');
+        if (isTurnActive()) await this.renderHint('模型没有返回内容，请稍后重试或更换模型。');
         return;
       }
       // 宿主注入链接：不经过模型回复文本，直接走渲染器的 actionUrl 通道。
@@ -579,6 +601,7 @@ export class ChatUseCase {
       const savedAssistantMessage = turnSessionId && this.history.getCurrentSession()?.sessionId !== turnSessionId
         ? await this.history.addMessage(assistantMessage, turnSessionId)
         : await this.history.addMessage(assistantMessage);
+      if (!isTurnActive()) return;
       const assistantTimestamp = savedAssistantMessage?.timestamp;
       if (streamStarted && this.renderer.finishStreamingMessage) {
         await this.renderer.finishStreamingMessage(
@@ -602,19 +625,26 @@ export class ChatUseCase {
         );
       }
     } catch (error) {
-      this.renderer.hideTyping();
+      if (isSessionVisible()) this.renderer.hideTyping();
       if (options?.signal?.aborted || (error instanceof DOMException && error.name === 'AbortError')) {
         responseCancelled = true;
-        if (streamStarted && streamedText.trim() && this.renderer.finishStreamingMessage) {
+        if (streamStarted && streamedText.trim()) {
+          const sessionVisible = isSessionVisible();
           const stoppedReply = `${safeReply(streamedText)}\n\n*（本次响应已结束）*`;
           const assistantMessageId = `msg:${Date.now()}:${Math.random().toString(36).slice(2, 8)}`;
           try {
-            const saved = turnSessionId && this.history.getCurrentSession()?.sessionId !== turnSessionId
+            // 切换会话触发取消时，也把已生成的部分回复写回原会话；但绝不渲染到新会话。
+            const saved = !sessionVisible && turnSessionId
               ? await this.history.addMessage({ messageId: assistantMessageId, role: 'assistant', content: stoppedReply }, turnSessionId)
               : await this.history.addMessage({ messageId: assistantMessageId, role: 'assistant', content: stoppedReply });
-            await this.renderer.finishStreamingMessage(stoppedReply, undefined, undefined, undefined, undefined, saved?.timestamp, assistantMessageId);
-          } catch { /* preserve the visible partial reply even if history persistence fails */
-            try { await this.renderer.finishStreamingMessage(stoppedReply, undefined, undefined, undefined, undefined, undefined, assistantMessageId); } catch { /* preserve stop state */ }
+            if (isSessionVisible() && this.renderer.finishStreamingMessage) {
+              await this.renderer.finishStreamingMessage(stoppedReply, undefined, undefined, undefined, undefined, saved?.timestamp, assistantMessageId);
+            }
+          } catch {
+            // 历史写入失败时只在原会话仍可见的情况下结束流式气泡。
+            if (isSessionVisible() && this.renderer.finishStreamingMessage) {
+              try { await this.renderer.finishStreamingMessage(stoppedReply, undefined, undefined, undefined, undefined, undefined, assistantMessageId); } catch { /* preserve stop state */ }
+            }
           }
           streamStarted = false;
         }
@@ -624,6 +654,7 @@ export class ChatUseCase {
         try { await this.renderer.finishStreamingMessage(safeReply(streamedText)); } catch { /* preserve original error */ }
         streamStarted = false;
       }
+      if (!isTurnActive()) return;
       traceFailed = true;
       const message = error instanceof Error ? error.message : String(error);
       await this.renderHint(message === CONTEXT_CAPACITY_NOTICE || isContextOverflowError(error)
@@ -631,9 +662,9 @@ export class ChatUseCase {
         : `❌ 对话失败：${message}`);
     } finally {
       if (supportsOutputProgress) outputService.setProgressListener(undefined);
-      this.renderer.hideOutputProgress?.();
+      if (isSessionVisible()) this.renderer.hideOutputProgress?.();
       // 实时块统一收尾：标题定稿、折叠回去；异常路径也不会一直挂「进行中…」
-      if (realtime && started && this.renderer.finishPluginTrace) {
+      if (isSessionVisible() && realtime && started && this.renderer.finishPluginTrace) {
         try {
           if (responseCancelled) this.renderer.finishPluginTrace(!traceFailed, true);
           else this.renderer.finishPluginTrace(!traceFailed);
@@ -703,8 +734,8 @@ export class ChatUseCase {
     const resumeCurrentTask = isResumableTaskPlan(currentTaskPlan) && belongsToCurrentSession;
     let taskPlan = resumeCurrentTask ? currentTaskPlan : null;
     if (taskPlan?.status === 'failed') {
-      const setStatus = (this.history as ChatHistoryManager & { setCurrentTaskPlanStatus?: (status: TaskPlan['status']) => Promise<TaskPlan | null> }).setCurrentTaskPlanStatus;
-      if (typeof setStatus === 'function') taskPlan = await setStatus.call(this.history, 'running') ?? taskPlan;
+      const setStatus = (this.history as ChatHistoryManager & { setCurrentTaskPlanStatus?: (status: TaskPlan['status'], sessionId?: string) => Promise<TaskPlan | null> }).setCurrentTaskPlanStatus;
+      if (typeof setStatus === 'function') taskPlan = await setStatus.call(this.history, 'running', turnSessionId) ?? taskPlan;
     }
     if (taskPlan) {
       // 本轮已明确绑定并恢复当前任务：过程块应显示已升级状态，而不是再次邀请升级。
@@ -873,10 +904,10 @@ export class ChatUseCase {
         onToolResult: async (name, _argumentsJson, outcome) => {
           if (!turnTaskId) return;
           const appendEvent = (this.history as ChatHistoryManager & {
-            appendTaskExecutionEvent?: (event: { planId: string; toolName: string; success: boolean; detail: string }) => Promise<void>;
+            appendTaskExecutionEvent?: (event: { planId: string; toolName: string; success: boolean; detail: string }, sessionId?: string) => Promise<void>;
           }).appendTaskExecutionEvent;
           if (typeof appendEvent === 'function') {
-            await appendEvent.call(this.history, { planId: turnTaskId, toolName: name, success: outcome.ok, detail: outcome.detail });
+            await appendEvent.call(this.history, { planId: turnTaskId, toolName: name, success: outcome.ok, detail: outcome.detail }, turnSessionId);
           }
         },
         isTaskUpgradeRequested: () => isTaskUpgradeRequested?.() === true,

@@ -12,6 +12,8 @@
  */
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { ChatPage } from '../ChatPage';
+import { ChatRoleController } from '../chat-page/ChatRoleController';
+import { ChatSessionController } from '../chat-page/ChatSessionController';
 
 interface Harness {
   page: ChatPage & Record<string, unknown>;
@@ -19,11 +21,11 @@ interface Harness {
   calls: { created: number; loaded: string[]; dialogContent: string };
 }
 
-function makeHarness(currentId: string | null, sessions: Array<{ sessionId: string; data: Record<string, unknown> }>) {
+function makeHarness(currentId: string | null, sessionData: Array<{ sessionId: string; data: Record<string, unknown> }>) {
   const deleted: string[] = [];
   const calls = { created: 0, loaded: [] as string[], dialogContent: '' };
   let current = currentId;
-  const store = sessions.map((s) => ({ ...s }));
+  const store = sessionData.map((s) => ({ ...s }));
 
   const page = Object.create(ChatPage.prototype) as ChatPage & Record<string, unknown>;
   page['currentRole'] = 'chat';
@@ -52,21 +54,41 @@ function makeHarness(currentId: string | null, sessions: Array<{ sessionId: stri
     show: async (opts: { content: string }) => { calls.dialogContent = opts.content; },
     close: () => {},
   };
-  page['newSession'] = async () => {
-    await (page['history'] as { createSession: () => Promise<string> }).createSession();
-  };
-  page['renderSession'] = async () => {};
-  page['readSessionRole'] = async () => 'chat';
-  page['syncRoleUI'] = () => {};
   page['syncReadyState'] = () => {};
   page['toggleMenu'] = () => {};
-  page['updateTitle'] = () => {};
-  page['scrollToBottom'] = () => {};
-  page['formatTime'] = () => '2026-11-16 21:00';
-  page['escapeHtml'] = (t: string) => String(t).replace(/[&<>"']/g, (c) => ({
-    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
-  })[c]!);
-  page['sessionTitleFromSession'] = () => '测试会话';
+  const roles = new ChatRoleController({
+    getHistory: () => page['history'] as never,
+    renderer: page['renderer'] as never,
+    getCurrentRole: () => page['currentRole'] as never,
+    setCurrentRole: (role) => { page['currentRole'] = role; },
+    remoteAvailable: () => false,
+    toggleMenu: () => {},
+    syncReadyState: () => {},
+  });
+  roles.syncRoleUI = () => {};
+  const sessionController = new ChatSessionController({
+    getHistory: () => page['history'] as never,
+    renderer: page['renderer'] as never,
+    dialog: page['dialog'] as never,
+    exporter: {} as never,
+    attachments: { renderAttachPreview() {} } as never,
+    roles,
+    getKvKit: () => undefined,
+    getMemoryBindings: () => undefined,
+    toggleMenu: () => {},
+    syncReadyState: () => {},
+    clearPendingFiles: () => {},
+    formatTime: () => '2026-11-16 21:00',
+    escapeHtml: (value) => String(value).replace(/[&<>"']/g, (c) => ({
+      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+    })[c]!),
+  });
+  sessionController.newSession = async () => {
+    await (page['history'] as { createSession: () => Promise<string> }).createSession();
+  };
+  sessionController.renderSession = async () => {};
+  page['roles'] = roles;
+  page['sessions'] = sessionController;
 
   return { page, deleted, calls };
 }
@@ -102,7 +124,7 @@ describe('历史会话卡片：删除入口与二次确认', () => {
     const { page, calls } = makeHarness('a', [
       { sessionId: 'a', data: { updatedAt: 2, messages: [], title: '会话 a' } },
     ]);
-    await (page.showHistory as () => Promise<void>)();
+    await (page['sessions'] as ChatSessionController).showHistory();
     expect(calls.dialogContent).toContain('session-history-panel');
     expect(calls.dialogContent).toContain('class="session-history-panel"');
     expect(calls.dialogContent).toContain('session-card__delete');
@@ -111,7 +133,7 @@ describe('历史会话卡片：删除入口与二次确认', () => {
 
     // 把渲染结果放进 DOM，验证点删除按钮只出现确认栏、不打开会话
     document.body.innerHTML = calls.dialogContent;
-    (page.bindSessionCards as () => void)();
+    (page['sessions'] as ChatSessionController).bindSessionCards();
     (document.querySelector('.session-card__delete') as HTMLButtonElement)
       .dispatchEvent(new Event('click', { bubbles: true }));
     await flush();
@@ -127,7 +149,7 @@ describe('历史会话卡片：删除入口与二次确认', () => {
       { sessionId: 'b', data: { updatedAt: 1, messages: [], title: '会话 b' } },
     ]);
     document.body.innerHTML = `<div class="session-list">${card('a', ' session-card--active')}${card('b')}</div>`;
-    (page.bindSessionCards as () => void)();
+    (page['sessions'] as ChatSessionController).bindSessionCards();
 
     (document.querySelector('.session-card .session-card__delete') as HTMLButtonElement).click();
     await flush();
@@ -148,7 +170,7 @@ describe('历史会话卡片：删除入口与二次确认', () => {
       { sessionId: 'a', data: { updatedAt: 1, messages: [], title: '会话 a' } },
     ]);
     document.body.innerHTML = `<div class="session-list">${card('a')}</div>`;
-    (page.bindSessionCards as () => void)();
+    (page['sessions'] as ChatSessionController).bindSessionCards();
     (document.querySelector('.session-card__delete') as HTMLButtonElement).click();
     await flush();
     const no = [...document.querySelectorAll('.session-card__confirm button')]
@@ -168,7 +190,7 @@ describe('历史会话卡片：删除入口与二次确认', () => {
       throw new Error('存储只读');
     });
     document.body.innerHTML = `<div class="session-list">${card('a')}</div>`;
-    (page.bindSessionCards as () => void)();
+    (page['sessions'] as ChatSessionController).bindSessionCards();
     (document.querySelector('.session-card__delete') as HTMLButtonElement).click();
     await flush();
     (document.querySelector('.session-card__confirm-yes') as HTMLButtonElement).click();
@@ -185,7 +207,7 @@ describe('删除当前会话后的收尾', () => {
       { sessionId: 'b', data: { updatedAt: 2, messages: [], role: 'plugin' } },
     ]);
     document.body.innerHTML = `<div class="session-list">${card('a', ' session-card--active')}${card('b')}</div>`;
-    (page.bindSessionCards as () => void)();
+    (page['sessions'] as ChatSessionController).bindSessionCards();
     (document.querySelector('.session-card__delete') as HTMLButtonElement).click();
     await flush();
     (document.querySelector('.session-card__confirm-yes') as HTMLButtonElement).click();
@@ -198,7 +220,7 @@ describe('删除当前会话后的收尾', () => {
       { sessionId: 'a', data: { updatedAt: 3, messages: [], title: '会话 a' } },
     ]);
     document.body.innerHTML = `<div class="session-list">${card('a', ' session-card--active')}</div>`;
-    (page.bindSessionCards as () => void)();
+    (page['sessions'] as ChatSessionController).bindSessionCards();
     (document.querySelector('.session-card__delete') as HTMLButtonElement).click();
     await flush();
     (document.querySelector('.session-card__confirm-yes') as HTMLButtonElement).click();
@@ -213,7 +235,7 @@ describe('删除当前会话后的收尾', () => {
       { sessionId: 'b', data: { updatedAt: 2, messages: [], title: '会话 b' } },
     ]);
     document.body.innerHTML = `<div class="session-list">${card('a', ' session-card--active')}${card('b')}</div>`;
-    (page.bindSessionCards as () => void)();
+    (page['sessions'] as ChatSessionController).bindSessionCards();
     // 点第二张卡片的删除按钮
     (document.querySelector('[data-session-id="b"] .session-card__delete') as HTMLButtonElement).click();
     await flush();

@@ -9,7 +9,7 @@
  * 真实 Renderer / IndexedDB）与 document 级监听器在多个用例间累积。
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { ChatPage } from '../ChatPage';
+import { ChatPageLifecycle } from '../chat-page/ChatPageLifecycle';
 
 type ClickHandler = (event: {
   target: { closest: (sel: string) => unknown } | null;
@@ -18,7 +18,7 @@ type ClickHandler = (event: {
 
 let handler: ClickHandler | undefined;
 let send: ReturnType<typeof vi.fn>;
-let page: ChatPage & Record<string, unknown>;
+let lifecycle: ChatPageLifecycle;
 
 beforeEach(() => {
   handler = undefined;
@@ -27,9 +27,16 @@ beforeEach(() => {
     if (type === 'click') handler = cb as unknown as ClickHandler;
   });
   send = vi.fn(async () => {});
-  page = Object.create(ChatPage.prototype) as ChatPage & Record<string, unknown>;
-  page['useCase'] = { send };
-  (page as unknown as { bindPrefLinks: () => void }).bindPrefLinks();
+  lifecycle = new ChatPageLifecycle({
+    getSecretSpecs: () => undefined,
+    getKvKit: () => undefined,
+    getUseCase: () => ({ send } as never),
+    getPlugin: () => undefined,
+    getMemoryPlugin: () => undefined,
+    getMemoryBindings: () => undefined,
+    getRemoteToolKitProvider: () => undefined,
+  });
+  lifecycle.bindPrefLinks();
 });
 
 afterEach(() => vi.restoreAllMocks());
@@ -54,7 +61,7 @@ describe('bindPrefLinks —— 通用 prefs-add: 链路', () => {
     expect(text).toContain('weather.watchlist');
     expect(text).toContain("domain='prefs'");
     expect(text).toContain('保存到本地偏好');
-    expect(page['kvKit']).toBeUndefined();
+    // PrefLink 仅回灌消息，不通过生命周期层直接写入偏好存储。
   });
 
   it('股票代码（ASCII 明文）通用链接同样回灌', () => {

@@ -225,6 +225,62 @@ describe('ChatUseCase.send — 基础设施（两个角色共通）', () => {
   });
 });
 
+describe('ChatUseCase.send — 会话归属', () => {
+  it('流式响应期间切换会话并取消，已生成的部分回复只写回原会话', async () => {
+    const h = make({});
+    let currentSessionId = 'origin-session';
+    h.history.getCurrentSession = vi.fn(() => ({ sessionId: currentSessionId, messages: [] }));
+    const controller = new AbortController();
+    const renderer = h.renderer as ReturnType<typeof makeRenderer> & {
+      beginStreamingMessage: ReturnType<typeof vi.fn>;
+      appendStreamingMessage: ReturnType<typeof vi.fn>;
+      finishStreamingMessage: ReturnType<typeof vi.fn>;
+    };
+    renderer.beginStreamingMessage = vi.fn(() => true);
+    renderer.appendStreamingMessage = vi.fn();
+    renderer.finishStreamingMessage = vi.fn();
+
+    h.gateway.execute.mockImplementation(async (request: { onText?: (delta: string) => void }) => {
+      request.onText?.('已经生成的部分回复');
+      currentSessionId = 'next-session';
+      controller.abort();
+      throw new DOMException('当前响应已结束', 'AbortError');
+    });
+
+    await h.useCase.send('继续回答', { sessionId: 'origin-session', signal: controller.signal });
+
+    expect(h.history.addMessage).toHaveBeenNthCalledWith(2,
+      expect.objectContaining({
+        role: 'assistant',
+        content: expect.stringContaining('已经生成的部分回复'),
+      }),
+      'origin-session',
+    );
+    expect(renderer.finishStreamingMessage).not.toHaveBeenCalled();
+  });
+
+  it('附件预处理期间切换会话并取消，不渲染或写入旧请求消息', async () => {
+    const h = make({});
+    let currentSessionId = 'origin-session';
+    h.history.getCurrentSession = vi.fn(() => ({ sessionId: currentSessionId, messages: [] }));
+    let resolveFile!: (value: ArrayBuffer) => void;
+    const fileBytes = new Promise<ArrayBuffer>((resolve) => { resolveFile = resolve; });
+    const controller = new AbortController();
+    const sending = h.useCase.send('读取附件', {
+      sessionId: 'origin-session',
+      signal: controller.signal,
+      files: [{ name: 'notes.txt', type: 'text/plain', arrayBuffer: () => fileBytes }],
+    });
+    currentSessionId = 'next-session';
+    controller.abort();
+    resolveFile(new TextEncoder().encode('附件正文').buffer as ArrayBuffer);
+    await sending;
+    expect(h.history.addMessage).not.toHaveBeenCalled();
+    expect(h.renderer.renderMessage).not.toHaveBeenCalled();
+  });
+
+});
+
 describe('ChatUseCase.send — 角色决定工具集（核心回归）', () => {
   it('闲聊角色不挂插件工具：即使注入了 kit，也只调一次网关、不执行插件工具', async () => {
     for (const text of ['启用', '写个规则', '查看插件', '你好']) {

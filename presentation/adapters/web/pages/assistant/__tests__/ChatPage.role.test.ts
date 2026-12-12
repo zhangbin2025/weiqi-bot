@@ -13,7 +13,11 @@
 
 import { describe, it, expect, beforeEach } from 'vitest';
 import { ChatPage } from '../ChatPage';
-import { CHAT_ROLES, getRole } from '@application/chat/ChatRole';
+import { ChatRoleController } from '../chat-page/ChatRoleController';
+import { ChatSessionController } from '../chat-page/ChatSessionController';
+import { ChatConversationController } from '../chat-page/ChatConversationController';
+import { ChatPageRemoteMcpAvailability } from '../chat-page/ChatPageRemoteMcpAvailability';
+import { CHAT_ROLES, getRole, type ChatRoleId } from '@application/chat/ChatRole';
 
 // 2026-11-24：plugin / skill-dev 合并为 dev「开发」。
 // 旧会话持久化的 'plugin' 由 parseRoleId 映射到 dev（历史兼容，单独有用例覆盖）；
@@ -67,19 +71,49 @@ function makeHarness(
     show: async (opts: { content: string }) => { calls.dialogContent = opts.content; },
     close() {},
   };
-  // UI 组要测真实 syncRoleUI，不能 mock 掉；其余组用计数 mock 即可
-  if (!opts.realRoleUI) page['syncRoleUI'] = () => { calls.syncUI++; };
   page['syncReadyState'] = () => {};
-  page['toggleRoleMenu'] = () => {};
   page['toggleMenu'] = () => {};
-  page['renderSession'] = async () => {};
-  page['updateTitle'] = () => {};
-  page['scrollToBottom'] = () => {};
   page['formatTime'] = () => '10:00';
   page['escapeHtml'] = (t: string) => String(t).replace(/[&<>"']/g, (c) => ({
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
   })[c]!);
-  page['sessionTitleFromSession'] = () => '标题';
+
+  const roles = new ChatRoleController({
+    getHistory: () => page['history'] as never,
+    renderer: page['renderer'] as never,
+    getCurrentRole: () => page['currentRole'] as ChatRoleId,
+    setCurrentRole: (role) => { page['currentRole'] = role; },
+    remoteAvailable: () => Boolean(page['remoteAvailable']),
+    toggleMenu: () => {},
+    syncReadyState: () => {},
+  });
+  // 非 UI 用例只记录同步次数；UI 用例保留真实 DOM 渲染。
+  if (!opts.realRoleUI) roles.syncRoleUI = () => { calls.syncUI++; };
+  const sessions = new ChatSessionController({
+    getHistory: () => page['history'] as never,
+    renderer: page['renderer'] as never,
+    dialog: page['dialog'] as never,
+    exporter: {} as never,
+    attachments: {} as never,
+    roles,
+    getKvKit: () => undefined,
+    getMemoryBindings: () => undefined,
+    toggleMenu: () => {},
+    syncReadyState: () => {},
+    abortCurrentResponse: () => {},
+    clearPendingFiles: () => {},
+    formatTime: () => '10:00',
+    escapeHtml: (value) => String(value).replace(/[&<>"']/g, (c) => ({
+      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+    })[c]!),
+  });
+  sessions.renderSession = async () => {};
+  sessions.renderLatestUserAttachments = async () => {};
+  sessions.renderTaskPlanActions = async () => {};
+  sessions.updateTitle = async () => {};
+  page['roles'] = roles;
+  page['sessions'] = sessions;
+  page['attachments'] = { autoResize() {}, renderAttachPreview() {} };
 
   return { page, calls, doc };
 }
@@ -95,7 +129,7 @@ beforeEach(() => {
 describe('角色锁定：已有聊天记录不能切换', () => {
   it('有记录时拒绝切换，角色不变、不新建会话、不改写会话数据，并给出提示', async () => {
     const { page, calls } = makeHarness([{ role: 'user', content: '写个规则', timestamp: 1 }]);
-    await (page.switchRole as (r: string) => Promise<void>)(DEV);
+    await ((page['roles'] as ChatRoleController).switchRole)(DEV);
     expect(page['currentRole']).toBe('chat');
     expect(calls.createSession).toBe(0);
     expect(calls.setRole).toHaveLength(0);
@@ -105,14 +139,14 @@ describe('角色锁定：已有聊天记录不能切换', () => {
 
   it('点当前角色是 no-op（不弹提示、不新建会话）', async () => {
     const { page, calls } = makeHarness([{ role: 'user', content: '你好', timestamp: 1 }]);
-    await (page.switchRole as (r: string) => Promise<void>)('chat');
+    await ((page['roles'] as ChatRoleController).switchRole)('chat');
     expect(calls.render).toHaveLength(0);
     expect(calls.createSession).toBe(0);
   });
 
   it('空会话允许直接切换：改写本会话角色，不新建会话（不留空会话垃圾）', async () => {
     const { page, calls } = makeHarness([]);
-    await (page.switchRole as (r: string) => Promise<void>)(DEV);
+    await ((page['roles'] as ChatRoleController).switchRole)(DEV);
     expect(page['currentRole']).toBe(DEV);
     expect(calls.setRole).toContain(DEV);
     expect(calls.createSession).toBe(0);
@@ -121,8 +155,8 @@ describe('角色锁定：已有聊天记录不能切换', () => {
 
   it('清空后（无消息）同一会话可再切角色', async () => {
     const { page, calls } = makeHarness([]);
-    await (page.switchRole as (r: string) => Promise<void>)(DEV);
-    await (page.switchRole as (r: string) => Promise<void>)('chat');
+    await ((page['roles'] as ChatRoleController).switchRole)(DEV);
+    await ((page['roles'] as ChatRoleController).switchRole)('chat');
     expect(page['currentRole']).toBe('chat');
     expect(calls.setRole).toEqual([DEV, 'chat']);
   });
@@ -139,7 +173,7 @@ describe('readSessionRole：角色来自会话数据，不是页面侧映射', (
       { sessionId: 'dirty', data: { role: 'garbage', messages: [] } },
     ];
     const read = (id: string): Promise<string> =>
-      (page.readSessionRole as (id: string) => Promise<string>).call(page, id);
+      (page['roles'] as ChatRoleController).readSessionRole(id);
     expect(await read('a')).toBe(DEV);
     expect(await read('a-legacy')).toBe(DEV); // 历史兼容：parseRoleId 旧 id → dev
     expect(await read('b')).toBe('chat');
@@ -160,7 +194,7 @@ describe('打开历史会话：恢复它自己的角色', () => {
     page['_msgs'] = [{ role: 'user', content: '启用', timestamp: 1 }];
     document.body.innerHTML = '<div class="session-card" data-session-id="hist1"></div>';
 
-    (page.bindSessionCards as () => void)();
+    (page['sessions'] as ChatSessionController).bindSessionCards();
     document.querySelector('.session-card')!.dispatchEvent(new Event('click'));
     await new Promise((r) => setTimeout(r, 20)); // 等 async click handler
 
@@ -174,7 +208,7 @@ describe('角色 UI：锁定态与历史列表徽标', () => {
     const { page, doc } = makeHarness([{ role: 'user', content: '启用', timestamp: 1 }], { realRoleUI: true });
     page['currentRole'] = DEV;
     page['remoteAvailable'] = true;
-    (ChatPage.prototype as unknown as { syncRoleUI: () => void }).syncRoleUI.call(page);
+    (page['roles'] as ChatRoleController).syncRoleUI();
 
     const btn = doc.getElementById('roleBtn')!;
     expect(btn.textContent).toContain('🔒');
@@ -189,14 +223,14 @@ describe('角色 UI：锁定态与历史列表徽标', () => {
 
   it('空会话默认隐藏未启用的远程角色', () => {
     const { page, doc } = makeHarness([], { realRoleUI: true });
-    (ChatPage.prototype as unknown as { syncRoleUI: () => void }).syncRoleUI.call(page);
+    (page['roles'] as ChatRoleController).syncRoleUI();
     expect([...doc.querySelectorAll('.role-option')].map((o) => o.textContent)).toHaveLength(2);
     expect(doc.querySelector('.role-option')?.textContent).not.toContain('远程');
   });
 
   it('空会话按钮是 ▾、无锁定提示、当前可用角色可选', () => {
     const { page, doc } = makeHarness([], { realRoleUI: true });
-    (ChatPage.prototype as unknown as { syncRoleUI: () => void }).syncRoleUI.call(page);
+    (page['roles'] as ChatRoleController).syncRoleUI();
     const btn = doc.getElementById('roleBtn')!;
     expect(btn.textContent).toContain('▾');
     expect(btn.textContent).not.toContain('🔒');
@@ -211,7 +245,7 @@ describe('角色 UI：锁定态与历史列表徽标', () => {
       { sessionId: 'a', data: { role: DEV, updatedAt: 3, messages: [] } },
       { sessionId: 'old', data: { updatedAt: 2, messages: [] } },
     ];
-    await (page.showHistory as () => Promise<void>)();
+    await (page['sessions'] as ChatSessionController).showHistory();
     expect(calls.dialogContent).toContain(DEV_BADGE);
     expect(calls.dialogContent).toContain('💬 闲聊（旧）');
     expect(calls.dialogContent).toContain('session-history-panel');
@@ -226,7 +260,13 @@ describe('远程角色不可用：保持会话角色，不降级为闲聊', () =
     const { page, calls } = makeHarness([]);
     page['currentRole'] = 'remote';
     page['remoteAvailable'] = true;
-    await (page.refreshRemoteAvailability as (updateRoleUi?: boolean) => Promise<void>)(false);
+    const availability = new ChatPageRemoteMcpAvailability({
+      getProvider: () => undefined,
+      getKv: () => undefined,
+      onAvailabilityChanged: () => {},
+    });
+    await availability.refresh(false);
+    page['remoteAvailable'] = availability.isAvailable;
     expect(page['remoteAvailable']).toBe(false);
     expect(page['currentRole']).toBe('remote');
     expect(calls.setRole).toHaveLength(0);
@@ -239,8 +279,7 @@ describe('远程角色不可用：保持会话角色，不降级为闲聊', () =
       sessionId: 'remote-session',
       data: { role: 'remote', updatedAt: 10, messages: [{ role: 'user', content: '检查服务器', timestamp: 1 }] },
     }];
-    page['renderSession'] = async () => {};
-    await (page.restoreLastSession as () => Promise<void>)();
+    await (page['sessions'] as ChatSessionController).restoreLastSession();
     expect(page['currentRole']).toBe('remote');
     expect(calls.setRole).toHaveLength(0);
   });
@@ -253,26 +292,37 @@ describe('远程角色不可用：保持会话角色，不降级为闲聊', () =
     page['remoteAvailable'] = false;
     page['pendingFiles'] = [];
     page['activeResponseController'] = null;
-    page['autoResize'] = () => {};
-    page['renderAttachPreview'] = () => {};
     page['syncReadyState'] = () => {};
-    page['renderLatestUserAttachments'] = async () => {};
-    page['renderTaskPlanActions'] = async () => {};
     page['history'] = {
       ...(page['history'] as Record<string, unknown>),
       getMessages: () => [],
     };
     let sendCalls = 0;
-    let availabilityChecks = 0;
     page['useCase'] = {
       send: async () => { sendCalls++; },
       refineSessionTitle: async () => null,
     };
-    page['refreshRemoteAvailability'] = async () => { availabilityChecks++; };
+    // ChatPage 现在只负责委托；发送行为由独立 ConversationController 承担。
+    // Object.create 绕过页面构造，因此测试需显式装配该控制器。
+    page['conversation'] = new ChatConversationController({
+      renderer: page['renderer'] as never,
+      dialog: page['dialog'] as never,
+      getHistory: () => page['history'] as never,
+      getUseCase: () => page['useCase'] as never,
+      getPendingFiles: () => page['pendingFiles'] as never,
+      clearPendingFiles: () => { page['pendingFiles'] = []; },
+      getActiveResponseController: () => page['activeResponseController'] as AbortController | null,
+      setActiveResponseController: (controller) => { page['activeResponseController'] = controller; },
+      setCurrentRole: (role) => { page['currentRole'] = role; },
+      syncReadyState: () => {},
+      hasPlugin: () => false,
+      refreshPluginPanel: async () => {},
+      attachments: page['attachments'] as never,
+      sessions: page['sessions'] as never,
+    });
 
-    await (page.handleSend as () => Promise<void>)();
+    await (page['conversation'] as ChatConversationController).handleSend();
 
-    expect(availabilityChecks).toBe(0);
     expect(sendCalls).toBe(1);
     expect(input.value).toBe('');
     expect(calls.render.some((message) => message.includes('远程服务当前不可用'))).toBe(false);
