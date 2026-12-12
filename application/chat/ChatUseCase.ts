@@ -42,6 +42,7 @@ import { getRole, type ChatRoleId } from './ChatRole';
 import type { OperatorRegistry } from '../plugin/OperatorRegistry';
 import type { KvKit } from '../skill/kv/KvKit';
 import type { OutputProgress } from '../output/OutputService';
+import type { PluginTraceStep } from '@domain/plugin/types';
 import { runToolLoop, type ToolKit, type ToolLoopResult } from './ToolLoop';
 import { buildChatToolKit, buildRemoteToolKit, buildDevToolKit } from './ChatToolKitBuilder';
 import { createTaskExecutionGuard, type TaskExecutionEventInput } from './TaskExecutionGuard';
@@ -553,7 +554,7 @@ export class ChatUseCase {
         streamStarted = false;
       }
       if (!isTurnActive()) return;
-      traceFailed = true;
+      traceLifecycle.markFailed();
       const message = error instanceof Error ? error.message : String(error);
       await this.renderHint(message === CONTEXT_CAPACITY_NOTICE || isContextOverflowError(error)
         ? CONTEXT_CAPACITY_NOTICE
