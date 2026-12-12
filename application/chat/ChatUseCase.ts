@@ -45,19 +45,15 @@ import type { OutputProgress } from '../output/OutputService';
 import type { PluginTraceStep } from '@domain/plugin/types';
 import { runToolLoop, type ToolKit, type ToolLoopResult } from './ToolLoop';
 import { buildChatToolKit, buildRemoteToolKit, buildDevToolKit } from './ChatToolKitBuilder';
+import { buildChatHelpToolKit } from './ChatHelpToolKitBuilder';
 import { createTaskExecutionGuard, type TaskExecutionEventInput } from './TaskExecutionGuard';
 import { createChatTraceLifecycle } from './ChatTraceLifecycle';
 import { createWebToolKit } from './WebToolLoop';
-import { WEB_READ_PDF_TOOL, WEB_READ_IMAGE_TOOL } from './WebResourceTools';
 import type { WebFetchToolDeps } from './WebFetchTool';
-import {
-  BROWSER_CAPTURE_TOOL, BROWSER_CAPTURE_READ_TOOL, BROWSER_CAPTURE_LIST_TOOL,
-  type BrowserCaptureDeps,
-} from './BrowserCapture';
+import type { BrowserCaptureDeps } from './BrowserCapture';
 import { safeReply } from './safeReply';
 import { createChatStreamingOutput } from './ChatStreamingOutput';
 import { createTaskPlanToolKit, createTaskResourceToolKit } from './TaskPlanTools';
-import { createHelpToolKit } from './HelpTools';
 import { buildTaskResourcesContext, isResumableTaskPlan } from './TaskPlan';
 import type { TaskPlan } from './TaskPlan';
 import type { SkillPrimitive, SkillRecipe } from '../skill/SkillTypes';
@@ -653,61 +649,13 @@ export class ChatUseCase {
     } else {
       kit = createWebToolKit(this.webTools!);
     }
-    // files 帮助只开放当前工具集尚未因技能显式启用的 PDF / 图片工具。
-    const fileTools = [WEB_READ_PDF_TOOL, WEB_READ_IMAGE_TOOL].filter((tool) =>
-      Boolean(kit.executors[tool.name]) && !kit.tools.some((existing) => existing.name === tool.name));
-    const browserTools = [BROWSER_CAPTURE_TOOL, BROWSER_CAPTURE_READ_TOOL, BROWSER_CAPTURE_LIST_TOOL].filter((tool) =>
-      Boolean(kit.executors[tool.name]) && !kit.tools.some((existing) => existing.name === tool.name));
-
-    // 模块工具默认不暴露给模型；help(module) 返回规则后，才在下一次模型请求开放。
-    const taskPlans = createTaskPlanToolKit(this.history, turnSessionId);
-    const taskResources = await createTaskResourceToolKit(this.history, turnSessionId);
-    const sessionMemoryTools = turnSessionId && this.createSessionMemoryToolKit
-      ? this.createSessionMemoryToolKit(turnSessionId)
-      : this.memoryToolKit;
-    let githubKit: ToolKit | undefined;
-    try {
-      githubKit = await this.githubToolKitProvider?.();
-    } catch (error) {
-      console.warn('[github] 工具装配失败：', error instanceof Error ? error.message : String(error));
-    }
-    const helpKit = createHelpToolKit({
-      task: {
-        content: getPromptText('module.task.help'),
-        tools: [...taskPlans.tools, ...taskResources.tools],
-      },
-      memory: {
-        content: getPromptText('module.memory.help'),
-        tools: sessionMemoryTools?.tools ?? [],
-      },
-      files: {
-        content: getPromptText('module.files.help'),
-        tools: fileTools,
-      },
-      browser: {
-        content: getPromptText('browser.capture.system'),
-        tools: browserTools,
-      },
-      ...(githubKit ? {
-        github: {
-          content: getPromptText('module.github.help'),
-          tools: githubKit.tools,
-        },
-      } : {}),
-      ...(kit.helpModules ?? {}),
+    kit = buildChatHelpToolKit({
+      baseKit: kit,
+      taskPlans,
+      taskResources,
+      sessionMemoryTools,
+      githubKit,
     });
-    kit = {
-      ...kit,
-      tools: [...kit.tools, ...helpKit.tools.filter((tool) => !kit.tools.some((item) => item.name === tool.name))],
-      executors: {
-        ...kit.executors,
-        ...taskPlans.executors,
-        ...taskResources.executors,
-        ...(sessionMemoryTools?.executors ?? {}),
-        ...(githubKit?.executors ?? {}),
-        ...helpKit.executors,
-      },
-    };
     const source: PluginTraceStep['source'] = (usePlugin || remoteMode) ? 'plugin' : 'web';
     console.info('[wf-diag] runTurn() final kit -> ToolLoop', {
       source, usePlugin, remoteMode, devMode,
