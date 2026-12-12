@@ -5,7 +5,6 @@
  * 仍使用既有 FavoriteService 分类与数据格式，保持旧数据兼容。
  */
 import type { IFavoriteService } from '../../services/favorite/IFavoriteService';
-import type { ChatAttachment } from '../chat/ChatAttachment';
 import { isChatAttachmentRef, type IChatAttachmentStore } from '../chat/ChatAttachmentStore';
 import type { ChatMessage } from './ChatHistoryManager';
 import type { TaskExecutionEvent, TaskPlan, TaskPlanDraft, TaskPlanStatus, TaskStepStatus } from '../chat/TaskPlan';
