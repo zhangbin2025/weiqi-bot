@@ -312,6 +312,8 @@ export class ChatPage {
     this.renderer.setMessageActions({
       onDelete: (role, content, timestamp, messageId) =>
         this.history.deleteMessage(role, content, timestamp, messageId),
+      onToggleContextLink: (messageId, linked) =>
+        this.history.setMessageContextLinked(messageId, linked),
     });
 
     // 插件系统作为「可选能力」装配：装上了也只在 plugin 角色下启用。
