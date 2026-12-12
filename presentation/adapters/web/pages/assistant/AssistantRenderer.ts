@@ -44,10 +44,10 @@ export class AssistantRenderer implements IMessageRenderer {
   }): void {
     this.messageActionRenderer.setMessageActions(actions);
   }
-): void {
-    this.messageActions = actions;
-  }
 
+  setAttachmentDownloadHandler(handler: (blob: Blob, filename: string) => Promise<void> | void): void {
+    this.attachmentDownloadHandler = handler;
+  }
 
   /**
    * 基于当前 URL 解析相对路径为绝对路径
