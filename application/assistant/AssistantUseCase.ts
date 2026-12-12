@@ -15,7 +15,7 @@ import type { IDialog } from '../../presentation/core/interfaces/IDialog';
 import { IntentRecognizer } from '../../domain/intent';
 import { INTENT_CONFIG } from '../../domain/intent/intent-config';
 import { AssistantIntentService } from './AssistantIntentService';
-import { ChatHistoryManager } from './ChatHistoryManager';
+import type { ChatHistoryManager } from './ChatHistoryManager';
 import { CommandHandler } from './CommandHandler';
 import { DEFAULT_REMOTE_BASE } from '../../infrastructure/network/core/ServerConfig';
 import { buildArchiveUrl } from '../../domain/sgf/SGFUtils';
@@ -109,7 +109,7 @@ export class AssistantUseCase implements IAssistantUseCase {
    * 初始化
    */
   async init(): Promise<void> {
-    // 不再需要 showCompletedTasks,因为任务结果已经通过 updateMessageByTaskId 更新到消息历史中
+    // 保留初始化入口以兼容 AssistantPage；当前无需额外初始化步骤。
   }
 
   /**
