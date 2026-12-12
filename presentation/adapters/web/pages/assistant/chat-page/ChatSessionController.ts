@@ -65,6 +65,10 @@ export class ChatSessionController {
     if (chat) chat.style.display = 'block';
     const back = document.getElementById('backToSessions');
     if (back) back.style.display = 'inline-flex';
+    for (const id of ['miExport', 'miClear']) {
+      const item = document.getElementById(id);
+      if (item) item.style.display = '';
+    }
   }
 
   async returnToList(): Promise<void> {
@@ -81,8 +85,10 @@ export class ChatSessionController {
 
   async renderSessionList(): Promise<void> {
     this.viewMode = 'list';
+    const selection = ++this.sessionSelectionSequence;
     const sessions = (await this.deps.getHistory().getAllSessions())
       .sort((a, b) => b.data.updatedAt - a.data.updatedAt);
+    if (selection !== this.sessionSelectionSequence) return;
     const home = document.getElementById('sessionHome');
     const chat = document.getElementById('chatContainer');
     if (!home || !chat) return;
@@ -108,10 +114,15 @@ export class ChatSessionController {
     home.style.display = 'block';
     const back = document.getElementById('backToSessions');
     if (back) back.style.display = 'none';
+    for (const id of ['miExport', 'miClear']) {
+      const item = document.getElementById(id);
+      if (item) item.style.display = 'none';
+    }
     const title = document.getElementById('chatTitle');
     if (title) title.textContent = 'AI 对话';
     localStorage.removeItem(LAST_SESSION_KEY);
     this.bindSessionCards();
+    this.deps.syncReadyState();
   }
 
   /** 旧版计划操作区已移除；任务创建后立即执行。 */
