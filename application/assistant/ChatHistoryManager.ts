@@ -109,6 +109,9 @@ export class ChatHistoryManager {
       () => this.getAllSessions(),
       () => this.getCurrentSession(),
       () => {
+        this.currentMessages = [];
+      },
+      () => {
         this.currentSessionId = null;
         this.currentMessages = [];
       },
@@ -534,7 +537,7 @@ export class ChatHistoryManager {
   }
   /** 会话标题与角色由 ChatSessionLifecycleManager 管理。 */
   async setCurrentSessionTitle(title: string, sessionId = this.currentSessionId): Promise<void> {
-    return this.sessionLifecycle.setCurrentSessionTitle(title, sessionId, () => this.generateTitle());
+    return this.sessionLifecycle.setCurrentSessionTitle(title, sessionId);
   }
 
   async setCurrentSessionRole(role: string): Promise<void> {
