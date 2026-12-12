@@ -30,13 +30,13 @@ import {
 
 export interface ChatToolKitDeps {
   gateway: IModelGateway;
-  webTools?: WebFetchToolDeps;
-  skills?: SkillDeps;
-  kvKit?: KvKit;
-  operatorRegistry?: OperatorRegistry;
-  captureDeps?: BrowserCaptureDeps;
-  remoteToolKitProvider?: () => Promise<ToolKit>;
-  pluginToolKit?: ToolKit;
+  webTools?: WebFetchToolDeps | undefined;
+  skills?: SkillDeps | undefined;
+  kvKit?: KvKit | undefined;
+  operatorRegistry?: OperatorRegistry | undefined;
+  captureDeps?: BrowserCaptureDeps | undefined;
+  remoteToolKitProvider?: (() => Promise<ToolKit>) | undefined;
+  pluginToolKit?: ToolKit | undefined;
   getPreviousSkillIds(): string[];
   setPreviousSkillIds(ids: string[]): void;
 }
