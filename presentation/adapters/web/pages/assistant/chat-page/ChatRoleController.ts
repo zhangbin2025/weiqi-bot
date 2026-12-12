@@ -44,9 +44,9 @@ export class ChatRoleController {
   }
 
   /**
-   * 切换角色 = 新建会话。但**已有聊天记录的会话不能切换** ——
+   * 已有聊天记录的会话不能切换角色 ——
    * 角色决定 system prompt 与背景知识，中途换角色会让同一段历史被
-   * 两套不同的知识体系解释，上下文彻底乱套。用户须先新建会话。
+   * 两套不同的知识体系解释。用户须先返回列表，再选择新角色并开始新会话。
    */
   async switchRole(roleId: ChatRoleId): Promise<void> {
     const role = getRole(roleId);
@@ -57,7 +57,7 @@ export class ChatRoleController {
     if (this.currentSessionHasMessages()) {
       await this.deps.renderer.renderMessage(
         `当前会话已有聊天记录，角色已固定为「${getRole(this.deps.getCurrentRole()).label}」，不能切换。`
-        + '请点右上角「新建会话」后再选择角色。',
+        + '请返回会话列表，开始新会话后再选择角色。',
         false, null, null, undefined, undefined, false, undefined, undefined, undefined, undefined, undefined, false,
       );
       return;
