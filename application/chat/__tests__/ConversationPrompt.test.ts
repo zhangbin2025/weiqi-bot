@@ -32,6 +32,17 @@ describe('buildConversationMessages — 完整历史，不压缩不裁剪', () =
     expect(messages.slice(1).map((m) => m.content)).toEqual(['第一句', '第一答', '追问']);
   });
 
+  it('只有用户主动引用的旁路展示块才进入后续上下文', () => {
+    const messages = buildConversationMessages([
+      { role: 'assistant', content: '热搜已展示', displayMarkdown: '百度热搜：A、B', contextLinked: false },
+      { role: 'assistant', content: '财经新闻已展示', displayMarkdown: '同花顺新闻：C、D', contextLinked: true },
+    ]);
+    expect(messages[1]!.content).toBe('热搜已展示');
+    expect(messages[2]!.content).toContain('[用户引用的旁路输出]');
+    expect(messages[2]!.content).toContain('同花顺新闻：C、D');
+    expect(messages[2]!.content).not.toContain('百度热搜');
+  });
+
   it('超过旧消息窗口仍完整保留，不静默丢弃', () => {
     const history = Array.from({ length: 30 }, (_, i) => ({
       role: (i % 2 ? 'assistant' : 'user') as 'user' | 'assistant', content: `msg-${i}`,
