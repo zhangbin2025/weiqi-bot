@@ -6,6 +6,7 @@ import type { IFavoriteService } from '../../services/favorite/IFavoriteService'
 import { ChatTaskManager } from './ChatTaskManager';
 import { ChatAttachmentManager } from './ChatAttachmentManager';
 import { ChatSessionLifecycleManager } from './ChatSessionLifecycleManager';
+import { ChatMessageManager } from './ChatMessageManager';
 import type { ChatAttachment } from '../chat/ChatAttachment';
 import {
   type ChatAttachmentEntry, type IChatAttachmentStore,
@@ -88,6 +89,7 @@ export class ChatHistoryManager {
   private readonly taskManager: ChatTaskManager;
   private readonly attachmentManager: ChatAttachmentManager;
   private readonly sessionLifecycle: ChatSessionLifecycleManager;
+  private readonly messageManager: ChatMessageManager;
   /**
    * @param category 会话存储分类。功能助手用默认 'chat-session'；
    *   独立对话页传 'chat-conversation'，两套会话互不干扰，导出/清空天然隔离。
@@ -101,6 +103,20 @@ export class ChatHistoryManager {
     this.favoriteService = favoriteService;
     this.category = category;
     this.attachmentManager = new ChatAttachmentManager(attachmentStore, () => this.getAllSessions());
+    this.messageManager = new ChatMessageManager(
+      () => this.currentSessionId,
+      () => this.currentMessages,
+      async (sessionId) => sessionId
+        ? sessionId === this.currentSessionId
+          ? this.currentMessages
+          : (await this.readSessionData(sessionId)).messages ?? []
+        : [],
+      () => this.createSession(),
+      (sessionId) => this.readSessionData(sessionId),
+      (sessionId, data) => this.writeSessionData(sessionId, data),
+      () => this.saveCurrentSession(),
+      this.attachmentManager,
+    );
     this.sessionLifecycle = new ChatSessionLifecycleManager(
       favoriteService,
       category,
@@ -209,40 +225,9 @@ export class ChatHistoryManager {
     );
     return this.currentMessages;
   }
-  /**
-   * 添加消息到当前会话
-   */
+  /** 添加消息到当前会话。 */
   async addMessage(message: Omit<ChatMessage, 'timestamp'>, sessionId = this.currentSessionId): Promise<ChatMessage> {
-    if (!sessionId) {
-      await this.createSession();
-      sessionId = this.currentSessionId;
-    }
-    if (!sessionId) throw new Error('添加消息时没有活动会话');
-    const storedMessage = await this.attachmentManager.storeMessageAttachments(message);
-    const fullMessage: ChatMessage = {
-      ...storedMessage,
-      messageId: storedMessage.messageId ?? `msg:${Date.now()}:${Math.random().toString(36).slice(2, 8)}`,
-      timestamp: Date.now(),
-    };
-    if (sessionId === this.currentSessionId) {
-      this.currentMessages.push(fullMessage);
-      try {
-        await this.saveCurrentSession();
-      } catch (error) {
-        this.currentMessages.pop();
-        await this.attachmentManager.collectUnreferencedAttachments(fullMessage.attachments ?? []);
-        throw error;
-      }
-      return fullMessage;
-    }
-    const current = await this.readSessionData(sessionId);
-    try {
-      await this.writeSessionData(sessionId, { ...current, messages: [...(current.messages ?? []), fullMessage] });
-    } catch (error) {
-      await this.attachmentManager.collectUnreferencedAttachments(fullMessage.attachments ?? []);
-      throw error;
-    }
-    return fullMessage;
+    return this.messageManager.addMessage(message, sessionId);
   }
 
   // 任务档案由 ChatTaskManager 管理；这里保留原有入口，避免调用方迁移。
@@ -350,189 +335,38 @@ export class ChatHistoryManager {
     } as unknown as Record<string, unknown>);
   }
 
-  /**
-   * 把工具本轮读到的资源附件补写进「最后一条 user 消息」。
-   *
-   * 时序说明：用户消息在发模型前就已落盘（buildConversationMessages 要读），
-   * 而工具附件直到 agent loop 跑完才知道。补写是为了**下一轮追问**能重放这些
-   * 资源（用户决策第 6 点），本轮 loop 内部已自行把 parts 追加进内存消息。
-   * 多次调用是合并语义，不覆盖用户原有附件。
-   */
+  /** 把工具本轮读到的资源附件补写进最后一条 user 消息。 */
   async appendAttachmentsToLastUser(attachments: ChatAttachment[], sessionId = this.currentSessionId): Promise<void> {
-    if (!sessionId || attachments.length === 0) return;
-    const current = sessionId === this.currentSessionId ? null : await this.readSessionData(sessionId);
-    const messages = current ? (current.messages ?? []) : this.currentMessages;
-    const target = [...messages].reverse().find((message) => message.role === 'user');
-    if (!target) return;
-    const storedAttachments = await this.attachmentManager.storeAttachments(attachments);
-    const existing = target.attachments ?? [];
-    target.attachments = [...existing, ...storedAttachments];
-    try {
-      if (current) await this.writeSessionData(sessionId, { ...current, messages });
-      else await this.saveCurrentSession();
-    } catch (error) {
-      target.attachments = existing;
-      await this.attachmentManager.collectUnreferencedAttachments(storedAttachments);
-      throw error;
-    }
+    return this.messageManager.appendAttachmentsToLastUser(attachments, sessionId);
   }
 
-  /**
-   * 更新最后一条 assistant 消息
-   * 
-   * @deprecated 已废弃，请使用 updateMessageByTaskId
-   */
+  /** @deprecated 请使用 updateMessageByTaskId。 */
   async updateLastAssistantMessage(newContent: string): Promise<void> {
-    if (!this.currentSessionId || this.currentMessages.length === 0) {
-      return;
-    }
-    
-    // 找到最后一条 assistant 消息
-    for (let i = this.currentMessages.length - 1; i >= 0; i--) {
-      if (this.currentMessages[i]!.role === 'assistant') {
-        this.currentMessages[i]!.content = newContent;
-        this.currentMessages[i]!.timestamp = Date.now();
-        break;
-      }
-    }
-    
-    // 保存更新
-    await this.saveCurrentSession();
+    return this.messageManager.updateLastAssistantMessage(newContent);
   }
-  
-  /**
-   * 根据 taskId 更新消息内容（全量更新）
-   * 
-   * 这是唯一的更新消息历史的方法，确保全量读取、局部修改、全量写入
-   * 
-   * @param taskId 任务 ID
-   * @param newContent 新的消息内容
-   * @param taskCompleted 任务是否已完成（可选）
-   * @returns 是否找到并更新了消息
-   */
+
   async updateMessageByTaskId(taskId: string, newContent: string, taskCompleted?: boolean): Promise<boolean> {
-    if (!this.currentSessionId) {
-      return false;
-    }
-    
-    // 遍历所有消息，找到匹配的消息
-    let found = false;
-    for (let i = 0; i < this.currentMessages.length; i++) {
-      if (this.currentMessages[i]!.taskId === taskId) {
-        this.currentMessages[i]!.content = newContent;
-        // 如果提供了 taskCompleted 参数，更新该字段
-        if (taskCompleted !== undefined) {
-          this.currentMessages[i]!.taskCompleted = taskCompleted;
-        }
-        // 不更新时间戳，保持原始时间，避免消息乱序
-        // this.currentMessages[i]!.timestamp = Date.now();
-        found = true;
-        break;
-      }
-    }
-    
-    if (found) {
-      // 保存更新（全量写回）
-      await this.saveCurrentSession();
-    }
-    
-    return found;
+    return this.messageManager.updateMessageByTaskId(taskId, newContent, taskCompleted);
   }
-  
-  /**
-   * 检查 taskId 是否存在于当前会话的消息中
-   * 
-   * @param taskId 任务 ID
-   * @returns 是否存在
-   */
+
   hasTaskId(taskId: string): boolean {
-    if (!this.currentSessionId || this.currentMessages.length === 0) {
-      return false;
-    }
-    
-    return this.currentMessages.some(msg => msg.taskId === taskId);
+    return this.messageManager.hasTaskId(taskId);
   }
-  
-  /** 删除当前会话中的指定消息；优先按稳定 messageId，老会话回退到原始字段匹配。 */
+
   async deleteMessage(
-    role: ChatMessage['role'],
-    content: string,
-    timestamp?: number,
-    messageId?: string,
+    role: ChatMessage['role'], content: string, timestamp?: number, messageId?: string,
   ): Promise<boolean> {
-    if (!this.currentSessionId) return false;
-    let index = -1;
-    if (messageId) {
-      index = this.currentMessages.findIndex((message) => message.messageId === messageId);
-    } else if (timestamp !== undefined) {
-      index = this.currentMessages.findIndex((message) => message.role === role
-        && message.content === content && message.timestamp === timestamp);
-    } else {
-      for (let i = this.currentMessages.length - 1; i >= 0; i--) {
-        const message = this.currentMessages[i];
-        if (message?.role === role && message.content === content) {
-          index = i;
-          break;
-        }
-      }
-    }
-    if (index < 0) return false;
-    const removed = this.currentMessages.splice(index, 1)[0];
-    await this.saveCurrentSession();
-    await this.attachmentManager.collectUnreferencedAttachments(removed?.attachments ?? []);
-    return true;
+    return this.messageManager.deleteMessage(role, content, timestamp, messageId);
   }
 
-  /**
-   * 获取当前会话的所有消息
-   * 
-   * @returns 消息列表
-   */
   getMessages(): ChatMessage[] {
-    return this.currentMessages;
+    return this.messageManager.getMessages();
   }
 
-  /** 读取指定会话的消息；后台任务可在 UI 切换会话后继续读取原会话。 */
   async getSessionMessages(sessionId = this.currentSessionId): Promise<ChatMessage[]> {
-    if (!sessionId) return [];
-    return sessionId === this.currentSessionId ? this.currentMessages : (await this.readSessionData(sessionId)).messages ?? [];
+    return this.messageManager.getSessionMessages(sessionId);
   }
 
-  /** 仅在模型请求边界解析引用；会话内存与持久化仍只保留引用。 */
-  async resolveAttachmentsForModel(messageIndexes?: readonly number[], sessionId = this.currentSessionId): Promise<ChatMessage[]> {
-    const messages = await this.getSessionMessages(sessionId);
-    return this.attachmentManager.resolveAttachmentsForModel(messages, messageIndexes);
-  }
-
-  private async saveCurrentSession(): Promise<void> {
-    if (!this.currentSessionId) return;
-    const existing = await this.favoriteService.getFavorite(this.category, this.currentSessionId);
-    const existingData = existing?.data ? (existing.data as unknown as ChatSessionData) : undefined;
-    
-    await this.favoriteService.addFavorite(
-      this.category,
-      this.currentSessionId,
-      {
-        title: existingData?.title || this.generateTitle(),
-        messages: this.currentMessages,
-        createdAt: existingData?.createdAt || Date.now(),
-        updatedAt: Date.now(),
-        // 角色是会话固有属性，重建 data 时必须保留，否则发一条消息就丢了
-        ...(existingData?.role ? { role: existingData.role } : {}),
-      }
-    );
-  }
-  /**
-   * 生成会话标题
-   */
-  private generateTitle(): string {
-    if (this.currentMessages.length === 0) {
-      return '新对话';
-    }
-    // 用第一条用户消息作为兜底标题，长度统一走 clampTitle（会话标题展示上限）
-    const firstUserMsg = this.currentMessages.find(m => m.role === 'user');
-    return firstUserMsg ? clampTitle(firstUserMsg.content) : '新对话';
-  }
   /** 会话标题与角色由 ChatSessionLifecycleManager 管理。 */
   async setCurrentSessionTitle(title: string, sessionId = this.currentSessionId): Promise<void> {
     return this.sessionLifecycle.setCurrentSessionTitle(title, sessionId);
