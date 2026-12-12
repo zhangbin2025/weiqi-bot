@@ -15,60 +15,6 @@ import { INTENT_CONFIG } from '../../../../../domain/intent/intent-config';
  */
 const CHAT_INTENT_LABEL = '聊天';
 
-/**
- * 按 URL 把消息文本切成 [{text},{url},...] 片段，供用户消息气泡生成「复制」卡片。
- *
- * 为什么不用旧的 /(?:https?|lib|katago):\/\/[^\s]+/ 单一正则：
- * 旧规则以「空白」为唯一边界。中文用户常把问句直接贴在链接后面、中间没有空格
- * （如 https://example.com/这个网页讲了什么），整段汉字会被当成 URL 的一部分，
- * 复制按钮于是把问句一起复制走。
- *
- * 依据（非经验值）：RFC 3986 §2 规定 URI 字符必须是 ASCII 的 unreserved /
- * reserved 子集，非 ASCII 字符只有 percent-encode 后才能出现在合法 http(s)
- * URL 里。因此把 http(s) 的边界定为「第一个不属于该 ASCII 集合的字符」：
- * 汉字、中文标点自动成为边界，且不会误切含 %E4%B8%AD 这类编码的路径/查询。
- *
- * lib:// / katago:// 是本项目自定义的纯 ASCII 伪协议（category/id 均为字母、
- * 数字、连字符、hex），不存在中文粘连场景，沿用「到空白为止」保持原行为，
- * 复制的仍是完整伪协议串。
- *
- * 不做「尾部英文标点剥离」：? ! , ) 等本身是合法的 URI sub-delims / query
- * 字符，靠规则无法区分「URL 内」与「句末标点」，强行剥会误伤合法链接；
- * 中文场景的标点已由非 ASCII 边界正确处理。
- */
-/** RFC 3986 unreserved + reserved + '%'；http(s) URL 的合法 ASCII 主体 */
-const HTTP_URL_BODY = /[A-Za-z0-9\-._~:/?#[\]@!$&'()*+,;=%]+/;
-/** 自定义伪协议主体：沿用旧的「到空白为止」 */
-const PSEUDO_URL_BODY = /[^\s]+/;
-const URL_HEAD = /(?:https?|lib|katago):\/\//gi;
-
-interface UrlTextPart { type: 'text' | 'url'; value: string }
-
-function splitMessageByUrls(text: string): UrlTextPart[] {
-  const parts: UrlTextPart[] = [];
-  let cursor = 0;
-  const head = new RegExp(URL_HEAD.source, 'gi');
-  let match: RegExpExecArray | null;
-  while ((match = head.exec(text)) !== null) {
-    const start = match.index;
-    const isHttp = match[0].toLowerCase().startsWith('http');
-    const rest = text.slice(start + match[0].length);
-    const body = (isHttp ? HTTP_URL_BODY : PSEUDO_URL_BODY).exec(rest);
-    if (!body) continue; // 只有 "https://" 没有主体，不当 URL
-    const url = match[0] + body[0];
-    if (start > cursor) parts.push({ type: 'text', value: text.slice(cursor, start) });
-    parts.push({ type: 'url', value: url });
-    cursor = start + url.length;
-    head.lastIndex = cursor;
-  }
-  if (cursor < text.length) parts.push({ type: 'text', value: text.slice(cursor) });
-  return parts;
-}
-
-/**
- * 消息渲染器
- * 实现 IMessageRenderer 接口，渲染消息到 UI
- */
 export class AssistantRenderer implements IMessageRenderer {
   private readonly messageContentRenderer = new MessageContentRenderer((taskId) => this.handleTaskIdClick(taskId));
   private readonly pluginTraceRenderer = new PluginTraceRenderer((container) => this.messageContentRenderer.bindCopyButtons(container));
@@ -607,38 +553,6 @@ export class AssistantRenderer implements IMessageRenderer {
     }
   }
 
-  private async renderMarkdownContent(
-    contentDiv: HTMLElement,
-    text: string,
-    useTypewriter: boolean
-  ): Promise<void> {
-    try {
-      const { marked } = await import('marked');
-      // 配置 marked 正确处理换行
-      marked.setOptions({
-        breaks: true,
-        gfm: true,
-      });
-      
-      const htmlContent = await marked.parse(text);
-      const textDiv = document.createElement('div');
-      textDiv.className = 'markdown-content';
-      contentDiv.appendChild(textDiv);
-      
-      if (useTypewriter) {
-        await typewriterEffectHTML(textDiv, htmlContent, { speed: 30 });
-      } else {
-        textDiv.innerHTML = htmlContent;
-      }
-      
-      // 注意：不在 renderMarkdownContent 中处理 taskId 链接
-      // 因为打字机效果是异步的，处理时机不对
-      // taskId 链接处理移到 renderMessage 方法中
-    } catch (error) {
-      contentDiv.appendChild(document.createTextNode(text));
-    }
-  }
-  
   /**
    * 在顶部插入消息（用于向上滚动加载历史消息）
    */
