@@ -17,6 +17,7 @@ export class ChatSessionLifecycleManager {
     private readonly category: string,
     private readonly getAllSessions: () => Promise<ChatSession[]>,
     private readonly getCurrentSession: () => CurrentSession,
+    private readonly clearCurrentMessages: () => void,
     private readonly resetCurrentSession: () => void,
     private readonly generateTitle: () => string,
     private readonly attachmentManager: ChatAttachmentManager,
@@ -52,7 +53,7 @@ export class ChatSessionLifecycleManager {
     }
   }
 
-  async setCurrentSessionTitle(title: string, sessionId: string | null, _fallbackTitle: () => string): Promise<void> {
+  async setCurrentSessionTitle(title: string, sessionId: string | null): Promise<void> {
     if (!sessionId) return;
     const current = this.getCurrentSession();
     if (sessionId !== current?.sessionId) {
@@ -93,7 +94,7 @@ export class ChatSessionLifecycleManager {
     const existing = await this.favoriteService.getFavorite(this.category, current.sessionId);
     const existingData = existing?.data as unknown as ChatSessionData | undefined;
     const removedAttachments = current.messages.flatMap((message) => message.attachments ?? []);
-    this.resetCurrentSession();
+    this.clearCurrentMessages();
     await this.favoriteService.addFavorite(this.category, current.sessionId, {
       title: '新对话',
       messages: [],
