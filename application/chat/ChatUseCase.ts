@@ -337,9 +337,9 @@ export class ChatUseCase {
     for (const a of local.attachments) {
       await preflight('renderHint(attachment)', () => this.renderHint(describeAttachment(a)));
       if (!isInitialSessionActive()) {
-      console.warn('[ChatUseCase.send] 前置阶段提前退出：after attachment hint', { sessionIdAtStart, currentSessionId: this.history.getCurrentSession()?.sessionId, aborted: options?.signal?.aborted });
-      return;
-    }
+        console.warn('[ChatUseCase.send] 前置阶段提前退出：after attachment hint', { sessionIdAtStart, currentSessionId: this.history.getCurrentSession()?.sessionId, aborted: options?.signal?.aborted });
+        return;
+      }
     }
     // 当前会话仍与发送起点一致；沿用历史管理器原有单参数写入契约。
     await preflight('history.addMessage(user)', () => this.history.addMessage({
