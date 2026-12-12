@@ -29,10 +29,19 @@ export interface ChatPageUiControllerDeps {
 /** 对话页 DOM 事件绑定、菜单和输入就绪状态；不负责业务数据装配。 */
 export class ChatPageUiController {
   constructor(private readonly deps: ChatPageUiControllerDeps) {}
+  private creatingSessionForSend = false;
 
   private async handleInputSend(): Promise<void> {
     // 列表页输入永远创建新会话，不会沿用上一次打开的历史上下文。
-    if (this.deps.sessions.isListView()) await this.deps.sessions.newSession();
+    if (this.deps.sessions.isListView()) {
+      if (this.creatingSessionForSend) return;
+      this.creatingSessionForSend = true;
+      try {
+        await this.deps.sessions.newSession();
+      } finally {
+        this.creatingSessionForSend = false;
+      }
+    }
     await this.deps.handleSend();
   }
 
