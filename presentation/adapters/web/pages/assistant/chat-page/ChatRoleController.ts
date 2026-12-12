@@ -63,15 +63,18 @@ export class ChatRoleController {
       return;
     }
 
-    // 空会话允许直接换角色：没有历史需要保持一致的解释口径。
-    // 直接改写这个空会话的角色，不另建会话 —— 避免留下一堆空会话垃圾。
+    // 列表页尚无当前会话：只更新新会话默认角色，不创建空会话，也不向隐藏的聊天区写消息。
+    // 已打开的空会话则直接更新该会话角色，保持原有行为。
+    const hasCurrentSession = Boolean(this.deps.getHistory().getCurrentSession());
     this.deps.setCurrentRole(role.id);
     await this.writeSessionRole(role.id);
-    await this.deps.renderer.renderMessage(
-      `已切换到「${role.label}」角色：${role.description}。`,
-      false, null, null, undefined, undefined, false,
-      undefined, undefined, undefined, undefined, undefined, false,
-    );
+    if (hasCurrentSession) {
+      await this.deps.renderer.renderMessage(
+        `已切换到「${role.label}」角色：${role.description}。`,
+        false, null, null, undefined, undefined, false,
+        undefined, undefined, undefined, undefined, undefined, false,
+      );
+    }
     this.syncRoleUI();
     this.deps.syncReadyState();
   }
