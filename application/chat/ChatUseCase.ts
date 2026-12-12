@@ -41,6 +41,8 @@ import type { PdfPageSelection } from './PdfImageConverter';
 import { getRole, type ChatRoleId } from './ChatRole';
 import type { PluginTraceStep } from '@domain/plugin/types';
 import type { OperatorRegistry } from '../plugin/OperatorRegistry';
+import type { KvKit } from '../skill/kv/KvKit';
+import type { OutputProgress } from '../output/OutputService';
 import { runToolLoop, type ToolKit, type ToolLoopResult, type ToolExecutor } from './ToolLoop';
 import { buildChatToolKit, buildRemoteToolKit, buildDevToolKit } from './ChatToolKitBuilder';
 import { createWebToolKit } from './WebToolLoop';
@@ -412,7 +414,7 @@ export class ChatUseCase {
     const outputService = this.kvKit?.outputService;
     const supportsOutputProgress = typeof outputService?.setProgressListener === 'function';
     let latestOutputProgress: { taskId: string; filename: string; characters: number; status: 'writing' | 'completed' } | undefined;
-    if (supportsOutputProgress) outputService.setProgressListener((progress) => {
+    if (supportsOutputProgress) outputService.setProgressListener((progress: OutputProgress) => {
       if (!isTurnActive()) return;
       latestOutputProgress = progress;
       const count = progress.characters.toLocaleString('zh-CN');
