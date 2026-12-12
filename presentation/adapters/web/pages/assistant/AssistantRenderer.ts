@@ -47,7 +47,7 @@ export class AssistantRenderer implements IMessageRenderer {
       timestamp?: number,
       messageId?: string,
     ) => Promise<boolean>;
-    onToggleContextLink: (messageId: string, linked: boolean) => Promise<boolean>;
+    onToggleContextLink?: (messageId: string, linked: boolean) => Promise<boolean>;
   }): void {
     this.messageActionRenderer.setMessageActions(actions);
   }
