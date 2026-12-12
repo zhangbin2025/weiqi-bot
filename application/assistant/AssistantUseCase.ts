@@ -14,7 +14,6 @@ import type { IExportService } from '../../services/export';
 import type { IDialog } from '../../presentation/core/interfaces/IDialog';
 import { IntentRecognizer } from '../../domain/intent';
 import { INTENT_CONFIG } from '../../domain/intent/intent-config';
-import type { JumpDecisionResult } from './IJumpDecision';
 import { AssistantIntentService } from './AssistantIntentService';
 import { ChatHistoryManager } from './ChatHistoryManager';
 import { CommandHandler } from './CommandHandler';
@@ -50,6 +49,7 @@ export interface AssistantUseCaseConfig {
 export class AssistantUseCase implements IAssistantUseCase {
 
   private messageRenderer: IMessageRenderer;
+  private jumpDecision: IJumpDecision;
   private entityExtractor: IEntityExtractor;
   private chatHistoryManager: ChatHistoryManager;
   private sessionService: ISessionService | undefined; // SessionService 实例(可选)
@@ -62,6 +62,7 @@ export class AssistantUseCase implements IAssistantUseCase {
 
   constructor(config: AssistantUseCaseConfig) {
     this.messageRenderer = config.messageRenderer;
+    this.jumpDecision = config.jumpDecision;
     this.entityExtractor = config.entityExtractor;
     this.chatHistoryManager = config.chatHistoryManager;
     this.messageService = new AssistantMessageService(config.messageRenderer, config.chatHistoryManager);
@@ -308,7 +309,7 @@ export class AssistantUseCase implements IAssistantUseCase {
         await this.taskService.handleBackgroundTask(intent, entities, config);
       } else if (hasForegroundKeyword) {
         // 用户明确要求前台执行(有"打开"、"查看"等关键词),尊重用户选择
-        await this.handleIntent(intent, entities, config, decision);
+        await this.intentService.handleIntent(intent, entities, config, decision);
       } else if (isApp && canBackground) {
         // App环境+支持后台+满足必要参数 → 默认后台执行
         console.log('[AssistantUseCase] 执行后台任务');
@@ -316,7 +317,7 @@ export class AssistantUseCase implements IAssistantUseCase {
       } else {
         // 其他情况:前台执行
         console.log('[AssistantUseCase] 执行前台任务');
-        await this.handleIntent(intent, entities, config, decision);
+        await this.intentService.handleIntent(intent, entities, config, decision);
       }
     } else if (intent === 'help') {
       await this.handleHelp();
