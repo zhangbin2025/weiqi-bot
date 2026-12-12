@@ -404,6 +404,9 @@ export class ChatPage {
     this.lifecycle.bindLifecycle();
     this.lifecycle.bindSecretPromptLinks();
     this.lifecycle.bindPrefLinks();
+    // 将会话列表登记为 chat 页的当前历史状态；详情通过同 URL state 入栈，
+    // 浏览器返回先回列表，下一次返回才离开到 assistant/index。
+    this.sessions.bindBrowserNavigation();
     // 默认进入会话列表，不自动恢复上次会话；用户点击卡片后才显式加载历史上下文
     await this.sessions.restoreLastSession();
     this.roles.syncRoleUI();
