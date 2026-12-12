@@ -44,42 +44,73 @@ export class ChatSessionController {
     return pending;
   }
 
+  private viewMode: 'list' | 'conversation' = 'list';
+
   async restoreLastSession(): Promise<void> {
-    const selection = ++this.sessionSelectionSequence;
-    const lastId = localStorage.getItem(LAST_SESSION_KEY);
-    if (lastId) {
-      const messages = await this.loadSessionInOrder(lastId);
-      if (selection !== this.sessionSelectionSequence) return;
-      if (messages) {
-        this.deps.getKvKit()?.service.setSessionScope(lastId);
-        const role = await this.deps.roles.readSessionRole(lastId);
-        if (selection !== this.sessionSelectionSequence) return;
-        this.deps.roles.setCurrentRole(role);
-        await this.renderSession(messages, lastId);
-        return;
-      }
-      localStorage.removeItem(LAST_SESSION_KEY);
-    }
-    const sessions = await this.deps.getHistory().getAllSessions();
-    if (selection !== this.sessionSelectionSequence) return;
-    if (sessions.length > 0) {
-      const recent = sessions.sort((a, b) => b.data.updatedAt - a.data.updatedAt)[0]!;
-      const messages = await this.loadSessionInOrder(recent.sessionId);
-      if (selection !== this.sessionSelectionSequence) return;
-      if (messages) {
-        localStorage.setItem(LAST_SESSION_KEY, recent.sessionId);
-        this.deps.getKvKit()?.service.setSessionScope(recent.sessionId);
-        const role = await this.deps.roles.readSessionRole(recent.sessionId);
-        if (selection !== this.sessionSelectionSequence) return;
-        this.deps.roles.setCurrentRole(role);
-        await this.renderSession(messages, recent.sessionId);
-        return;
-      }
-    }
-    if (selection !== this.sessionSelectionSequence) return;
+    // 每次进入 Assistant 都先显示会话列表；历史会话必须由用户主动选择。
     const rememberedRole = parseRoleId(localStorage.getItem(ROLE_STORAGE_KEY)) ?? DEFAULT_ROLE_ID;
     this.deps.roles.setCurrentRole(rememberedRole);
-    await this.newSession(false);
+    await this.renderSessionList();
+  }
+
+  isListView(): boolean {
+    return this.viewMode === 'list';
+  }
+
+  private showConversationView(): void {
+    this.viewMode = 'conversation';
+    const home = document.getElementById('sessionHome');
+    const chat = document.getElementById('chatContainer');
+    if (home) home.style.display = 'none';
+    if (chat) chat.style.display = 'block';
+    const back = document.getElementById('backToSessions');
+    if (back) back.style.display = 'inline-flex';
+  }
+
+  async returnToList(): Promise<void> {
+    // 当前执行完全依赖前端页面；离开会话即取消本轮，不保留后台执行。
+    this.deps.abortCurrentResponse();
+    ++this.sessionSelectionSequence;
+    ++this.renderSessionSequence;
+    this.deps.clearPendingFiles();
+    this.deps.attachments.renderAttachPreview();
+    this.deps.syncReadyState();
+    await this.renderSessionList();
+  }
+
+  async renderSessionList(): Promise<void> {
+    this.viewMode = 'list';
+    const sessions = (await this.deps.getHistory().getAllSessions())
+      .sort((a, b) => b.data.updatedAt - a.data.updatedAt);
+    const home = document.getElementById('sessionHome');
+    const chat = document.getElementById('chatContainer');
+    if (!home || !chat) return;
+    const cards = sessions.length === 0
+      ? '<div class="session-empty">还没有会话，输入内容开始新的对话</div>'
+      : sessions.map((s) => {
+        const time = this.deps.formatTime(s.data.updatedAt);
+        const summary = this.deps.escapeHtml(this.sessionTitleFromSession(s));
+        const stored = parseRoleId(s.data.role);
+        const role = getRole(stored ?? DEFAULT_ROLE_ID);
+        const roleLabel = stored ? `${role.icon} ${role.label}` : `${role.icon} ${role.label}（旧）`;
+        const roleBadge = `<span class="session-card__role">${this.deps.escapeHtml(roleLabel)}</span>`;
+        return `<div class="session-card" data-session-id="${this.deps.escapeHtml(s.sessionId)}">
+          <div class="session-card__body">
+            <div class="session-card__time">${time}${roleBadge}</div>
+            <div class="session-card__summary">${summary}</div>
+          </div>
+          <button type="button" class="session-card__delete" title="删除会话" aria-label="删除会话">🗑</button>
+        </div>`;
+      }).join('');
+    home.innerHTML = `<div class="session-home-head">最近会话</div><div class="session-list">${cards}</div>`;
+    chat.style.display = 'none';
+    home.style.display = 'block';
+    const back = document.getElementById('backToSessions');
+    if (back) back.style.display = 'none';
+    const title = document.getElementById('chatTitle');
+    if (title) title.textContent = 'AI 对话';
+    localStorage.removeItem(LAST_SESSION_KEY);
+    this.bindSessionCards();
   }
 
   /** 旧版计划操作区已移除；任务创建后立即执行。 */
@@ -167,6 +198,7 @@ export class ChatSessionController {
     // 角色固化进会话数据：新建的会话沿用当前角色
     await this.deps.roles.writeSessionRole(this.deps.roles.getCurrentRole());
     if (selection !== this.sessionSelectionSequence) return;
+    this.showConversationView();
     if (clearUI) {
       this.deps.renderer.clearMessages();
       void this.updateTitle();
@@ -209,42 +241,7 @@ export class ChatSessionController {
   // ---------- 历史会话弹框：卡片式，显示时间 + 摘要 ----------
 
   async showHistory(): Promise<void> {
-    this.deps.toggleMenu(false);
-    const sessions = (await this.deps.getHistory().getAllSessions())
-      .sort((a, b) => b.data.updatedAt - a.data.updatedAt);
-    const currentId = this.deps.getHistory().getCurrentSession()?.sessionId;
-
-    const cards = sessions.length === 0
-      ? '<div class="session-empty">暂无历史会话</div>'
-      : sessions.map((s) => {
-        const active = s.sessionId === currentId ? ' session-card--active' : '';
-        const time = this.deps.formatTime(s.data.updatedAt);
-        const summary = this.deps.escapeHtml(this.sessionTitleFromSession(s));
-        // 角色标识：从会话数据本身读取。老会话（角色字段落地前创建的）
-        // 没有 role，按默认闲聊回退，并标「旧」提示这是回退值而非确证。
-        const stored = parseRoleId(s.data.role);
-        const role = getRole(stored ?? DEFAULT_ROLE_ID);
-        const roleLabel = stored ? `${role.icon} ${role.label}` : `${role.icon} ${role.label}（旧）`;
-        const roleBadge = `<span class="session-card__role">${this.deps.escapeHtml(roleLabel)}</span>`;
-        return `<div class="session-card${active}" data-session-id="${this.deps.escapeHtml(s.sessionId)}">
-          <div class="session-card__body">
-            <div class="session-card__time">${time}${roleBadge}</div>
-            <div class="session-card__summary">${summary}</div>
-          </div>
-          <button type="button" class="session-card__delete" title="删除会话" aria-label="删除会话">🗑</button>
-        </div>`;
-      }).join('');
-
-    // show() 是阻塞式 Promise（点「关闭」才 resolve），不能 await 后再绑事件；
-    // 先发起显示（DOM 同步插入），再绑定卡片点击。
-    void this.deps.dialog.show({
-      // alert 类型不渲染任何按钮，用户只能点遮罩关闭；用 custom 给一个明确的关闭入口。
-      type: 'custom',
-      title: '历史会话',
-      content: `<div class="session-history-panel"><div class="session-list">${cards}</div></div>`,
-      buttons: [{ id: 'close', text: '关闭' }],
-    });
-    this.bindSessionCards();
+    await this.renderSessionList();
   }
 
   bindSessionCards(): void {
@@ -264,6 +261,7 @@ export class ChatSessionController {
         const role = await this.deps.roles.readSessionRole(id);
         if (selection !== this.sessionSelectionSequence) return;
         this.deps.roles.setCurrentRole(role);
+        this.showConversationView();
         await this.renderSession(messages, id);
         if (selection !== this.sessionSelectionSequence) return;
         this.deps.roles.syncRoleUI();
@@ -341,6 +339,8 @@ export class ChatSessionController {
     if (sessionId === localStorage.getItem(LAST_SESSION_KEY)) {
       localStorage.removeItem(LAST_SESSION_KEY);
     }
+    await this.renderSessionList();
+    return;
     // 防御：存储层是异步的，个别实现可能仍列出刚删的 id，显式排除
     const remaining = (await this.deps.getHistory().getAllSessions())
       .filter((item) => item.sessionId !== sessionId)
