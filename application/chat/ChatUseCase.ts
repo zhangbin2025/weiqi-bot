@@ -45,7 +45,7 @@ import type { KvKit } from '../skill/kv/KvKit';
 import type { OutputProgress } from '../output/OutputService';
 import { runToolLoop, type ToolKit, type ToolLoopResult } from './ToolLoop';
 import { buildChatToolKit, buildRemoteToolKit, buildDevToolKit } from './ChatToolKitBuilder';
-import { createTaskExecutionGuard } from './TaskExecutionGuard';
+import { createTaskExecutionGuard, type TaskExecutionEventInput } from './TaskExecutionGuard';
 import { createWebToolKit } from './WebToolLoop';
 import { WEB_READ_PDF_TOOL, WEB_READ_IMAGE_TOOL } from './WebResourceTools';
 import type { WebFetchToolDeps } from './WebFetchTool';
@@ -787,7 +787,7 @@ export class ChatUseCase {
       initialTaskId: taskPlan?.id ?? null,
       observedTaskId: currentTaskPlan?.id ?? null,
       ...(typeof appendTaskExecutionEvent === 'function' ? {
-        appendTaskExecutionEvent: (event) => appendTaskExecutionEvent.call(this.history, event, turnSessionId),
+        appendTaskExecutionEvent: (event: TaskExecutionEventInput) => appendTaskExecutionEvent.call(this.history, event, turnSessionId),
       } : {}),
     });
 
