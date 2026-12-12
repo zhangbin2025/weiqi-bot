@@ -46,6 +46,7 @@ import type { PluginTraceStep } from '@domain/plugin/types';
 import { runToolLoop, type ToolKit, type ToolLoopResult } from './ToolLoop';
 import { buildChatToolKit, buildRemoteToolKit, buildDevToolKit } from './ChatToolKitBuilder';
 import { buildChatHelpToolKit } from './ChatHelpToolKitBuilder';
+import { buildChatTurnContext } from './ChatTurnContextBuilder';
 import { createTaskExecutionGuard, type TaskExecutionEventInput } from './TaskExecutionGuard';
 import { createChatTraceLifecycle } from './ChatTraceLifecycle';
 import { createWebToolKit } from './WebToolLoop';
