@@ -24,46 +24,42 @@
  * - 过程块懒建：纯闲聊、plugin 角色纯问答（无工具调用）都不挂空壳。
  */
 
-import type { IModelGateway, ModelMessage, ModelToolDefinition } from '../model/IModelGateway';
-import { getActivePromptManager, getPromptText } from '../prompt/PromptManager';
+import type { IModelGateway, ModelMessage } from '../model/IModelGateway';
+import { getActivePromptManager } from '../prompt/PromptManager';
 import type { ChatHistoryManager } from '../assistant/ChatHistoryManager';
 import type { IMessageRenderer } from '../assistant/IMessageRenderer';
 import type { ChatAttachment } from './ChatAttachment';
+import { prepareLocalFiles, type LocalFileInput } from './ChatInputPreparer';
+export type { LocalFileInput } from './ChatInputPreparer';
 import { describeAttachment } from './ChatAttachment';
 import {
-  buildConversationMessages, isContextOverflowError,
-  CONTEXT_CAPACITY_NOTICE, CONTEXT_LIMITS, CONVERSATION_SYSTEM_PROMPT, ensureTaskPlanSystemPrompt,
+  isContextOverflowError,
+  CONTEXT_CAPACITY_NOTICE, CONTEXT_LIMITS, CONVERSATION_SYSTEM_PROMPT,
 } from './ConversationPrompt';
 import { clampTitle, generateSessionTitle } from './SessionTitle';
-import { resourceFromFile, toDataUri } from './ResourceInput';
-import { processImage, processPdf } from './ResourceProcessors';
-import { convertPdfToImages, type PdfPageSelection } from './PdfImageConverter';
+import type { PdfPageSelection } from './PdfImageConverter';
 import { getRole, type ChatRoleId } from './ChatRole';
-import type { PluginTraceStep } from '@domain/plugin/types';
 import type { OperatorRegistry } from '../plugin/OperatorRegistry';
-import { runToolLoop, type ToolKit, type ToolLoopResult, type ToolExecutor, type ToolOutcome } from './ToolLoop';
+import type { KvKit } from '../skill/kv/KvKit';
+import type { OutputProgress } from '../output/OutputService';
+import type { PluginTraceStep } from '@domain/plugin/types';
+import { runToolLoop, type ToolKit, type ToolLoopResult } from './ToolLoop';
+import { buildChatToolKit, buildRemoteToolKit, buildDevToolKit } from './ChatToolKitBuilder';
+import { buildChatHelpToolKit } from './ChatHelpToolKitBuilder';
+import { buildChatTurnContext } from './ChatTurnContextBuilder';
+import { createTaskExecutionGuard, type TaskExecutionEventInput } from './TaskExecutionGuard';
+import { createChatTraceLifecycle } from './ChatTraceLifecycle';
 import { createWebToolKit } from './WebToolLoop';
-import { WEB_READ_PDF_TOOL, WEB_READ_IMAGE_TOOL } from './WebResourceTools';
 import type { WebFetchToolDeps } from './WebFetchTool';
+import type { BrowserCaptureDeps } from './BrowserCapture';
 import { safeReply } from './safeReply';
+import { createChatStreamingOutput } from './ChatStreamingOutput';
 import { createTaskPlanToolKit, createTaskResourceToolKit } from './TaskPlanTools';
-import { createHelpToolKit } from './HelpTools';
-import { buildTaskResourcesContext, isResumableTaskPlan } from './TaskPlan';
 import type { TaskPlan } from './TaskPlan';
 import type { SkillPrimitive, SkillRecipe } from '../skill/SkillTypes';
 import type { SkillDevKit } from '../skill/dev/SkillDevTools';
-import { selectSkills } from '../skill/SkillSelector';
-import { routeSkills, type SkillRouteInput } from '../skill/SkillRouter';
-import { buildSkillToolParts } from '../skill/SkillRegistry';
-import { buildWorkflowToolParts } from '../skill/WorkflowTool';
-import { buildSkillSystemPrompt } from '../skill/SkillSystemPrompt';
+import type { SkillRouteInput } from '../skill/SkillRouter';
 import { beginUserTurn } from '../skill/SkillTurn';
-import type { KvKit } from '../skill/kv/KvKit';
-import {
-  createBrowserCaptureToolKit,
-  BROWSER_CAPTURE_TOOL, BROWSER_CAPTURE_READ_TOOL, BROWSER_CAPTURE_LIST_TOOL,
-  type BrowserCaptureDeps,
-} from './BrowserCapture';
 
 /** 拦截「/」开头：chat 页零命令体系，配置请回功能助手 */
 export const SLASH_COMMAND_HINT = '对话页不支持命令，模型配置请回到功能助手操作。';
@@ -108,13 +104,6 @@ export interface SkillDeps {
   devKit?: SkillDevKit;
 }
 
-/** 本地附件的宿主输入形状（只用到 File 的这三个成员，便于测试注入） */
-export interface LocalFileInput {
-  name: string;
-  type: string;
-  arrayBuffer(): Promise<ArrayBuffer>;
-}
-
 /** send() 的可选参数：用户直接附加的本地文件 */
 export interface SendOptions {
   files?: LocalFileInput[];
@@ -127,67 +116,6 @@ export interface SendOptions {
   signal?: AbortSignal;
   /** 发送开始时绑定的会话；异步预处理期间切换页面焦点也不能改变消息归属。 */
   sessionId?: string;
-}
-
-/**
- * 本地文件 → 待独立持久化的附件。
- * 用户已经明确给了文件，不需要模型「决定」读取，因此不走 tool_calls。
- * 失败逐个变一段可见文本（不假装读过），不阻断其余附件。
- */
-async function prepareLocalFiles(
-  files: LocalFileInput[],
-  pdfMode: 'text' | 'images' = 'text',
-  selectPdfPages?: PdfPageSelection,
-  onPdfProgress?: (filename: string, completed: number, total: number) => void,
-): Promise<{ attachments: ChatAttachment[]; notes: string[] }> {
-  const attachments: ChatAttachment[] = [];
-  const notes: string[] = [];
-  for (const file of files) {
-    try {
-      // CSV/TSV/TXT 是文本附件：保留完整 UTF-8 正文，直接作为独立 text part 交给模型，
-      // 不经过图片/PDF sniff，也不把正文塞进聊天消息 content。
-      const lowerName = file.name.toLowerCase();
-      const isTextFile = /\.(?:txt|csv|tsv)$/.test(lowerName)
-        || ['text/plain', 'text/csv', 'text/tab-separated-values'].includes(file.type.split(';')[0]!.toLowerCase());
-      if (isTextFile) {
-        const bytes = new Uint8Array(await file.arrayBuffer());
-        const text = new TextDecoder('utf-8').decode(bytes);
-        attachments.push({
-          kind: 'text-file',
-          mimeType: file.type || (lowerName.endsWith('.csv') ? 'text/csv' : lowerName.endsWith('.tsv') ? 'text/tab-separated-values' : 'text/plain'),
-          text,
-          label: file.name || '文本文件.txt',
-        });
-        continue;
-      }
-      const resource = await resourceFromFile(file);
-      // 种类在统一输入里一次判定，不拿规范化后的 MIME 二次猜
-      if (resource.kind === 'pdf') {
-        if (pdfMode === 'images') {
-          const converted = await convertPdfToImages(resource.bytes, selectPdfPages, (completed, total) => onPdfProgress?.(file.name, completed, total));
-          attachments.push({
-            kind: 'pdf-images',
-            pages: converted.pages,
-            originalDataUri: toDataUri(resource.bytes, 'application/pdf'),
-            label: file.name,
-          });
-        } else {
-          const result = await processPdf(resource, 'text');
-          if (result.attachment) attachments.push(result.attachment);
-          if (!result.ok) notes.push(`《${file.name}》：${result.detail}`);
-        }
-      } else if (resource.kind === 'image') {
-        const r = processImage(resource);
-        if (r.attachment) attachments.push(r.attachment);
-      } else {
-        notes.push(`《${file.name}》：不支持的文件类型（${file.type || '未知'}）`);
-      }
-    } catch (error) {
-      const reason = error instanceof Error ? error.message : String(error);
-      notes.push(`《${file.name}》读取失败：${reason}`);
-    }
-  }
-  return { attachments, notes };
 }
 
 /** 上下文里是否还带着图片 / PDF 附件（重放的历史附件也算） */
@@ -436,56 +364,24 @@ export class ChatUseCase {
       return;
     }
 
-    // 统一过程块：懒建（只有真的执行了工具、出现 observe 步骤才点亮）。
-    // 纯闲聊、plugin 角色纯问答都不会挂空壳。
-    const traceTitle = remoteMode ? REMOTE_TRACE_TITLE : usePlugin ? PLUGIN_TRACE_TITLE : WEB_TRACE_TITLE;
-    let realtime = false;
-    let started = false;
-    let beginAttempted = false;
-    // 过程块成败按「任一步失败」累计，而不是最后一步的 ok：
-    // 工具失败后通常还会追加一条成功的 final 步，用最后一步会把失败状态洗掉。
-    // 与 AssistantRenderer.renderPluginTrace 的 failed === 0 口径保持一致。
-    let traceFailed = false;
+    // 统一过程块：懒建，只有真实工具观察才点亮；展示生命周期独立管理。
     let responseCancelled = false;
     let taskUpgradeRequested = false;
-    const hasRealtimeRenderer = Boolean(
-      this.renderer.beginPluginTrace && this.renderer.appendPluginTraceStep,
-    );
-
-    const ensureStarted = (): boolean => {
-      if (started || beginAttempted || !hasRealtimeRenderer) return started;
-      beginAttempted = true;
-      try {
-        realtime = this.renderer.beginPluginTrace!(traceTitle, () => { taskUpgradeRequested = true; }) === true;
-        started = realtime;
-      } catch { /* 纯展示，吞掉 */ }
-      return started;
-    };
-
+    const traceTitle = remoteMode ? REMOTE_TRACE_TITLE : usePlugin ? PLUGIN_TRACE_TITLE : WEB_TRACE_TITLE;
     const isTurnActive = (): boolean => !options?.signal?.aborted && isSessionVisible();
-    const onTrace = hasRealtimeRenderer
-      ? (step: PluginTraceStep): void => {
-          if (!isTurnActive()) return;
-          if (step.phase !== 'observe' && !started) return;
-          if (!ensureStarted()) return;
-          try {
-            if (step.status === 'running') {
-              this.renderer.appendPluginTraceStep!(step);
-            } else if (step.phase === 'observe' && this.renderer.updateLastPluginTraceStep) {
-              this.renderer.updateLastPluginTraceStep(step);
-            } else {
-              this.renderer.appendPluginTraceStep!(step);
-            }
-            if (!step.ok) traceFailed = true;
-          } catch { /* ignore */ }
-        }
-      : undefined;
+    const traceLifecycle = createChatTraceLifecycle(
+      this.renderer,
+      traceTitle,
+      isTurnActive,
+      () => { taskUpgradeRequested = true; },
+    );
+    const onTrace = traceLifecycle.onTrace;
 
     this.renderer.showTyping();
     const outputService = this.kvKit?.outputService;
     const supportsOutputProgress = typeof outputService?.setProgressListener === 'function';
     let latestOutputProgress: { taskId: string; filename: string; characters: number; status: 'writing' | 'completed' } | undefined;
-    if (supportsOutputProgress) outputService.setProgressListener((progress) => {
+    if (supportsOutputProgress) outputService.setProgressListener((progress: OutputProgress) => {
       if (!isTurnActive()) return;
       latestOutputProgress = progress;
       const count = progress.characters.toLocaleString('zh-CN');
@@ -494,28 +390,8 @@ export class ChatUseCase {
         : `正在生成 ${progress.filename} · ${count} 字`;
       this.renderer.showOutputProgress?.(label);
     });
-    let streamStarted = false;
-    let streamedText = '';
-    const canStream = Boolean(
-      this.renderer.beginStreamingMessage
-      && this.renderer.appendStreamingMessage
-      && this.renderer.finishStreamingMessage,
-    );
-    const onText = canStream
-      ? (delta: string): void => {
-          if (!delta || !isTurnActive()) return;
-          if (!streamStarted) {
-            this.renderer.hideTyping();
-            try { streamStarted = this.renderer.beginStreamingMessage?.() === true; } catch { streamStarted = false; }
-            if (!streamStarted) {
-              this.renderer.showTyping();
-              return;
-            }
-          }
-          streamedText += delta;
-          try { this.renderer.appendStreamingMessage?.(delta); } catch { /* 纯展示回调不能中断模型 */ }
-        }
-      : undefined;
+    const streamingOutput = createChatStreamingOutput(this.renderer, isTurnActive);
+    const onText = streamingOutput.onText;
     const onToolCallProgress = (name: string, argumentsSoFar: string): void => {
       if (!isTurnActive()) return;
       if (name !== 'output_append' || !latestOutputProgress || latestOutputProgress.status !== 'writing') return;
@@ -527,13 +403,7 @@ export class ChatUseCase {
       const count = characters.toLocaleString('zh-CN');
       this.renderer.showOutputProgress?.(`正在生成 ${latestOutputProgress.filename} · ${count} 字`);
     };
-    const onTextReset = (): void => {
-      if (!isTurnActive() || !streamStarted) return;
-      try { this.renderer.resetStreamingMessage?.(); } catch { /* ignore */ }
-      streamStarted = false;
-      streamedText = '';
-      this.renderer.showTyping();
-    };
+    const onTextReset = streamingOutput.onTextReset;
     try {
       // 不再自动压缩或裁剪历史。真实上下文容量由模型端点判断；
       // 端点报告超限时不做缩窗重试，直接提示用户新建会话。
@@ -564,7 +434,7 @@ export class ChatUseCase {
       // 兜底：渲染器不支持实时、或 begin 返回 false → 结束后一次性全量渲染。
       // 与懒建一致：只有真的执行过工具（存在 observe）才渲染。
       const hasObserved = result.trace.some((s) => s.phase === 'observe');
-      if (!realtime && hasObserved && this.renderer.renderPluginTrace) {
+      if (!traceLifecycle.isRealtime() && hasObserved && this.renderer.renderPluginTrace) {
         try { await this.renderer.renderPluginTrace(result.trace, traceTitle); } catch { /* ignore */ }
       }
       if (!isTurnActive()) return;
@@ -573,9 +443,9 @@ export class ChatUseCase {
       // 那个缺口在这里堵上）。
       const safe = safeReply(result.reply);
       if (!safe.trim()) {
-        if (streamStarted) {
+        if (streamingOutput.isStarted) {
           try { this.renderer.resetStreamingMessage?.(); } catch { /* ignore */ }
-          streamStarted = false;
+          streamingOutput.markFinished();
         }
         if (isTurnActive()) await this.renderHint('模型没有返回内容，请稍后重试或更换模型。');
         return;
@@ -603,12 +473,12 @@ export class ChatUseCase {
         : await this.history.addMessage(assistantMessage);
       if (!isTurnActive()) return;
       const assistantTimestamp = savedAssistantMessage?.timestamp;
-      if (streamStarted && this.renderer.finishStreamingMessage) {
+      if (streamingOutput.isStarted && this.renderer.finishStreamingMessage) {
         await this.renderer.finishStreamingMessage(
           safe, link?.url, link?.label, display, result.assistantAttachments,
           assistantTimestamp, assistantMessageId,
         );
-        streamStarted = false;
+        streamingOutput.markFinished();
       } else if (display) {
         await this.renderer.renderMessage(
           safe, false, null, null,
@@ -628,9 +498,9 @@ export class ChatUseCase {
       if (isSessionVisible()) this.renderer.hideTyping();
       if (options?.signal?.aborted || (error instanceof DOMException && error.name === 'AbortError')) {
         responseCancelled = true;
-        if (streamStarted && streamedText.trim()) {
+        if (streamingOutput.isStarted && streamingOutput.text.trim()) {
           const sessionVisible = isSessionVisible();
-          const stoppedReply = `${safeReply(streamedText)}\n\n*（本次响应已结束）*`;
+          const stoppedReply = `${safeReply(streamingOutput.text)}\n\n*（本次响应已结束）*`;
           const assistantMessageId = `msg:${Date.now()}:${Math.random().toString(36).slice(2, 8)}`;
           try {
             // 切换会话触发取消时，也把已生成的部分回复写回原会话；但绝不渲染到新会话。
@@ -646,16 +516,16 @@ export class ChatUseCase {
               try { await this.renderer.finishStreamingMessage(stoppedReply, undefined, undefined, undefined, undefined, undefined, assistantMessageId); } catch { /* preserve stop state */ }
             }
           }
-          streamStarted = false;
+          streamingOutput.markFinished();
         }
         return;
       }
-      if (streamStarted && streamedText.trim() && this.renderer.finishStreamingMessage) {
-        try { await this.renderer.finishStreamingMessage(safeReply(streamedText)); } catch { /* preserve original error */ }
-        streamStarted = false;
+      if (streamingOutput.isStarted && streamingOutput.text.trim() && this.renderer.finishStreamingMessage) {
+        try { await this.renderer.finishStreamingMessage(safeReply(streamingOutput.text)); } catch { /* preserve original error */ }
+        streamingOutput.markFinished();
       }
       if (!isTurnActive()) return;
-      traceFailed = true;
+      traceLifecycle.markFailed();
       const message = error instanceof Error ? error.message : String(error);
       await this.renderHint(message === CONTEXT_CAPACITY_NOTICE || isContextOverflowError(error)
         ? CONTEXT_CAPACITY_NOTICE
@@ -664,12 +534,7 @@ export class ChatUseCase {
       if (supportsOutputProgress) outputService.setProgressListener(undefined);
       if (isSessionVisible()) this.renderer.hideOutputProgress?.();
       // 实时块统一收尾：标题定稿、折叠回去；异常路径也不会一直挂「进行中…」
-      if (isSessionVisible() && realtime && started && this.renderer.finishPluginTrace) {
-        try {
-          if (responseCancelled) this.renderer.finishPluginTrace(!traceFailed, true);
-          else this.renderer.finishPluginTrace(!traceFailed);
-        } catch { /* ignore */ }
-      }
+      traceLifecycle.finish(isSessionVisible(), responseCancelled);
     }
   }
 
@@ -691,52 +556,35 @@ export class ChatUseCase {
     signal?: AbortSignal,
     isTaskUpgradeRequested?: () => boolean,
   ): Promise<ToolLoopResult> {
-    const getSessionMessages = (this.history as ChatHistoryManager & {
+    const history = this.history as ChatHistoryManager & {
       getSessionMessages?: (sessionId?: string) => Promise<ReturnType<ChatHistoryManager['getMessages']>>;
-    }).getSessionMessages;
-    const currentHistory = typeof getSessionMessages === 'function'
-      ? await getSessionMessages.call(this.history, turnSessionId)
-      : this.history.getMessages();
-    const resolveHistory = (this.history as ChatHistoryManager & {
       resolveAttachmentsForModel?: (messageIndexes?: readonly number[], sessionId?: string) => Promise<ReturnType<ChatHistoryManager['getMessages']>>;
-    }).resolveAttachmentsForModel;
-    const history = typeof resolveHistory === 'function'
-      ? await resolveHistory.call(this.history, undefined, turnSessionId)
-      : currentHistory;
-    const messages: ModelMessage[] = buildConversationMessages(
-      history as Parameters<typeof buildConversationMessages>[0],
-    );
-    if (turnSessionId && this.loadSessionMemoryContext) {
-      const memoryContext = await this.loadSessionMemoryContext(turnSessionId);
-      if (memoryContext.trim()) {
-        messages.splice(1, 0, {
-          role: 'system',
-          content: getActivePromptManager().render('memory.session.context', { memoryContext }),
-        });
-      }
-    }
-    const readCurrentTaskPlan = async (): Promise<TaskPlan | null> => {
-      const reader = (this.history as ChatHistoryManager & { getCurrentTaskPlan?: (sessionId?: string) => Promise<TaskPlan | null> }).getCurrentTaskPlan;
-      return typeof reader === 'function' ? reader.call(this.history, turnSessionId) : null;
-    };
-    const currentTaskPlan = await readCurrentTaskPlan();
-    const readSessionTaskPlans = (this.history as ChatHistoryManager & {
+      getCurrentTaskPlan?: (sessionId?: string) => Promise<TaskPlan | null>;
       getSessionTaskPlans?: (sessionId: string) => Promise<TaskPlan[]>;
-    }).getSessionTaskPlans;
-    if (turnSessionId && typeof readSessionTaskPlans === 'function') {
-      const boundPlans = await readSessionTaskPlans.call(this.history, turnSessionId);
-      const resourceContext = buildTaskResourcesContext(boundPlans);
-      if (resourceContext.trim()) messages.splice(1, 0, { role: 'system', content: resourceContext });
-    }
-    // 任务是否进入本轮上下文，只看当前会话的显式绑定；新会话不会因用户说“继续”而自动接管。
-    // readCurrentTaskPlan 已按当前会话绑定过滤；只要返回任务，就表示用户已将其附加到本会话。
-    const belongsToCurrentSession = Boolean(turnSessionId && currentTaskPlan);
-    const resumeCurrentTask = isResumableTaskPlan(currentTaskPlan) && belongsToCurrentSession;
-    let taskPlan = resumeCurrentTask ? currentTaskPlan : null;
-    if (taskPlan?.status === 'failed') {
-      const setStatus = (this.history as ChatHistoryManager & { setCurrentTaskPlanStatus?: (status: TaskPlan['status'], sessionId?: string) => Promise<TaskPlan | null> }).setCurrentTaskPlanStatus;
-      if (typeof setStatus === 'function') taskPlan = await setStatus.call(this.history, 'running', turnSessionId) ?? taskPlan;
-    }
+      setCurrentTaskPlanStatus?: (status: TaskPlan['status'], sessionId?: string) => Promise<TaskPlan | null>;
+    };
+    const context = await buildChatTurnContext({
+      getMessages: () => this.history.getMessages(),
+      ...(typeof history.getSessionMessages === 'function'
+        ? { getSessionMessages: (sessionId?: string) => history.getSessionMessages!.call(this.history, sessionId) }
+        : {}),
+      ...(typeof history.resolveAttachmentsForModel === 'function'
+        ? { resolveAttachmentsForModel: (indexes?: readonly number[], sessionId?: string) => history.resolveAttachmentsForModel!.call(this.history, indexes, sessionId) }
+        : {}),
+      ...(typeof history.getCurrentTaskPlan === 'function'
+        ? { getCurrentTaskPlan: (sessionId?: string) => history.getCurrentTaskPlan!.call(this.history, sessionId) }
+        : {}),
+      ...(typeof history.getSessionTaskPlans === 'function'
+        ? { getSessionTaskPlans: (sessionId: string) => history.getSessionTaskPlans!.call(this.history, sessionId) }
+        : {}),
+      ...(typeof history.setCurrentTaskPlanStatus === 'function'
+        ? { setCurrentTaskPlanStatus: (status: TaskPlan['status'], sessionId?: string) => history.setCurrentTaskPlanStatus!.call(this.history, status, sessionId) }
+        : {}),
+      ...(this.loadSessionMemoryContext
+        ? { loadSessionMemoryContext: (sessionId: string) => this.loadSessionMemoryContext!(sessionId) }
+        : {}),
+    }, turnSessionId);
+    const { messages, currentTaskPlan, taskPlan, readCurrentTaskPlan } = context;
     if (taskPlan) {
       // 本轮已明确绑定并恢复当前任务：过程块应显示已升级状态，而不是再次邀请升级。
       onTrace?.({
@@ -773,23 +621,17 @@ export class ChatUseCase {
     // 其余分支沿用旧行为（chat 走 chat 超集，精简装配走基础 web kit）。
     let kit: ToolKit;
     if (usePlugin && devMode) {
-      kit = await this.buildDevToolKit(messages, hasLocalAttachments, onTrace, turnSessionId, signal);
+      kit = await buildDevToolKit(this.getToolKitDeps(), messages, hasLocalAttachments, onTrace, turnSessionId, signal);
     } else if (remoteMode) {
-      kit = await this.buildRemoteToolKit(messages, hasLocalAttachments, onTrace, turnSessionId, signal);
+      kit = await buildRemoteToolKit(this.getToolKitDeps(), messages, hasLocalAttachments, onTrace, turnSessionId, signal);
     } else if (usePlugin) {
       kit = this.pluginToolKit!;
     } else if (this.skills || this.kvKit || this.captureDeps || this.webTools) {
       // chat 工具统一由 buildChatToolKit 拼装：基础网络、任务计划、技能、kv 与采集工具。
-      kit = await this.buildChatToolKit(messages, hasLocalAttachments, devMode, onTrace, turnSessionId, signal);
+      kit = await buildChatToolKit(this.getToolKitDeps(), messages, hasLocalAttachments, devMode, onTrace, turnSessionId, signal);
     } else {
       kit = createWebToolKit(this.webTools!);
     }
-    // files 帮助只开放当前工具集尚未因技能显式启用的 PDF / 图片工具。
-    const fileTools = [WEB_READ_PDF_TOOL, WEB_READ_IMAGE_TOOL].filter((tool) =>
-      Boolean(kit.executors[tool.name]) && !kit.tools.some((existing) => existing.name === tool.name));
-    const browserTools = [BROWSER_CAPTURE_TOOL, BROWSER_CAPTURE_READ_TOOL, BROWSER_CAPTURE_LIST_TOOL].filter((tool) =>
-      Boolean(kit.executors[tool.name]) && !kit.tools.some((existing) => existing.name === tool.name));
-
     // 模块工具默认不暴露给模型；help(module) 返回规则后，才在下一次模型请求开放。
     const taskPlans = createTaskPlanToolKit(this.history, turnSessionId);
     const taskResources = await createTaskResourceToolKit(this.history, turnSessionId);
@@ -802,43 +644,14 @@ export class ChatUseCase {
     } catch (error) {
       console.warn('[github] 工具装配失败：', error instanceof Error ? error.message : String(error));
     }
-    const helpKit = createHelpToolKit({
-      task: {
-        content: getPromptText('module.task.help'),
-        tools: [...taskPlans.tools, ...taskResources.tools],
-      },
-      memory: {
-        content: getPromptText('module.memory.help'),
-        tools: sessionMemoryTools?.tools ?? [],
-      },
-      files: {
-        content: getPromptText('module.files.help'),
-        tools: fileTools,
-      },
-      browser: {
-        content: getPromptText('browser.capture.system'),
-        tools: browserTools,
-      },
-      ...(githubKit ? {
-        github: {
-          content: getPromptText('module.github.help'),
-          tools: githubKit.tools,
-        },
-      } : {}),
-      ...(kit.helpModules ?? {}),
+
+    kit = buildChatHelpToolKit({
+      baseKit: kit,
+      taskPlans,
+      taskResources,
+      sessionMemoryTools,
+      githubKit,
     });
-    kit = {
-      ...kit,
-      tools: [...kit.tools, ...helpKit.tools.filter((tool) => !kit.tools.some((item) => item.name === tool.name))],
-      executors: {
-        ...kit.executors,
-        ...taskPlans.executors,
-        ...taskResources.executors,
-        ...(sessionMemoryTools?.executors ?? {}),
-        ...(githubKit?.executors ?? {}),
-        ...helpKit.executors,
-      },
-    };
     const source: PluginTraceStep['source'] = (usePlugin || remoteMode) ? 'plugin' : 'web';
     console.info('[wf-diag] runTurn() final kit -> ToolLoop', {
       source, usePlugin, remoteMode, devMode,
@@ -848,47 +661,25 @@ export class ChatUseCase {
       systemPromptType: typeof kit.systemPrompt,
     });
 
-    const guardedExecutors: Record<string, ToolExecutor> = {};
-    // 本轮绑定任务身份。新任务创建后更新为新身份；旧轮次的迟到工具调用会被拒绝。
-    let turnTaskId: string | null = taskPlan?.id ?? null;
-    const observedTaskId = currentTaskPlan?.id ?? null;
-    let taskCreatedThisTurn = false;
-    for (const [name, execute] of Object.entries(kit.executors)) {
-      guardedExecutors[name] = async (argsJson) => {
-        const current = await readCurrentTaskPlan();
-        if (turnTaskId && current?.id !== turnTaskId) {
-          return { observation: '当前任务已被新任务替换，本次旧任务工具调用已停止。', ok: false, detail: '任务已被替换' };
-        }
-        if (!turnTaskId && (current?.id ?? null) !== observedTaskId && current && isResumableTaskPlan(current)
-          && ['task_plan_step_update'].includes(name)) {
-          return { observation: '本轮执行期间已有新任务启动，旧请求的后续工具调用已停止。', ok: false, detail: '执行期间出现新任务' };
-        }
-        if (turnTaskId && current?.id === turnTaskId && current.status !== 'running'
-          && ['task_plan_step_update'].includes(name)) {
-          return { observation: `当前任务状态为 ${current.status}，本轮执行已停止。`, ok: false, detail: '当前任务不再运行' };
-        }
-        if (name === 'task_plan_save' && taskCreatedThisTurn) {
-          return { observation: '本轮已经创建了新任务，不要重复创建；请继续执行当前任务或汇报结果。', ok: false, detail: '本轮重复创建任务已拦截' };
-        }
-        if (name === 'task_plan_step_update' && (!turnTaskId || current?.id !== turnTaskId || current.status !== 'running')) {
-          return { observation: '当前没有与本轮匹配的运行中任务，步骤更新已拒绝。', ok: false, detail: '没有匹配的当前任务' };
-        }
-        const outcome = await execute(argsJson);
-        if (name === 'task_plan_save' && outcome.ok) {
-          const created = await readCurrentTaskPlan();
-          turnTaskId = created?.id ?? null;
-          taskCreatedThisTurn = true;
-        }
-        return outcome;
-      };
-    }
+    const appendTaskExecutionEvent = (this.history as ChatHistoryManager & {
+      appendTaskExecutionEvent?: (event: { planId: string; toolName: string; success: boolean; detail: string }, sessionId?: string) => Promise<void>;
+    }).appendTaskExecutionEvent;
+    const taskGuard = createTaskExecutionGuard({
+      executors: kit.executors,
+      readCurrentTaskPlan,
+      initialTaskId: taskPlan?.id ?? null,
+      observedTaskId: currentTaskPlan?.id ?? null,
+      ...(typeof appendTaskExecutionEvent === 'function' ? {
+        appendTaskExecutionEvent: (event: TaskExecutionEventInput) => appendTaskExecutionEvent.call(this.history, event, turnSessionId),
+      } : {}),
+    });
 
     if (signal?.aborted) throw new DOMException('当前响应已结束', 'AbortError');
     const result = await runToolLoop(
       {
         gateway: this.gateway,
         tools: kit.tools,
-        executors: guardedExecutors,
+        executors: taskGuard.executors,
         // 只有插件工具集带动态 system；chat 沿用 messages[0] 的 CONVERSATION_SYSTEM_PROMPT
         ...(kit.systemPrompt ? { systemPrompt: kit.systemPrompt } : {}),
         ...(kit.maxTurns !== undefined ? { maxTurns: kit.maxTurns } : {}),
@@ -901,15 +692,7 @@ export class ChatUseCase {
         ...(onTrace ? { onTrace } : {}),
         ...(onText ? { onText } : {}),
         ...(onToolCallProgress ? { onToolCallProgress } : {}),
-        onToolResult: async (name, _argumentsJson, outcome) => {
-          if (!turnTaskId) return;
-          const appendEvent = (this.history as ChatHistoryManager & {
-            appendTaskExecutionEvent?: (event: { planId: string; toolName: string; success: boolean; detail: string }, sessionId?: string) => Promise<void>;
-          }).appendTaskExecutionEvent;
-          if (typeof appendEvent === 'function') {
-            await appendEvent.call(this.history, { planId: turnTaskId, toolName: name, success: outcome.ok, detail: outcome.detail }, turnSessionId);
-          }
-        },
+        onToolResult: taskGuard.onToolResult,
         isTaskUpgradeRequested: () => isTaskUpgradeRequested?.() === true,
         onTaskUpgrade: async () => {
           // 宿主只确认用户授权并保留当前上下文；完整计划必须由模型结合上下文生成并通过 task_plan_save 保存。
@@ -920,11 +703,7 @@ export class ChatUseCase {
         ...(signal ? { signal } : {}),
       },
     );
-    const latestTask = await readCurrentTaskPlan();
-    const taskWasReplaced = turnTaskId
-      ? latestTask?.id !== turnTaskId
-      : (latestTask?.id ?? null) !== observedTaskId;
-    if (taskWasReplaced) {
+    if (await taskGuard.isTaskReplaced()) {
       const { actionLink: _actionLink, displayMarkdown: _displayMarkdown, ...safeResult } = result;
       return { ...safeResult, reply: '当前任务已被新任务替换，本轮执行已停止。' };
     }
@@ -942,318 +721,19 @@ export class ChatUseCase {
    *
    * 在线清单取用失败不阻塞对话：loadSkills 内部已回落内置，外层再兜一次异常。
    */
-  private async buildChatToolKit(
-    messages: ModelMessage[],
-    hasNewParts: boolean,
-    devMode: boolean,
-    onTrace?: (step: PluginTraceStep) => void,
-    sessionId?: string,
-    signal?: AbortSignal,
-  ): Promise<ToolKit> {
-    let base = createWebToolKit(this.webTools!);
-    // PDF / 图片工具不默认暴露；命中技能引用原语时会由技能工具装配重新开放。
-    base = { ...base, tools: base.tools.filter((tool) => !['web_read_pdf', 'web_read_image'].includes(tool.name)) };
-    // 通用浏览器内容采集：仅在非纯 Web（宿主 sniffer 可用）时由装配层注入。
-    // 与 kv 同一套「去重 + 拼 system」口径；纯 Web 完全不挂，模型看不到任何 browser_capture*。
-    const capture = this.captureDeps
-      ? createBrowserCaptureToolKit(this.captureDeps)
-      : undefined;
-    if (capture) {
-      const executors: Record<string, ToolExecutor> = { ...base.executors };
-      for (const t of capture.tools) {
-        const exec = capture.executors[t.name];
-        if (exec && !executors[t.name]) {
-          // 浏览器采集工具只保留 executor，help(browser) 后才向模型开放 schema。
-          executors[t.name] = exec;
-        }
-      }
-      base = { ...base, executors };
-    }
-    // 本地数据层：chat 超集，基础 web 工具之上恒定追加（同一套去重口径）。
-    // kv_* 是通用能力，不依赖技能命中；技能配方也可在 primitives 里引用同名原语。
-    const kv = this.kvKit;
-    if (kv) {
-      const tools = [...base.tools];
-      const executors: Record<string, ToolExecutor> = { ...base.executors };
-      for (const p of kv.primitives) {
-        if (!executors[p.name]) {
-          tools.push(p.definition);
-          executors[p.name] = async (argsJson: string) => {
-            const parsed: unknown = JSON.parse(argsJson);
-            if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) throw new Error('工具参数必须是 JSON 对象');
-            const r = await p.execute(parsed as Record<string, unknown>);
-            const out: ToolOutcome = { observation: r.observation, ok: r.ok, detail: r.detail };
-            if (r.actionLink) out.actionLink = r.actionLink;
-            if (r.displayMarkdown) out.displayMarkdown = r.displayMarkdown;
-            if (r.assistantAttachment) out.assistantAttachment = r.assistantAttachment;
-            if (r.preparatory) out.preparatory = true;
-            return out;
-          };
-        }
-      }
-      base = { ...base, tools, executors };
-    }
-    let recipes: readonly SkillRecipe[] = [];
-    try {
-      recipes = this.skills ? await this.skills.loadSkills() : [];
-    } catch {
-      recipes = [];
-    }
-    // 附件导入是「预览 → 用户确认 → 写库」两阶段：确认那一轮没有新附件，
-    // 但历史里的图片 / PDF 附件仍随完整会话上下文重放。用它保持导入技能挂载；
-    // 上下文容量由模型端点判断，超限时提示新建会话。
-    const contextHasAttachment = hasNewParts || hasAttachmentPart(messages);
-    // LLM 技能路由：目录只用 id / name / summary；输入只取最近 20 条用户消息
-    // 作为路由信号（不影响下方发送给模型的完整会话历史）+ 宿主结构化上下文。失败 → 空激活，
-    // 不回落关键词、不重试、不打断对话。
-    const recentUserTexts = messages
-      .filter((m) => m.role === 'user')
-      .slice(-SKILL_ROUTE_RECENT_USER_MESSAGES)
-      .map((m) => (typeof m.content === 'string'
-        ? m.content
-        : m.content.filter((p) => p.type === 'text').map((p) => p.text).join('\n')));
-    // 路由器看不到文件二进制内容；把安全的文件名 / MIME 元数据一并提供，
-    // 否则它只知道「有附件」，无法判断用户说「导入赛事」时附带的是 PDF 还是图片。
-    const attachmentHints = messages.flatMap((message) => {
-      if (!Array.isArray(message.content)) return [];
-      return message.content.flatMap((part) => {
-        if (part.type !== 'file' && part.type !== 'image') return [];
-        const kind = part.type === 'file' ? '文件' : '图片';
-        const details = [part.label, part.mimeType].filter(Boolean).join(', ');
-        return [details ? `${kind}(${details})` : kind];
-      });
-    });
-    const routeInput = {
-      recentUserTexts,
-      hasAttachments: contextHasAttachment,
-      attachmentHints,
-      previousSkillIds: this.previousSkillIds,
-    };
-    let routedIds: string[] = [];
-    // 没有已启用配方就没有可路由的目录：空集短路，不发这次模型调用。
-    // 这不是「省一次调用维护词表」，而是没有候选集时的自然行为。
-    if (recipes.length > 0) {
-      try {
-        routedIds = this.skills?.routeSkills
-          ? await this.skills.routeSkills(recipes, routeInput, signal)
-          : (await routeSkills(this.gateway, recipes, routeInput, signal)).skillIds;
-        if (signal?.aborted) throw new DOMException('当前响应已结束', 'AbortError');
-        // 默认路由的 reason 供未来可观测性使用，当前静默降级不消费。
-      } catch (error) {
-        if (signal?.aborted) throw error;
-        routedIds = [];
-      }
-    }
-    // 激活前硬检查：只认路由 id + 原语全部存在（见 SkillSelector）。
-    const active = this.skills
-      ? selectSkills(
-        routedIds, contextHasAttachment, recipes, this.skills.primitives,
-      )
-      : [];
-    // 下一轮的承接语靠这个信号续上；本轮没激活就清空，避免技能粘连。
-    // 路由失败完全静默：不写模型上下文 / 会话历史 / 过程块，正常对话继续，
-    // 避免一次旁路调用失败打断用户。
-    this.previousSkillIds = active.map((s) => s.id);
-    const dev = devMode ? this.skills?.devKit : undefined;
-
-    // 闲聊且无命中：逐字返回基础 kit（零额外 token、无 system 覆盖）。
-    // 挂了 kv 就必须走拼装路径，让它的 system 说明进入本轮（ToolLoop 是替换制）。
-    // 例外：有带 workflow 的配方时即使散文路径没命中也要挂 run_workflow（活性由 workflow 字段判）。
-    const kvSuffix = kv?.systemSuffix ?? '';
-    // 浏览器采集说明与工具 schema 一样，统一由 help(browser) 按需开放。
-    const captureSystem = '';
-    const hitWorkflow = this.operatorRegistry
-      ? active.filter((s) => s.workflow !== undefined)
-      : [];
-    console.info('[wf-diag] buildChatToolKit() before mount', {
-      devMode, devKit: dev !== undefined,
-      operatorRegistry: this.operatorRegistry !== undefined,
-      recipes: recipes.length,
-      recipesWithWorkflow: recipes.filter((s) => s.workflow !== undefined).length,
-      recipeIds: recipes.map((s) => s.id),
-      routedIds, active: active.map((s) => s.id),
-      hitWorkflow: hitWorkflow.map((s) => s.id),
-    });
-    // 「开发」角色：验收刚 skill_write 出来的技能时，本轮路由还没命中
-    // （用户没说触发词），若只挂命中集合，模型工具清单里就没有 run_workflow 入口。
-    // recipes = loadSkills()（已只返回 enabled、且含刚保存的自建技能），dev 下
-    // 全部列出（**含散文配方**）：run_workflow 恒定挂，模型若把多步流程误写成散文
-    // 配方也能点名拿到「没有 workflow 声明」的结构化回执，而不是工具整个消失。
-    // 零配方时 workflowActive 为空，但 dev 仍恒定挂 run_workflow（见下方挂载条件）。
-    // chat 角色逐字沿用 hitWorkflow，零变化。不改路由、不改散文路径 active。
-    const workflowActive: readonly SkillRecipe[] = (dev && this.operatorRegistry)
-      ? [
-        ...hitWorkflow,
-        ...recipes.filter((s) => !hitWorkflow.some((h) => h.id === s.id)),
-      ]
-      : hitWorkflow;
-    console.info('[wf-diag] buildChatToolKit() mount decision', {
-      workflowActive: workflowActive.map((s) => s.id),
-      withWorkflow: workflowActive.filter((s) => s.workflow !== undefined).map((s) => s.id),
-      willReturnBase: active.length === 0 && !dev && !kvSuffix && !captureSystem && workflowActive.length === 0,
-      willMountWf: Boolean(this.operatorRegistry) && (Boolean(dev) || workflowActive.length > 0),
-    });
-    if (active.length === 0 && !dev && !kvSuffix && !captureSystem && workflowActive.length === 0) return base;
-
-    const parts = this.skills
-      ? buildSkillToolParts(active, this.skills.primitives)
-      : { tools: [] as ModelToolDefinition[], executors: {} as Record<string, ToolExecutor> };
-    const tools = [...base.tools];
-    const executors: Record<string, ToolExecutor> = { ...base.executors };
-    const appendTool = (t: ModelToolDefinition, exec: ToolExecutor | undefined): void => {
-      if (!exec) return;
-      if (!tools.some((existing) => existing.name === t.name)) tools.push(t);
-      if (!executors[t.name]) executors[t.name] = exec;
-    };
-    for (const t of parts.tools) appendTool(t, parts.executors[t.name]);
-    // PDF / 图片属于基础媒体工具而非 BasicPrimitives；技能明确引用时仍应直接开放。
-    const requestedResourceTools = new Set(active.flatMap((skill) => skill.primitives));
-    for (const tool of [WEB_READ_PDF_TOOL, WEB_READ_IMAGE_TOOL]) {
-      if (requestedResourceTools.has(tool.name)) appendTool(tool, executors[tool.name]);
-    }
-
-    // 阶段二：有 operatorRegistry 时并列挂一个 run_workflow；dev 恒定挂，
-    // chat 仅在本轮有带 workflow 的配方时挂。
-    // 去重按 name、沿用既有顺序（appendTool 已保证同名不覆盖基础工具）。
-    // 散文路径（buildSkillToolParts）原样保留，不删、不写兼容桥（B 决策）。
-    if (this.operatorRegistry && (dev || workflowActive.length > 0)) {
-      // dev「开发」恒定挂：新建会话零配方时也要给模型 run_workflow 入口，
-      // 否则第一轮写技能就看不到它，无法按要求 debug 验收。空 active 下
-      // executor 返回「未找到技能」结构化回执、tool 定义用兜底文案且不加 enum。
-      // chat 角色逐字沿用 workflowActive.length > 0（零额外 token）。
-      // dev 传宿主内部 hooks：每次 run_workflow 动态读库（含未验收停用候选），
-      // debug 全绿才由宿主翻转启用。chat 不传，逐字沿用装配期快照（零回归）。
-      const wf = buildWorkflowToolParts(
-        workflowActive, this.operatorRegistry, onTrace, devMode,
-        dev?.workflowHooks,
-      );
-      console.info('[wf-diag] buildChatToolKit() wf parts', {
-        returnedTools: wf.tools.map((t) => t.name),
-        returnedExecutors: Object.keys(wf.executors),
-        chatToolsAfterAppend: [...tools, ...wf.tools.map((t) => t.name)],
-      });
-      for (const t of wf.tools) appendTool(t, wf.executors[t.name]);
-    }
-
-    // 基础 system：闲聊 system + 本轮命中技能说明（active 为空时就是闲聊 system 本身）
-    let systemPrompt = buildSkillSystemPrompt(CONVERSATION_SYSTEM_PROMPT, active);
-    if (dev) {
-      for (const [name, execute] of Object.entries(dev.executors)) {
-        if (!executors[name]) executors[name] = execute;
-      }
-    }
-    // ToolLoop.systemPrompt 是替换制，因此域清单与边界说明必须追加到已拼好的
-    // 完整 system 尾部，不冲掉闲聊 / 技能 / 技能开发说明。
-    if (kvSuffix) systemPrompt = `${systemPrompt}\n\n${kvSuffix}`;
-    if (captureSystem) systemPrompt = `${systemPrompt}\n\n${captureSystem}`;
+  /** 工具集构建交由独立装配模块；技能状态仍由当前用例持有。 */
+  private getToolKitDeps() {
     return {
-      tools, executors, systemPrompt,
-      ...(dev ? { helpModules: { skill: {
-        content: async () => {
-          let content = dev.systemSuffix;
-          // 算子清单是动态片段（插件启停会刷新），仅在 help(skill) 时求值。
-          if (dev.operatorSuffix) {
-            const ops = dev.operatorSuffix();
-            if (ops) content = `${content}\n\n${ops}`;
-          }
-          return content;
-        },
-        tools: dev.tools,
-      } } } : {}),
-    };
-  }
-
-  /** 「远程」角色：闲聊工具集 + 已连接 MCP 服务动态提供的工具；不加载技能开发工具。 */
-  private async buildRemoteToolKit(
-    messages: ModelMessage[],
-    hasNewParts: boolean,
-    onTrace?: (step: PluginTraceStep) => void,
-    sessionId?: string,
-    signal?: AbortSignal,
-  ): Promise<ToolKit> {
-    const chat = await this.buildChatToolKit(messages, hasNewParts, false, onTrace, sessionId, signal);
-    if (!this.remoteToolKitProvider) return chat;
-    try {
-      const remote = await this.remoteToolKitProvider();
-      const tools = [...chat.tools];
-      const executors: Record<string, ToolExecutor> = { ...chat.executors };
-      for (const tool of remote.tools) {
-        const execute = remote.executors[tool.name];
-        if (execute && !executors[tool.name]) {
-          tools.push(tool);
-          executors[tool.name] = execute;
-        }
-      }
-      const basePrompt = chat.systemPrompt;
-      const remotePrompt = remote.systemPrompt;
-      const systemPrompt = async (): Promise<string> => {
-        const base = basePrompt === undefined ? '' : (typeof basePrompt === 'function' ? await basePrompt() : basePrompt);
-        const extra = remotePrompt === undefined ? '' : (typeof remotePrompt === 'function' ? await remotePrompt() : remotePrompt);
-        return ensureTaskPlanSystemPrompt([base, extra].filter(Boolean).join('\n\n'));
-      };
-      return { tools, executors, systemPrompt, ...(chat.helpModules ? { helpModules: chat.helpModules } : {}) };
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      console.warn('[remote-mcp] 工具装配失败：', message);
-      const basePrompt = chat.systemPrompt;
-      const systemPrompt = async (): Promise<string> => {
-        const base = basePrompt === undefined ? '' : (typeof basePrompt === 'function' ? await basePrompt() : basePrompt);
-        return [base, `远程服务当前不可用：${message}。本轮不要声称已执行远程操作。`].filter(Boolean).join('\n\n');
-      };
-      return { ...chat, systemPrompt };
-    }
-  }
-
-  /**
-   * 「开发」角色的合并工具集：chat 超集（web + kv + 命中技能原语 +
-   * skill_list/skill_write + 开发说明 + run_workflow）与插件工具集取并集。
-   * 去重按工具名、chat 侧优先（基础 web / 命中原语 / 开发工具先挂）。
-   * system 仍是插件工具集的**动态**清单函数（每轮读取实时工件），在其后
-   * 追加 chat 侧拼好的技能说明 / 开发说明 / kv 说明；maxTurns 沿用插件集
-   * （含 codegen 修复预算），source 仍标 plugin。不引入第二套循环。
-   */
-  private async buildDevToolKit(
-    messages: ModelMessage[],
-    hasNewParts: boolean,
-    onTrace?: (step: PluginTraceStep) => void,
-    sessionId?: string,
-    signal?: AbortSignal,
-  ): Promise<ToolKit> {
-    const plugin = this.pluginToolKit;
-    const chat = await this.buildChatToolKit(messages, hasNewParts, true, onTrace, sessionId, signal);
-    console.info('[wf-diag] buildDevToolKit() before merge', {
-      pluginPresent: plugin !== undefined,
-      pluginTools: plugin?.tools.map((t) => t.name) ?? [],
-      chatTools: chat.tools.map((t) => t.name),
-      chatHasRunWorkflow: chat.tools.some((t) => t.name === 'run_workflow'),
-    });
-    if (!plugin) return chat; // 插件系统未装配：降级为 chat 超集
-    const tools = [...chat.tools];
-    const executors: Record<string, ToolExecutor> = { ...chat.executors };
-    for (const t of plugin?.tools ?? []) {
-      const exec = plugin?.executors[t.name];
-      if (exec && !executors[t.name]) executors[t.name] = exec;
-    }
-    const pluginSystem = plugin?.systemPrompt;
-    const chatSystem = chat.systemPrompt;
-    const resolveSystem = async (value: ToolKit['systemPrompt']): Promise<string> =>
-      value === undefined ? '' : (typeof value === 'function' ? await value() : value);
-    const chatSystemContent = await resolveSystem(chatSystem);
-    const systemPrompt = ensureTaskPlanSystemPrompt(chatSystemContent);
-    const helpModules = {
-      ...(chat.helpModules ?? {}),
-      plugin: { content: async () => resolveSystem(pluginSystem), tools: plugin?.tools ?? [] },
-    };
-    console.info('[wf-diag] buildDevToolKit() after merge', {
-      finalTools: tools.map((t) => t.name),
-      hasRunWorkflow: tools.some((t) => t.name === 'run_workflow'),
-      hasSkillWrite: tools.some((t) => t.name === 'skill_write'),
-      hasDebug: typeof (tools.find((t) => t.name === 'run_workflow')?.parameters as
-        { properties?: Record<string, unknown> } | undefined)?.properties?.['debug'] !== 'undefined',
-    });
-    return {
-      tools, executors, systemPrompt, helpModules,
-      ...(plugin?.maxTurns !== undefined ? { maxTurns: plugin.maxTurns } : {}),
+      gateway: this.gateway,
+      webTools: this.webTools,
+      skills: this.skills,
+      kvKit: this.kvKit,
+      operatorRegistry: this.operatorRegistry,
+      captureDeps: this.captureDeps,
+      remoteToolKitProvider: this.remoteToolKitProvider,
+      pluginToolKit: this.pluginToolKit,
+      getPreviousSkillIds: () => this.previousSkillIds,
+      setPreviousSkillIds: (ids: string[]) => { this.previousSkillIds = ids; },
     };
   }
 
