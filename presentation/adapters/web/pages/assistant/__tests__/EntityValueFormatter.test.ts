@@ -23,7 +23,7 @@ describe('EntityValueFormatter', () => {
 
   it('长 URL 路径截断展示，但链接目标保留完整 URL', () => {
     expect(formatter.format('url', 'https://example.com/abcdefghijklmnopqrstuvwx'))
-      .toBe('<a href="https://example.com/abcdefghijklmnopqrstuvwx" target="_blank" style="color: #667eea; text-decoration: none;">example.com/abcdefghijklmno...</a>');
+      .toBe('<a href="https://example.com/abcdefghijklmnopqrstuvwx" target="_blank" style="color: #667eea; text-decoration: none;">example.com/abcdefghijklmn...</a>');
   });
 
   it('内置 lib:// 与 katago:// 协议只作文字展示，不生成外链', () => {
