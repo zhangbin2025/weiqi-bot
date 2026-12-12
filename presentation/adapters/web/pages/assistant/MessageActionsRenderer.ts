@@ -20,7 +20,7 @@ export class MessageActionsRenderer {
       timestamp?: number,
       messageId?: string,
     ) => Promise<boolean>;
-    onToggleContextLink: (messageId: string, linked: boolean) => Promise<boolean>;
+    onToggleContextLink?: (messageId: string, linked: boolean) => Promise<boolean>;
   }): void {
     this.messageActions = actions;
   }
