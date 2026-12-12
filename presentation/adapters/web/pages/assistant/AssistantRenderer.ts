@@ -398,6 +398,82 @@ export class AssistantRenderer implements IMessageRenderer {
     if (holder.childElementCount) (body ?? bubble).append(holder);
   }
 
+
+  /**
+   * 创建消息的共同 DOM 骨架。新消息与历史消息只在插入位置、时间栏时机和正文渲染策略上不同。
+   */
+  private createMessageFrame(
+    text: string,
+    isUser: boolean,
+    intent: string | null | undefined,
+    entities: Record<string, any> | null | undefined,
+    taskId: string | undefined,
+    timestamp: number | undefined,
+    variant: 'chat' | undefined,
+    showDeleteAction: boolean,
+    messageId: string | undefined,
+  ): {
+    messageDiv: HTMLElement;
+    contentDiv: HTMLElement;
+    messageBody: HTMLElement;
+    messageActions: HTMLElement;
+  } {
+    const messageDiv = document.createElement('div');
+    // variant 仅为兼容旧历史数据保留：chat 不再有专属样式，统一按普通消息块渲染
+    messageDiv.className = `message ${isUser ? 'user' : 'assistant'}`;
+    this.lastRenderedMessage = messageDiv;
+    const messageActions = this.attachMessageActions(
+      messageDiv, text, isUser, timestamp, showDeleteAction, messageId,
+    );
+    this.bindDeleteIdentity(messageDiv, text, isUser, timestamp, messageId);
+
+    if (taskId) messageDiv.setAttribute('data-task-id', taskId);
+
+    const contentDiv = document.createElement('div');
+    contentDiv.className = 'message-content';
+    if (text.includes('\\n')) contentDiv.classList.add('multi-line');
+
+    // 功能意图徽章照旧；chat 不在 INTENT_CONFIG 里，统一用「聊天」标签（兼容旧历史数据）
+    if (intent && !isUser) {
+      const badge = document.createElement('span');
+      badge.className = 'intent-badge';
+      badge.textContent = intent === 'chat'
+        ? CHAT_INTENT_LABEL
+        : (INTENT_CONFIG[intent]?.name || intent);
+      contentDiv.appendChild(badge);
+    }
+    // variant='chat' 只用于显示：给普通消息块加「聊天」意图标识，不改消息块样式
+    // （不重复画：上面 intent==='chat' 已经画过）
+    if (!isUser && variant === 'chat' && intent !== 'chat') {
+      const badge = document.createElement('span');
+      badge.className = 'intent-badge';
+      badge.textContent = CHAT_INTENT_LABEL;
+      contentDiv.appendChild(badge);
+    }
+
+    if (entities && Object.keys(entities).length > 0) {
+      const entityDiv = document.createElement('div');
+      entityDiv.className = 'entity-list';
+      entityDiv.innerHTML = '<strong>识别参数：</strong>';
+      for (const [key, value] of Object.entries(entities)) {
+        if (key === 'text') continue;
+        const item = document.createElement('div');
+        item.className = 'entity-item';
+        const displayValue = this.formatEntityValue(key, value);
+        item.innerHTML = `<strong>${key}:</strong> ${displayValue}`;
+        entityDiv.appendChild(item);
+      }
+      if (entityDiv.children.length > 1) contentDiv.appendChild(entityDiv);
+    }
+
+    const messageBody = document.createElement('div');
+    messageBody.className = 'message-body';
+    messageBody.appendChild(contentDiv);
+    messageDiv.appendChild(messageBody);
+
+    return { messageDiv, contentDiv, messageBody, messageActions };
+  }
+
   async renderMessage(
     text: string,
     isUser: boolean,
@@ -416,64 +492,9 @@ export class AssistantRenderer implements IMessageRenderer {
   ): Promise<void> {
     const chatContainer = document.getElementById('chatContainer');
     if (!chatContainer) return;
-    const messageDiv = document.createElement('div');
-    // 闲聊变体加专属 class：只影响 chat，功能消息 / 意图消息保持原样
-    // variant 仅为兼容旧历史数据保留：chat 不再有专属样式，统一按普通消息块渲染
-    messageDiv.className = `message ${isUser ? 'user' : 'assistant'}`;
-    this.lastRenderedMessage = messageDiv;
-    const messageActions = this.attachMessageActions(messageDiv, text, isUser, timestamp, showDeleteAction, messageId);
-    this.bindDeleteIdentity(messageDiv, text, isUser, timestamp, messageId);
-    
-    // 如果提供了 taskId，设置 data-task-id 属性
-    if (taskId) {
-      messageDiv.setAttribute('data-task-id', taskId);
-    }
-    const contentDiv = document.createElement('div');
-    contentDiv.className = 'message-content';
-    if (text.includes('\n')) {
-      contentDiv.classList.add('multi-line');
-    }
-    // 功能意图徽章照旧；chat 不在 INTENT_CONFIG 里，统一用「聊天」标签（兼容旧历史数据）
-    if (intent && !isUser) {
-      const badge = document.createElement('span');
-      badge.className = 'intent-badge';
-      badge.textContent = intent === 'chat'
-        ? CHAT_INTENT_LABEL
-        : (INTENT_CONFIG[intent]?.name || intent);
-      contentDiv.appendChild(badge);
-    }
-    // variant='chat' 只用于显示：给普通消息块加「聊天」意图标识，不改消息块样式
-    // （不重复画：上面 intent==='chat' 已经画过）
-    if (!isUser && variant === 'chat' && intent !== 'chat') {
-      const badge = document.createElement('span');
-      badge.className = 'intent-badge';
-      badge.textContent = CHAT_INTENT_LABEL;
-      contentDiv.appendChild(badge);
-    }
-    if (entities && Object.keys(entities).length > 0) {
-      const entityDiv = document.createElement('div');
-      entityDiv.className = 'entity-list';
-      entityDiv.innerHTML = '<strong>识别参数：</strong>';
-      for (const [key, value] of Object.entries(entities)) {
-        // 跳过 text 参数（用于周期性任务，不需要显示）
-        if (key === 'text') continue;
-        
-        const item = document.createElement('div');
-        item.className = 'entity-item';
-        // 检查是否是URL，如果是则缩短显示
-        const displayValue = this.formatEntityValue(key, value);
-        item.innerHTML = `<strong>${key}:</strong> ${displayValue}`;
-        entityDiv.appendChild(item);
-      }
-      // 如果只有 text 参数，不显示识别参数
-      if (entityDiv.children.length > 1) {
-        contentDiv.appendChild(entityDiv);
-      }
-    }
-    const messageBody = document.createElement('div');
-    messageBody.className = 'message-body';
-    messageBody.appendChild(contentDiv);
-    messageDiv.appendChild(messageBody);
+    const { messageDiv, contentDiv, messageBody, messageActions } = this.createMessageFrame(
+      text, isUser, intent, entities, taskId, timestamp, variant, showDeleteAction, messageId,
+    );
     chatContainer.appendChild(messageDiv);
     
     // 滚动到新消息（使用 scrollIntoView 确保 scroll-margin-bottom 生效）
@@ -583,63 +604,10 @@ export class AssistantRenderer implements IMessageRenderer {
     const chatContainer = document.getElementById('chatContainer');
     if (!chatContainer) return;
     
-    const messageDiv = document.createElement('div');
-    // variant 仅为兼容旧历史数据保留：chat 不再有专属样式，统一按普通消息块渲染
-    messageDiv.className = `message ${isUser ? 'user' : 'assistant'}`;
-    this.lastRenderedMessage = messageDiv;
-    const messageActions = this.attachMessageActions(messageDiv, text, isUser, timestamp, true, messageId);
-    this.bindDeleteIdentity(messageDiv, text, isUser, timestamp, messageId);
-    
-    if (taskId) {
-      messageDiv.setAttribute('data-task-id', taskId);
-    }
-    
-    const contentDiv = document.createElement('div');
-    contentDiv.className = 'message-content';
-    if (text.includes('\n')) {
-      contentDiv.classList.add('multi-line');
-    }
-    
-    // 功能意图徽章照旧；chat 不在 INTENT_CONFIG 里，统一用「聊天」标签（兼容旧历史数据）
-    if (intent && !isUser) {
-      const badge = document.createElement('span');
-      badge.className = 'intent-badge';
-      badge.textContent = intent === 'chat'
-        ? CHAT_INTENT_LABEL
-        : (INTENT_CONFIG[intent]?.name || intent);
-      contentDiv.appendChild(badge);
-    }
-    // variant='chat' 只用于显示：给普通消息块加「聊天」意图标识，不改消息块样式
-    // （不重复画：上面 intent==='chat' 已经画过）
-    if (!isUser && variant === 'chat' && intent !== 'chat') {
-      const badge = document.createElement('span');
-      badge.className = 'intent-badge';
-      badge.textContent = CHAT_INTENT_LABEL;
-      contentDiv.appendChild(badge);
-    }
-    
-    if (entities && Object.keys(entities).length > 0) {
-      const entityDiv = document.createElement('div');
-      entityDiv.className = 'entity-list';
-      entityDiv.innerHTML = '<strong>识别参数：</strong>';
-      for (const [key, value] of Object.entries(entities)) {
-        if (key === 'text') continue;
-        const item = document.createElement('div');
-        item.className = 'entity-item';
-        const displayValue = this.formatEntityValue(key, value);
-        item.innerHTML = `<strong>${key}:</strong> ${displayValue}`;
-        entityDiv.appendChild(item);
-      }
-      if (entityDiv.children.length > 1) {
-        contentDiv.appendChild(entityDiv);
-      }
-    }
-    
-    const messageBody = document.createElement('div');
-    messageBody.className = 'message-body';
-    messageBody.appendChild(contentDiv);
-    messageDiv.appendChild(messageBody);
-    
+    const { messageDiv, contentDiv, messageBody, messageActions } = this.createMessageFrame(
+      text, isUser, intent, entities, taskId, timestamp, variant, true, messageId,
+    );
+
     // 显示消息时间
     const displayTimestamp = timestamp ?? Date.now();
     const timeDiv = document.createElement('div');
