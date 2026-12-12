@@ -13,6 +13,8 @@ export interface ChatRoleControllerDeps {
   remoteAvailable: () => boolean;
   toggleMenu: (force?: boolean) => void;
   syncReadyState: () => void;
+  /** 列表页选择角色只设置新会话默认值，不修改上一次打开的历史会话。 */
+  isSessionListView?: () => boolean;
 }
 
 export class ChatRoleController {
@@ -40,6 +42,7 @@ export class ChatRoleController {
 
   /** 当前会话是否已有聊天记录（有则角色锁定，不允许切换） */
   currentSessionHasMessages(): boolean {
+    if (this.deps.isSessionListView?.()) return false;
     return (this.deps.getHistory().getCurrentSession()?.messages.length ?? 0) > 0;
   }
 
@@ -65,9 +68,11 @@ export class ChatRoleController {
 
     // 列表页尚无当前会话：只更新新会话默认角色，不创建空会话，也不向隐藏的聊天区写消息。
     // 已打开的空会话则直接更新该会话角色，保持原有行为。
-    const hasCurrentSession = Boolean(this.deps.getHistory().getCurrentSession());
+    const isListView = this.deps.isSessionListView?.() ?? false;
+    const hasCurrentSession = !isListView && Boolean(this.deps.getHistory().getCurrentSession());
     this.deps.setCurrentRole(role.id);
-    await this.writeSessionRole(role.id);
+    if (isListView) localStorage.setItem(ROLE_STORAGE_KEY, role.id);
+    else await this.writeSessionRole(role.id);
     if (hasCurrentSession) {
       await this.deps.renderer.renderMessage(
         `已切换到「${role.label}」角色：${role.description}。`,
