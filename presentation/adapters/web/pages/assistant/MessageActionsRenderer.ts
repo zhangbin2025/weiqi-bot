@@ -41,11 +41,6 @@ export class MessageActionsRenderer {
     else delete messageDiv.dataset['messageTimestamp'];
   }
 
-  setAttachmentDownloadHandler(handler: (blob: Blob, filename: string) => Promise<void> | void): void {
-    this.attachmentDownloadHandler = handler;
-  }
-
-
   attachMessageActions(
     messageDiv: HTMLElement,
     content: string,
