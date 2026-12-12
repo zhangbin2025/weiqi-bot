@@ -12,6 +12,7 @@ import { MessageAttachmentRenderer } from './MessageAttachmentRenderer';
 import type { ChatAttachment } from '../../../../../application/chat/ChatAttachment';
 import { INTENT_CONFIG } from '../../../../../domain/intent/intent-config';
 import { EntityValueFormatter } from './EntityValueFormatter';
+import { DisplayBlockRenderer } from './DisplayBlockRenderer';
 
 /**
  * 纯展示用的意图标识名：chat 是「LLM 直接回复」的特殊意图，不属于 INTENT_CONFIG
@@ -21,6 +22,7 @@ const CHAT_INTENT_LABEL = '聊天';
 
 export class AssistantRenderer implements IMessageRenderer {
   private readonly entityValueFormatter = new EntityValueFormatter();
+  private readonly displayBlockRenderer = new DisplayBlockRenderer();
   private readonly messageActionRenderer = new MessageActionsRenderer();
   private readonly messageStatusRenderer = new MessageStatusRenderer((path) => this.resolvePath(path));
   private readonly messageContentRenderer = new MessageContentRenderer((taskId) => this.handleTaskIdClick(taskId));
@@ -322,47 +324,8 @@ export class AssistantRenderer implements IMessageRenderer {
     // 正文 / 展示块 / 附件可能异步追加；在完整渲染后再次定位，避免只滚到空消息块顶部。
     messageDiv.scrollIntoView({ behavior: 'smooth', block: 'end' });
   }
-  /**
-   * 渲染宿主生成的结构化 markdown 展示块（数据旁路通道）。
-   *
-   * 安全边界：displayMarkdown 不是模型输出，而是宿主用固定骨架 + 逐项转义过的
-   * 外部字段拼成的可信 markdown（见 DisplayJsonListPrimitive 的 cell / safeHttpUrl）。
-   * 这与「助手文本先过 safeReply 再交给 marked」是同一套模型：交给 marked/innerHTML
-   * 之前，不可信部分已由宿主转义。因此这里不重复 safeReply（那会把列表 / 表格骨架也毁掉），
-   * 也绝不接受来自模型回复文本的任何内容走这条通道。失败时降级为 textContent 纯文本。
-   * 复用既有 .markdown-content 列表 / 表格样式，无需新增 CSS。
-   */
-  /** 保留原渲染入口，便于页面内调用与既有测试替身继续工作。 */
-  private async renderMarkdownContent(
-    contentDiv: HTMLElement,
-    text: string,
-    useTypewriter: boolean,
-  ): Promise<void> {
-    await this.messageContentRenderer.renderMarkdownContent(contentDiv, text, useTypewriter);
-  }
-
   private async renderDisplayBlock(contentDiv: HTMLElement, md: string): Promise<void> {
-    try {
-      const { marked } = await import('marked');
-      marked.setOptions({ breaks: true, gfm: true });
-      const htmlContent = await marked.parse(md);
-      const block = document.createElement('div');
-      block.className = 'markdown-content display-block';
-      block.innerHTML = htmlContent;
-      // 展示块里的 http(s) 链接走宿主校验过的绝对 URL；聊天页是单页应用，
-      // 同窗口跳走会丢掉会话视图，因此统一新窗口 + noopener/noreferrer。
-      block.querySelectorAll<HTMLAnchorElement>('a[href^="http://"], a[href^="https://"]')
-        .forEach((a) => {
-          a.target = '_blank';
-          a.rel = 'noopener noreferrer';
-        });
-      contentDiv.appendChild(block);
-    } catch {
-      const block = document.createElement('div');
-      block.className = 'display-block';
-      block.textContent = md;
-      contentDiv.appendChild(block);
-    }
+    await this.displayBlockRenderer.render(contentDiv, md);
   }
 
   /**
