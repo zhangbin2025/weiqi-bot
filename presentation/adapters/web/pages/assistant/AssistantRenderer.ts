@@ -431,7 +431,7 @@ export class AssistantRenderer implements IMessageRenderer {
 
     const contentDiv = document.createElement('div');
     contentDiv.className = 'message-content';
-    if (text.includes('\\n')) contentDiv.classList.add('multi-line');
+    if (text.includes('\n')) contentDiv.classList.add('multi-line');
 
     // 功能意图徽章照旧；chat 不在 INTENT_CONFIG 里，统一用「聊天」标签（兼容旧历史数据）
     if (intent && !isUser) {
