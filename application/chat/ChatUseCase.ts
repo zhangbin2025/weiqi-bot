@@ -649,6 +649,19 @@ export class ChatUseCase {
     } else {
       kit = createWebToolKit(this.webTools!);
     }
+    // 模块工具默认不暴露给模型；help(module) 返回规则后，才在下一次模型请求开放。
+    const taskPlans = createTaskPlanToolKit(this.history, turnSessionId);
+    const taskResources = await createTaskResourceToolKit(this.history, turnSessionId);
+    const sessionMemoryTools = turnSessionId && this.createSessionMemoryToolKit
+      ? this.createSessionMemoryToolKit(turnSessionId)
+      : this.memoryToolKit;
+    let githubKit: ToolKit | undefined;
+    try {
+      githubKit = await this.githubToolKitProvider?.();
+    } catch (error) {
+      console.warn('[github] 工具装配失败：', error instanceof Error ? error.message : String(error));
+    }
+
     kit = buildChatHelpToolKit({
       baseKit: kit,
       taskPlans,
