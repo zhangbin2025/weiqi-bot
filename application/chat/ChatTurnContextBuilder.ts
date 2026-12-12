@@ -3,6 +3,7 @@ import type { ChatMessage } from '../assistant/ChatHistoryManager';
 import { isChatAttachmentRef, type ChatAttachmentEntry } from './ChatAttachmentStore';
 import { getActivePromptManager } from '../prompt/PromptManager';
 import { buildConversationMessages } from './ConversationPrompt';
+import type { ChatAttachment } from './ChatAttachment';
 import { buildTaskResourcesContext, isResumableTaskPlan, type TaskPlan } from './TaskPlan';
 
 export interface ChatTurnContextDeps {
@@ -38,7 +39,7 @@ export async function buildChatTurnContext(
     role: message.role,
     content: message.content,
     ...(message.attachments
-      ? { attachments: message.attachments.filter((entry: ChatAttachmentEntry) => !isChatAttachmentRef(entry)) }
+      ? { attachments: message.attachments.filter((entry: ChatAttachmentEntry): entry is ChatAttachment => !isChatAttachmentRef(entry)) }
       : {}),
   }));
   const messages = buildConversationMessages(conversationHistory);
