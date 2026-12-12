@@ -25,7 +25,7 @@
  */
 
 import type { IModelGateway, ModelMessage } from '../model/IModelGateway';
-import { getActivePromptManager, getPromptText } from '../prompt/PromptManager';
+import { getActivePromptManager } from '../prompt/PromptManager';
 import type { ChatHistoryManager } from '../assistant/ChatHistoryManager';
 import type { IMessageRenderer } from '../assistant/IMessageRenderer';
 import type { ChatAttachment } from './ChatAttachment';
