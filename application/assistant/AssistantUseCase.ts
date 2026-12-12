@@ -4,7 +4,7 @@
  */
 import type { IAssistantUseCase, IntentRecognizeResult } from './IAssistantUseCase';
 import type { IMessageRenderer } from './IMessageRenderer';
-import type { IJumpDecision, AlternativeIntent } from './IJumpDecision';
+import type { IJumpDecision } from './IJumpDecision';
 import type { IEntityExtractor } from '../../domain/intent/IEntityExtractor';
 import type { ISessionService } from '../../services/session/ISessionService';
 import type { IManagementService } from '../../services/management/IManagementService';
@@ -14,14 +14,16 @@ import type { IExportService } from '../../services/export';
 import type { IDialog } from '../../presentation/core/interfaces/IDialog';
 import { IntentRecognizer } from '../../domain/intent';
 import { INTENT_CONFIG } from '../../domain/intent/intent-config';
-import { ChatHistoryManager } from './ChatHistoryManager';
-import { ScheduleManager } from '../../domain/schedule';
+import { AssistantIntentService } from './AssistantIntentService';
+import type { ChatHistoryManager } from './ChatHistoryManager';
 import { CommandHandler } from './CommandHandler';
 import { DEFAULT_REMOTE_BASE } from '../../infrastructure/network/core/ServerConfig';
 import { buildArchiveUrl } from '../../domain/sgf/SGFUtils';
 import { checkRequiredParamsForBackground } from '../../domain/intent/BackgroundTaskChecker';
 import { buildLLMStatusText, isLLMCommand, redactCommand } from './LLMCommand';
-import { createMessageId } from './MessageId';
+import { AssistantMessageService } from './AssistantMessageService';
+import { AssistantTaskService } from './AssistantTaskService';
+import { AssistantHistoryService } from './AssistantHistoryService';
 /**
  * AI 助手用例配置
  */
@@ -52,62 +54,27 @@ export class AssistantUseCase implements IAssistantUseCase {
   private entityExtractor: IEntityExtractor;
   private chatHistoryManager: ChatHistoryManager;
   private sessionService: ISessionService | undefined; // SessionService 实例(可选)
-  private exportService: IExportService | undefined; // 导出服务(可选)
   private intentRecognizer: IntentRecognizer;
   private commandHandler: CommandHandler;
+  private messageService: AssistantMessageService;
+  private taskService: AssistantTaskService;
+  private historyService: AssistantHistoryService;
+  private intentService: AssistantIntentService;
 
-  /** 渲染并落盘一条消息；DOM 删除标识与历史记录必须共用同一个 messageId。 */
-  private async renderAndStoreMessage(
-    text: string,
-    isUser: boolean,
-    options: {
-      intent?: string | null;
-      entities?: Record<string, any> | null;
-      actionUrl?: string;
-      actionText?: string;
-      useTypewriter?: boolean;
-      taskId?: string;
-      variant?: 'chat';
-      displayMarkdown?: string;
-      attachments?: any[];
-      showDeleteAction?: boolean;
-    } = {},
-  ): Promise<void> {
-    const messageId = createMessageId();
-    await this.messageRenderer.renderMessage(
-      text, isUser, options.intent, options.entities, options.actionUrl, options.actionText,
-      options.useTypewriter, options.taskId, undefined, options.variant, options.displayMarkdown,
-      options.attachments, options.showDeleteAction, messageId,
-    );
-    await this.chatHistoryManager.addMessage({
-      messageId,
-      role: isUser ? 'user' : 'assistant',
-      content: text,
-      ...(options.intent != null ? { intent: options.intent } : {}),
-      ...(options.entities != null ? { entities: options.entities } : {}),
-      ...(options.actionUrl !== undefined ? { actionUrl: options.actionUrl } : {}),
-      ...(options.actionText !== undefined ? { actionText: options.actionText } : {}),
-      ...(options.taskId !== undefined ? { taskId: options.taskId } : {}),
-      ...(options.variant !== undefined ? { variant: options.variant } : {}),
-      ...(options.displayMarkdown !== undefined ? { displayMarkdown: options.displayMarkdown } : {}),
-      ...(options.attachments !== undefined ? { attachments: options.attachments } : {}),
-    });
-  }
-
-  /** 仅渲染一条不进入历史、也不提供删除操作的临时提示。 */
-  private async renderTransientMessage(text: string): Promise<void> {
-    await this.messageRenderer.renderMessage(
-      text, false, null, null, undefined, undefined, false,
-      undefined, undefined, undefined, undefined, undefined, false,
-    );
-  }
   constructor(config: AssistantUseCaseConfig) {
     this.messageRenderer = config.messageRenderer;
     this.jumpDecision = config.jumpDecision;
     this.entityExtractor = config.entityExtractor;
     this.chatHistoryManager = config.chatHistoryManager;
+    this.messageService = new AssistantMessageService(config.messageRenderer, config.chatHistoryManager);
+    this.taskService = new AssistantTaskService(this.messageService, config.jumpDecision, config.chatHistoryManager);
+    this.intentService = new AssistantIntentService(
+      this.messageService, config.messageRenderer, config.jumpDecision, config.sessionService,
+    );
+    this.historyService = new AssistantHistoryService(
+      config.chatHistoryManager, config.messageRenderer, this.messageService, config.exportService,
+    );
     this.sessionService = config.sessionService; // 接收 SessionService
-    this.exportService = config.exportService; // 接收导出服务
     this.intentRecognizer = new IntentRecognizer();
     this.commandHandler = new CommandHandler({
       messageRenderer: config.messageRenderer,
@@ -127,76 +94,22 @@ export class AssistantUseCase implements IAssistantUseCase {
    */
   setChatHistoryManager(chatHistoryManager: ChatHistoryManager): void {
     this.chatHistoryManager = chatHistoryManager;
+    this.messageService.setChatHistoryManager(chatHistoryManager);
+    this.taskService.setChatHistoryManager(chatHistoryManager);
+    this.historyService.setChatHistoryManager(chatHistoryManager);
     // 同时更新 CommandHandler 的 chatHistoryManager
-    (this.commandHandler as any).chatHistoryManager = chatHistoryManager;
+    this.commandHandler.setChatHistoryManager(chatHistoryManager);
   }
+  /** 更新可选会话服务；页面初始化完成后调用。 */
+  setSessionService(sessionService: ISessionService): void {
+    this.sessionService = sessionService;
+  }
+
   /**
    * 初始化
    */
   async init(): Promise<void> {
-    // 不再需要 showCompletedTasks,因为任务结果已经通过 updateMessageByTaskId 更新到消息历史中
-  }
-
-  /**
-   * 查询并显示已完成的任务
-   */
-  private async showCompletedTasks(): Promise<void> {
-    try {
-      // 检查是否在 App 环境中
-      if (typeof window === 'undefined' || !window.TaskBridge) {
-        console.log('Not in App environment or TaskBridge not available');
-        return;
-      }
-
-      // 获取已完成的任务列表
-      const completedTasks = await window.TaskBridge.getCompletedTasks();
-
-      if (!completedTasks || completedTasks.length === 0) {
-        console.log('No completed tasks');
-        return;
-      }
-
-      console.log(`Found ${completedTasks.length} completed tasks`);
-
-      // 按时间排序(已在后端排序,这里只是确保)
-      completedTasks.sort((a, b) => (b.completedAt || 0) - (a.completedAt || 0));
-
-      // 显示每个任务的结果
-      for (const task of completedTasks) {
-        await this.showTaskResult(task);
-
-        // 删除已显示的任务
-        try {
-          await window.TaskBridge.deleteTask(task.id);
-          console.log(`Deleted task: ${task.id}`);
-        } catch (error) {
-          console.error(`Failed to delete task ${task.id}:`, error);
-        }
-      }
-    } catch (error) {
-      console.error('Failed to show completed tasks:', error);
-    }
-  }
-
-  /**
-   * 显示单个任务的结果
-   */
-  private async showTaskResult(task: any): Promise<void> {
-    // 构造回复消息
-    let responseText = `✅ ${task.title || '任务完成'}\n\n${task.message || '任务已成功完成'}`;
-
-    // 如果有详情链接,添加导航链接
-    if (task.detailUrl) {
-      // 构造完整的 URL
-      const fullUrl = task.detailUrl.startsWith('http')
-        ? task.detailUrl
-        : `http://localhost:8088${task.detailUrl}`;
-
-      responseText += `\n\n[查看详情](${fullUrl})`;
-    }
-
-    // 显示回复
-    await this.renderAndStoreMessage(responseText, false);
+    // 保留初始化入口以兼容 AssistantPage；当前无需额外初始化步骤。
   }
 
   /**
@@ -205,7 +118,7 @@ export class AssistantUseCase implements IAssistantUseCase {
    */
   async showLLMStatus(): Promise<void> {
     const text = buildLLMStatusText();
-    await this.renderAndStoreMessage(text ?? 'ℹ️ 尚未配置 LLM。使用 `/llm configure` 接入。', false);
+    await this.messageService.renderAndStoreMessage(text ?? 'ℹ️ 尚未配置 LLM。使用 `/llm configure` 接入。', false);
   }
 
   /**
@@ -222,7 +135,7 @@ export class AssistantUseCase implements IAssistantUseCase {
     const displayText = isLlmCfg ? redactCommand(text) : text;
 
     // 添加用户消息(命令和普通消息都需要保存)
-    await this.renderAndStoreMessage(displayText, true);
+    await this.messageService.renderAndStoreMessage(displayText, true);
 
     // 检查是否是命令(以 "/" 开头)。命令永远本地处理，不走 LLM。
     if (text.trim().startsWith('/')) {
@@ -253,14 +166,7 @@ export class AssistantUseCase implements IAssistantUseCase {
     // 泛化词候选：显示精确关键词供用户选择
     this.messageRenderer.hideTyping();
     if (params['candidates']) {
-      const linksHtml = (params['candidates'] as string[])
-        .map((kw, i) => `<a href="#" onclick="quickSend('${kw}'); return false;" class="intent-option-link" data-keyword="${kw}" style="display: inline-block; margin: 8px 12px 8px 0; color: #667eea; text-decoration: none; font-size: 15px; font-weight: 500;">${i + 1}. ${kw}</a>`)
-        .join('');
-      const responseText = `我识别到多个可能的意图,请选择:
-
-${linksHtml}`;
-      await this.renderAndStoreMessage(responseText, false);
-      console.info('泛化词候选已显示:', params['candidates']);
+      await this.intentService.handleKeywordCandidates(params['candidates'] as string[]);
       return;
     }
     // 处理查询任务进度
@@ -306,7 +212,7 @@ ${linksHtml}`;
     );
     // 检查是否显示候选意图
     if (decision.showAlternatives && alternatives && alternatives.length > 0) {
-      await this.handleAlternatives(intent, entities, alternatives);
+      await this.intentService.handleAlternatives(intent, entities, alternatives);
       return;
     }
     // 获取意图配置
@@ -344,21 +250,21 @@ ${linksHtml}`;
 
       if (responseType === 'periodic') {
         // 周期性任务
-        await this.handlePeriodicTask(intent, entities, config);
+        await this.taskService.handlePeriodicTask(intent, entities, config);
       } else if (responseType === 'background') {
         // 用户明确要求后台执行
-        await this.handleBackgroundTask(intent, entities, config);
+        await this.taskService.handleBackgroundTask(intent, entities, config);
       } else if (hasForegroundKeyword) {
         // 用户明确要求前台执行(有"打开"、"查看"等关键词),尊重用户选择
-        await this.handleIntent(intent, entities, config, decision);
+        await this.intentService.handleIntent(intent, entities, config, decision);
       } else if (isApp && canBackground) {
         // App环境+支持后台+满足必要参数 → 默认后台执行
         console.log('[AssistantUseCase] 执行后台任务');
-        await this.handleBackgroundTask(intent, entities, config);
+        await this.taskService.handleBackgroundTask(intent, entities, config);
       } else {
         // 其他情况:前台执行
         console.log('[AssistantUseCase] 执行前台任务');
-        await this.handleIntent(intent, entities, config, decision);
+        await this.intentService.handleIntent(intent, entities, config, decision);
       }
     } else if (intent === 'help') {
       await this.handleHelp();
@@ -391,185 +297,11 @@ ${linksHtml}`;
     return backgroundSupportedIntents.includes(intent);
   }
 
-  /**
-   * 检测是否支持周期性任务
-   */
-  private supportsPeriodicTask(intent: string): boolean {
-    // 支持周期性任务的意图列表
-    const periodicSupportedIntents = [
-      'query_player',
-      'analyze_opponent',
-      'discover_joseki',
-      'generate_decision',
-      // ❌ download_game 不支持周期性任务
-      // ❌ start_review 不支持周期性任务
-    ];
-    return periodicSupportedIntents.includes(intent);
-  }
-
-  /**
-   * 处理周期性任务
-   */
-  private async handlePeriodicTask(
-    intent: string,
-    entities: Record<string, any>,
-    config: any
-  ): Promise<void> {
-    // 检查是否支持周期性任务
-    if (!this.supportsPeriodicTask(intent)) {
-      const text = `${config.name}不支持定时任务,只能立即执行`;
-      await this.renderAndStoreMessage(text, false);
-      return;
-    }
-
-    // 检查是否在 App 环境中
-    if (!this.isAppEnvironment()) {
-      const text = '抱歉,定时任务功能仅在 App 中可用';
-      await this.renderAndStoreMessage(text, false);
-      return;
-    }
-
-    try {
-      // 从用户输入中解析时间和频率
-      const text = entities['text'] || '';
-      const scheduleConfig = ScheduleManager.createConfig(intent, entities, text);
-
-      // 添加业务页面 URL(从配置中获取)
-      if (config.path) {
-        const params = new URLSearchParams();
-        params.set('scheduleId', '__SCHEDULE_ID__'); // 占位符,后面会被替换
-
-        // 添加业务参数
-        for (const param of config.params) {
-          if (entities[param]) {
-            params.set(param, entities[param]);
-          }
-        }
-
-        scheduleConfig.pageUrl = `${config.path}?${params.toString()}`;
-      }
-
-      // 添加计划
-      const scheduleId = await window.TaskBridge!.addSchedule(scheduleConfig);
-
-      // 显示成功消息
-      const timeDesc = ScheduleManager.getTimeDescription(scheduleConfig);
-      const message = `✅ 已创建定时任务\n\n${timeDesc} 自动${config.name || '执行任务'}\n\n计划 ID: ${scheduleId}\n\n[▶️ 立即执行](schedule-run:${scheduleId})`;
-
-      await this.renderAndStoreMessage(message, false, { intent, entities });
-
-      console.log('[handlePeriodicTask] Schedule created:', scheduleId, scheduleConfig);
-    } catch (error) {
-      console.error('[handlePeriodicTask] Failed to create schedule:', error);
-      const errorMessage = `❌ 创建定时任务失败\n\n${error instanceof Error ? error.message : '未知错误'}`;
-      await this.renderAndStoreMessage(errorMessage, false);
-    }
-  }
-  /**
+    /**
    * 预测意图
    */
   private predictIntent(text: string): IntentRecognizeResult {
     return this.intentRecognizer.recognize(text);
-  }
-  /**
-   * 处理候选意图
-   */
-  private async handleAlternatives(
-    intent: string,
-    entities: Record<string, any>,
-    alternatives: AlternativeIntent[]
-  ): Promise<void> {
-    const alternativeIntents = alternatives.map(alt => alt.intent);
-    const allIntents = [intent, ...alternativeIntents];
-    // 检查是否有 SGF 参数,如果有则通过 SessionService 传递
-    const processedEntities = { ...entities };
-    if (entities['sgf'] && this.sessionService) {
-      const sessionId = await this.sessionService.create('replay', { sgf: entities['sgf'] });
-      delete processedEntities['sgf'];
-      processedEntities['sessionId'] = sessionId;
-      console.info('已通过 SessionService 传递 SGF,sessionId:', sessionId);
-    }
-    // 构建候选链接 HTML
-    const linksHtml = allIntents.map((int, idx) => {
-      const cfg = INTENT_CONFIG[int];
-      const name = cfg?.name || int;
-      // 只有当 cfg 存在时才构建跳转链接
-      const jumpUrl = cfg ? this.jumpDecision.buildJumpUrl(int, processedEntities, cfg) : '#';
-      return `<a href="${jumpUrl}" class="intent-option-link" data-intent="${int}" style="display: inline-block; margin: 8px 12px 8px 0; color: #667eea; text-decoration: none; font-size: 15px; font-weight: 500;">${idx + 1}. ${name}</a>`;
-    }).join('');
-    const responseText = `我识别到多个可能的意图,请选择:\n\n${linksHtml}`;
-    // 添加消息并展示候选链接
-    await this.renderAndStoreMessage(responseText, false, { intent, entities });
-    console.info('检测到候选意图,已显示链接:', allIntents);
-  }
-  /**
-   * 处理已知意图
-   */
-  private async handleIntent(
-    intent: string,
-    entities: Record<string, any>,
-    config: any,
-    decision: { shouldJump: boolean; countdown: number; showAlternatives: boolean }
-  ): Promise<void> {
-    // 检查是否有 SGF 参数,如果有则通过 SessionService 传递
-    const processedEntities = { ...entities };
-    if (entities['sgf'] && this.sessionService) {
-      const sessionId = await this.sessionService.create('replay', { sgf: entities['sgf'] });
-      // 移除 sgf 参数,添加 sessionId
-      delete processedEntities['sgf'];
-      processedEntities['sessionId'] = sessionId;
-      console.info('已通过 SessionService 传递 SGF,sessionId:', sessionId);
-    }
-
-    // 获取响应类型(从 decision 或 detectResponseType 获取)
-    // 这里暂时不实现,等待 IntentRecognizer 传递 responseType
-    // const responseType = decision.responseType || 'foreground';
-
-    // 暂时使用原有逻辑
-    // 构建跳转 URL
-    const jumpUrl = this.jumpDecision.buildJumpUrl(intent, processedEntities, config);
-    // 根据是否自动跳转决定文案
-    const actionText = decision.shouldJump
-      ? `自动执行 → ${config.name}`
-      : `前往 ${config.name}`;
-    // 构建回复
-    let responseText = `好的!我将为您打开${config.name}`;
-    if (Object.keys(entities).length > 0) {
-      // 过滤掉URL类型的值,并缩短过长的值
-      const displayValues = Object.entries(entities)
-        .filter(([key, value]) => {
-          // 过滤掉URL（在线链接 + 内置棋谱库 lib:// 链接）
-          if (typeof value === 'string' && (value.startsWith('http://') || value.startsWith('https://') || value.startsWith('lib://'))) {
-            return false;
-          }
-          // 过滤掉 text 参数（用于周期性任务，不需要显示）
-          if (key === 'text') {
-            return false;
-          }
-          return true;
-        })
-        .map(([key, value]) => {
-          // 缩短过长的值
-          if (typeof value === 'string' && value.length > 20) {
-            return value.substring(0, 15) + '...';
-          }
-          return value;
-        })
-        .filter(v => v);
-      if (displayValues.length > 0) {
-        responseText += `(${displayValues.join('、')})`;
-      }
-    }
-    responseText += '。';
-    // 添加回复消息
-    await this.renderAndStoreMessage(responseText, false, { intent, entities, actionUrl: jumpUrl, actionText });
-    console.info('AI 消息已渲染和保存');
-    // 根据跳转决策执行跳转
-    if (decision.shouldJump && decision.countdown > 0) {
-      this.messageRenderer.showCountdownJump(jumpUrl, decision.countdown, () => {
-        console.info('用户取消了跳转');
-      });
-    }
   }
   /**
    * 处理帮助意图
@@ -620,355 +352,46 @@ ${linksHtml}`;
 ---
 
 💡 直接用自然语言告诉我您想做什么，我会自动识别您的意图！`;
-    await this.renderAndStoreMessage(helpText, false);
+    await this.messageService.renderAndStoreMessage(helpText, false);
   }
-  /**
-   * 处理未知意图
-   */
-  private async handleUnknown(): Promise<void> {
-    const text = '抱歉,我不太理解您的意思,请换一种说法试试。';
-    await this.renderAndStoreMessage(text, false);
-  }
-  /**
-   * 新建会话
-   */
+  /** 会话与历史管理：保持原有对外方法，具体操作委托给 HistoryService。 */
   async newSession(): Promise<void> {
-    await this.chatHistoryManager.createSession('新对话');
-    console.info('已创建新会话');
+    await this.historyService.newSession();
   }
-  /**
-   * 显示历史记录
-   */
+
   async showHistory(): Promise<void> {
-    const sessions = await this.chatHistoryManager.getAllSessions();
-    console.info(`共有 ${sessions.length} 个历史会话`);
-    // TODO: 通过渲染器显示会话列表
+    await this.historyService.showHistory();
   }
-  /**
-   * 清空所有历史
-   */
+
   async clearAllHistory(): Promise<void> {
-    await this.chatHistoryManager.clearAll();
-    // 清空 UI 显示
-    this.messageRenderer.clearMessages();
-    console.info('已清空所有聊天历史');
+    await this.historyService.clearAllHistory();
   }
-  /**
-   * 导出历史记录
-   */
+
   async exportHistory(): Promise<void> {
-    try {
-      const sessions = await this.chatHistoryManager.getAllSessions();
-      if (sessions.length === 0) {
-        const msg = '暂无历史记录可导出';
-        await this.renderTransientMessage(msg);
-        return;
-      }
-      // 收集所有会话和消息
-      const exportData = [];
-      for (const session of sessions) {
-        const messages = await this.chatHistoryManager.loadSession(session.sessionId);
-        exportData.push({
-          sessionId: session.sessionId,
-          title: session.data.title,
-          createdAt: new Date(session.data.createdAt).toISOString(),
-          updatedAt: new Date(session.data.updatedAt).toISOString(),
-          messages: messages || [],
-        });
-      }
-      // 通过导出服务保存
-      const filename = `weiqi-chat-history-${new Date().toISOString().slice(0, 10)}.json`;
-      
-      if (this.exportService) {
-        const result = await this.exportService.exportHistory(exportData, filename);
-        
-        if (!result.success) {
-          const msg = `导出失败: ${result.error}`;
-          await this.renderTransientMessage(msg);
-          return;
-        }
-      } else {
-        // Fallback: 直接使用 WebFileExporter
-        const { WebFileExporter } = await import('../../infrastructure/utils/export/WebFileExporter');
-        const exporter = new WebFileExporter();
-        const json = JSON.stringify(exportData, null, 2);
-        const result = await exporter.exportText(json, filename, { mimeType: 'application/json' });
-        
-        if (!result.success) {
-          const msg = `导出失败: ${result.error}`;
-          await this.renderTransientMessage(msg);
-          return;
-        }
-      }
-      const msg = `已导出 ${sessions.length} 个会话记录`;
-      await this.renderTransientMessage(msg);
-      console.info('已导出聊天历史');
-    } catch (error) {
-      console.error('导出历史记录失败:', error as Error);
-      const msg = '导出历史记录失败,请稍后重试';
-      await this.renderTransientMessage(msg);
-    }
-  }
-
-  /**
-   * 处理后台任务
-   */
-  private async handleBackgroundTask(
-    intent: string,
-    entities: Record<string, any>,
-    config: any
-  ): Promise<void> {
-    // 构造业务 URL
-    const jumpUrl = this.jumpDecision.buildJumpUrl(intent, entities, config);
-    const pageUrl = jumpUrl.startsWith('http') ? jumpUrl : `http://localhost:8088${jumpUrl.replace('..', '')}`;
-
-    // 检查是否在 App 中(通过 user agent 判断)
-    const isApp = typeof navigator !== 'undefined' && navigator.userAgent.includes('WeiqiApp');
-
-    if (!isApp) {
-      await this.renderAndStoreMessage('抱歉,后台任务功能仅在 App 中可用', false);
-      return;
-    }
-
-    // 提交后台任务(通过 TaskBridge)
-    try {
-      // 如果 TaskBridge 不存在,尝试请求注入
-      if (!window.TaskBridge) {
-        console.log('TaskBridge not found, requesting injection...');
-        // 通过 prompt 请求 Kotlin 注入 TaskBridge
-        prompt('injectTaskBridge');
-        // 等待 100ms 让注入完成
-        await new Promise(resolve => setTimeout(resolve, 100));
-      }
-
-      // 再次检查
-      if (!window.TaskBridge) {
-        throw new Error('TaskBridge 注入失败,请重启 App');
-      }
-
-      // 设置任务完成回调
-      (window as any).onTaskComplete = (jsonData: string) => {
-        try {
-          const data = JSON.parse(jsonData);
-          this.handleTaskComplete(data);
-        } catch (error) {
-          console.error('Failed to parse task complete data:', error);
-        }
-      };
-
-      // submitTask 返回任务对象
-      const result = await window.TaskBridge.submitTask(
-        intent,
-        entities,
-        { pageUrl }
-      );
-
-      // 从对象中获取 taskId
-      const taskId = typeof result === 'string' ? result : (result as any).taskId;
-
-      console.info('[AssistantUseCase] 后台任务已提交:', {
-        taskId,
-        intent,
-        entities,
-        pageUrl,
-        result
-      });
-
-      // 构造简洁的任务执行提示
-      let responseText = '';
-
-      // 获取初始任务状态
-      console.log('[AssistantUseCase] 查询初始任务状态:', taskId);
-      const initialStatus = await window.TaskBridge.getStatus(taskId);
-      console.log('[AssistantUseCase] 初始任务状态:', {
-        taskId,
-        status: initialStatus?.status,
-        progress: initialStatus?.progress
-      });
-
-      if (initialStatus && initialStatus.status === 'completed') {
-        // 任务已完成,直接显示结果
-        responseText = '✅ 查询完成';
-
-        if (initialStatus.result && initialStatus.result.message) {
-          responseText += `\n\n${initialStatus.result.message}`;
-        }
-
-        // 如果有详情链接,添加导航链接
-        if (initialStatus.result && initialStatus.result.detailUrl) {
-          const fullUrl = initialStatus.result.detailUrl.startsWith('http')
-            ? initialStatus.result.detailUrl
-            : `http://localhost:8088${initialStatus.result.detailUrl}`;
-          responseText += `\n\n[查看详情](${fullUrl})`;
-        }
-      } else {
-        // 任务执行中,显示简洁的进度提示
-        const actionName = config.name || '正在执行';
-        const paramValue = entities['player'] || entities['name'] || Object.values(entities)[0] || '';
-
-        responseText = `正在${actionName}`;
-        if (paramValue) {
-          responseText += `"${paramValue}"`;
-        }
-
-        // 获取进度
-        const progress = initialStatus?.progress || 0;
-        if (progress > 0) {
-          responseText += `...(进度 ${progress}%)`;
-        } else {
-          responseText += '...';
-        }
-      }
-
-      // 显示回复(包含意图、参数、任务状态/结果)
-      await this.renderAndStoreMessage(responseText, false, { intent, entities, useTypewriter: true, taskId });
-
-      // 给最后一个消息块添加取消按钮（如果任务执行中）
-      if (initialStatus && initialStatus.status !== 'completed') {
-        const chatContainer = document.getElementById('chatContainer');
-        if (chatContainer) {
-          const lastMessage = chatContainer.lastElementChild as HTMLElement;
-          if (lastMessage && lastMessage.classList.contains('assistant')) {
-            const contentDiv = lastMessage.querySelector('.message-content');
-            if (contentDiv) {
-              const cancelButton = document.createElement('button');
-              cancelButton.className = 'cancel-task-btn';
-              cancelButton.setAttribute('data-task-id', taskId);
-              cancelButton.style.cssText = 'background: transparent; border: none; cursor: pointer; font-size: 16px; padding: 0; margin-left: 8px; line-height: 1;';
-              cancelButton.title = '取消任务';
-              cancelButton.textContent = '❌';
-
-              cancelButton.addEventListener('click', (e) => {
-                e.preventDefault();
-                this.handleCancelTask({ taskId });
-              });
-
-              contentDiv.appendChild(cancelButton);
-            }
-          }
-        }
-      }
-
-
-      console.info('后台任务已提交:', taskId);
-    } catch (error) {
-      const errorText = `提交后台任务失败: ${error instanceof Error ? error.message : '未知错误'}`;
-      await this.renderAndStoreMessage(errorText, false);
-      console.error('提交后台任务失败:', error);
-    }
-  }
-
-  /**
-   * 处理任务完成通知
-   */
-  private async handleTaskComplete(data: { taskId: string; title: string; message: string; detailUrl?: string }) {
-    console.log('Task completed:', data);
-
-    // 不再新回复消息,而是通过 TaskPollingManager 的轮询来更新任务状态块
-    // 如果有详情链接,保存到任务结果中,让轮询时显示
-    //
-    // 注意:这个回调仍然保留,因为 Android 端会在任务完成时调用它
-    // 但我们不再在这里显示新消息,避免重复
-
-    // 清理回调
-    delete (window as any).onTaskComplete;
+    await this.historyService.exportHistory();
   }
 
   /**
    * 处理查询任务进度
    */
   public async handleQueryTaskProgress(entities: Record<string, any>): Promise<void> {
-    const taskId = entities['taskId'];
-
-    if (!taskId) {
-      const text = '请提供任务 ID';
-      await this.renderAndStoreMessage(text, false);
-      return;
-    }
-
-    try {
-      // 调用 TaskBridge.getStatus()
-      const status = await (window as any).TaskBridge.getStatus(taskId);
-
-      console.log('[handleQueryTaskProgress] 状态返回:', status);
-
-      if (!status) {
-        const text = `任务 ${taskId} 不存在或已被删除`;
-        await this.renderAndStoreMessage(text, false);
-        return;
-      }
-
-      // 格式化返回
-      let responseText = `任务 ID: ${taskId}\n\n`;
-      responseText += `状态: ${this.formatTaskStatus(status.status || 'unknown')}\n`;
-      responseText += `进度: ${status.progress || 0}%\n`;
-
-      if (status.progressMessage) {
-        responseText += `详情: ${status.progressMessage}\n`;
-      }
-
-      // 如果任务已完成,显示结果
-      if (status.status === 'completed' && status.result) {
-        responseText += `\n结果: ${status.result.message}`;
-      }
-
-      // 如果任务运行中,添加取消提示(AssistantRenderer 会自动处理 taskId 链接)
-      if (status.status === 'running') {
-        responseText += `\n\n提示: 点击任务 ID 可查看进度`;
-      }
-
-      await this.renderAndStoreMessage(responseText, false);
-
-      // 如果运行中,添加取消按钮
-      if (status.status === 'running') {
-        // 通过事件通知 Renderer 添加取消按钮
-        const event = new CustomEvent('addCancelButton', {
-          detail: { taskId },
-          bubbles: true
-        });
-        document.dispatchEvent(event);
-      }
-    } catch (error) {
-      console.error('[handleQueryTaskProgress] 查询失败:', error);
-      const text = `查询任务进度失败: ${error instanceof Error ? error.message : '未知错误'}`;
-      await this.renderAndStoreMessage(text, false);
-    }
+    await this.taskService.handleQueryTaskProgress(entities);
   }
 
   /**
    * 处理取消任务
    */
   public async handleCancelTask(entities: Record<string, any>): Promise<void> {
-    const taskId = entities['taskId'];
-
-    if (!taskId) {
-      const text = '请提供任务 ID';
-      await this.renderAndStoreMessage(text, false);
-      return;
-    }
-
-    // 调用 TaskBridge.cancelTask()
-    const success = await (window as any).TaskBridge.cancelTask(taskId);
-
-    if (success) {
-      const text = `任务 ${taskId} 已取消`;
-      await this.renderAndStoreMessage(text, false);
-    } else {
-      const text = `取消任务失败`;
-      await this.renderAndStoreMessage(text, false);
-    }
+    await this.taskService.handleCancelTask(entities);
   }
 
   /**
-   * 更新任务消息(用于聊天历史更新)
-   *
-   * 只在 TaskPollingManager.scanAllTasks() 中调用
+   * 更新任务消息（由 TaskPollingManager 调用）
    */
   public async updateTaskMessage(taskId: string, newContent: string, taskCompleted?: boolean): Promise<void> {
-    // 使用 ChatHistoryManager 的方法,根据 taskId 更新特定消息(全量更新)
-    await this.chatHistoryManager.updateMessageByTaskId(taskId, newContent, taskCompleted);
+    await this.taskService.updateTaskMessage(taskId, newContent, taskCompleted);
   }
-  
+
   /**
    * 获取当前会话的所有消息
    * 
@@ -978,17 +401,4 @@ ${linksHtml}`;
     return this.chatHistoryManager.getMessages();
   }
 
-  /**
-   * 格式化任务状态
-   */
-  private formatTaskStatus(status: string): string {
-    const statusMap: Record<string, string> = {
-      'pending': '等待中',
-      'running': '运行中',
-      'completed': '已完成',
-      'failed': '失败',
-      'cancelled': '已取消',
-    };
-    return statusMap[status] || status;
-  }
 }
