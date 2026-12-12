@@ -9,7 +9,6 @@ import {
   isChatAttachmentRef, type ChatAttachmentEntry, type ChatAttachmentRef, type IChatAttachmentStore,
 } from '../chat/ChatAttachmentStore';
 import { clampTitle } from '../chat/SessionTitle';
-import type { TaskExecutionEvent, TaskPlan, TaskPlanDraft, TaskPlanStatus, TaskStepStatus } from '../chat/TaskPlan';
 /** 聊天消息 */
 export interface ChatMessage {
   /** 页面内稳定标识：用于删除按钮精确定位；老会话没有该字段时按原始字段回退。 */
