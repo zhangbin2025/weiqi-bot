@@ -38,6 +38,8 @@ export async function buildChatTurnContext(
   const conversationHistory = history.map((message) => ({
     role: message.role,
     content: message.content,
+    ...(message.contextLinked && message.displayMarkdown ? { displayMarkdown: message.displayMarkdown } : {}),
+    ...(message.contextLinked ? { contextLinked: true } : {}),
     ...(message.attachments
       ? { attachments: message.attachments.filter((entry: ChatAttachmentEntry): entry is ChatAttachment => !isChatAttachmentRef(entry)) }
       : {}),
