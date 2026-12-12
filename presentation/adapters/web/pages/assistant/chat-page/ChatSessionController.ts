@@ -337,48 +337,17 @@ export class ChatSessionController {
     await this.deps.getMemoryBindings()?.clearSession(sessionId);
     await this.deps.getHistory().clearSessionTaskBindings(sessionId);
     if (wasCurrent && selection !== this.sessionSelectionSequence) return;
-    const list = document.querySelector('.session-list');
+
     const card = Array.from(document.querySelectorAll<HTMLElement>('.session-card'))
-      .find((c) => c.getAttribute('data-session-id') === sessionId);
+      .find((item) => item.getAttribute('data-session-id') === sessionId);
     card?.remove();
-    if (list && !list.querySelector('.session-card')) {
-      const empty = document.createElement('div');
-      empty.className = 'session-empty';
-      empty.textContent = '暂无历史会话';
-      list.append(empty);
-    }
 
     if (!wasCurrent) return;
     if (sessionId === localStorage.getItem(LAST_SESSION_KEY)) {
       localStorage.removeItem(LAST_SESSION_KEY);
     }
+    // 删除当前会话后仍停留在列表，不自动跳进另一个历史会话，也不创建空会话。
     await this.renderSessionList();
-    return;
-    // 防御：存储层是异步的，个别实现可能仍列出刚删的 id，显式排除
-    const remaining = (await this.deps.getHistory().getAllSessions())
-      .filter((item) => item.sessionId !== sessionId)
-      .sort((a, b) => b.data.updatedAt - a.data.updatedAt);
-    if (selection !== this.sessionSelectionSequence) return;
-    const next = remaining[0];
-    if (next) {
-      const messages = await this.loadSessionInOrder(next.sessionId);
-      if (selection !== this.sessionSelectionSequence) return;
-      if (messages) {
-        localStorage.setItem(LAST_SESSION_KEY, next.sessionId);
-        this.deps.getKvKit()?.service.setSessionScope(next.sessionId);
-        const role = await this.deps.roles.readSessionRole(next.sessionId);
-        if (selection !== this.sessionSelectionSequence) return;
-        this.deps.roles.setCurrentRole(role);
-        await this.renderSession(messages, next.sessionId);
-      } else {
-        await this.newSession();
-      }
-    } else {
-      await this.newSession();
-    }
-    if (selection !== this.sessionSelectionSequence) return;
-    this.deps.roles.syncRoleUI();
-    this.deps.syncReadyState();
   }
 
   sessionTitleFromSession(s: ChatSession): string {
