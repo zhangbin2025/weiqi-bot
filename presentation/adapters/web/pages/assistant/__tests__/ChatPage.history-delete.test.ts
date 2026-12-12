@@ -133,7 +133,6 @@ describe('历史会话卡片：删除入口与二次确认', () => {
     expect(home.innerHTML).toContain('data-session-id="a"');
 
     // 首页卡片点击删除只出现确认栏，不打开会话
-    (page['sessions'] as ChatSessionController).bindSessionCards();
     (document.querySelector('.session-card__delete') as HTMLButtonElement)
       .dispatchEvent(new Event('click', { bubbles: true }));
     await flush();
