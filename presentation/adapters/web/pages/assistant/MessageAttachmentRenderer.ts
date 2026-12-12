@@ -53,7 +53,7 @@ export class MessageAttachmentRenderer {
     });
   }
 
-  private appendAttachments(bubble: HTMLElement | null, attachments: ChatAttachment[]): void {
+  appendAttachments(bubble: HTMLElement | null, attachments: ChatAttachment[]): void {
     if (!bubble || !bubble.classList.contains('assistant') || attachments.length === 0) return;
     bubble.querySelector('.msg-attachments')?.remove();
     const holder = document.createElement('div');
