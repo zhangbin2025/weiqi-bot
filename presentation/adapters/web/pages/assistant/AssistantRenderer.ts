@@ -495,19 +495,7 @@ export class AssistantRenderer implements IMessageRenderer {
     this.messageStatusRenderer.showCountdownJump(jumpUrl, countdown, onCancel);
   }
 
-  /**
-   * 格式化用户消息（限制显示长度）
-   */
-  private formatUserMessage(text: string): string {
-    const MAX_DISPLAY_LENGTH = 200;  // 用户消息最大显示长度
-    
-    if (text.length > MAX_DISPLAY_LENGTH) {
-      return text.substring(0, MAX_DISPLAY_LENGTH) + '...';
-    }
-    
-    return text;
-  }
-  
+
   /**
    * 同步消息内容到视图（DOM）
    * 
