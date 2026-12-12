@@ -315,7 +315,7 @@ ${linksHtml}`;
       } else if (isApp && canBackground) {
         // App环境+支持后台+满足必要参数 → 默认后台执行
         console.log('[AssistantUseCase] 执行后台任务');
-        await this.handleBackgroundTask(intent, entities, config);
+        await this.taskService.handleBackgroundTask(intent, entities, config);
       } else {
         // 其他情况:前台执行
         console.log('[AssistantUseCase] 执行前台任务');
