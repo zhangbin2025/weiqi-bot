@@ -289,7 +289,6 @@ export class AssistantRenderer implements IMessageRenderer {
       text, isUser, intent, entities, taskId, timestamp, variant, showDeleteAction, messageId,
     );
     chatContainer.appendChild(messageDiv);
-    if (!isUser && displayMarkdown) this.attachContextLinkAction(messageDiv, contextLinked);
     
     // 滚动到新消息（使用 scrollIntoView 确保 scroll-margin-bottom 生效）
     messageDiv.scrollIntoView({ behavior: 'smooth', block: 'end' });
@@ -317,6 +316,7 @@ export class AssistantRenderer implements IMessageRenderer {
     timeLabel.textContent = this.formatTime(displayTimestamp);
     timeDiv.append(timeLabel, messageActions);
     messageBody.appendChild(timeDiv);
+    if (!isUser && displayMarkdown) this.attachContextLinkAction(messageDiv, contextLinked);
 
     if (actionUrl && actionText) {
       const actionBtn = document.createElement('a');
