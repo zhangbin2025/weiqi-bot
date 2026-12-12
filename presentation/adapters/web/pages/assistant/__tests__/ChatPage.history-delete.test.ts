@@ -22,6 +22,7 @@ interface Harness {
 }
 
 function makeHarness(currentId: string | null, sessionData: Array<{ sessionId: string; data: Record<string, unknown> }>) {
+  document.body.innerHTML = '<div id="sessionHome"></div><div id="chatContainer"></div><button id="backToSessions"></button>';
   const deleted: string[] = [];
   const calls = { created: 0, loaded: [] as string[], dialogContent: '' };
   let current = currentId;
@@ -125,14 +126,12 @@ describe('历史会话卡片：删除入口与二次确认', () => {
       { sessionId: 'a', data: { updatedAt: 2, messages: [], title: '会话 a' } },
     ]);
     await (page['sessions'] as ChatSessionController).showHistory();
-    expect(calls.dialogContent).toContain('session-history-panel');
-    expect(calls.dialogContent).toContain('class="session-history-panel"');
-    expect(calls.dialogContent).toContain('session-card__delete');
-    expect(calls.dialogContent).toContain('🗑');
-    expect(calls.dialogContent).toContain('data-session-id="a"');
+    const home = document.getElementById('sessionHome')!;
+    expect(home.innerHTML).toContain('session-card__delete');
+    expect(home.innerHTML).toContain('🗑');
+    expect(home.innerHTML).toContain('data-session-id="a"');
 
-    // 把渲染结果放进 DOM，验证点删除按钮只出现确认栏、不打开会话
-    document.body.innerHTML = calls.dialogContent;
+    // 首页卡片点击删除只出现确认栏，不打开会话
     (page['sessions'] as ChatSessionController).bindSessionCards();
     (document.querySelector('.session-card__delete') as HTMLButtonElement)
       .dispatchEvent(new Event('click', { bubbles: true }));
@@ -148,7 +147,7 @@ describe('历史会话卡片：删除入口与二次确认', () => {
       { sessionId: 'a', data: { updatedAt: 2, messages: [], title: '会话 a' } },
       { sessionId: 'b', data: { updatedAt: 1, messages: [], title: '会话 b' } },
     ]);
-    document.body.innerHTML = `<div class="session-list">${card('a', ' session-card--active')}${card('b')}</div>`;
+    document.body.innerHTML = `<div id="sessionHome"><div class="session-list">${card('a', ' session-card--active')}${card('b')}</div></div><div id="chatContainer"></div>`;
     (page['sessions'] as ChatSessionController).bindSessionCards();
 
     (document.querySelector('.session-card .session-card__delete') as HTMLButtonElement).click();
@@ -169,7 +168,7 @@ describe('历史会话卡片：删除入口与二次确认', () => {
     const { page, deleted, calls } = makeHarness('a', [
       { sessionId: 'a', data: { updatedAt: 1, messages: [], title: '会话 a' } },
     ]);
-    document.body.innerHTML = `<div class="session-list">${card('a')}</div>`;
+    document.body.innerHTML = `<div id="sessionHome"><div class="session-list">${card('a')}</div></div><div id="chatContainer"></div>`;
     (page['sessions'] as ChatSessionController).bindSessionCards();
     (document.querySelector('.session-card__delete') as HTMLButtonElement).click();
     await flush();
@@ -201,32 +200,33 @@ describe('历史会话卡片：删除入口与二次确认', () => {
 });
 
 describe('删除当前会话后的收尾', () => {
-  it('还有其它会话：切到剩余最近的一个，角色与标题同步刷新', async () => {
+  it('删除当前会话后仍留在列表，不自动打开其它历史会话', async () => {
     const { page, calls } = makeHarness('a', [
       { sessionId: 'a', data: { updatedAt: 3, messages: [], title: '会话 a' } },
       { sessionId: 'b', data: { updatedAt: 2, messages: [], role: 'plugin' } },
     ]);
-    document.body.innerHTML = `<div class="session-list">${card('a', ' session-card--active')}${card('b')}</div>`;
+    document.body.innerHTML = `<div id="sessionHome"><div class="session-list">${card('a', ' session-card--active')}${card('b')}</div></div><div id="chatContainer"></div>`;
     (page['sessions'] as ChatSessionController).bindSessionCards();
     (document.querySelector('.session-card__delete') as HTMLButtonElement).click();
     await flush();
     (document.querySelector('.session-card__confirm-yes') as HTMLButtonElement).click();
     await flush();
-    expect(calls.loaded).toContain('b');
+    expect(calls.loaded).toHaveLength(0);
+    expect(document.querySelector('[data-session-id="b"]')).not.toBeNull();
   });
 
-  it('删掉最后一个会话：新建空会话，列表显示「暂无历史会话」', async () => {
+  it('删掉最后一个会话：不创建空会话，列表显示空状态', async () => {
     const { page, calls } = makeHarness('a', [
       { sessionId: 'a', data: { updatedAt: 3, messages: [], title: '会话 a' } },
     ]);
-    document.body.innerHTML = `<div class="session-list">${card('a', ' session-card--active')}</div>`;
+    document.body.innerHTML = `<div id="sessionHome"><div class="session-list">${card('a', ' session-card--active')}</div></div><div id="chatContainer"></div>`;
     (page['sessions'] as ChatSessionController).bindSessionCards();
     (document.querySelector('.session-card__delete') as HTMLButtonElement).click();
     await flush();
     (document.querySelector('.session-card__confirm-yes') as HTMLButtonElement).click();
     await flush();
-    expect(calls.created).toBe(1);
-    expect(document.querySelector('.session-empty')?.textContent).toContain('暂无历史会话');
+    expect(calls.created).toBe(0);
+    expect(document.querySelector('.session-empty')?.textContent).toContain('还没有会话');
   });
 
   it('删的是非当前会话：不重建当前视图', async () => {
