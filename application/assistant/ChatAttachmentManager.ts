@@ -17,8 +17,7 @@ export class ChatAttachmentManager {
   ) {}
 
   /** 仅在模型请求边界解析引用；会话内存与持久化仍只保留引用。 */
-  async resolveAttachmentsForModel(messageIndexes?: readonly number[], sessionId = this.currentSessionId): Promise<ChatMessage[]> {
-    const messages = await this.getSessionMessages(sessionId);
+  async resolveAttachmentsForModel(messages: ChatMessage[], messageIndexes?: readonly number[]): Promise<ChatMessage[]> {
     if (!this.attachmentStore) return messages;
     const selected = messageIndexes ? new Set(messageIndexes) : null;
     return Promise.all(messages.map(async (message, index) => {
@@ -34,7 +33,7 @@ export class ChatAttachmentManager {
     }));
   }
 
-  private async storeAttachments(attachments: ChatAttachment[]): Promise<ChatAttachmentEntry[]> {
+  async storeAttachments(attachments: ChatAttachment[]): Promise<ChatAttachmentEntry[]> {
     if (!this.attachmentStore) return attachments;
     const stored: ChatAttachmentRef[] = [];
     try {
@@ -46,7 +45,7 @@ export class ChatAttachmentManager {
     }
   }
 
-  private async storeMessageAttachments<T extends { attachments?: ChatAttachmentEntry[] }>(message: T): Promise<T> {
+  async storeMessageAttachments<T extends { attachments?: ChatAttachmentEntry[] }>(message: T): Promise<T> {
     if (!this.attachmentStore || !message.attachments?.length) return message;
     const attachments: ChatAttachmentEntry[] = [];
     const created: ChatAttachmentRef[] = [];
@@ -70,7 +69,7 @@ export class ChatAttachmentManager {
     messages: ChatMessage[],
     persist: (messages: ChatMessage[]) => Promise<void>,
   ): Promise<ChatMessage[]> {
-    if (!this.attachmentStore) return;
+    if (!this.attachmentStore) return messages;
     let changed = false;
     const migrated: ChatMessage[] = [];
     for (const message of messages) {
@@ -78,22 +77,18 @@ export class ChatAttachmentManager {
       migrated.push(next);
       if (next !== message) changed = true;
     }
-    if (changed) {
-      const previous = messages;
-      messages = migrated;
-      try {
-        await persist(migrated);
-      } catch (error) {
-        messages = previous;
-        const created = migrated.flatMap((message) => message.attachments ?? [])
-          .filter(isChatAttachmentRef);
-        await this.collectUnreferencedAttachments(created);
-        throw error;
-      }
+    if (!changed) return messages;
+    try {
+      await persist(migrated);
+      return migrated;
+    } catch (error) {
+      const created = migrated.flatMap((message) => message.attachments ?? []).filter(isChatAttachmentRef);
+      await this.collectUnreferencedAttachments(created);
+      throw error;
     }
   }
- 
-  private async collectUnreferencedAttachments(candidates: ChatAttachmentEntry[]): Promise<void> {
+
+  async collectUnreferencedAttachments(candidates: ChatAttachmentEntry[]): Promise<void> {
     if (!this.attachmentStore || candidates.length === 0) return;
     const ids = new Map<string, ChatAttachmentRef>();
     for (const entry of candidates) if (isChatAttachmentRef(entry)) ids.set(entry.id, entry);
