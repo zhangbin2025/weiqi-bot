@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { ChatPage } from '../ChatPage';
 import { ChatConversationController } from '../chat-page/ChatConversationController';
 import { ROLE_STORAGE_KEY } from '@application/chat/ChatRole';
 
