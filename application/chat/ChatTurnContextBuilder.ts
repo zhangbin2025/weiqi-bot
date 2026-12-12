@@ -1,5 +1,6 @@
 import type { ModelMessage } from '../model/IModelGateway';
 import type { ChatMessage } from '../assistant/ChatHistoryManager';
+import { isChatAttachmentRef, type ChatAttachmentEntry } from './ChatAttachmentStore';
 import { getActivePromptManager } from '../prompt/PromptManager';
 import { buildConversationMessages } from './ConversationPrompt';
 import { buildTaskResourcesContext, isResumableTaskPlan, type TaskPlan } from './TaskPlan';
@@ -32,7 +33,15 @@ export async function buildChatTurnContext(
   const history = deps.resolveAttachmentsForModel
     ? await deps.resolveAttachmentsForModel(undefined, sessionId)
     : currentHistory;
-  const messages = buildConversationMessages(history);
+  // 历史层保存的是附件引用或附件本体；模型上下文只接受已解析的附件本体。
+  const conversationHistory = history.map((message) => ({
+    role: message.role,
+    content: message.content,
+    ...(message.attachments
+      ? { attachments: message.attachments.filter((entry: ChatAttachmentEntry) => !isChatAttachmentRef(entry)) }
+      : {}),
+  }));
+  const messages = buildConversationMessages(conversationHistory);
 
   if (sessionId && deps.loadSessionMemoryContext) {
     const memoryContext = await deps.loadSessionMemoryContext(sessionId);
