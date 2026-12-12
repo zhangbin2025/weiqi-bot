@@ -68,7 +68,7 @@ export class MessageContentRenderer {
    * 美化 AI 消息中的 URL 和 SGF 内容
    * 在 markdown 渲染完成后，遍历 DOM 进行后处理
    */
-  private beautifyContent(container: Element): void {
+  beautifyContent(container: Element): void {
     // 1. 处理 <a> 标签：将独立 URL 链接转为卡片
     this.beautifyLinks(container);
     // 2. 处理 <code> / <pre> 中的 SGF 数据
@@ -168,7 +168,7 @@ export class MessageContentRenderer {
   /**
    * 渲染用户消息，美化 URL 和 SGF
    */
-  private renderUserMessage(contentDiv: HTMLElement, text: string): void {
+  renderUserMessage(contentDiv: HTMLElement, text: string): void {
     const MAX_DISPLAY_LENGTH = 200;
     
     // 1. 尝试从文本中提取 SGF 片段
@@ -337,7 +337,7 @@ export class MessageContentRenderer {
   }
 
     // 处理 taskId 链接（渲染后处理）
-  private processTaskIdLinks(container: HTMLElement): void {
+  processTaskIdLinks(container: HTMLElement): void {
     
     // 遍历所有文本节点，将 taskId 转换为可点击链接
     const walker = document.createTreeWalker(
@@ -405,7 +405,7 @@ export class MessageContentRenderer {
    * 处理 schedule delete 链接
    * 检测 href 以 "schedule-delete:" 开头的链接，点击后直接发送删除指令
    */
-  private processScheduleDeleteLinks(container: HTMLElement): void {
+  processScheduleDeleteLinks(container: HTMLElement): void {
     // 处理 schedule-run: 链接
     const runLinks = container.querySelectorAll<HTMLAnchorElement>('a[href^="schedule-run:"]');
     runLinks.forEach(link => {
