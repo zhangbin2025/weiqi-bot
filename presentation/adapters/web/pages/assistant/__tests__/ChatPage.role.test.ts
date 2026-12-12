@@ -134,7 +134,7 @@ describe('角色锁定：已有聊天记录不能切换', () => {
     expect(calls.createSession).toBe(0);
     expect(calls.setRole).toHaveLength(0);
     expect(calls.render.some((t) => t.includes('已有聊天记录') && t.includes('不能切换'))).toBe(true);
-    expect(calls.render.some((t) => t.includes('新建会话'))).toBe(true);
+    expect(calls.render.some((t) => t.includes('返回会话列表') && t.includes('开始新会话'))).toBe(true);
   });
 
   it('点当前角色是 no-op（不弹提示、不新建会话）', async () => {
