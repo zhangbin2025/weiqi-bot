@@ -220,7 +220,7 @@ describe('ChatPage 附件按钮早期绑定', () => {
     page['useCase'] = { isReady: () => true };
     const controller = new AbortController();
     page['activeResponseController'] = controller;
-    (page['bindUI'] as () => void).call(page);
+    (page['ui'] as ChatPageUiController).bindUI();
 
     (doc.getElementById('addMessageBtn') as HTMLButtonElement).click();
     expect(controller.signal.aborted).toBe(true);
