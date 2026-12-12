@@ -459,7 +459,7 @@ export class ChatUseCase {
       // 既有 toHaveBeenLastCalledWith 断言与无技能装配路径零变化。
       const display = result.displayMarkdown;
       // 历史里只有干净的 user/assistant 文本 + 结构化字段，trace 与 tool 消息永远不进来；
-      // 展示块与 content 分栏，刷新后可回放，但 buildConversationMessages 不会读它。
+      // 展示块默认旁路，只有用户点击「引用」后才会进入后续模型上下文。
       const assistantMessageId = `msg:${Date.now()}:${Math.random().toString(36).slice(2, 8)}`;
       const assistantMessage = {
         messageId: assistantMessageId,
