@@ -10,7 +10,7 @@ export class MessageActionsRenderer {
       timestamp?: number,
       messageId?: string,
     ) => Promise<boolean>;
-    onToggleContextLink: (messageId: string, linked: boolean) => Promise<boolean>;
+    onToggleContextLink?: (messageId: string, linked: boolean) => Promise<boolean>;
   };
 
   setMessageActions(actions: {
@@ -54,7 +54,7 @@ export class MessageActionsRenderer {
     button.addEventListener('click', async (event) => {
       event.stopPropagation();
       const messageId = messageDiv.dataset['messageId'];
-      if (!messageId || !this.messageActions) return;
+      if (!messageId || !this.messageActions?.onToggleContextLink) return;
       button.disabled = true;
       try {
         const next = !button.classList.contains('is-linked');
