@@ -30,6 +30,12 @@ export interface ChatPageUiControllerDeps {
 export class ChatPageUiController {
   constructor(private readonly deps: ChatPageUiControllerDeps) {}
 
+  private async handleInputSend(): Promise<void> {
+    // 列表页输入永远创建新会话，不会沿用上一次打开的历史上下文。
+    if (this.deps.sessions.isListView()) await this.deps.sessions.newSession();
+    await this.deps.handleSend();
+  }
+
   bindUI(): void {
     this.deps.attachments.bindAttachUI();
     document.getElementById('memoryBtn')?.addEventListener('click', () => {
@@ -49,7 +55,7 @@ export class ChatPageUiController {
       }
       const input = document.getElementById('userInput') as HTMLTextAreaElement | null;
       if (input && input.value.trim()) {
-        void this.deps.handleSend();
+        void this.handleInputSend();
         return;
       }
       this.toggleAddMessageMenu();
@@ -64,7 +70,7 @@ export class ChatPageUiController {
     input?.addEventListener('keydown', (event) => {
       if (event.key === 'Enter' && !event.shiftKey) {
         event.preventDefault();
-        void this.deps.handleSend();
+        void this.handleInputSend();
       }
     });
     input?.addEventListener('input', () => this.deps.attachments.handleInput(input));
@@ -81,8 +87,9 @@ export class ChatPageUiController {
 
     document.getElementById('menuBtn')?.addEventListener('click', () => this.toggleMenu());
     document.getElementById('menuOverlay')?.addEventListener('click', () => this.toggleMenu(false));
-    document.getElementById('miNew')?.addEventListener('click', () => void this.deps.sessions.newSession());
-    document.getElementById('miHistory')?.addEventListener('click', () => void this.deps.sessions.showHistory());
+    document.getElementById('backToSessions')?.addEventListener('click', () => {
+      void this.deps.sessions.returnToList();
+    });
     document.getElementById('miExport')?.addEventListener('click', () => void this.deps.sessions.exportCurrent());
     document.getElementById('miClear')?.addEventListener('click', () => void this.deps.sessions.clearCurrent());
     document.getElementById('miPlugin')?.addEventListener('click', () => void this.deps.plugins.showPanel());
@@ -152,7 +159,9 @@ export class ChatPageUiController {
     const responding = Boolean(this.deps.getActiveResponseController());
     if (input) {
       input.disabled = !ready || responding;
-      input.placeholder = ready ? this.rolePlaceholder() : '请先到功能助手配置 LLM';
+      input.placeholder = ready
+        ? (this.deps.sessions.isListView() ? '输入内容，开始新的对话…' : this.rolePlaceholder())
+        : '请先到功能助手配置 LLM';
     }
     this.syncAddMessageBtnIcon(responding);
     if (banner) banner.style.display = ready ? 'none' : 'block';
