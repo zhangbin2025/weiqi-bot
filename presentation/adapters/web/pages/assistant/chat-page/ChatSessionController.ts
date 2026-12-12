@@ -203,7 +203,7 @@ export class ChatSessionController {
         await this.deps.renderer.renderMessage(
           msg.content, msg.role === 'user', null, null,
           msg.actionUrl, msg.actionText, false, undefined, msg.timestamp,
-          undefined, msg.displayMarkdown, undefined, true, msg.messageId,
+          undefined, msg.displayMarkdown, undefined, true, msg.messageId, msg.contextLinked,
         );
       } else {
         await this.deps.renderer.renderMessage(
