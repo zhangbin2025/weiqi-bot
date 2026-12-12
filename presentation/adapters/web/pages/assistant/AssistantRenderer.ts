@@ -562,6 +562,21 @@ export class AssistantRenderer implements IMessageRenderer {
     await this.pluginTraceRenderer.renderPluginTrace(steps, title);
   }
 
+  clearMessages(): void {
+    this.lastRenderedMessage = null;
+    this.activeStreamingMessage = null;
+    this.pluginTraceRenderer.closeDetails();
+    const chatContainer = document.getElementById('chatContainer');
+    if (chatContainer) {
+      // 保留状态提示
+      const status = chatContainer.querySelector('.status');
+      chatContainer.innerHTML = '';
+      if (status) {
+        chatContainer.appendChild(status);
+      }
+    }
+  }
+
   showTyping(): void {
     this.messageStatusRenderer.showTyping();
   }
