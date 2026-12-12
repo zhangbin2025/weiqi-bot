@@ -3,7 +3,7 @@ import type { IMessageRenderer } from '../assistant/IMessageRenderer';
 export interface ChatStreamingOutput {
   readonly isStarted: boolean;
   readonly text: string;
-  onText?: (delta: string) => void;
+  onText: ((delta: string) => void) | undefined;
   onTextReset(): void;
   markFinished(): void;
 }
