@@ -122,6 +122,7 @@ export class ChatSessionController {
     if (title) title.textContent = 'AI 对话';
     localStorage.removeItem(LAST_SESSION_KEY);
     this.bindSessionCards();
+    this.deps.roles.syncRoleUI();
     this.deps.syncReadyState();
   }
 
