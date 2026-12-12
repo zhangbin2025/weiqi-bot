@@ -89,6 +89,7 @@ export class ChatSessionController {
     const messages = await this.loadSessionInOrder(sessionId);
     if (selection !== this.sessionSelectionSequence || !messages) return;
     this.deps.getKvKit()?.service.setSessionScope(sessionId);
+    localStorage.setItem(LAST_SESSION_KEY, sessionId);
     const role = await this.deps.roles.readSessionRole(sessionId);
     if (selection !== this.sessionSelectionSequence) return;
     this.deps.roles.setCurrentRole(role);
@@ -381,9 +382,8 @@ export class ChatSessionController {
   }
 
   /**
-   * 删除后的页面收尾：列表即时刷新（不重开 dialog），若删的是当前会话，
-   * 视图不能停在一个已删除的会话上 —— 切到剩余最近会话，没有就新建空会话。
-   * 角色始终跟随实际打开的会话，避免用旧角色解释新会话。
+   * 删除后的页面收尾：列表即时刷新（不重开 dialog）。
+   * 若删除当前会话，将当前浏览器历史状态改为列表，避免前进键重新打开已删除的会话。
    */
   async afterSessionDeleted(sessionId: string, wasCurrent: boolean): Promise<void> {
     const selection = wasCurrent ? ++this.sessionSelectionSequence : this.sessionSelectionSequence;
@@ -407,6 +407,14 @@ export class ChatSessionController {
     if (sessionId === localStorage.getItem(LAST_SESSION_KEY)) {
       localStorage.removeItem(LAST_SESSION_KEY);
     }
+    const currentState = window.history.state;
+    const base = currentState && typeof currentState === 'object'
+      ? currentState as Record<string, unknown>
+      : {};
+    window.history.replaceState({
+      ...base,
+      __weiqiAssistantChat: { view: 'list' },
+    }, '', window.location.href);
     // 删除当前会话后仍停留在列表，不自动跳进另一个历史会话，也不创建空会话。
     await this.renderSessionList();
   }
