@@ -304,8 +304,16 @@ export class ChatUseCase {
     const sessionIdAtStart = options?.sessionId ?? this.history.getCurrentSession()?.sessionId;
     const isInitialSessionActive = (): boolean => !options?.signal?.aborted
       && (!sessionIdAtStart || this.history.getCurrentSession()?.sessionId === sessionIdAtStart);
+    const preflight = async <T>(stage: string, action: () => T | Promise<T>): Promise<T> => {
+      try {
+        return await action();
+      } catch (error) {
+        console.error(`[ChatUseCase.send] 前置阶段失败：${stage}`, error);
+        throw error;
+      }
+    };
     const local = options?.files?.length
-      ? await prepareLocalFiles(options.files, options.pdfMode ?? 'text', options.selectPdfPages, options.onPdfProgress)
+      ? await preflight('prepareLocalFiles', () => prepareLocalFiles(options.files!, options.pdfMode ?? 'text', options.selectPdfPages, options.onPdfProgress))
       : { attachments: [] as ChatAttachment[], notes: [] as string[] };
     // 文件转换可能耗时；期间用户切换会话会 abort 本轮。不得再向新会话页面写入旧消息。
     if (!isInitialSessionActive()) return;
@@ -315,22 +323,22 @@ export class ChatUseCase {
       ? `${userText}\n\n[附件提示] ${local.notes.join('；')}`
       : userText;
     const userMessageId = `msg:${Date.now()}:${Math.random().toString(36).slice(2, 8)}`;
-    await this.renderer.renderMessage(
+    await preflight('renderer.renderMessage(user)', () => this.renderer.renderMessage(
       bubbleText, true, null, null, undefined, undefined, false,
       undefined, undefined, undefined, undefined, undefined, true, userMessageId,
-    );
+    ));
     if (!isInitialSessionActive()) return;
     for (const a of local.attachments) {
-      await this.renderHint(describeAttachment(a));
+      await preflight('renderHint(attachment)', () => this.renderHint(describeAttachment(a)));
       if (!isInitialSessionActive()) return;
     }
     // 当前会话仍与发送起点一致；沿用历史管理器原有单参数写入契约。
-    await this.history.addMessage({
+    await preflight('history.addMessage(user)', () => this.history.addMessage({
       messageId: userMessageId,
       role: 'user',
       content: userText,
       ...(local.attachments.length > 0 ? { attachments: local.attachments } : {}),
-    });
+    }));
     const sessionIdBeforeAdd = sessionIdAtStart;
     if (!isInitialSessionActive()) return;
     const turnSessionId = sessionIdBeforeAdd ?? this.history.getCurrentSession()?.sessionId;
@@ -339,17 +347,17 @@ export class ChatUseCase {
     const getTurnMessages = (this.history as ChatHistoryManager & {
       getSessionMessages?: (sessionId?: string) => Promise<ReturnType<ChatHistoryManager['getMessages']>>;
     }).getSessionMessages;
-    const turnMessages = typeof getTurnMessages === 'function'
-      ? await getTurnMessages.call(this.history, turnSessionId)
-      : this.history.getMessages();
+    const turnMessages = await preflight('history.getSessionMessages/getMessages', () => typeof getTurnMessages === 'function'
+      ? getTurnMessages.call(this.history, turnSessionId)
+      : this.history.getMessages());
     if (!isInitialSessionActive()) return;
     // 首条消息先落一个即时可用的短兜底标题（0 网络请求、不打断对话）。
     // 模型精炼由页面拿到 gateway 后旁路执行，覆盖这里的值。
     if (turnMessages.filter((m) => m.role === 'user').length === 1) {
       if (turnSessionId && this.history.getCurrentSession()?.sessionId !== turnSessionId) {
-        await this.history.setCurrentSessionTitle(clampTitle(userText), turnSessionId);
+        await preflight('history.setCurrentSessionTitle(session)', () => this.history.setCurrentSessionTitle(clampTitle(userText), turnSessionId));
       } else {
-        await this.history.setCurrentSessionTitle(clampTitle(userText));
+        await preflight('history.setCurrentSessionTitle(current)', () => this.history.setCurrentSessionTitle(clampTitle(userText)));
       }
     }
 
