@@ -556,52 +556,35 @@ export class ChatUseCase {
     signal?: AbortSignal,
     isTaskUpgradeRequested?: () => boolean,
   ): Promise<ToolLoopResult> {
-    const getSessionMessages = (this.history as ChatHistoryManager & {
+    const history = this.history as ChatHistoryManager & {
       getSessionMessages?: (sessionId?: string) => Promise<ReturnType<ChatHistoryManager['getMessages']>>;
-    }).getSessionMessages;
-    const currentHistory = typeof getSessionMessages === 'function'
-      ? await getSessionMessages.call(this.history, turnSessionId)
-      : this.history.getMessages();
-    const resolveHistory = (this.history as ChatHistoryManager & {
       resolveAttachmentsForModel?: (messageIndexes?: readonly number[], sessionId?: string) => Promise<ReturnType<ChatHistoryManager['getMessages']>>;
-    }).resolveAttachmentsForModel;
-    const history = typeof resolveHistory === 'function'
-      ? await resolveHistory.call(this.history, undefined, turnSessionId)
-      : currentHistory;
-    const messages: ModelMessage[] = buildConversationMessages(
-      history as Parameters<typeof buildConversationMessages>[0],
-    );
-    if (turnSessionId && this.loadSessionMemoryContext) {
-      const memoryContext = await this.loadSessionMemoryContext(turnSessionId);
-      if (memoryContext.trim()) {
-        messages.splice(1, 0, {
-          role: 'system',
-          content: getActivePromptManager().render('memory.session.context', { memoryContext }),
-        });
-      }
-    }
-    const readCurrentTaskPlan = async (): Promise<TaskPlan | null> => {
-      const reader = (this.history as ChatHistoryManager & { getCurrentTaskPlan?: (sessionId?: string) => Promise<TaskPlan | null> }).getCurrentTaskPlan;
-      return typeof reader === 'function' ? reader.call(this.history, turnSessionId) : null;
-    };
-    const currentTaskPlan = await readCurrentTaskPlan();
-    const readSessionTaskPlans = (this.history as ChatHistoryManager & {
+      getCurrentTaskPlan?: (sessionId?: string) => Promise<TaskPlan | null>;
       getSessionTaskPlans?: (sessionId: string) => Promise<TaskPlan[]>;
-    }).getSessionTaskPlans;
-    if (turnSessionId && typeof readSessionTaskPlans === 'function') {
-      const boundPlans = await readSessionTaskPlans.call(this.history, turnSessionId);
-      const resourceContext = buildTaskResourcesContext(boundPlans);
-      if (resourceContext.trim()) messages.splice(1, 0, { role: 'system', content: resourceContext });
-    }
-    // 任务是否进入本轮上下文，只看当前会话的显式绑定；新会话不会因用户说“继续”而自动接管。
-    // readCurrentTaskPlan 已按当前会话绑定过滤；只要返回任务，就表示用户已将其附加到本会话。
-    const belongsToCurrentSession = Boolean(turnSessionId && currentTaskPlan);
-    const resumeCurrentTask = isResumableTaskPlan(currentTaskPlan) && belongsToCurrentSession;
-    let taskPlan = resumeCurrentTask ? currentTaskPlan : null;
-    if (taskPlan?.status === 'failed') {
-      const setStatus = (this.history as ChatHistoryManager & { setCurrentTaskPlanStatus?: (status: TaskPlan['status'], sessionId?: string) => Promise<TaskPlan | null> }).setCurrentTaskPlanStatus;
-      if (typeof setStatus === 'function') taskPlan = await setStatus.call(this.history, 'running', turnSessionId) ?? taskPlan;
-    }
+      setCurrentTaskPlanStatus?: (status: TaskPlan['status'], sessionId?: string) => Promise<TaskPlan | null>;
+    };
+    const context = await buildChatTurnContext({
+      getMessages: () => this.history.getMessages(),
+      ...(typeof history.getSessionMessages === 'function'
+        ? { getSessionMessages: (sessionId?: string) => history.getSessionMessages!.call(this.history, sessionId) }
+        : {}),
+      ...(typeof history.resolveAttachmentsForModel === 'function'
+        ? { resolveAttachmentsForModel: (indexes?: readonly number[], sessionId?: string) => history.resolveAttachmentsForModel!.call(this.history, indexes, sessionId) }
+        : {}),
+      ...(typeof history.getCurrentTaskPlan === 'function'
+        ? { getCurrentTaskPlan: (sessionId?: string) => history.getCurrentTaskPlan!.call(this.history, sessionId) }
+        : {}),
+      ...(typeof history.getSessionTaskPlans === 'function'
+        ? { getSessionTaskPlans: (sessionId: string) => history.getSessionTaskPlans!.call(this.history, sessionId) }
+        : {}),
+      ...(typeof history.setCurrentTaskPlanStatus === 'function'
+        ? { setCurrentTaskPlanStatus: (status: TaskPlan['status'], sessionId?: string) => history.setCurrentTaskPlanStatus!.call(this.history, status, sessionId) }
+        : {}),
+      ...(this.loadSessionMemoryContext
+        ? { loadSessionMemoryContext: (sessionId: string) => this.loadSessionMemoryContext!(sessionId) }
+        : {}),
+    }, turnSessionId);
+    const { messages, currentTaskPlan, taskPlan, readCurrentTaskPlan } = context;
     if (taskPlan) {
       // 本轮已明确绑定并恢复当前任务：过程块应显示已升级状态，而不是再次邀请升级。
       onTrace?.({
