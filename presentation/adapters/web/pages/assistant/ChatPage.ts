@@ -16,7 +16,7 @@
  * 插件数据来自独立工件存储，不来自会话历史 —— 新会话、老会话、会话清空后
  * LLM 都能看到并修改插件。装配失败时降级为闲聊能力。
  *
- * 右上角菜单八项：新建会话 / 历史会话 / 导出会话 / 清空会话 / 插件 / 技能 /
+ * 首页展示最近会话卡片，底部输入框创建新会话；详情页右上角菜单提供导出 / 清空 / 插件 / 技能 /
  * Token 消耗。Token 面板读本地压缩统计，与会话数据完全独立。
  * 「插件」是人工确认闸门：查看完整源码、复制、启停、删除都由用户显式操作。
  * 「技能」是安装制：在线源只浏览/安装，装进本地库（与自建技能一起列在「我的技能」）
@@ -403,7 +403,7 @@ export class ChatPage {
     this.lifecycle.bindLifecycle();
     this.lifecycle.bindSecretPromptLinks();
     this.lifecycle.bindPrefLinks();
-    // 先恢复上次会话（它会顺带定下该会话的角色），再刷新角色 UI 与输入状态
+    // 默认进入会话列表，不自动恢复上次会话；用户点击卡片后才显式加载历史上下文
     await this.sessions.restoreLastSession();
     this.roles.syncRoleUI();
     this.syncReadyState();
