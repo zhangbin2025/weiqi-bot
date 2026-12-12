@@ -1,5 +1,4 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { ChatPage } from '../ChatPage';
 import { ChatConversationController } from '../chat-page/ChatConversationController';
 import { ROLE_STORAGE_KEY } from '@application/chat/ChatRole';
 
@@ -57,7 +56,7 @@ describe('ChatPage URL task deep link', () => {
     const { page, sessions, useCase } = makePage();
     const url = 'https://example.org/game?id=123&view=full';
 
-    await page['handleUrlTaskNavigation'](url);
+    await page['conversation'].handleUrlTaskNavigation(url);
 
     const input = document.getElementById('userInput') as HTMLTextAreaElement;
     expect(page['currentRole']).toBe('chat');
@@ -72,7 +71,7 @@ describe('ChatPage URL task deep link', () => {
   it('rejects non-http URLs without creating a session or sending a request', async () => {
     const { page, sessions, useCase, renderer } = makePage();
 
-    await page['handleUrlTaskNavigation']('javascript:alert(1)');
+    await page['conversation'].handleUrlTaskNavigation('javascript:alert(1)');
 
     expect(sessions.newSession).not.toHaveBeenCalled();
     expect(useCase.send).not.toHaveBeenCalled();
