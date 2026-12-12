@@ -10,6 +10,7 @@ export class MessageActionsRenderer {
       timestamp?: number,
       messageId?: string,
     ) => Promise<boolean>;
+    onToggleContextLink: (messageId: string, linked: boolean) => Promise<boolean>;
   };
 
   setMessageActions(actions: {
@@ -19,6 +20,7 @@ export class MessageActionsRenderer {
       timestamp?: number,
       messageId?: string,
     ) => Promise<boolean>;
+    onToggleContextLink: (messageId: string, linked: boolean) => Promise<boolean>;
   }): void {
     this.messageActions = actions;
   }
@@ -39,6 +41,36 @@ export class MessageActionsRenderer {
     messageDiv.dataset['messageContent'] = content;
     if (timestamp !== undefined) messageDiv.dataset['messageTimestamp'] = String(timestamp);
     else delete messageDiv.dataset['messageTimestamp'];
+  }
+
+  attachContextLinkAction(messageDiv: HTMLElement, toolbar: HTMLElement, contextLinked = false): void {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = `message-action-btn message-action-context-link${contextLinked ? ' is-linked' : ''}`;
+    button.title = contextLinked ? '已引用' : '引用';
+    button.setAttribute('aria-label', button.title);
+    button.setAttribute('aria-pressed', String(contextLinked));
+    button.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.07 0l3-3A5 5 0 0 0 13 2.93l-1.72 1.71"></path><path d="M14 11a5 5 0 0 0-7.07 0l-3 3A5 5 0 0 0 11 21.07l1.72-1.71"></path></svg>';
+    button.addEventListener('click', async (event) => {
+      event.stopPropagation();
+      const messageId = messageDiv.dataset['messageId'];
+      if (!messageId || !this.messageActions) return;
+      button.disabled = true;
+      try {
+        const next = !button.classList.contains('is-linked');
+        if (await this.messageActions.onToggleContextLink(messageId, next)) {
+          button.classList.toggle('is-linked', next);
+          button.title = next ? '已引用' : '引用';
+          button.setAttribute('aria-label', button.title);
+          button.setAttribute('aria-pressed', String(next));
+        }
+      } catch (error) {
+        console.error('[AssistantRenderer] 更新引用状态失败:', error);
+      } finally {
+        button.disabled = false;
+      }
+    });
+    toolbar.insertBefore(button, toolbar.firstChild);
   }
 
   attachMessageActions(
