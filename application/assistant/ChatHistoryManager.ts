@@ -46,6 +46,8 @@ export interface ChatMessage {
    * 安全前提同 IMessageRenderer：外部数据已由宿主在生成侧逐项转义。
    */
   displayMarkdown?: string;
+  /** 用户主动允许后续 LLM 引用该旁路展示块。 */
+  contextLinked?: boolean;
   /** 时间戳 */
   timestamp: number;
 }
@@ -373,6 +375,10 @@ export class ChatHistoryManager {
     role: ChatMessage['role'], content: string, timestamp?: number, messageId?: string,
   ): Promise<boolean> {
     return this.messageManager.deleteMessage(role, content, timestamp, messageId);
+  }
+
+  async setMessageContextLinked(messageId: string, linked: boolean): Promise<boolean> {
+    return this.messageManager.setMessageContextLinked(messageId, linked);
   }
 
   getMessages(): ChatMessage[] {
