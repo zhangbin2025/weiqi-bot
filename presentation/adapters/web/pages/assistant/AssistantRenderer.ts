@@ -8,6 +8,9 @@ import { PluginTraceRenderer } from './PluginTraceRenderer';
 import { MessageContentRenderer } from './MessageContentRenderer';
 import type { ChatAttachment } from '../../../../../application/chat/ChatAttachment';
 import { INTENT_CONFIG } from '../../../../../domain/intent/intent-config';
+import {
+  isLibUrl, describeLibUrl, isKatagoUrl, describeKatagoUrl,
+} from '../../../../../domain/intent/libUrl';
 
 /**
  * 纯展示用的意图标识名：chat 是「LLM 直接回复」的特殊意图，不属于 INTENT_CONFIG
