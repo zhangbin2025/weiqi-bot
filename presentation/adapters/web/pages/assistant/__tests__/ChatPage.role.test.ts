@@ -298,12 +298,10 @@ describe('远程角色不可用：保持会话角色，不降级为闲聊', () =
       getMessages: () => [],
     };
     let sendCalls = 0;
-    let availabilityChecks = 0;
     page['useCase'] = {
       send: async () => { sendCalls++; },
       refineSessionTitle: async () => null,
     };
-    page['refreshRemoteAvailability'] = async () => { availabilityChecks++; };
     // ChatPage 现在只负责委托；发送行为由独立 ConversationController 承担。
     // Object.create 绕过页面构造，因此测试需显式装配该控制器。
     page['conversation'] = new ChatConversationController({
@@ -325,7 +323,6 @@ describe('远程角色不可用：保持会话角色，不降级为闲聊', () =
 
     await (page.handleSend as () => Promise<void>)();
 
-    expect(availabilityChecks).toBe(0);
     expect(sendCalls).toBe(1);
     expect(input.value).toBe('');
     expect(calls.render.some((message) => message.includes('远程服务当前不可用'))).toBe(false);
