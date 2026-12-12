@@ -89,6 +89,26 @@ describe('AssistantRenderer 聊天意图标识', () => {
     expect(document.querySelectorAll('#chatContainer .message')).toHaveLength(0);
   });
 
+  it('旁路展示块在复制前显示引用图标，并可持久化切换状态', async () => {
+    const onToggleContextLink = vi.fn(async () => true);
+    renderer.setMessageActions({ onDelete: vi.fn(async () => true), onToggleContextLink });
+    await renderer.renderMessage('执行完成', false, null, null,
+      undefined, undefined, false, undefined, 456, undefined,
+      '工作流输出', undefined, true, 'msg:workflow', false);
+    const message = firstMessage();
+    const actions = Array.from(message.querySelectorAll<HTMLButtonElement>('.message-actions button'));
+    expect(actions.map((button) => button.classList.contains('message-action-context-link')))
+      .toEqual([true, false, false]);
+    const quote = actions[0]!;
+    expect(quote.title).toBe('引用');
+    quote.click();
+    await vi.waitFor(() => expect(onToggleContextLink).toHaveBeenCalledWith('msg:workflow', true));
+    await vi.waitFor(() => expect(quote.title).toBe('已引用'));
+    quote.click();
+    await vi.waitFor(() => expect(onToggleContextLink).toHaveBeenLastCalledWith('msg:workflow', false));
+    await vi.waitFor(() => expect(quote.title).toBe('引用'));
+  });
+
   it('新消息的复制/删除按钮挂载在时间栏内', async () => {
     await renderer.renderMessage('消息正文', false, null, null, undefined, undefined, false);
     const timeRow = firstMessage().querySelector('.message-time');
