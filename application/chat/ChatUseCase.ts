@@ -43,8 +43,9 @@ import type { PluginTraceStep } from '@domain/plugin/types';
 import type { OperatorRegistry } from '../plugin/OperatorRegistry';
 import type { KvKit } from '../skill/kv/KvKit';
 import type { OutputProgress } from '../output/OutputService';
-import { runToolLoop, type ToolKit, type ToolLoopResult, type ToolExecutor } from './ToolLoop';
+import { runToolLoop, type ToolKit, type ToolLoopResult } from './ToolLoop';
 import { buildChatToolKit, buildRemoteToolKit, buildDevToolKit } from './ChatToolKitBuilder';
+import { createTaskExecutionGuard } from './TaskExecutionGuard';
 import { createWebToolKit } from './WebToolLoop';
 import { WEB_READ_PDF_TOOL, WEB_READ_IMAGE_TOOL } from './WebResourceTools';
 import type { WebFetchToolDeps } from './WebFetchTool';
@@ -777,47 +778,25 @@ export class ChatUseCase {
       systemPromptType: typeof kit.systemPrompt,
     });
 
-    const guardedExecutors: Record<string, ToolExecutor> = {};
-    // 本轮绑定任务身份。新任务创建后更新为新身份；旧轮次的迟到工具调用会被拒绝。
-    let turnTaskId: string | null = taskPlan?.id ?? null;
-    const observedTaskId = currentTaskPlan?.id ?? null;
-    let taskCreatedThisTurn = false;
-    for (const [name, execute] of Object.entries(kit.executors)) {
-      guardedExecutors[name] = async (argsJson) => {
-        const current = await readCurrentTaskPlan();
-        if (turnTaskId && current?.id !== turnTaskId) {
-          return { observation: '当前任务已被新任务替换，本次旧任务工具调用已停止。', ok: false, detail: '任务已被替换' };
-        }
-        if (!turnTaskId && (current?.id ?? null) !== observedTaskId && current && isResumableTaskPlan(current)
-          && ['task_plan_step_update'].includes(name)) {
-          return { observation: '本轮执行期间已有新任务启动，旧请求的后续工具调用已停止。', ok: false, detail: '执行期间出现新任务' };
-        }
-        if (turnTaskId && current?.id === turnTaskId && current.status !== 'running'
-          && ['task_plan_step_update'].includes(name)) {
-          return { observation: `当前任务状态为 ${current.status}，本轮执行已停止。`, ok: false, detail: '当前任务不再运行' };
-        }
-        if (name === 'task_plan_save' && taskCreatedThisTurn) {
-          return { observation: '本轮已经创建了新任务，不要重复创建；请继续执行当前任务或汇报结果。', ok: false, detail: '本轮重复创建任务已拦截' };
-        }
-        if (name === 'task_plan_step_update' && (!turnTaskId || current?.id !== turnTaskId || current.status !== 'running')) {
-          return { observation: '当前没有与本轮匹配的运行中任务，步骤更新已拒绝。', ok: false, detail: '没有匹配的当前任务' };
-        }
-        const outcome = await execute(argsJson);
-        if (name === 'task_plan_save' && outcome.ok) {
-          const created = await readCurrentTaskPlan();
-          turnTaskId = created?.id ?? null;
-          taskCreatedThisTurn = true;
-        }
-        return outcome;
-      };
-    }
+    const appendTaskExecutionEvent = (this.history as ChatHistoryManager & {
+      appendTaskExecutionEvent?: (event: { planId: string; toolName: string; success: boolean; detail: string }, sessionId?: string) => Promise<void>;
+    }).appendTaskExecutionEvent;
+    const taskGuard = createTaskExecutionGuard({
+      executors: kit.executors,
+      readCurrentTaskPlan,
+      initialTaskId: taskPlan?.id ?? null,
+      observedTaskId: currentTaskPlan?.id ?? null,
+      ...(typeof appendTaskExecutionEvent === 'function' ? {
+        appendTaskExecutionEvent: (event) => appendTaskExecutionEvent.call(this.history, event, turnSessionId),
+      } : {}),
+    });
 
     if (signal?.aborted) throw new DOMException('当前响应已结束', 'AbortError');
     const result = await runToolLoop(
       {
         gateway: this.gateway,
         tools: kit.tools,
-        executors: guardedExecutors,
+        executors: taskGuard.executors,
         // 只有插件工具集带动态 system；chat 沿用 messages[0] 的 CONVERSATION_SYSTEM_PROMPT
         ...(kit.systemPrompt ? { systemPrompt: kit.systemPrompt } : {}),
         ...(kit.maxTurns !== undefined ? { maxTurns: kit.maxTurns } : {}),
@@ -830,15 +809,7 @@ export class ChatUseCase {
         ...(onTrace ? { onTrace } : {}),
         ...(onText ? { onText } : {}),
         ...(onToolCallProgress ? { onToolCallProgress } : {}),
-        onToolResult: async (name, _argumentsJson, outcome) => {
-          if (!turnTaskId) return;
-          const appendEvent = (this.history as ChatHistoryManager & {
-            appendTaskExecutionEvent?: (event: { planId: string; toolName: string; success: boolean; detail: string }, sessionId?: string) => Promise<void>;
-          }).appendTaskExecutionEvent;
-          if (typeof appendEvent === 'function') {
-            await appendEvent.call(this.history, { planId: turnTaskId, toolName: name, success: outcome.ok, detail: outcome.detail }, turnSessionId);
-          }
-        },
+        onToolResult: taskGuard.onToolResult,
         isTaskUpgradeRequested: () => isTaskUpgradeRequested?.() === true,
         onTaskUpgrade: async () => {
           // 宿主只确认用户授权并保留当前上下文；完整计划必须由模型结合上下文生成并通过 task_plan_save 保存。
@@ -849,11 +820,7 @@ export class ChatUseCase {
         ...(signal ? { signal } : {}),
       },
     );
-    const latestTask = await readCurrentTaskPlan();
-    const taskWasReplaced = turnTaskId
-      ? latestTask?.id !== turnTaskId
-      : (latestTask?.id ?? null) !== observedTaskId;
-    if (taskWasReplaced) {
+    if (await taskGuard.isTaskReplaced()) {
       const { actionLink: _actionLink, displayMarkdown: _displayMarkdown, ...safeResult } = result;
       return { ...safeResult, reply: '当前任务已被新任务替换，本轮执行已停止。' };
     }
