@@ -23,6 +23,7 @@ import { checkRequiredParamsForBackground } from '../../domain/intent/Background
 import { buildLLMStatusText, isLLMCommand, redactCommand } from './LLMCommand';
 import { AssistantMessageService } from './AssistantMessageService';
 import { AssistantTaskService } from './AssistantTaskService';
+import { AssistantHistoryService } from './AssistantHistoryService';
 /**
  * AI 助手用例配置
  */
@@ -58,6 +59,7 @@ export class AssistantUseCase implements IAssistantUseCase {
   private commandHandler: CommandHandler;
   private messageService: AssistantMessageService;
   private taskService: AssistantTaskService;
+  private historyService: AssistantHistoryService;
   private intentService: AssistantIntentService;
 
   constructor(config: AssistantUseCaseConfig) {
@@ -69,6 +71,9 @@ export class AssistantUseCase implements IAssistantUseCase {
     this.taskService = new AssistantTaskService(this.messageService, config.jumpDecision, config.chatHistoryManager);
     this.intentService = new AssistantIntentService(
       this.messageService, config.messageRenderer, config.jumpDecision, config.sessionService,
+    );
+    this.historyService = new AssistantHistoryService(
+      config.chatHistoryManager, config.messageRenderer, this.messageService, config.exportService,
     );
     this.sessionService = config.sessionService; // 接收 SessionService
     this.exportService = config.exportService; // 接收导出服务
@@ -93,6 +98,7 @@ export class AssistantUseCase implements IAssistantUseCase {
     this.chatHistoryManager = chatHistoryManager;
     this.messageService.setChatHistoryManager(chatHistoryManager);
     this.taskService.setChatHistoryManager(chatHistoryManager);
+    this.historyService.setChatHistoryManager(chatHistoryManager);
     // 同时更新 CommandHandler 的 chatHistoryManager
     (this.commandHandler as any).chatHistoryManager = chatHistoryManager;
   }
@@ -414,85 +420,21 @@ export class AssistantUseCase implements IAssistantUseCase {
     const text = '抱歉,我不太理解您的意思,请换一种说法试试。';
     await this.messageService.renderAndStoreMessage(text, false);
   }
-  /**
-   * 新建会话
-   */
+  /** 会话与历史管理：保持原有对外方法，具体操作委托给 HistoryService。 */
   async newSession(): Promise<void> {
-    await this.chatHistoryManager.createSession('新对话');
-    console.info('已创建新会话');
+    await this.historyService.newSession();
   }
-  /**
-   * 显示历史记录
-   */
+
   async showHistory(): Promise<void> {
-    const sessions = await this.chatHistoryManager.getAllSessions();
-    console.info(`共有 ${sessions.length} 个历史会话`);
-    // TODO: 通过渲染器显示会话列表
+    await this.historyService.showHistory();
   }
-  /**
-   * 清空所有历史
-   */
+
   async clearAllHistory(): Promise<void> {
-    await this.chatHistoryManager.clearAll();
-    // 清空 UI 显示
-    this.messageRenderer.clearMessages();
-    console.info('已清空所有聊天历史');
+    await this.historyService.clearAllHistory();
   }
-  /**
-   * 导出历史记录
-   */
+
   async exportHistory(): Promise<void> {
-    try {
-      const sessions = await this.chatHistoryManager.getAllSessions();
-      if (sessions.length === 0) {
-        const msg = '暂无历史记录可导出';
-        await this.messageService.renderTransientMessage(msg);
-        return;
-      }
-      // 收集所有会话和消息
-      const exportData = [];
-      for (const session of sessions) {
-        const messages = await this.chatHistoryManager.loadSession(session.sessionId);
-        exportData.push({
-          sessionId: session.sessionId,
-          title: session.data.title,
-          createdAt: new Date(session.data.createdAt).toISOString(),
-          updatedAt: new Date(session.data.updatedAt).toISOString(),
-          messages: messages || [],
-        });
-      }
-      // 通过导出服务保存
-      const filename = `weiqi-chat-history-${new Date().toISOString().slice(0, 10)}.json`;
-      
-      if (this.exportService) {
-        const result = await this.exportService.exportHistory(exportData, filename);
-        
-        if (!result.success) {
-          const msg = `导出失败: ${result.error}`;
-          await this.messageService.renderTransientMessage(msg);
-          return;
-        }
-      } else {
-        // Fallback: 直接使用 WebFileExporter
-        const { WebFileExporter } = await import('../../infrastructure/utils/export/WebFileExporter');
-        const exporter = new WebFileExporter();
-        const json = JSON.stringify(exportData, null, 2);
-        const result = await exporter.exportText(json, filename, { mimeType: 'application/json' });
-        
-        if (!result.success) {
-          const msg = `导出失败: ${result.error}`;
-          await this.messageService.renderTransientMessage(msg);
-          return;
-        }
-      }
-      const msg = `已导出 ${sessions.length} 个会话记录`;
-      await this.messageService.renderTransientMessage(msg);
-      console.info('已导出聊天历史');
-    } catch (error) {
-      console.error('导出历史记录失败:', error as Error);
-      const msg = '导出历史记录失败,请稍后重试';
-      await this.messageService.renderTransientMessage(msg);
-    }
+    await this.historyService.exportHistory();
   }
 
   /**
