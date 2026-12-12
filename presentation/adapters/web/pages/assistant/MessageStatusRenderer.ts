@@ -65,21 +65,6 @@ export class MessageStatusRenderer {
     // Remove any duplicate nodes left by an older page instance.
     document.querySelectorAll('#typingIndicator').forEach((typingDiv) => typingDiv.remove());
   }
-  clearMessages(): void {
-    this.lastRenderedMessage = null;
-    this.activeStreamingMessage = null;
-    this.pluginTraceRenderer.closeDetails();
-    const chatContainer = document.getElementById('chatContainer');
-    if (chatContainer) {
-      // 保留状态提示
-      const status = chatContainer.querySelector('.status');
-      chatContainer.innerHTML = '';
-      if (status) {
-        chatContainer.appendChild(status);
-      }
-    }
-  }
-
   private handleCancelTaskClick(taskId: string): void {
     // 触发自定义事件，让 AssistantUseCase 处理
     const event = new CustomEvent('cancelTaskClick', { 
