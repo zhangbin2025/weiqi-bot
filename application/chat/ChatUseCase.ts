@@ -583,6 +583,7 @@ export class ChatUseCase {
       if (!isTurnActive()) return;
       traceFailed = true;
       const message = error instanceof Error ? error.message : String(error);
+      console.error('[ChatUseCase.send] 原始异常', error);
       await this.renderHint(message === CONTEXT_CAPACITY_NOTICE || isContextOverflowError(error)
         ? CONTEXT_CAPACITY_NOTICE
         : `❌ 对话失败：${message}`);
