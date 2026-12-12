@@ -5,6 +5,7 @@
 import type { IFavoriteService } from '../../services/favorite/IFavoriteService';
 import { ChatTaskManager } from './ChatTaskManager';
 import { ChatAttachmentManager } from './ChatAttachmentManager';
+import { ChatSessionLifecycleManager } from './ChatSessionLifecycleManager';
 import type { ChatAttachment } from '../chat/ChatAttachment';
 import {
   type ChatAttachmentEntry, type IChatAttachmentStore,
@@ -87,6 +88,7 @@ export class ChatHistoryManager {
   private readonly onSessionClear: ((sessionId: string) => Promise<void>) | undefined;
   private readonly taskManager: ChatTaskManager;
   private readonly attachmentManager: ChatAttachmentManager;
+  private readonly sessionLifecycle: ChatSessionLifecycleManager;
   /**
    * @param category 会话存储分类。功能助手用默认 'chat-session'；
    *   独立对话页传 'chat-conversation'，两套会话互不干扰，导出/清空天然隔离。
@@ -101,6 +103,19 @@ export class ChatHistoryManager {
     this.category = category;
     this.onSessionClear = onSessionClear;
     this.attachmentManager = new ChatAttachmentManager(attachmentStore, () => this.getAllSessions());
+    this.sessionLifecycle = new ChatSessionLifecycleManager(
+      favoriteService,
+      category,
+      () => this.getAllSessions(),
+      () => this.getCurrentSession(),
+      () => {
+        this.currentSessionId = null;
+        this.currentMessages = [];
+      },
+      () => this.generateTitle(),
+      this.attachmentManager,
+      onSessionClear,
+    );
     this.taskManager = new ChatTaskManager(
       favoriteService,
       (sessionId) => this.getSessionMessages(sessionId),
@@ -517,132 +532,33 @@ export class ChatHistoryManager {
     const firstUserMsg = this.currentMessages.find(m => m.role === 'user');
     return firstUserMsg ? clampTitle(firstUserMsg.content) : '新对话';
   }
-  /**
-   * 设置当前会话标题（首轮先写短兜底，随后由模型精炼结果覆盖）。
-   * 保留 createdAt 与 updatedAt，避免改标题影响会话排序。写入前统一压到展示上限。
-   */
+  /** 会话标题与角色由 ChatSessionLifecycleManager 管理。 */
   async setCurrentSessionTitle(title: string, sessionId = this.currentSessionId): Promise<void> {
-    if (!sessionId) return;
-    if (sessionId !== this.currentSessionId) {
-      const current = await this.readSessionData(sessionId);
-      await this.writeSessionData(sessionId, { ...current, title: clampTitle(title) });
-      return;
-    }
-    const existing = await this.favoriteService.getFavorite(this.category, sessionId);
-    const existingData = existing?.data ? (existing.data as unknown as ChatSessionData) : undefined;
-    await this.favoriteService.addFavorite(
-      this.category,
-      sessionId,
-      {
-        title: clampTitle(title),
-        messages: this.currentMessages,
-        createdAt: existingData?.createdAt || Date.now(),
-        // 标题精炼是展示层旁路操作，不应把会话顶到历史列表最前面
-        updatedAt: existingData?.updatedAt ?? Date.now(),
-        ...(existingData?.role ? { role: existingData.role } : {}),
-      },
-    );
+    return this.sessionLifecycle.setCurrentSessionTitle(title, sessionId, () => this.generateTitle());
   }
 
-  /**
-   * 设置当前会话的模型角色。角色一旦确定就写入会话数据，
-   * 后续 addMessage / 改标题 / 清空消息都会保留它。
-   */
   async setCurrentSessionRole(role: string): Promise<void> {
-    if (!this.currentSessionId) return;
-    const existing = await this.favoriteService.getFavorite(this.category, this.currentSessionId);
-    const existingData = existing?.data ? (existing.data as unknown as ChatSessionData) : undefined;
-    await this.favoriteService.addFavorite(
-      this.category,
-      this.currentSessionId,
-      {
-        title: existingData?.title || this.generateTitle(),
-        messages: this.currentMessages,
-        createdAt: existingData?.createdAt || Date.now(),
-        updatedAt: Date.now(),
-        role,
-      },
-    );
+    return this.sessionLifecycle.setCurrentSessionRole(role);
   }
 
-  /** 临时交接数据清理是 best-effort，不能阻断聊天历史操作。 */
-  private async clearSessionHandoffs(sessionId: string): Promise<void> {
-    try {
-      await this.onSessionClear?.(sessionId);
-    } catch {
-      // 会话历史是主操作；临时数据由 TTL 兜底清理。
-    }
-  }
-
-  /**
-   * 清空「当前会话」的消息，保留会话本身（空会话）。
-   * 与功能助手的 clearAll()（清空全部会话）区分，供对话页菜单使用。
-   */
   async clearCurrentSession(): Promise<void> {
-    if (!this.currentSessionId) return;
-    await this.clearSessionHandoffs(this.currentSessionId);
-    const existing = await this.favoriteService.getFavorite(this.category, this.currentSessionId);
-    const existingData = existing?.data ? (existing.data as unknown as ChatSessionData) : undefined;
-    const removedAttachments = this.currentMessages.flatMap((message) => message.attachments ?? []);
-    this.currentMessages = [];
-    await this.favoriteService.addFavorite(
-      this.category,
-      this.currentSessionId,
-      {
-        title: '新对话',
-        messages: [],
-        createdAt: existingData?.createdAt || Date.now(),
-        updatedAt: Date.now(),
-        // 清空消息不改角色：会话的角色归属是固定的
-        ...(existingData?.role ? { role: existingData.role } : {}),
-      },
-    );
-    await this.attachmentManager.collectUnreferencedAttachments(removedAttachments);
+    return this.sessionLifecycle.clearCurrentSession();
   }
 
-  /**
-   * 删除会话
-   */
   async deleteSession(sessionId: string): Promise<void> {
-    await this.clearSessionHandoffs(sessionId);
-    const favorite = await this.favoriteService.getFavorite(this.category, sessionId);
-    const removedAttachments = ((favorite?.data as unknown as ChatSessionData | undefined)?.messages ?? [])
-      .flatMap((message) => message.attachments ?? []);
-    if (favorite) {
-      await this.favoriteService.removeFavorite(favorite.id);
-    }
-    await this.attachmentManager.collectUnreferencedAttachments(removedAttachments);
-    // 如果删除的是当前会话，清空
-    if (this.currentSessionId === sessionId) {
-      this.currentSessionId = null;
-      this.currentMessages = [];
-    }
+    return this.sessionLifecycle.deleteSession(sessionId);
   }
-  /**
-   * 清空所有会话
-   */
+
   async clearAll(): Promise<void> {
-    const sessions = await this.getAllSessions();
-    const removedAttachments = sessions.flatMap((session) => session.data.messages.flatMap((message) => message.attachments ?? []));
-    await Promise.all(sessions.map((session) => this.clearSessionHandoffs(session.sessionId)));
-    await this.favoriteService.clear(this.category);
-    await this.attachmentManager.collectUnreferencedAttachments(removedAttachments);
-    this.currentSessionId = null;
-    this.currentMessages = [];
+    return this.sessionLifecycle.clearAll();
   }
-  /**
-   * 更新会话备注
-   */
+
   async updateNote(sessionId: string, note: string): Promise<void> {
-    const favorite = await this.favoriteService.getFavorite(this.category, sessionId);
-    if (favorite) {
-      await this.favoriteService.updateNote(favorite.id, note);
-    }
+    return this.sessionLifecycle.updateNote(sessionId, note);
   }
-  /**
-   * 统计会话数量
-   */
+
+  /** 统计会话数量 */
   async count(): Promise<number> {
-    return await this.favoriteService.count(this.category);
+    return this.sessionLifecycle.count();
   }
 }
