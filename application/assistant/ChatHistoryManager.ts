@@ -170,15 +170,6 @@ export class ChatHistoryManager {
       messages: this.currentMessages,
     };
   }
-
-  /**
-   * 离开会话详情时只卸载内存中的当前会话指针，不删除持久化历史。
-   * 下次从列表进入历史会话时必须显式 loadSession，列表输入也不会误写旧会话。
-   */
-  unloadCurrentSession(): void {
-    this.currentSessionId = null;
-    this.currentMessages = [];
-  }
   /**
    * 获取当前会话（含已持久化的标题）
    *
