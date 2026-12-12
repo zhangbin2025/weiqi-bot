@@ -33,7 +33,7 @@ import { prepareLocalFiles, type LocalFileInput } from './ChatInputPreparer';
 export type { LocalFileInput } from './ChatInputPreparer';
 import { describeAttachment } from './ChatAttachment';
 import {
-  buildConversationMessages, isContextOverflowError,
+  isContextOverflowError,
   CONTEXT_CAPACITY_NOTICE, CONTEXT_LIMITS, CONVERSATION_SYSTEM_PROMPT,
 } from './ConversationPrompt';
 import { clampTitle, generateSessionTitle } from './SessionTitle';
