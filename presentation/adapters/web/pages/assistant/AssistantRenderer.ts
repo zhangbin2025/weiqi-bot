@@ -324,6 +324,17 @@ export class AssistantRenderer implements IMessageRenderer {
     // 正文 / 展示块 / 附件可能异步追加；在完整渲染后再次定位，避免只滚到空消息块顶部。
     messageDiv.scrollIntoView({ behavior: 'smooth', block: 'end' });
   }
+  /**
+   * Markdown 正文渲染兼容入口：保留主类原有调用与测试 spy 契约。
+   */
+  private async renderMarkdownContent(
+    contentDiv: HTMLElement,
+    text: string,
+    useTypewriter: boolean,
+  ): Promise<void> {
+    await this.messageContentRenderer.renderMarkdownContent(contentDiv, text, useTypewriter);
+  }
+
   private async renderDisplayBlock(contentDiv: HTMLElement, md: string): Promise<void> {
     await this.displayBlockRenderer.render(contentDiv, md);
   }
