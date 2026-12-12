@@ -31,6 +31,8 @@ export interface ConversationHistoryMessage {
   role: 'user' | 'assistant';
   content: string;
   attachments?: readonly ChatAttachment[];
+  displayMarkdown?: string;
+  contextLinked?: boolean;
 }
 
 /** 构造完整对话上下文；不按消息数量或字符预算裁剪历史。 */
@@ -38,9 +40,12 @@ export function buildConversationMessages(history: ReadonlyArray<ConversationHis
   return [
     { role: 'system' as const, content: CONVERSATION_SYSTEM_PROMPT },
     ...history.map((message) => {
-      if (!message.attachments?.length) return { role: message.role, content: message.content };
+      const content = message.role === 'assistant' && message.contextLinked && message.displayMarkdown
+        ? `${message.content}\n\n[用户引用的旁路输出]\n${message.displayMarkdown}`
+        : message.content;
+      if (!message.attachments?.length) return { role: message.role, content };
       const parts: ModelPart[] = [
-        { type: 'text', text: message.content },
+        { type: 'text', text: content },
         ...attachmentsToModelParts(message.attachments as ChatAttachment[]),
       ];
       return { role: message.role, content: parts };
