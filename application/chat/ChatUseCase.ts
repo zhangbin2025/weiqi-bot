@@ -53,6 +53,7 @@ import {
 import { safeReply } from './safeReply';
 import { createTaskPlanToolKit, createTaskResourceToolKit } from './TaskPlanTools';
 import { createHelpToolKit } from './HelpTools';
+import { buildTaskResourcesContext, isResumableTaskPlan } from './TaskPlan';
 import type { TaskPlan } from './TaskPlan';
 import type { SkillPrimitive, SkillRecipe } from '../skill/SkillTypes';
 import type { SkillDevKit } from '../skill/dev/SkillDevTools';
@@ -263,17 +264,11 @@ export class ChatUseCase {
 
   /** 发送一条用户消息 */
   async send(text: string, options?: SendOptions): Promise<void> {
-    console.error('[ChatUseCase.send] 诊断：进入 send()', {
-      text, gatewayIsReady: this.gateway.isReady(),
-      hasFiles: Boolean(options?.files?.length),
-    });
     if (isSlashCommand(text)) {
-      console.error('[ChatUseCase.send] 诊断：slash command guard 命中');
       await this.renderHint(SLASH_COMMAND_HINT);
       return;
     }
     if (!this.gateway.isReady()) {
-      console.error('[ChatUseCase.send] 诊断：gateway not ready guard 命中');
       await this.renderHint(NOT_READY_HINT);
       return;
     }
@@ -281,7 +276,6 @@ export class ChatUseCase {
     // 每条用户消息推进一次「人工确认闸门」序号：赛事导入的 commit 只接受
     // 预览之后的新一条消息，杜绝模型在同一轮里自问自答把数据写进库。
     beginUserTurn();
-    console.error('[ChatUseCase.send] 诊断：通过入口 guard，已调用 beginUserTurn()');
 
     // 纯附件没有文字时补一句明确问题：不让模型对着图片猜用户要什么。
     const hasFiles = Boolean(options?.files?.length);
@@ -311,75 +305,52 @@ export class ChatUseCase {
     const sessionIdAtStart = options?.sessionId ?? this.history.getCurrentSession()?.sessionId;
     const isInitialSessionActive = (): boolean => !options?.signal?.aborted
       && (!sessionIdAtStart || this.history.getCurrentSession()?.sessionId === sessionIdAtStart);
-    const preflight = async <T>(stage: string, action: () => T | Promise<T>): Promise<T> => {
-      try {
-        return await action();
-      } catch (error) {
-        console.error(`[ChatUseCase.send] 前置阶段失败：${stage}`, error);
-        throw error;
-      }
-    };
     const local = options?.files?.length
-      ? await preflight('prepareLocalFiles', () => prepareLocalFiles(options.files!, options.pdfMode ?? 'text', options.selectPdfPages, options.onPdfProgress))
+      ? await prepareLocalFiles(options.files, options.pdfMode ?? 'text', options.selectPdfPages, options.onPdfProgress)
       : { attachments: [] as ChatAttachment[], notes: [] as string[] };
     // 文件转换可能耗时；期间用户切换会话会 abort 本轮。不得再向新会话页面写入旧消息。
-    if (!isInitialSessionActive()) {
-      console.warn('[ChatUseCase.send] 前置阶段提前退出：after prepareLocalFiles', { sessionIdAtStart, currentSessionId: this.history.getCurrentSession()?.sessionId, aborted: options?.signal?.aborted });
-      return;
-    }
+    if (!isInitialSessionActive()) return;
 
     // 用户气泡 + 落盘（附件作为独立字段，不进 content）
     const bubbleText = local.notes.length
       ? `${userText}\n\n[附件提示] ${local.notes.join('；')}`
       : userText;
     const userMessageId = `msg:${Date.now()}:${Math.random().toString(36).slice(2, 8)}`;
-    await preflight('renderer.renderMessage(user)', () => this.renderer.renderMessage(
+    await this.renderer.renderMessage(
       bubbleText, true, null, null, undefined, undefined, false,
       undefined, undefined, undefined, undefined, undefined, true, userMessageId,
-    ));
-    if (!isInitialSessionActive()) {
-      console.warn('[ChatUseCase.send] 前置阶段提前退出：after renderer.renderMessage(user)', { sessionIdAtStart, currentSessionId: this.history.getCurrentSession()?.sessionId, aborted: options?.signal?.aborted });
-      return;
-    }
+    );
+    if (!isInitialSessionActive()) return;
     for (const a of local.attachments) {
-      await preflight('renderHint(attachment)', () => this.renderHint(describeAttachment(a)));
-      if (!isInitialSessionActive()) {
-        console.warn('[ChatUseCase.send] 前置阶段提前退出：after attachment hint', { sessionIdAtStart, currentSessionId: this.history.getCurrentSession()?.sessionId, aborted: options?.signal?.aborted });
-        return;
-      }
+      await this.renderHint(describeAttachment(a));
+      if (!isInitialSessionActive()) return;
     }
     // 当前会话仍与发送起点一致；沿用历史管理器原有单参数写入契约。
-    await preflight('history.addMessage(user)', () => this.history.addMessage({
+    await this.history.addMessage({
       messageId: userMessageId,
       role: 'user',
       content: userText,
       ...(local.attachments.length > 0 ? { attachments: local.attachments } : {}),
-    }));
+    });
     const sessionIdBeforeAdd = sessionIdAtStart;
-    if (!isInitialSessionActive()) {
-      console.warn('[ChatUseCase.send] 前置阶段提前退出：after history.addMessage(user)', { sessionIdAtStart, currentSessionId: this.history.getCurrentSession()?.sessionId, aborted: options?.signal?.aborted });
-      return;
-    }
+    if (!isInitialSessionActive()) return;
     const turnSessionId = sessionIdBeforeAdd ?? this.history.getCurrentSession()?.sessionId;
     const isSessionVisible = (): boolean => !turnSessionId
       || this.history.getCurrentSession()?.sessionId === turnSessionId;
     const getTurnMessages = (this.history as ChatHistoryManager & {
       getSessionMessages?: (sessionId?: string) => Promise<ReturnType<ChatHistoryManager['getMessages']>>;
     }).getSessionMessages;
-    const turnMessages = await preflight('history.getSessionMessages/getMessages', () => typeof getTurnMessages === 'function'
-      ? getTurnMessages.call(this.history, turnSessionId)
-      : this.history.getMessages());
-    if (!isInitialSessionActive()) {
-      console.warn('[ChatUseCase.send] 前置阶段提前退出：after history.getSessionMessages/getMessages', { sessionIdAtStart, currentSessionId: this.history.getCurrentSession()?.sessionId, aborted: options?.signal?.aborted });
-      return;
-    }
+    const turnMessages = typeof getTurnMessages === 'function'
+      ? await getTurnMessages.call(this.history, turnSessionId)
+      : this.history.getMessages();
+    if (!isInitialSessionActive()) return;
     // 首条消息先落一个即时可用的短兜底标题（0 网络请求、不打断对话）。
     // 模型精炼由页面拿到 gateway 后旁路执行，覆盖这里的值。
     if (turnMessages.filter((m) => m.role === 'user').length === 1) {
       if (turnSessionId && this.history.getCurrentSession()?.sessionId !== turnSessionId) {
-        await preflight('history.setCurrentSessionTitle(session)', () => this.history.setCurrentSessionTitle(clampTitle(userText), turnSessionId));
+        await this.history.setCurrentSessionTitle(clampTitle(userText), turnSessionId);
       } else {
-        await preflight('history.setCurrentSessionTitle(current)', () => this.history.setCurrentSessionTitle(clampTitle(userText)));
+        await this.history.setCurrentSessionTitle(clampTitle(userText));
       }
     }
 
@@ -581,7 +552,6 @@ export class ChatUseCase {
         );
       }
     } catch (error) {
-      console.error('[ChatUseCase.send] 捕获异常（进入 catch）', error);
       if (isSessionVisible()) this.renderer.hideTyping();
       if (options?.signal?.aborted || (error instanceof DOMException && error.name === 'AbortError')) {
         responseCancelled = true;
