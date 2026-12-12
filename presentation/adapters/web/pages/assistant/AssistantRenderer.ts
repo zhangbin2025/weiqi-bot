@@ -5,12 +5,9 @@
 import type { IMessageRenderer } from '../../../../../application/assistant/IMessageRenderer';
 import type { PluginTraceStep } from '../../../../../domain/plugin/types';
 import { PluginTraceRenderer } from './PluginTraceRenderer';
+import { MessageContentRenderer } from './MessageContentRenderer';
 import type { ChatAttachment } from '../../../../../application/chat/ChatAttachment';
-import { typewriterEffectHTML } from '../../../../../clients/web/assistant/typewriter';
 import { INTENT_CONFIG } from '../../../../../domain/intent/intent-config';
-import {
-  isLibUrl, describeLibUrl, isKatagoUrl, describeKatagoUrl,
-} from '../../../../../domain/intent/libUrl';
 
 /**
  * 纯展示用的意图标识名：chat 是「LLM 直接回复」的特殊意图，不属于 INTENT_CONFIG
@@ -73,7 +70,8 @@ function splitMessageByUrls(text: string): UrlTextPart[] {
  * 实现 IMessageRenderer 接口，渲染消息到 UI
  */
 export class AssistantRenderer implements IMessageRenderer {
-  private readonly pluginTraceRenderer = new PluginTraceRenderer((container) => this.bindCopyButtons(container));
+  private readonly messageContentRenderer = new MessageContentRenderer((taskId) => this.handleTaskIdClick(taskId));
+  private readonly pluginTraceRenderer = new PluginTraceRenderer((container) => this.messageContentRenderer.bindCopyButtons(container));
   /** 最近一次由 renderMessage 创建的消息节点；不依赖 chatContainer 的 :last-child。 */
   private lastRenderedMessage: HTMLElement | null = null;
   private activeStreamingMessage: {
@@ -301,8 +299,8 @@ export class AssistantRenderer implements IMessageRenderer {
     void blob.text().then(async (markdown) => {
       if (!dialog.isConnected) return;
       // 文件内容来自模型输出；预览时将原始 HTML 视为文本，避免执行嵌入标签。
-      await this.renderMarkdownContent(markdownContent, markdown.replace(/</g, '&lt;'), false);
-      this.beautifyContent(markdownContent);
+      await this.messageContentRenderer.renderMarkdownContent(markdownContent, markdown.replace(/</g, '&lt;'), false);
+      this.messageContentRenderer.beautifyContent(markdownContent);
     }).catch(() => {
       content.textContent = '文件预览失败，请下载后查看。';
     });
@@ -382,9 +380,9 @@ export class AssistantRenderer implements IMessageRenderer {
     } catch {
       active.textDiv.textContent = text;
     }
-    this.beautifyContent(active.contentDiv);
-    this.processTaskIdLinks(active.contentDiv);
-    this.processScheduleDeleteLinks(active.contentDiv);
+    this.messageContentRenderer.beautifyContent(active.contentDiv);
+    this.messageContentRenderer.processTaskIdLinks(active.contentDiv);
+    this.messageContentRenderer.processScheduleDeleteLinks(active.contentDiv);
 
     if (actionUrl && actionText) {
       const actionBtn = document.createElement('a');
@@ -532,20 +530,20 @@ export class AssistantRenderer implements IMessageRenderer {
     // 滚动到新消息（使用 scrollIntoView 确保 scroll-margin-bottom 生效）
     messageDiv.scrollIntoView({ behavior: 'smooth', block: 'end' });
     if (!isUser) {
-      await this.renderMarkdownContent(contentDiv, text, useTypewriter);
+      await this.messageContentRenderer.renderMarkdownContent(contentDiv, text, useTypewriter);
       // 渲染完成后美化内容（URL 卡片、SGF 卡片）；展示块稍后单独 append，
       // 让 beautifyLinks / beautifySgfBlocks / taskId / schedule 这些后处理
       // 完全看不到它（表格由宿主固定骨架生成，不需要也不该被改写）。
-      this.beautifyContent(contentDiv);
+      this.messageContentRenderer.beautifyContent(contentDiv);
       // 渲染完成后处理 taskId 链接
-      this.processTaskIdLinks(contentDiv);
+      this.messageContentRenderer.processTaskIdLinks(contentDiv);
       // 处理 schedule delete 链接
-      this.processScheduleDeleteLinks(contentDiv);
+      this.messageContentRenderer.processScheduleDeleteLinks(contentDiv);
     } else {
       // 用户消息：美化 URL 和 SGF，普通文本截断
-      this.renderUserMessage(contentDiv, text);
+      this.messageContentRenderer.renderUserMessage(contentDiv, text);
       // 用户消息也可能包含 taskId
-      this.processTaskIdLinks(contentDiv);
+      this.messageContentRenderer.processTaskIdLinks(contentDiv);
     }
     // 显示消息时间
     const displayTimestamp = timestamp ?? Date.now();
@@ -575,278 +573,6 @@ export class AssistantRenderer implements IMessageRenderer {
     // 正文 / 展示块 / 附件可能异步追加；在完整渲染后再次定位，避免只滚到空消息块顶部。
     messageDiv.scrollIntoView({ behavior: 'smooth', block: 'end' });
   }
-  /**
-   * 美化 AI 消息中的 URL 和 SGF 内容
-   * 在 markdown 渲染完成后，遍历 DOM 进行后处理
-   */
-  private beautifyContent(container: Element): void {
-    // 1. 处理 <a> 标签：将独立 URL 链接转为卡片
-    this.beautifyLinks(container);
-    // 2. 处理 <code> / <pre> 中的 SGF 数据
-    this.beautifySgfBlocks(container);
-    // 3. 纯文本中的裸 URL 已由 beautifyLinks 覆盖，行内链接保留 <a> 标签即可
-  }
-
-  /**
-   * 将 markdown 渲染后的独立 <a> 标签转为 URL 卡片
-   * 仅处理独占一行的链接（前后无其他文本）
-   */
-  private beautifyLinks(container: Element): void {
-    // 宿主展示块（.display-block）里的链接由宿主按配方声明生成，文本 ≠ href，
-    // 列表项 / 单元格只有一个 <a> 时会被下面的 isStandaloneLink 误判成「独占一行链接」
-    // 并替换成 URL 卡片。展示块由宿主按固定骨架生成，不做链接卡片后处理。
-    const links = container.querySelectorAll<HTMLAnchorElement>(
-      '.markdown-content:not(.display-block) a',
-    );
-    
-    links.forEach(link => {
-      const href = link.getAttribute('href') || '';
-      // 支持在线链接（http/https）与内置棋谱库链接（lib:// / katago://）
-      if (!href || !(href.startsWith('http') || href.startsWith('lib://') || href.startsWith('katago://'))) return;
-      
-      // 跳过已有特殊处理的链接（taskId、schedule 等）
-      if (href.startsWith('javascript:') || href.startsWith('schedule-')) return;
-      
-      // 只处理独占一行的链接：链接文本等于 href，或父元素只有这一个子节点
-      const parent = link.parentElement;
-      if (!parent) return;
-      
-      const isStandaloneLink = (
-        (link.textContent?.trim() === href) ||
-        (parent.tagName === 'P' && parent.childNodes.length === 1) ||
-        (parent.childNodes.length === 1 && parent.textContent?.trim() === link.textContent?.trim())
-      );
-      
-      if (!isStandaloneLink) return;
-      
-      // 创建 URL 卡片
-      const card = document.createElement('div');
-      card.className = 'url-card';
-      card.innerHTML = `
-        <div class="url-card-header"><span class="url-label">🔗 链接</span><button class="copy-btn" data-copy="${this.escapeHtml(href)}">复制</button></div>
-        <div class="url-card-body"><a href="${this.escapeHtml(href)}" target="_blank">${this.escapeHtml(href)}</a></div>
-      `;
-      
-      // 替换父元素（<p> 包裹的链接）或链接本身
-      if (parent.tagName === 'P' && parent.parentElement?.classList.contains('markdown-content')) {
-        parent.replaceWith(card);
-      } else {
-        link.replaceWith(card);
-      }
-    });
-    
-    // 绑定复制按钮
-    this.bindCopyButtons(container);
-  }
-
-  /**
-   * 处理 <code>/<pre> 中的 SGF 数据，转为 SGF 卡片
-   */
-  private beautifySgfBlocks(container: Element): void {
-    const codeBlocks = container.querySelectorAll<HTMLElement>('.markdown-content pre code, .markdown-content code');
-    
-    codeBlocks.forEach(codeEl => {
-      const text = codeEl.textContent || '';
-      if (!this.isSgfContent(text)) return;
-      
-      // 去掉换行符，紧凑显示
-      const compactText = text.replace(/\r?\n/g, '');
-      const card = document.createElement('div');
-      card.className = 'sgf-card';
-      card.innerHTML = `
-        <div class="sgf-card-header">
-          <span class="sgf-label">♟ SGF 棋谱数据</span>
-          <button class="copy-btn" data-copy="${this.escapeHtml(text)}">复制</button>
-        </div>
-        <div class="sgf-card-body">${this.escapeHtml(compactText)}</div>
-      `;
-      
-      // 如果是 <pre><code> 结构，替换 <pre>
-      const pre = codeEl.closest('pre');
-      if (pre) {
-        pre.replaceWith(card);
-      } else {
-        codeEl.replaceWith(card);
-      }
-    });
-    
-    this.bindCopyButtons(container);
-  }
-
-  /**
-   * 处理纯文本中的裸 URL（未被 markdown 解析为链接的）
-   */
-  /**
-   * 渲染用户消息，美化 URL 和 SGF
-   */
-  private renderUserMessage(contentDiv: HTMLElement, text: string): void {
-    const MAX_DISPLAY_LENGTH = 200;
-    
-    // 1. 尝试从文本中提取 SGF 片段
-    const sgfMatch = text.match(/\(\s*;/);
-    
-    if (sgfMatch && sgfMatch.index !== undefined) {
-      const sgfStart = sgfMatch.index;
-      const beforeText = text.substring(0, sgfStart).trim();
-      
-      // 用括号匹配找到 SGF 结束位置
-      let sgfEnd = text.length;
-      let depth = 0;
-      for (let i = sgfStart; i < text.length; i++) {
-        if (text[i] === '(') depth++;
-        if (text[i] === ')') {
-          depth--;
-          if (depth === 0) { sgfEnd = i + 1; break; }
-        }
-      }
-      
-      const sgfText = text.substring(sgfStart, sgfEnd);
-      const afterText = text.substring(sgfEnd).trim();
-      
-      // SGF 前面的文本
-      if (beforeText) {
-        const displayBefore = beforeText.length > MAX_DISPLAY_LENGTH
-          ? beforeText.substring(0, MAX_DISPLAY_LENGTH) + '...' : beforeText;
-        contentDiv.appendChild(document.createTextNode(displayBefore));
-      }
-      
-      // SGF 卡片
-      const compactSgf = sgfText.replace(/\r?\n/g, '');
-      const displaySgf = compactSgf.length > MAX_DISPLAY_LENGTH
-        ? compactSgf.substring(0, MAX_DISPLAY_LENGTH) + '...' : compactSgf;
-      const card = document.createElement('div');
-      card.className = 'sgf-card';
-      card.innerHTML = `
-        <div class="sgf-card-header">
-          <span class="sgf-label">♟ SGF 棋谱数据</span>
-          <button class="copy-btn" data-copy="${this.escapeHtml(sgfText)}">复制</button>
-        </div>
-        <div class="sgf-card-body">${this.escapeHtml(displaySgf)}</div>
-      `;
-      contentDiv.appendChild(card);
-      
-      // SGF 后面的文本
-      if (afterText) {
-        const displayAfter = afterText.length > MAX_DISPLAY_LENGTH
-          ? afterText.substring(0, MAX_DISPLAY_LENGTH) + '...' : afterText;
-        contentDiv.appendChild(document.createTextNode(displayAfter));
-      }
-      
-      this.bindCopyButtons(contentDiv);
-      return;
-    }
-    
-    // 2. 检测是否包含 URL（在线 http/https + 内置棋谱库 lib:// / katago://）
-    //
-    // 切分规则（splitMessageByUrls）见文件底部工具函数：http(s) 按 RFC 3986
-    // 允许的 ASCII 字符切，中文问句/中文标点因非 URI 合法字符自动成为边界 ——
-    // 修复「先贴链接再紧跟中文提问」时整段文字被吞进 URL 的问题。
-    const parts = splitMessageByUrls(text);
-    const hasUrl = parts.some((part) => part.type === 'url');
-    
-    if (hasUrl) {
-      
-      for (const part of parts) {
-        if (part.type === 'url') {
-          const card = document.createElement('div');
-          card.className = 'url-card';
-          // lib:// / katago:// 是内置棋谱库协议，不是可跳转的外链：只展示描述 + 复制
-          if (isLibUrl(part.value)) {
-            card.innerHTML = `
-              <div class="url-card-header"><span class="url-label">📚 内置棋谱</span><button class="copy-btn" data-copy="${this.escapeHtml(part.value)}">复制</button></div>
-              <div class="url-card-body"><span>${this.escapeHtml(describeLibUrl(part.value))}</span></div>
-            `;
-          } else if (isKatagoUrl(part.value)) {
-            card.innerHTML = `
-              <div class="url-card-header"><span class="url-label">🧠 KataGo 棋谱</span><button class="copy-btn" data-copy="${this.escapeHtml(part.value)}">复制</button></div>
-              <div class="url-card-body"><span>${this.escapeHtml(describeKatagoUrl(part.value))}</span></div>
-            `;
-          } else {
-            card.innerHTML = `
-              <div class="url-card-header"><span class="url-label">🔗 链接</span><button class="copy-btn" data-copy="${this.escapeHtml(part.value)}">复制</button></div>
-              <div class="url-card-body"><a href="${this.escapeHtml(part.value)}" target="_blank">${this.escapeHtml(part.value)}</a></div>
-            `;
-          }
-          contentDiv.appendChild(card);
-        } else {
-          const textContent = part.value.length > MAX_DISPLAY_LENGTH
-            ? part.value.substring(0, MAX_DISPLAY_LENGTH) + '...'
-            : part.value;
-          contentDiv.appendChild(document.createTextNode(textContent));
-        }
-      }
-      this.bindCopyButtons(contentDiv);
-      return;
-    }
-    
-    // 3. 普通文本
-    const displayText = text.length > MAX_DISPLAY_LENGTH
-      ? text.substring(0, MAX_DISPLAY_LENGTH) + '...'
-      : text;
-    contentDiv.appendChild(document.createTextNode(displayText));
-  }
-
-  /**
-   * 检测文本是否为 SGF 内容
-   */
-  private isSgfContent(text: string): boolean {
-    const trimmed = text.trim();
-    // SGF 以 ( 开头，包含 ;GM[ 或 ;B[ 或 ;W[ 等围棋属性标记
-    if (!trimmed.startsWith('(') || trimmed.length <= 10) return false;
-    return /;(?:GM|FF|CA|SZ|PB|PW|B|W|RE|KM)\[/.test(trimmed);
-  }
-
-  /**
-   * 绑定复制按钮点击事件
-   */
-  private bindCopyButtons(container: Element): void {
-    const buttons = container.querySelectorAll<HTMLButtonElement>('.copy-btn:not([data-bound])');
-    buttons.forEach(btn => {
-      btn.setAttribute('data-bound', 'true');
-      btn.addEventListener('click', async (e) => {
-        e.preventDefault();
-        const textToCopy = btn.getAttribute('data-copy') || '';
-        try {
-          await navigator.clipboard.writeText(textToCopy);
-          btn.textContent = '已复制';
-          btn.classList.add('copied');
-          setTimeout(() => {
-            btn.textContent = '复制';
-            btn.classList.remove('copied');
-          }, 2000);
-        } catch {
-          // fallback: textarea + execCommand
-          const textarea = document.createElement('textarea');
-          textarea.value = textToCopy;
-          textarea.style.position = 'fixed';
-          textarea.style.opacity = '0';
-          document.body.appendChild(textarea);
-          textarea.select();
-          document.execCommand('copy');
-          document.body.removeChild(textarea);
-          btn.textContent = '已复制';
-          btn.classList.add('copied');
-          setTimeout(() => {
-            btn.textContent = '复制';
-            btn.classList.remove('copied');
-          }, 2000);
-        }
-      });
-    });
-  }
-
-  /**
-   * HTML 转义
-   */
-  private escapeHtml(text: string): string {
-    return text
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;')
-      .replace(/'/g, '&#39;');
-  }
-
   /**
    * 渲染宿主生成的结构化 markdown 展示块（数据旁路通道）。
    *
@@ -1146,13 +872,13 @@ export class AssistantRenderer implements IMessageRenderer {
     
     if (!isUser) {
       // 历史消息不用打字机效果，直接渲染
-      await this.renderMarkdownContent(contentDiv, text, false);
-      this.beautifyContent(contentDiv);
-      this.processTaskIdLinks(contentDiv);
-      this.processScheduleDeleteLinks(contentDiv);
+      await this.messageContentRenderer.renderMarkdownContent(contentDiv, text, false);
+      this.messageContentRenderer.beautifyContent(contentDiv);
+      this.messageContentRenderer.processTaskIdLinks(contentDiv);
+      this.messageContentRenderer.processScheduleDeleteLinks(contentDiv);
     } else {
-      this.renderUserMessage(contentDiv, text);
-      this.processTaskIdLinks(contentDiv);
+      this.messageContentRenderer.renderUserMessage(contentDiv, text);
+      this.messageContentRenderer.processTaskIdLinks(contentDiv);
     }
     
     if (actionUrl && actionText) {
@@ -1441,7 +1167,7 @@ export class AssistantRenderer implements IMessageRenderer {
         markdownDiv.innerHTML = await marked.parse(content);
         
         // 美化内容
-        this.beautifyContent(contentDiv);
+        this.messageContentRenderer.beautifyContent(contentDiv);
         
         // 滚动到消息块
         messageBlock.scrollIntoView({ behavior: 'smooth', block: 'end' });
