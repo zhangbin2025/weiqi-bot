@@ -209,6 +209,7 @@
         .message-action-btn svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
         .message-action-delete:hover { color: #d93025; }
         .message-action-btn.is-copied { color: #188038; }
+        .message-action-context-link.is-linked { color: #1967d2; background: #e8f0fe; }
         .message-action-btn:disabled { opacity: .5; cursor: wait; }
 
 
