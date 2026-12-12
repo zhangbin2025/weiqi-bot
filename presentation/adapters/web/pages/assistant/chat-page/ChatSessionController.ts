@@ -45,6 +45,59 @@ export class ChatSessionController {
   }
 
   private viewMode: 'list' | 'conversation' = 'list';
+  private browserNavigationBound = false;
+
+  /**
+   * 将会话列表作为当前 chat 页面自己的历史入口。
+   * 会话详情只 push 同 URL 的 history state，因此浏览器返回先回列表，
+   * 再返回才会离开 chat 页面回到 assistant/index。
+   */
+  bindBrowserNavigation(): void {
+    if (this.browserNavigationBound) return;
+    this.browserNavigationBound = true;
+    const current = window.history.state;
+    const base = current && typeof current === 'object' ? current as Record<string, unknown> : {};
+    window.history.replaceState({
+      ...base,
+      __weiqiAssistantChat: { view: 'list' },
+    }, '', window.location.href);
+
+    window.addEventListener('popstate', (event: PopStateEvent) => {
+      const state = event.state as { __weiqiAssistantChat?: { view?: string; sessionId?: string } } | null;
+      const view = state?.__weiqiAssistantChat;
+      if (view?.view === 'list') {
+        void this.returnToList();
+      } else if (view?.view === 'conversation' && view.sessionId) {
+        void this.restoreSessionFromNavigation(view.sessionId);
+      }
+    });
+  }
+
+  private pushConversationHistory(sessionId: string): void {
+    const current = window.history.state;
+    const base = current && typeof current === 'object' ? current as Record<string, unknown> : {};
+    window.history.pushState({
+      ...base,
+      __weiqiAssistantChat: { view: 'conversation', sessionId },
+    }, '', window.location.href);
+  }
+
+  /** 浏览器前进恢复详情状态；不再 push 新历史项。 */
+  private async restoreSessionFromNavigation(sessionId: string): Promise<void> {
+    this.deps.abortCurrentResponse();
+    const selection = ++this.sessionSelectionSequence;
+    const messages = await this.loadSessionInOrder(sessionId);
+    if (selection !== this.sessionSelectionSequence || !messages) return;
+    this.deps.getKvKit()?.service.setSessionScope(sessionId);
+    const role = await this.deps.roles.readSessionRole(sessionId);
+    if (selection !== this.sessionSelectionSequence) return;
+    this.deps.roles.setCurrentRole(role);
+    this.showConversationView();
+    await this.renderSession(messages, sessionId);
+    if (selection !== this.sessionSelectionSequence) return;
+    this.deps.roles.syncRoleUI();
+    this.deps.syncReadyState();
+  }
 
   async restoreLastSession(): Promise<void> {
     // 每次进入 Assistant 都先显示会话列表；历史会话必须由用户主动选择。
@@ -63,8 +116,6 @@ export class ChatSessionController {
     const chat = document.getElementById('chatContainer');
     if (home) home.style.display = 'none';
     if (chat) chat.style.display = 'block';
-    const back = document.getElementById('backToSessions');
-    if (back) back.style.display = 'inline-flex';
     for (const id of ['miExport', 'miClear']) {
       const item = document.getElementById(id);
       if (item) item.style.display = '';
@@ -114,8 +165,6 @@ export class ChatSessionController {
     home.innerHTML = `<div class="session-home-head">最近会话</div><div class="session-list">${cards}</div>`;
     chat.style.display = 'none';
     home.style.display = 'block';
-    const back = document.getElementById('backToSessions');
-    if (back) back.style.display = 'none';
     for (const id of ['miExport', 'miClear']) {
       const item = document.getElementById(id);
       if (item) item.style.display = 'none';
@@ -213,6 +262,7 @@ export class ChatSessionController {
     // 角色固化进会话数据：新建的会话沿用当前角色
     await this.deps.roles.writeSessionRole(this.deps.roles.getCurrentRole());
     if (selection !== this.sessionSelectionSequence) return;
+    this.pushConversationHistory(id);
     this.showConversationView();
     if (clearUI) {
       this.deps.renderer.clearMessages();
@@ -276,6 +326,7 @@ export class ChatSessionController {
         const role = await this.deps.roles.readSessionRole(id);
         if (selection !== this.sessionSelectionSequence) return;
         this.deps.roles.setCurrentRole(role);
+        this.pushConversationHistory(id);
         this.showConversationView();
         await this.renderSession(messages, id);
         if (selection !== this.sessionSelectionSequence) return;
