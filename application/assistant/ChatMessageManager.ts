@@ -117,12 +117,7 @@ export class ChatMessageManager {
     }
     if (index < 0) return false;
     const removed = messages.splice(index, 1)[0];
-    try {
-      await this.saveCurrentSession();
-    } catch (error) {
-      if (removed) messages.splice(index, 0, removed);
-      throw error;
-    }
+    await this.saveCurrentSession();
     await this.attachmentManager.collectUnreferencedAttachments(removed?.attachments ?? []);
     return true;
   }
