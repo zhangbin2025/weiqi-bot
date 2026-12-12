@@ -183,6 +183,7 @@ export class ChatPage {
       remoteAvailable: () => this.remoteAvailability.isAvailable,
       toggleMenu: (force) => this.toggleMenu(force),
       syncReadyState: () => this.syncReadyState(),
+      isSessionListView: () => document.getElementById('sessionHome')?.style.display !== 'none',
     });
     this.remoteAvailability = new ChatPageRemoteMcpAvailability({
       getProvider: () => this.remoteToolKitProvider,
