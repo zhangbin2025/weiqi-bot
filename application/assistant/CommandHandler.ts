@@ -8,6 +8,7 @@ import type { ChatHistoryManager } from './ChatHistoryManager';
 import type { IManagementService } from '../../services/management/IManagementService';
 import type { IStorageService } from '../../services/storage/IStorageService';
 import type { StorageBrowserService } from '../../services/storage/StorageBrowserService';
+import type { PerformanceBrowserService } from '../../services/performance/PerformanceBrowserService';
 import type { IDialog } from '../../presentation/core/interfaces/IDialog';
 import { DEFAULT_REMOTE_BASE } from '../../infrastructure/network/core/ServerConfig';
 import { isLLMCommand, handleLLMCommand } from './LLMCommand';
