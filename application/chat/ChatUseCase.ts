@@ -39,13 +39,13 @@ import {
 import { clampTitle, generateSessionTitle } from './SessionTitle';
 import type { PdfPageSelection } from './PdfImageConverter';
 import { getRole, type ChatRoleId } from './ChatRole';
-import type { PluginTraceStep } from '@domain/plugin/types';
 import type { OperatorRegistry } from '../plugin/OperatorRegistry';
 import type { KvKit } from '../skill/kv/KvKit';
 import type { OutputProgress } from '../output/OutputService';
 import { runToolLoop, type ToolKit, type ToolLoopResult } from './ToolLoop';
 import { buildChatToolKit, buildRemoteToolKit, buildDevToolKit } from './ChatToolKitBuilder';
 import { createTaskExecutionGuard, type TaskExecutionEventInput } from './TaskExecutionGuard';
+import { createChatTraceLifecycle } from './ChatTraceLifecycle';
 import { createWebToolKit } from './WebToolLoop';
 import { WEB_READ_PDF_TOOL, WEB_READ_IMAGE_TOOL } from './WebResourceTools';
 import type { WebFetchToolDeps } from './WebFetchTool';
@@ -366,50 +366,18 @@ export class ChatUseCase {
       return;
     }
 
-    // 统一过程块：懒建（只有真的执行了工具、出现 observe 步骤才点亮）。
-    // 纯闲聊、plugin 角色纯问答都不会挂空壳。
-    const traceTitle = remoteMode ? REMOTE_TRACE_TITLE : usePlugin ? PLUGIN_TRACE_TITLE : WEB_TRACE_TITLE;
-    let realtime = false;
-    let started = false;
-    let beginAttempted = false;
-    // 过程块成败按「任一步失败」累计，而不是最后一步的 ok：
-    // 工具失败后通常还会追加一条成功的 final 步，用最后一步会把失败状态洗掉。
-    // 与 AssistantRenderer.renderPluginTrace 的 failed === 0 口径保持一致。
-    let traceFailed = false;
+    // 统一过程块：懒建，只有真实工具观察才点亮；展示生命周期独立管理。
     let responseCancelled = false;
     let taskUpgradeRequested = false;
-    const hasRealtimeRenderer = Boolean(
-      this.renderer.beginPluginTrace && this.renderer.appendPluginTraceStep,
-    );
-
-    const ensureStarted = (): boolean => {
-      if (started || beginAttempted || !hasRealtimeRenderer) return started;
-      beginAttempted = true;
-      try {
-        realtime = this.renderer.beginPluginTrace!(traceTitle, () => { taskUpgradeRequested = true; }) === true;
-        started = realtime;
-      } catch { /* 纯展示，吞掉 */ }
-      return started;
-    };
-
+    const traceTitle = remoteMode ? REMOTE_TRACE_TITLE : usePlugin ? PLUGIN_TRACE_TITLE : WEB_TRACE_TITLE;
     const isTurnActive = (): boolean => !options?.signal?.aborted && isSessionVisible();
-    const onTrace = hasRealtimeRenderer
-      ? (step: PluginTraceStep): void => {
-          if (!isTurnActive()) return;
-          if (step.phase !== 'observe' && !started) return;
-          if (!ensureStarted()) return;
-          try {
-            if (step.status === 'running') {
-              this.renderer.appendPluginTraceStep!(step);
-            } else if (step.phase === 'observe' && this.renderer.updateLastPluginTraceStep) {
-              this.renderer.updateLastPluginTraceStep(step);
-            } else {
-              this.renderer.appendPluginTraceStep!(step);
-            }
-            if (!step.ok) traceFailed = true;
-          } catch { /* ignore */ }
-        }
-      : undefined;
+    const traceLifecycle = createChatTraceLifecycle(
+      this.renderer,
+      traceTitle,
+      isTurnActive,
+      () => { taskUpgradeRequested = true; },
+    );
+    const onTrace = traceLifecycle.onTrace;
 
     this.renderer.showTyping();
     const outputService = this.kvKit?.outputService;
@@ -494,7 +462,7 @@ export class ChatUseCase {
       // 兜底：渲染器不支持实时、或 begin 返回 false → 结束后一次性全量渲染。
       // 与懒建一致：只有真的执行过工具（存在 observe）才渲染。
       const hasObserved = result.trace.some((s) => s.phase === 'observe');
-      if (!realtime && hasObserved && this.renderer.renderPluginTrace) {
+      if (!traceLifecycle.isRealtime() && hasObserved && this.renderer.renderPluginTrace) {
         try { await this.renderer.renderPluginTrace(result.trace, traceTitle); } catch { /* ignore */ }
       }
       if (!isTurnActive()) return;
@@ -594,12 +562,7 @@ export class ChatUseCase {
       if (supportsOutputProgress) outputService.setProgressListener(undefined);
       if (isSessionVisible()) this.renderer.hideOutputProgress?.();
       // 实时块统一收尾：标题定稿、折叠回去；异常路径也不会一直挂「进行中…」
-      if (isSessionVisible() && realtime && started && this.renderer.finishPluginTrace) {
-        try {
-          if (responseCancelled) this.renderer.finishPluginTrace(!traceFailed, true);
-          else this.renderer.finishPluginTrace(!traceFailed);
-        } catch { /* ignore */ }
-      }
+      traceLifecycle.finish(isSessionVisible(), responseCancelled);
     }
   }
 
