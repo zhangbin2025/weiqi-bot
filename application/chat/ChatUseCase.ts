@@ -24,7 +24,7 @@
  * - 过程块懒建：纯闲聊、plugin 角色纯问答（无工具调用）都不挂空壳。
  */
 
-import type { IModelGateway, ModelMessage, ModelToolDefinition } from '../model/IModelGateway';
+import type { IModelGateway, ModelMessage } from '../model/IModelGateway';
 import { getActivePromptManager, getPromptText } from '../prompt/PromptManager';
 import type { ChatHistoryManager } from '../assistant/ChatHistoryManager';
 import type { IMessageRenderer } from '../assistant/IMessageRenderer';
@@ -34,14 +34,14 @@ export type { LocalFileInput } from './ChatInputPreparer';
 import { describeAttachment } from './ChatAttachment';
 import {
   buildConversationMessages, isContextOverflowError,
-  CONTEXT_CAPACITY_NOTICE, CONTEXT_LIMITS, CONVERSATION_SYSTEM_PROMPT, ensureTaskPlanSystemPrompt,
+  CONTEXT_CAPACITY_NOTICE, CONTEXT_LIMITS, CONVERSATION_SYSTEM_PROMPT,
 } from './ConversationPrompt';
 import { clampTitle, generateSessionTitle } from './SessionTitle';
 import type { PdfPageSelection } from './PdfImageConverter';
 import { getRole, type ChatRoleId } from './ChatRole';
 import type { PluginTraceStep } from '@domain/plugin/types';
 import type { OperatorRegistry } from '../plugin/OperatorRegistry';
-import { runToolLoop, type ToolKit, type ToolLoopResult, type ToolExecutor, type ToolOutcome } from './ToolLoop';
+import { runToolLoop, type ToolKit, type ToolLoopResult, type ToolExecutor } from './ToolLoop';
 import { buildChatToolKit, buildRemoteToolKit, buildDevToolKit } from './ChatToolKitBuilder';
 import { safeReply } from './safeReply';
 import { createTaskPlanToolKit, createTaskResourceToolKit } from './TaskPlanTools';
