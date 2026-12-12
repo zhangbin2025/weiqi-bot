@@ -98,6 +98,23 @@ export class ChatMessageManager {
     return Boolean(this.getCurrentSessionId()) && this.getCurrentMessages().some((message) => message.taskId === taskId);
   }
 
+  async setMessageContextLinked(messageId: string, linked: boolean): Promise<boolean> {
+    if (!this.getCurrentSessionId()) return false;
+    const target = this.getCurrentMessages().find((message) => message.messageId === messageId);
+    if (!target?.displayMarkdown) return false;
+    const previous = target.contextLinked;
+    if (linked) target.contextLinked = true;
+    else delete target.contextLinked;
+    try {
+      await this.saveCurrentSession();
+      return true;
+    } catch (error) {
+      if (previous === undefined) delete target.contextLinked;
+      else target.contextLinked = previous;
+      throw error;
+    }
+  }
+
   async deleteMessage(
     role: ChatMessage['role'], content: string, timestamp?: number, messageId?: string,
   ): Promise<boolean> {
