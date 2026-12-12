@@ -288,7 +288,7 @@ export class MessageContentRenderer {
   /**
    * 绑定复制按钮点击事件
    */
-  private bindCopyButtons(container: Element): void {
+  bindCopyButtons(container: Element): void {
     const buttons = container.querySelectorAll<HTMLButtonElement>('.copy-btn:not([data-bound])');
     buttons.forEach(btn => {
       btn.setAttribute('data-bound', 'true');
@@ -334,6 +334,145 @@ export class MessageContentRenderer {
       .replace(/>/g, '&gt;')
       .replace(/"/g, '&quot;')
       .replace(/'/g, '&#39;');
+  }
+
+    // 处理 taskId 链接（渲染后处理）
+  private processTaskIdLinks(container: HTMLElement): void {
+    
+    // 遍历所有文本节点，将 taskId 转换为可点击链接
+    const walker = document.createTreeWalker(
+      container,
+      NodeFilter.SHOW_TEXT,
+      null
+    );
+    
+    const textNodes: Text[] = [];
+    while (walker.nextNode()) {
+      textNodes.push(walker.currentNode as Text);
+    }
+    
+    // 处理每个文本节点
+    textNodes.forEach(textNode => {
+      const text = textNode.textContent || '';
+      // UUID 格式包含 0-9 和 a-f
+      const taskIdPattern = /task_\d+_[0-9a-f]+/g;
+      
+      if (taskIdPattern.test(text)) {
+        const fragment = document.createDocumentFragment();
+        let lastIndex = 0;
+        // 重置正则表达式的 lastIndex
+        taskIdPattern.lastIndex = 0;
+        const matches = text.matchAll(taskIdPattern);
+        
+        for (const match of matches) {
+          // 添加前面的文本
+          if (match.index !== undefined && match.index > lastIndex) {
+            fragment.appendChild(document.createTextNode(text.slice(lastIndex, match.index)));
+          }
+          
+          // 添加 taskId 链接
+          const link = document.createElement('a');
+          link.href = 'javascript:void(0)';
+          link.className = 'task-id-link';
+          link.setAttribute('data-task-id', match[0]);
+          link.textContent = match[0];
+          link.style.cssText = 'color: #667eea; cursor: pointer; text-decoration: underline;';
+          
+          link.addEventListener('click', (e) => {
+            e.preventDefault();
+            const taskId = (e.target as HTMLElement).getAttribute('data-task-id');
+            if (taskId) {
+              this.onTaskIdClick(taskId);
+            }
+          });
+          
+          fragment.appendChild(link);
+          lastIndex = match.index !== undefined ? match.index + match[0].length : lastIndex;
+        }
+        
+        // 添加剩余文本
+        if (lastIndex < text.length) {
+          fragment.appendChild(document.createTextNode(text.slice(lastIndex)));
+        }
+        
+        // 替换原节点
+        textNode.parentNode?.replaceChild(fragment, textNode);
+      }
+    });
+  }
+
+  /**
+   * 处理 schedule delete 链接
+   * 检测 href 以 "schedule-delete:" 开头的链接，点击后直接发送删除指令
+   */
+  private processScheduleDeleteLinks(container: HTMLElement): void {
+    // 处理 schedule-run: 链接
+    const runLinks = container.querySelectorAll<HTMLAnchorElement>('a[href^="schedule-run:"]');
+    runLinks.forEach(link => {
+      const href = link.getAttribute('href');
+      if (!href) return;
+      
+      const scheduleId = href.replace('schedule-run:', '');
+      
+      link.setAttribute('href', 'javascript:void(0)');
+      link.style.color = '#4caf50';
+      link.addEventListener('click', (e) => {
+        e.preventDefault();
+        if (typeof (window as any).quickSend === 'function') {
+          (window as any).quickSend(`/schedule run ${scheduleId}`);
+        }
+      });
+    });
+    
+    // 处理 schedule-delete: 链接
+    const links = container.querySelectorAll<HTMLAnchorElement>('a[href^="schedule-delete:"]');
+    
+    links.forEach(link => {
+      const href = link.getAttribute('href');
+      if (!href) return;
+      
+      const scheduleId = href.replace('schedule-delete:', '');
+      
+      link.setAttribute('href', 'javascript:void(0)');
+      link.style.color = '#f44336';
+      link.addEventListener('click', (e) => {
+        e.preventDefault();
+        if (typeof (window as any).quickSend === 'function') {
+          (window as any).quickSend(`/schedule delete ${scheduleId}`);
+        }
+      });
+    });
+    
+    // 处理 schedule-result: 链接
+    const resultLinks = container.querySelectorAll<HTMLAnchorElement>('a[href^="schedule-result:"]');
+    resultLinks.forEach(link => {
+      const href = link.getAttribute('href');
+      if (!href) return;
+      
+      const scheduleId = href.replace('schedule-result:', '');
+      
+      link.setAttribute('href', 'javascript:void(0)');
+      link.style.color = '#667eea';
+      link.addEventListener('click', (e) => {
+        e.preventDefault();
+        if (typeof (window as any).quickSend === 'function') {
+          (window as any).quickSend(`/schedule result ${scheduleId}`);
+        }
+      });
+    });
+    
+    // 处理 store-clear: 链接
+    const storeClearLinks = container.querySelectorAll<HTMLAnchorElement>('a[href^="store-clear:"]');
+    storeClearLinks.forEach(link => {
+      link.setAttribute('href', 'javascript:void(0)');
+      link.style.color = '#f44336';
+      link.addEventListener('click', (e) => {
+        e.preventDefault();
+        if (typeof (window as any).quickSend === 'function') {
+          (window as any).quickSend('/store clear');
+        }
+      });
+    });
   }
 
   /** 渲染普通 Markdown 正文；打字机时序与原实现保持一致。 */
