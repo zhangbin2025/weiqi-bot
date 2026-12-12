@@ -54,7 +54,6 @@ export class AssistantUseCase implements IAssistantUseCase {
   private entityExtractor: IEntityExtractor;
   private chatHistoryManager: ChatHistoryManager;
   private sessionService: ISessionService | undefined; // SessionService 实例(可选)
-  private exportService: IExportService | undefined; // 导出服务(可选)
   private intentRecognizer: IntentRecognizer;
   private commandHandler: CommandHandler;
   private messageService: AssistantMessageService;
@@ -76,7 +75,6 @@ export class AssistantUseCase implements IAssistantUseCase {
       config.chatHistoryManager, config.messageRenderer, this.messageService, config.exportService,
     );
     this.sessionService = config.sessionService; // 接收 SessionService
-    this.exportService = config.exportService; // 接收导出服务
     this.intentRecognizer = new IntentRecognizer();
     this.commandHandler = new CommandHandler({
       messageRenderer: config.messageRenderer,
