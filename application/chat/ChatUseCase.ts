@@ -263,11 +263,17 @@ export class ChatUseCase {
 
   /** 发送一条用户消息 */
   async send(text: string, options?: SendOptions): Promise<void> {
+    console.error('[ChatUseCase.send] 诊断：进入 send()', {
+      text, gatewayIsReady: this.gateway.isReady(),
+      hasFiles: Boolean(options?.files?.length),
+    });
     if (isSlashCommand(text)) {
+      console.error('[ChatUseCase.send] 诊断：slash command guard 命中');
       await this.renderHint(SLASH_COMMAND_HINT);
       return;
     }
     if (!this.gateway.isReady()) {
+      console.error('[ChatUseCase.send] 诊断：gateway not ready guard 命中');
       await this.renderHint(NOT_READY_HINT);
       return;
     }
@@ -275,6 +281,7 @@ export class ChatUseCase {
     // 每条用户消息推进一次「人工确认闸门」序号：赛事导入的 commit 只接受
     // 预览之后的新一条消息，杜绝模型在同一轮里自问自答把数据写进库。
     beginUserTurn();
+    console.error('[ChatUseCase.send] 诊断：通过入口 guard，已调用 beginUserTurn()');
 
     // 纯附件没有文字时补一句明确问题：不让模型对着图片猜用户要什么。
     const hasFiles = Boolean(options?.files?.length);
