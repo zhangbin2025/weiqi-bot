@@ -2,7 +2,7 @@ import type { IMessageRenderer } from '../assistant/IMessageRenderer';
 import type { PluginTraceStep } from '@domain/plugin/types';
 
 export interface ChatTraceLifecycle {
-  onTrace?: (step: PluginTraceStep) => void;
+  onTrace?: ((step: PluginTraceStep) => void) | undefined;
   isRealtime(): boolean;
   markFailed(): void;
   finish(isSessionVisible: boolean, canceled: boolean): void;
