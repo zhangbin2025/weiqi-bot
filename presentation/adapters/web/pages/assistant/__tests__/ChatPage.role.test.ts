@@ -16,6 +16,7 @@ import { ChatPage } from '../ChatPage';
 import { ChatRoleController } from '../chat-page/ChatRoleController';
 import { ChatSessionController } from '../chat-page/ChatSessionController';
 import { ChatConversationController } from '../chat-page/ChatConversationController';
+import { ChatPageRemoteMcpAvailability } from '../chat-page/ChatPageRemoteMcpAvailability';
 import { CHAT_ROLES, getRole, type ChatRoleId } from '@application/chat/ChatRole';
 
 // 2026-11-24：plugin / skill-dev 合并为 dev「开发」。
@@ -99,6 +100,7 @@ function makeHarness(
     getMemoryBindings: () => undefined,
     toggleMenu: () => {},
     syncReadyState: () => {},
+    abortCurrentResponse: () => {},
     clearPendingFiles: () => {},
     formatTime: () => '10:00',
     escapeHtml: (value) => String(value).replace(/[&<>"']/g, (c) => ({
@@ -258,7 +260,13 @@ describe('远程角色不可用：保持会话角色，不降级为闲聊', () =
     const { page, calls } = makeHarness([]);
     page['currentRole'] = 'remote';
     page['remoteAvailable'] = true;
-    await (page.refreshRemoteAvailability as (updateRoleUi?: boolean) => Promise<void>)(false);
+    const availability = new ChatPageRemoteMcpAvailability({
+      getProvider: () => undefined,
+      getKv: () => undefined,
+      onAvailabilityChanged: () => {},
+    });
+    await availability.refresh(false);
+    page['remoteAvailable'] = availability.isAvailable;
     expect(page['remoteAvailable']).toBe(false);
     expect(page['currentRole']).toBe('remote');
     expect(calls.setRole).toHaveLength(0);
