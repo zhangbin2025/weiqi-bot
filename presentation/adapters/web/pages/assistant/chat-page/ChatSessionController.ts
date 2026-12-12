@@ -345,6 +345,7 @@ export class ChatSessionController {
     card?.remove();
 
     if (!wasCurrent) return;
+    this.deps.getKvKit()?.service.setSessionScope(null);
     if (sessionId === localStorage.getItem(LAST_SESSION_KEY)) {
       localStorage.removeItem(LAST_SESSION_KEY);
     }
