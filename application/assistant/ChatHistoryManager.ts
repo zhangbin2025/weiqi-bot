@@ -367,6 +367,10 @@ export class ChatHistoryManager {
     return this.messageManager.getSessionMessages(sessionId);
   }
 
+  async resolveAttachmentsForModel(messageIndexes?: readonly number[], sessionId = this.currentSessionId): Promise<ChatMessage[]> {
+    return this.messageManager.resolveAttachmentsForModel(messageIndexes, sessionId);
+  }
+
   /** 会话标题与角色由 ChatSessionLifecycleManager 管理。 */
   async setCurrentSessionTitle(title: string, sessionId = this.currentSessionId): Promise<void> {
     return this.sessionLifecycle.setCurrentSessionTitle(title, sessionId);
