@@ -6,7 +6,7 @@ import type { IMessageRenderer } from './IMessageRenderer';
 import type { IJumpDecision, AlternativeIntent, JumpDecisionResult } from './IJumpDecision';
 import type { AssistantMessageService } from './AssistantMessageService';
 import type { ISessionService } from '../../services/session/ISessionService';
-import type { IntentConfig } from '../../domain/intent/intent-config';
+import { INTENT_CONFIG, type IntentConfig } from '../../domain/intent/intent-config';
 
 export class AssistantIntentService {
   constructor(
