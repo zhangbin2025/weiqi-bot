@@ -4,7 +4,7 @@
  */
 import type { IAssistantUseCase, IntentRecognizeResult } from './IAssistantUseCase';
 import type { IMessageRenderer } from './IMessageRenderer';
-import type { IJumpDecision, AlternativeIntent } from './IJumpDecision';
+import type { IJumpDecision } from './IJumpDecision';
 import type { IEntityExtractor } from '../../domain/intent/IEntityExtractor';
 import type { ISessionService } from '../../services/session/ISessionService';
 import type { IManagementService } from '../../services/management/IManagementService';
@@ -14,6 +14,8 @@ import type { IExportService } from '../../services/export';
 import type { IDialog } from '../../presentation/core/interfaces/IDialog';
 import { IntentRecognizer } from '../../domain/intent';
 import { INTENT_CONFIG } from '../../domain/intent/intent-config';
+import type { JumpDecisionResult } from './IJumpDecision';
+import { AssistantIntentService } from './AssistantIntentService';
 import { ChatHistoryManager } from './ChatHistoryManager';
 import { CommandHandler } from './CommandHandler';
 import { DEFAULT_REMOTE_BASE } from '../../infrastructure/network/core/ServerConfig';
@@ -48,7 +50,6 @@ export interface AssistantUseCaseConfig {
 export class AssistantUseCase implements IAssistantUseCase {
 
   private messageRenderer: IMessageRenderer;
-  private jumpDecision: IJumpDecision;
   private entityExtractor: IEntityExtractor;
   private chatHistoryManager: ChatHistoryManager;
   private sessionService: ISessionService | undefined; // SessionService 实例(可选)
@@ -57,14 +58,17 @@ export class AssistantUseCase implements IAssistantUseCase {
   private commandHandler: CommandHandler;
   private messageService: AssistantMessageService;
   private taskService: AssistantTaskService;
+  private intentService: AssistantIntentService;
 
   constructor(config: AssistantUseCaseConfig) {
     this.messageRenderer = config.messageRenderer;
-    this.jumpDecision = config.jumpDecision;
     this.entityExtractor = config.entityExtractor;
     this.chatHistoryManager = config.chatHistoryManager;
     this.messageService = new AssistantMessageService(config.messageRenderer, config.chatHistoryManager);
     this.taskService = new AssistantTaskService(this.messageService, config.jumpDecision, config.chatHistoryManager);
+    this.intentService = new AssistantIntentService(
+      this.messageService, config.messageRenderer, config.jumpDecision, config.sessionService,
+    );
     this.sessionService = config.sessionService; // 接收 SessionService
     this.exportService = config.exportService; // 接收导出服务
     this.intentRecognizer = new IntentRecognizer();
@@ -214,14 +218,7 @@ export class AssistantUseCase implements IAssistantUseCase {
     // 泛化词候选：显示精确关键词供用户选择
     this.messageRenderer.hideTyping();
     if (params['candidates']) {
-      const linksHtml = (params['candidates'] as string[])
-        .map((kw, i) => `<a href="#" onclick="quickSend('${kw}'); return false;" class="intent-option-link" data-keyword="${kw}" style="display: inline-block; margin: 8px 12px 8px 0; color: #667eea; text-decoration: none; font-size: 15px; font-weight: 500;">${i + 1}. ${kw}</a>`)
-        .join('');
-      const responseText = `我识别到多个可能的意图,请选择:
-
-${linksHtml}`;
-      await this.messageService.renderAndStoreMessage(responseText, false);
-      console.info('泛化词候选已显示:', params['candidates']);
+      await this.intentService.handleKeywordCandidates(params['candidates'] as string[]);
       return;
     }
     // 处理查询任务进度
@@ -267,7 +264,7 @@ ${linksHtml}`;
     );
     // 检查是否显示候选意图
     if (decision.showAlternatives && alternatives && alternatives.length > 0) {
-      await this.handleAlternatives(intent, entities, alternatives);
+      await this.intentService.handleAlternatives(intent, entities, alternatives);
       return;
     }
     // 获取意图配置
@@ -357,106 +354,6 @@ ${linksHtml}`;
    */
   private predictIntent(text: string): IntentRecognizeResult {
     return this.intentRecognizer.recognize(text);
-  }
-  /**
-   * 处理候选意图
-   */
-  private async handleAlternatives(
-    intent: string,
-    entities: Record<string, any>,
-    alternatives: AlternativeIntent[]
-  ): Promise<void> {
-    const alternativeIntents = alternatives.map(alt => alt.intent);
-    const allIntents = [intent, ...alternativeIntents];
-    // 检查是否有 SGF 参数,如果有则通过 SessionService 传递
-    const processedEntities = { ...entities };
-    if (entities['sgf'] && this.sessionService) {
-      const sessionId = await this.sessionService.create('replay', { sgf: entities['sgf'] });
-      delete processedEntities['sgf'];
-      processedEntities['sessionId'] = sessionId;
-      console.info('已通过 SessionService 传递 SGF,sessionId:', sessionId);
-    }
-    // 构建候选链接 HTML
-    const linksHtml = allIntents.map((int, idx) => {
-      const cfg = INTENT_CONFIG[int];
-      const name = cfg?.name || int;
-      // 只有当 cfg 存在时才构建跳转链接
-      const jumpUrl = cfg ? this.jumpDecision.buildJumpUrl(int, processedEntities, cfg) : '#';
-      return `<a href="${jumpUrl}" class="intent-option-link" data-intent="${int}" style="display: inline-block; margin: 8px 12px 8px 0; color: #667eea; text-decoration: none; font-size: 15px; font-weight: 500;">${idx + 1}. ${name}</a>`;
-    }).join('');
-    const responseText = `我识别到多个可能的意图,请选择:\n\n${linksHtml}`;
-    // 添加消息并展示候选链接
-    await this.messageService.renderAndStoreMessage(responseText, false, { intent, entities });
-    console.info('检测到候选意图,已显示链接:', allIntents);
-  }
-  /**
-   * 处理已知意图
-   */
-  private async handleIntent(
-    intent: string,
-    entities: Record<string, any>,
-    config: any,
-    decision: { shouldJump: boolean; countdown: number; showAlternatives: boolean }
-  ): Promise<void> {
-    // 检查是否有 SGF 参数,如果有则通过 SessionService 传递
-    const processedEntities = { ...entities };
-    if (entities['sgf'] && this.sessionService) {
-      const sessionId = await this.sessionService.create('replay', { sgf: entities['sgf'] });
-      // 移除 sgf 参数,添加 sessionId
-      delete processedEntities['sgf'];
-      processedEntities['sessionId'] = sessionId;
-      console.info('已通过 SessionService 传递 SGF,sessionId:', sessionId);
-    }
-
-    // 获取响应类型(从 decision 或 detectResponseType 获取)
-    // 这里暂时不实现,等待 IntentRecognizer 传递 responseType
-    // const responseType = decision.responseType || 'foreground';
-
-    // 暂时使用原有逻辑
-    // 构建跳转 URL
-    const jumpUrl = this.jumpDecision.buildJumpUrl(intent, processedEntities, config);
-    // 根据是否自动跳转决定文案
-    const actionText = decision.shouldJump
-      ? `自动执行 → ${config.name}`
-      : `前往 ${config.name}`;
-    // 构建回复
-    let responseText = `好的!我将为您打开${config.name}`;
-    if (Object.keys(entities).length > 0) {
-      // 过滤掉URL类型的值,并缩短过长的值
-      const displayValues = Object.entries(entities)
-        .filter(([key, value]) => {
-          // 过滤掉URL（在线链接 + 内置棋谱库 lib:// 链接）
-          if (typeof value === 'string' && (value.startsWith('http://') || value.startsWith('https://') || value.startsWith('lib://'))) {
-            return false;
-          }
-          // 过滤掉 text 参数（用于周期性任务，不需要显示）
-          if (key === 'text') {
-            return false;
-          }
-          return true;
-        })
-        .map(([key, value]) => {
-          // 缩短过长的值
-          if (typeof value === 'string' && value.length > 20) {
-            return value.substring(0, 15) + '...';
-          }
-          return value;
-        })
-        .filter(v => v);
-      if (displayValues.length > 0) {
-        responseText += `(${displayValues.join('、')})`;
-      }
-    }
-    responseText += '。';
-    // 添加回复消息
-    await this.messageService.renderAndStoreMessage(responseText, false, { intent, entities, actionUrl: jumpUrl, actionText });
-    console.info('AI 消息已渲染和保存');
-    // 根据跳转决策执行跳转
-    if (decision.shouldJump && decision.countdown > 0) {
-      this.messageRenderer.showCountdownJump(jumpUrl, decision.countdown, () => {
-        console.info('用户取消了跳转');
-      });
-    }
   }
   /**
    * 处理帮助意图
