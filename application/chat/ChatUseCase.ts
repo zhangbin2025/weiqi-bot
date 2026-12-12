@@ -408,11 +408,6 @@ export class ChatUseCase {
       this.renderer.showOutputProgress?.(`正在生成 ${latestOutputProgress.filename} · ${count} 字`);
     };
     const onTextReset = streamingOutput.onTextReset;
-    try { this.renderer.resetStreamingMessage?.(); } catch { /* ignore */ }
-      streamingOutput.markFinished();
-      /* stream text reset by ChatStreamingOutput */
-      this.renderer.showTyping();
-    };
     try {
       // 不再自动压缩或裁剪历史。真实上下文容量由模型端点判断；
       // 端点报告超限时不做缩窗重试，直接提示用户新建会话。
