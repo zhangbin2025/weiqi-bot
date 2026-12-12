@@ -551,6 +551,7 @@ export class ChatUseCase {
         );
       }
     } catch (error) {
+      console.error('[ChatUseCase.send] 捕获异常（进入 catch）', error);
       if (isSessionVisible()) this.renderer.hideTyping();
       if (options?.signal?.aborted || (error instanceof DOMException && error.name === 'AbortError')) {
         responseCancelled = true;
