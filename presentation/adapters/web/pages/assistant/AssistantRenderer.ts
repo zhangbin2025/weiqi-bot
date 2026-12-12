@@ -279,10 +279,10 @@ export class AssistantRenderer implements IMessageRenderer {
     // variant 仅为兼容旧历史数据保留：chat 不再有专属样式，统一按普通消息块渲染
     messageDiv.className = `message ${isUser ? 'user' : 'assistant'}`;
     this.lastRenderedMessage = messageDiv;
-    const messageActions = this.attachMessageActions(
+    const messageActions = this.messageActionRenderer.attachMessageActions(
       messageDiv, text, isUser, timestamp, showDeleteAction, messageId,
     );
-    this.bindDeleteIdentity(messageDiv, text, isUser, timestamp, messageId);
+    this.messageActionRenderer.bindDeleteIdentity(messageDiv, text, isUser, timestamp, messageId);
 
     if (taskId) messageDiv.setAttribute('data-task-id', taskId);
 
