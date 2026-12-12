@@ -96,9 +96,6 @@ export class ChatPageUiController {
 
     document.getElementById('menuBtn')?.addEventListener('click', () => this.toggleMenu());
     document.getElementById('menuOverlay')?.addEventListener('click', () => this.toggleMenu(false));
-    document.getElementById('backToSessions')?.addEventListener('click', () => {
-      void this.deps.sessions.returnToList();
-    });
     document.getElementById('miExport')?.addEventListener('click', () => void this.deps.sessions.exportCurrent());
     document.getElementById('miClear')?.addEventListener('click', () => void this.deps.sessions.clearCurrent());
     document.getElementById('miPlugin')?.addEventListener('click', () => void this.deps.plugins.showPanel());
