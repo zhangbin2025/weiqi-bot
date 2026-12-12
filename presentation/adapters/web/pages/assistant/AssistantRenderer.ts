@@ -47,8 +47,16 @@ export class AssistantRenderer implements IMessageRenderer {
       timestamp?: number,
       messageId?: string,
     ) => Promise<boolean>;
+    onToggleContextLink: (messageId: string, linked: boolean) => Promise<boolean>;
   }): void {
     this.messageActionRenderer.setMessageActions(actions);
+  }
+
+  private attachContextLinkAction(messageDiv: HTMLElement, linked = false): void {
+    const toolbar = messageDiv.querySelector<HTMLElement>('.message-actions');
+    if (toolbar && !toolbar.querySelector('.message-action-context-link')) {
+      this.messageActionRenderer.attachContextLinkAction(messageDiv, toolbar, linked);
+    }
   }
 
   setAttachmentDownloadHandler(handler: (blob: Blob, filename: string) => Promise<void> | void): void {
@@ -170,7 +178,10 @@ export class AssistantRenderer implements IMessageRenderer {
       actionBtn.textContent = actionText;
       active.contentDiv.appendChild(actionBtn);
     }
-    if (displayMarkdown) await this.renderDisplayBlock(active.contentDiv, displayMarkdown);
+    if (displayMarkdown) {
+      await this.renderDisplayBlock(active.contentDiv, displayMarkdown);
+      this.attachContextLinkAction(active.messageDiv);
+    }
     if (attachments?.length) this.appendAttachments(active.messageDiv, attachments);
   }
 
@@ -270,6 +281,7 @@ export class AssistantRenderer implements IMessageRenderer {
     attachments?: ChatAttachment[],
     showDeleteAction = true,
     messageId?: string,
+    contextLinked = false,
   ): Promise<void> {
     const chatContainer = document.getElementById('chatContainer');
     if (!chatContainer) return;
@@ -277,6 +289,7 @@ export class AssistantRenderer implements IMessageRenderer {
       text, isUser, intent, entities, taskId, timestamp, variant, showDeleteAction, messageId,
     );
     chatContainer.appendChild(messageDiv);
+    if (!isUser && displayMarkdown) this.attachContextLinkAction(messageDiv, contextLinked);
     
     // 滚动到新消息（使用 scrollIntoView 确保 scroll-margin-bottom 生效）
     messageDiv.scrollIntoView({ behavior: 'smooth', block: 'end' });
