@@ -307,6 +307,32 @@ export class ChatHistoryManager {
     return this.taskManager.getCurrentTaskExecutionTrace(...args);
   }
 
+  private generateTitle(): string {
+    if (this.currentMessages.length === 0) return '新对话';
+    const firstUserMsg = this.currentMessages.find((message) => message.role === 'user');
+    return firstUserMsg ? clampTitle(firstUserMsg.content) : '新对话';
+  }
+
+  private async saveCurrentSession(): Promise<void> {
+    if (!this.currentSessionId) return;
+    const existing = await this.favoriteService.getFavorite(this.category, this.currentSessionId);
+    const existingData = existing?.data
+      ? existing.data as unknown as ChatSessionData
+      : undefined;
+
+    await this.favoriteService.addFavorite(
+      this.category,
+      this.currentSessionId,
+      {
+        title: existingData?.title || this.generateTitle(),
+        messages: this.currentMessages,
+        createdAt: existingData?.createdAt || Date.now(),
+        updatedAt: Date.now(),
+        ...(existingData?.role ? { role: existingData.role } : {}),
+      },
+    );
+  }
+
   private async readCurrentSessionData(): Promise<ChatSessionData> {
     if (!this.currentSessionId) throw new Error('当前没有活动会话');
     return this.readSessionData(this.currentSessionId);
