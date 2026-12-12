@@ -86,13 +86,13 @@ function usage(): string {
     '| /llm configure | 打开配置弹层，填写 Base URL、API Key、Model |',
     '| `/llm timeout <秒>` | 请求超时（默认 300s） |',
     '| `/llm maxtokens <数>` | token 预算（默认 4096） |',
-    '| `/llm thinking on\\|off` | 思考开关（默认 off） |',
+    '| `/llm thinking on\\\\|off` | 思考开关（默认 off） |',
     '| `/llm repairs <1-500>` | 模型自主决策次数（默认 100） |',
     '| `/llm retention <1-365>` | Token 统计保留天数（默认 30） |',
     '| `/llm workflow-loop <正整数\\|off>` | 单循环迭代上限（经验值） |',
     '| `/llm workflow-total <正整数\\|off>` | 累计循环上限（经验值） |',
     '| `/llm workflow-depth <正整数\\|off>` | 控制块嵌套深度（经验值） |',
-    '| `/llm proxy on\\|off\\|status` | LLM 请求代理开关（默认 on） |',
+    '| `/llm proxy on\\\\|off\\|status` | LLM 请求代理开关（默认 on） |',
     '| `/llm status` | 查看配置 |',
     '| `/llm off` | 关闭并清除凭据 |',
     '',
@@ -153,9 +153,9 @@ export function buildLLMStatusText(): string | null {
     '| 参数 | 当前值 | 快捷调整 |',
     '|---|---:|---|',
     `| 自主决策次数 | ${loadPluginMaxAttempts() + 1}（默认 ${DEFAULT_PLUGIN_MAX_ATTEMPTS + 1}） | \`/llm repairs <数>\` |`,
-    `| 单循环迭代上限 | ${formatWorkflowLimit(workflowLimits.maxIterationsPerLoop)} | \`/llm workflow-loop <正整数\\\\|off>\` |`,
-    `| 累计循环上限 | ${formatWorkflowLimit(workflowLimits.maxTotalIterations)} | \`/llm workflow-total <正整数\\\\|off>\` |`,
-    `| 控制块嵌套深度 | ${formatWorkflowLimit(workflowLimits.maxNestingDepth)} | \`/llm workflow-depth <正整数\\\\|off>\` |`,
+    `| 单循环迭代上限 | ${formatWorkflowLimit(workflowLimits.maxIterationsPerLoop)} | \`/llm workflow-loop <正整数\\|off>\` |`,
+    `| 累计循环上限 | ${formatWorkflowLimit(workflowLimits.maxTotalIterations)} | \`/llm workflow-total <正整数\\|off>\` |`,
+    `| 控制块嵌套深度 | ${formatWorkflowLimit(workflowLimits.maxNestingDepth)} | \`/llm workflow-depth <正整数\\|off>\` |`,
     '',
     '### 统计与安全',
     `- **Token 统计保留**：${loadTokenRetentionDays()} 天（\`/llm retention <天数>\`）`,
@@ -164,7 +164,7 @@ export function buildLLMStatusText(): string | null {
     '',
     '---',
     '[进入模型对话](/assistant/chat.html)',
-  ].join('\\n');
+  ].join('\n');
 }
 
 /** 把用户输入的命令渲染成脱敏版本（主命令 + 参数名，不含 apiKey 明文） */
