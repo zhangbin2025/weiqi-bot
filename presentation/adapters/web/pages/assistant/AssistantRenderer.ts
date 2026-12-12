@@ -248,7 +248,7 @@ export class AssistantRenderer implements IMessageRenderer {
     void blob.text().then(async (markdown) => {
       if (!dialog.isConnected) return;
       // 文件内容来自模型输出；预览时将原始 HTML 视为文本，避免执行嵌入标签。
-      await this.messageContentRenderer.renderMarkdownContent(markdownContent, markdown.replace(/</g, '&lt;'), false);
+      await this.renderMarkdownContent(markdownContent, markdown.replace(/</g, '&lt;'), false);
       this.messageContentRenderer.beautifyContent(markdownContent);
     }).catch(() => {
       content.textContent = '文件预览失败，请下载后查看。';
@@ -479,7 +479,7 @@ export class AssistantRenderer implements IMessageRenderer {
     // 滚动到新消息（使用 scrollIntoView 确保 scroll-margin-bottom 生效）
     messageDiv.scrollIntoView({ behavior: 'smooth', block: 'end' });
     if (!isUser) {
-      await this.messageContentRenderer.renderMarkdownContent(contentDiv, text, useTypewriter);
+      await this.renderMarkdownContent(contentDiv, text, useTypewriter);
       // 渲染完成后美化内容（URL 卡片、SGF 卡片）；展示块稍后单独 append，
       // 让 beautifyLinks / beautifySgfBlocks / taskId / schedule 这些后处理
       // 完全看不到它（表格由宿主固定骨架生成，不需要也不该被改写）。
@@ -532,6 +532,15 @@ export class AssistantRenderer implements IMessageRenderer {
    * 也绝不接受来自模型回复文本的任何内容走这条通道。失败时降级为 textContent 纯文本。
    * 复用既有 .markdown-content 列表 / 表格样式，无需新增 CSS。
    */
+  /** 保留原渲染入口，便于页面内调用与既有测试替身继续工作。 */
+  private async renderMarkdownContent(
+    contentDiv: HTMLElement,
+    text: string,
+    useTypewriter: boolean,
+  ): Promise<void> {
+    await this.messageContentRenderer.renderMarkdownContent(contentDiv, text, useTypewriter);
+  }
+
   private async renderDisplayBlock(contentDiv: HTMLElement, md: string): Promise<void> {
     try {
       const { marked } = await import('marked');
@@ -650,7 +659,7 @@ export class AssistantRenderer implements IMessageRenderer {
     
     if (!isUser) {
       // 历史消息不用打字机效果，直接渲染
-      await this.messageContentRenderer.renderMarkdownContent(contentDiv, text, false);
+      await this.renderMarkdownContent(contentDiv, text, false);
       this.messageContentRenderer.beautifyContent(contentDiv);
       this.messageContentRenderer.processTaskIdLinks(contentDiv);
       this.messageContentRenderer.processScheduleDeleteLinks(contentDiv);
