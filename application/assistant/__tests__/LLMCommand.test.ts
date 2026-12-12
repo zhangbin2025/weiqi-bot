@@ -29,6 +29,12 @@ describe('buildLLMStatusText', () => {
       const status = buildLLMStatusText();
       expect(status).toContain('[进入模型对话](/assistant/chat.html)');
       expect(status).not.toContain('[进入模型对话](./chat.html)');
+      expect(status).toContain('## 🤖 LLM 运行状态');
+      expect(status).toContain('### 接入信息');
+      expect(status).toContain('### 请求参数');
+      expect(status).toContain('### Agent 执行限制');
+      expect(status).toContain('### 统计与安全');
+      expect(status).toContain('| 参数 | 当前值 | 快捷调整 |');
     } finally {
       vi.unstubAllGlobals();
     }
