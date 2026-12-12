@@ -321,7 +321,7 @@ describe('远程角色不可用：保持会话角色，不降级为闲聊', () =
       sessions: page['sessions'] as never,
     });
 
-    await (page.handleSend as () => Promise<void>)();
+    await (page['conversation'] as ChatConversationController).handleSend();
 
     expect(sendCalls).toBe(1);
     expect(input.value).toBe('');
