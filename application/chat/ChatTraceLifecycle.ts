@@ -4,6 +4,7 @@ import type { PluginTraceStep } from '@domain/plugin/types';
 export interface ChatTraceLifecycle {
   onTrace?: (step: PluginTraceStep) => void;
   isRealtime(): boolean;
+  markFailed(): void;
   finish(isSessionVisible: boolean, canceled: boolean): void;
 }
 
@@ -51,6 +52,7 @@ export function createChatTraceLifecycle(
   return {
     onTrace,
     isRealtime: () => realtime,
+    markFailed: () => { traceFailed = true; },
     finish: (isSessionVisible, canceled) => {
       if (!isSessionVisible || !realtime || !started || !renderer.finishPluginTrace) return;
       try {
