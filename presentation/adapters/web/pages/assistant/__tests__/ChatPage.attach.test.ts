@@ -37,6 +37,7 @@ function harness() {
     memory: { showMemoryPanel: vi.fn() } as never,
     tasks: { showTaskPanel: vi.fn() } as never,
     sessions: {
+      isListView: () => false,
       newSession: vi.fn(), showHistory: vi.fn(), exportCurrent: vi.fn(), clearCurrent: vi.fn(),
     } as never,
     plugins: { showPanel: vi.fn() } as never,
