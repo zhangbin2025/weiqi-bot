@@ -30,6 +30,7 @@ import type { ChatHistoryManager } from '../assistant/ChatHistoryManager';
 import type { IMessageRenderer } from '../assistant/IMessageRenderer';
 import type { ChatAttachment } from './ChatAttachment';
 import { prepareLocalFiles, type LocalFileInput } from './ChatInputPreparer';
+export type { LocalFileInput } from './ChatInputPreparer';
 import { describeAttachment } from './ChatAttachment';
 import {
   buildConversationMessages, isContextOverflowError,
