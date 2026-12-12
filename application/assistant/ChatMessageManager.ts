@@ -11,7 +11,7 @@ export class ChatMessageManager {
   constructor(
     private readonly getCurrentSessionId: () => string | null,
     private readonly getCurrentMessages: () => ChatMessage[],
-    private readonly getSessionMessages: (sessionId?: string | null) => Promise<ChatMessage[]>,
+    private readonly loadSessionMessages: (sessionId?: string | null) => Promise<ChatMessage[]>,
     private readonly createSession: () => Promise<string>,
     private readonly readSessionData: (sessionId: string) => Promise<ChatSessionData>,
     private readonly writeSessionData: (sessionId: string, data: ChatSessionData) => Promise<void>,
@@ -136,7 +136,7 @@ export class ChatMessageManager {
   }
 
   private async getSessionMessagesFromStore(sessionId?: string | null): Promise<ChatMessage[]> {
-    return sessionId ? this.getSessionMessages(sessionId) : [];
+    return sessionId ? this.loadSessionMessages(sessionId) : [];
   }
 
   async resolveAttachmentsForModel(messageIndexes?: readonly number[], sessionId = this.getCurrentSessionId()): Promise<ChatMessage[]> {
