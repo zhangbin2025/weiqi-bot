@@ -64,6 +64,11 @@ export class CommandHandler {
     this.openLLMConfigureDialog = config.openLLMConfigureDialog;
   }
 
+  /** 替换延迟初始化完成后的历史管理器。 */
+  setChatHistoryManager(chatHistoryManager: ChatHistoryManager): void {
+    this.chatHistoryManager = chatHistoryManager;
+  }
+
   /**
    * 处理命令
    * 
