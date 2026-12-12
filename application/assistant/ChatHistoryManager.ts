@@ -333,11 +333,6 @@ export class ChatHistoryManager {
     );
   }
 
-  private async readCurrentSessionData(): Promise<ChatSessionData> {
-    if (!this.currentSessionId) throw new Error('当前没有活动会话');
-    return this.readSessionData(this.currentSessionId);
-  }
-
   private async readSessionData(sessionId: string): Promise<ChatSessionData> {
     const favorite = await this.favoriteService.getFavorite(this.category, sessionId);
     const data = favorite?.data as unknown as ChatSessionData | undefined;
@@ -346,11 +341,6 @@ export class ChatHistoryManager {
       messages: sessionId === this.currentSessionId ? this.currentMessages : [],
       createdAt: Date.now(), updatedAt: Date.now(),
     };
-  }
-
-  private async writeCurrentSessionData(data: ChatSessionData): Promise<void> {
-    if (!this.currentSessionId) throw new Error('当前没有活动会话');
-    await this.writeSessionData(this.currentSessionId, data);
   }
 
   private async writeSessionData(sessionId: string, data: ChatSessionData): Promise<void> {
