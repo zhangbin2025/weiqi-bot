@@ -1,6 +1,14 @@
 # Dependencies
 node_modules/
 
+# Android Gradle/Kotlin caches and machine-specific SDK location
+.gradle/
+.kotlin/
+local.properties
+
+# Cloudflare Wrangler local state
+.wrangler/
+
 # Build output
 dist/
 build/
