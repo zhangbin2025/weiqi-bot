@@ -189,12 +189,20 @@ function syncBuild(files, version) {
   console.log(`✓ Worker asset version: ${version}`);
 }
 
+const checkOnly = process.argv[2] === '--check';
+if (process.argv.length > 3 || (process.argv[2] && !checkOnly)) {
+  console.error('Usage: node deploy.mjs [--check]');
+  process.exit(2);
+}
+
 try {
   run(npm, ['run', 'build:web'], ROOT, 'Build web application');
   const build = readAndValidateBuild();
   syncBuild(build.files, build.version);
-  run(npx, ['--yes', 'wrangler@4.170.0', 'deploy'], WORKER_DIR, 'Deploy Cloudflare Worker');
-  console.log(`\n✓ Deployment completed (version ${build.version})`);
+  run(npx, ['--yes', 'wrangler@4.170.0', 'deploy', ...(checkOnly ? ['--dry-run'] : [])], WORKER_DIR, checkOnly ? 'Validate Cloudflare Worker deployment bundle' : 'Deploy Cloudflare Worker');
+  console.log(checkOnly
+    ? `\n✓ Deployment dry-run completed (version ${build.version}); nothing was published.`
+    : `\n✓ Deployment completed (version ${build.version})`);
 } catch (error) {
   console.error(`\n✗ Deployment aborted: ${error.message}`);
   process.exitCode = 1;
