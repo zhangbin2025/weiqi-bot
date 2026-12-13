@@ -44,6 +44,7 @@ dist-web/
 # Project memory (moved to weiqi-ops)
 .project-memory/
 clients/desktop/dist-builder/
+clients/desktop/package-lock.json
 .parcel-cache/
 
 # 拍照摆子引擎构建产物（scripts/build-photo.mjs 拷贝的 cnn.onnx，不入仓库）
