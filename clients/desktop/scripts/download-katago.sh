@@ -33,10 +33,10 @@ fi
 
 # 下载
 echo "下载中..."
-if command -v wget &> /dev/null; then
-  wget -O "${ZIP_FILE}" "${KATAGO_URL}"
-elif command -v curl &> /dev/null; then
-  curl -L -o "${ZIP_FILE}" "${KATAGO_URL}"
+if command -v curl &> /dev/null; then
+  curl --fail --location --show-error --retry 3 --retry-all-errors --connect-timeout 15 -o "${ZIP_FILE}" "${KATAGO_URL}"
+elif command -v wget &> /dev/null; then
+  wget --tries=3 --timeout=15 -O "${ZIP_FILE}" "${KATAGO_URL}"
 else
   echo "✗ 错误: 需要 wget 或 curl"
   exit 1
