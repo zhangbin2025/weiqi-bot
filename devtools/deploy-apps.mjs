@@ -107,8 +107,7 @@ async function verifyRemoteObject(path, expectedSize, label) {
   const url = `${DOWNLOAD_BASE}${path}`;
   let body;
   try {
-    // Node's built-in fetch does not consistently honor HTTP(S)_PROXY.
-    // curl does, and rcloneEnvironment() supplies the reachable container proxy.
+    // Use curl explicitly so remote artifact verification follows the same proxy path on every supported Node runtime.
     body = execFileSync('curl', [
       '--fail',
       '--silent',
@@ -162,10 +161,8 @@ async function createRcloneConfig() {
 }
 
 function rcloneEnvironment() {
-  // The dev container's loopback is not the host. setup.sh publishes the
-  // reachable host-side proxy URL as WEIQI_CONTAINER_PROXY.
-  const proxy = process.env.WEIQI_CONTAINER_PROXY
-    || process.env.HTTPS_PROXY
+  // The container uses host networking, so the standard proxy URL is reachable directly.
+  const proxy = process.env.HTTPS_PROXY
     || process.env.https_proxy
     || process.env.HTTP_PROXY
     || process.env.http_proxy;
@@ -273,7 +270,7 @@ async function main() {
       // Validate actual R2 write access without touching production release keys.
       const probePath = resolve('/tmp', `weiqi-r2-check-${process.pid}.txt`);
       const probeKey = `healthchecks/weiqi-dev-${process.pid}.txt`;
-      await writeFile(probePath, 'weiqi-dev R2 connectivity check\\n', { mode: 0o600 });
+      await writeFile(probePath, 'weiqi-dev R2 connectivity check\n', { mode: 0o600 });
       try {
         execFileSync('rclone', [
           'copyto', probePath, `r2:${BUCKET}/${probeKey}`,
