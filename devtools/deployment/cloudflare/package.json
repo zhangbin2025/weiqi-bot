@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "scripts": {
-    "login": "npx --yes wrangler@4 login",
+    "login": "npx --yes wrangler@4.170.0 login",
     "deploy": "node deploy.mjs"
   }
 }
