@@ -17,7 +17,7 @@
     "dev": "vite",
     "dev:build": "node devtools/build-photo.mjs && vite build && node devtools/build-assets.mjs && find dist-web -name \"*.map\" -type f -delete",
     "build:web": "node devtools/build-photo.mjs && vite build && node devtools/build-assets.mjs",
-    "build:app": "cd clients/app/android && ANDROID_HOME=~/android-sdk ./gradlew assembleDebug",
+    "build:app": "cd clients/app/android && ./gradlew assembleDebug",
     "help": "node devtools/help.mjs",
     "generate:joseki": "node devtools/generate-joseki-tree.mjs",
     "dev:desktop": "cd clients/desktop && npm run dev",
