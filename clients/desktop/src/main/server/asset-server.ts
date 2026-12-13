@@ -18,7 +18,7 @@ import { app } from 'electron';
 import { randomUUID } from 'crypto';
 import { AppConfig } from '../config';
 import { VersionManager } from '../version-manager';
-const AdmZip = require('adm-zip');
+import AdmZip from 'adm-zip';
 
 /**
  * MIME 类型映射（对齐 Android MimeTypeHelper）
