@@ -29,7 +29,8 @@
     "dev:restart": "bash devtools/restart-dev.sh",
     "deploy:login": "npm --prefix devtools/deployment/cloudflare run login",
     "deploy": "npm --prefix devtools/deployment/cloudflare run deploy",
-    "deploy:apps": "node devtools/deploy-apps.mjs"
+    "deploy:apps": "node devtools/deploy-apps.mjs",
+    "deploy:check": "node devtools/deploy-apps.mjs check"
   },
   "keywords": [
     "weiqi",
