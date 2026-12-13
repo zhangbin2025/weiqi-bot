@@ -193,7 +193,7 @@ try {
   run(npm, ['run', 'build:web'], ROOT, 'Build web application');
   const build = readAndValidateBuild();
   syncBuild(build.files, build.version);
-  run(npx, ['--yes', 'wrangler@4', 'deploy'], WORKER_DIR, 'Deploy Cloudflare Worker');
+  run(npx, ['--yes', 'wrangler@4.170.0', 'deploy'], WORKER_DIR, 'Deploy Cloudflare Worker');
   console.log(`\n✓ Deployment completed (version ${build.version})`);
 } catch (error) {
   console.error(`\n✗ Deployment aborted: ${error.message}`);
