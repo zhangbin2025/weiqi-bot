@@ -201,11 +201,12 @@ function upload(file, key, label, contentType, filename, configPath) {
 
 async function main() {
   const target = process.argv[2] || 'all';
-  if (!['all', 'win', 'apk'].includes(target) || process.argv.length > 3) {
-    throw new Error('Usage: npm run deploy:apps -- [all|win|apk]');
+  if (!['all', 'win', 'apk', 'check'].includes(target) || process.argv.length > 3) {
+    throw new Error('Usage: npm run deploy:apps -- [all|win|apk|check]');
   }
-  const deployWindows = target === 'all' || target === 'win';
-  const deployAndroid = target === 'all' || target === 'apk';
+  const checkOnly = target === 'check';
+  const deployWindows = checkOnly || target === 'all' || target === 'win';
+  const deployAndroid = checkOnly || target === 'all' || target === 'apk';
 
   const desktopPackage = deployWindows
     ? JSON.parse(readFileSync(resolve(ROOT, 'clients/desktop/package.json'), 'utf8'))
@@ -268,6 +269,30 @@ async function main() {
   let rcloneConfig = null;
   try {
     if (windows || apk) rcloneConfig = await createRcloneConfig();
+    if (checkOnly) {
+      // Validate actual R2 write access without touching production release keys.
+      const probePath = resolve('/tmp', `weiqi-r2-check-${process.pid}.txt`);
+      const probeKey = `healthchecks/weiqi-dev-${process.pid}.txt`;
+      await writeFile(probePath, 'weiqi-dev R2 connectivity check\\n', { mode: 0o600 });
+      try {
+        execFileSync('rclone', [
+          'copyto', probePath, `r2:${BUCKET}/${probeKey}`,
+          '--config', rcloneConfig, '--s3-no-check-bucket',
+        ], { stdio: 'inherit', env: rcloneEnvironment() });
+        console.log('✓ R2 upload access verified');
+      } finally {
+        try {
+          execFileSync('rclone', [
+            'deletefile', `r2:${BUCKET}/${probeKey}`, '--config', rcloneConfig,
+          ], { stdio: 'ignore', env: rcloneEnvironment() });
+        } catch {
+          console.warn(`R2 health-check object could not be removed: ${probeKey}`);
+        }
+        try { await unlink(probePath); } catch {}
+      }
+      console.log('✓ R2 connectivity check completed; no release artifacts were uploaded.');
+      return;
+    }
     if (windows) upload(windows, 'WeiqiBot-win.zip', 'Windows ZIP', 'application/zip', 'WeiqiBot-win.zip', rcloneConfig);
     if (apk) upload(apk, 'weiqi-app.apk', 'Android APK', 'application/vnd.android.package-archive', 'weiqi-app.apk', rcloneConfig);
   } finally {
