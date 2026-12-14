@@ -55,6 +55,22 @@ describe('buildRemoteToolKit local resource bridge', () => {
     expect(prompt).toContain('远程 MCP 说明');
   });
 
+  it('does not expose developer write tools to the remote role', async () => {
+    const developerOnlyKit: ToolKit = {
+      tools: ['plugin_write', 'skill_write', 'miniapp_write_file', 'miniapp_delete'].map((name) => ({
+        name, description: name, parameters: { type: 'object', properties: {} },
+      })),
+      executors: {},
+    };
+    const kit = await buildRemoteToolKit(deps({ pluginToolKit: developerOnlyKit }), [], false);
+    const names = kit.tools.map((tool) => tool.name);
+
+    expect(names).not.toEqual(expect.arrayContaining([
+      'plugin_write', 'skill_write', 'miniapp_write_file', 'miniapp_delete',
+    ]));
+    expect(names).toContain('local_plugin_list');
+  });
+
   it('retains local read tools when remote MCP discovery fails', async () => {
     const kit = await buildRemoteToolKit(deps({
       remoteToolKitProvider: async () => { throw new Error('MCP offline'); },
