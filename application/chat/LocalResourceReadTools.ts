@@ -189,7 +189,7 @@ export function createLocalResourceReadToolKit(deps: LocalResourceReadDeps): Too
       return result(JSON.stringify({ count: apps.length, miniApps: apps }), `列出 ${apps.length} 个本地自建小程序`);
     } catch (error) { return failure(error, '列出本地自建小程序失败'); }
   };
-  executors['local_miniapp_list']_files = async (argsJson): Promise<ToolOutcome> => {
+  executors['local_miniapp_list_files'] = async (argsJson): Promise<ToolOutcome> => {
     try {
       const id = requiredString(parseArgs(argsJson), 'id');
       await getCustomMiniApp(id);
