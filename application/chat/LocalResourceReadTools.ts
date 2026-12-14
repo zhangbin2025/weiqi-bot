@@ -241,8 +241,9 @@ export function createLocalResourceReadToolKit(deps: LocalResourceReadDeps): Too
     try {
       const id = requiredString(parseArgs(argsJson), 'id');
       const bundle = await getCustomMiniApp(id);
-      const files = Object.entries(bundle.files).sort(([a], [b]) => a.localeCompare(b))
-        .map(([path, content]) => ({ path, totalLength: content.length }));
+      // 文件枚举复用开发角色的 MiniAppStore.listFiles；长度来自同一 bundle 快照。
+      const paths = (await deps.miniApps.listFiles(id)).sort((a, b) => a.localeCompare(b));
+      const files = paths.map((path) => ({ path, totalLength: bundle.files[path]?.length ?? 0 }));
       return result(readChunk(JSON.stringify(files), parseArgs(argsJson)), `列出本地自建小程序文件 ${id}（分块）`);
     } catch (error) { return failure(error, '列出本地自建小程序文件失败'); }
   };
