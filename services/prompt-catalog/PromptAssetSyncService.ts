@@ -1,6 +1,6 @@
-import type { PromptManager } from './PromptManager';
-import { PluginCatalogClient } from '../../services/plugin-catalog/PluginCatalogClient';
-import { PluginCatalogSources } from '../../services/plugin-catalog/PluginCatalogSources';
+import type { PromptManager } from '@application/prompt/PromptManager';
+import { PluginCatalogClient } from '../plugin-catalog/PluginCatalogClient';
+import { PluginCatalogSources } from '../plugin-catalog/PluginCatalogSources';
 
 export interface PromptAssetSyncResult {
   applied: number;
