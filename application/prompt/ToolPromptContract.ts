@@ -75,6 +75,10 @@ export const TOOL_PROMPT_CONTRACTS: Readonly<Record<string, ToolPromptContract>>
   'tool.plugin_rename': { surfaces: ['model'], parameters: ['artifactId', 'newId'] },
   'tool.miniapp_save': { surfaces: ['model'], parameters: ['manifest.id', 'manifest.version', 'html'] },
   'tool.miniapp_list': { surfaces: ['model'], parameters: [] },
+  'tool.miniapp_list_files': { surfaces: ['model'], parameters: ['id'] },
+  'tool.miniapp_read_file': { surfaces: ['model'], parameters: ['id', 'path'] },
+  'tool.miniapp_write_file': { surfaces: ['model'], parameters: ['id', 'path', 'content'] },
+  'tool.miniapp_delete_file': { surfaces: ['model'], parameters: ['id', 'path'] },
   'tool.miniapp_delete': { surfaces: ['model'], parameters: ['id'] },
 };
 
