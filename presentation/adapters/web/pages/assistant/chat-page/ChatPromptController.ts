@@ -87,7 +87,7 @@ export class ChatPromptController {
     const moduleLabels: Record<string, string> = {
       chat: '对话', task: '任务', memory: '记忆', skill: '技能', plugin: '插件',
       browser: '浏览器', remote: '远程访问', web: '网页', intent: '意图识别',
-      files: '文件', system: '系统',
+      files: '文件', system: '系统', 'mini-app': '小程序',
     };
 
     const makeDetails = (label: string, count: number, depth: number): HTMLDetailsElement => {
