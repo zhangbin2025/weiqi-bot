@@ -1,5 +1,5 @@
 import { MiniAppHostBridge } from '../../../../../application/mini-app/MiniAppHostBridge';
-import { MiniAppStore } from '../../../../../application/mini-app/MiniAppStore';
+import type { MiniAppStore } from '../../../../../application/mini-app/MiniAppStore';
 import { MiniAppSandbox } from './MiniAppSandbox';
 import type { IModelGateway } from '../../../../../application/model/IModelGateway';
 import type { KvService } from '../../../../../application/skill/kv/KvService';
