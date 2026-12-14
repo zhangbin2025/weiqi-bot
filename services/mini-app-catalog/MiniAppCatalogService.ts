@@ -92,7 +92,7 @@ export class MiniAppCatalogService {
       };
     }
     const manifest = item.category ? { ...item.manifest, category: item.category } : item.manifest;
-    if (local && JSON.stringify(local.manifest) === JSON.stringify(manifest) && local.html === item.html) {
+    if (local && JSON.stringify(local.manifest) === JSON.stringify(manifest) && JSON.stringify(local.files) === JSON.stringify(item.files)) {
       return { ok: true, action: 'unchanged', message: '已是最新，无需更新', bundle: local };
     }
     const bundle = await this.store.save(manifest, item.files, catalogRef);
