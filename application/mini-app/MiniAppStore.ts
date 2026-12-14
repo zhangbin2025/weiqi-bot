@@ -32,17 +32,16 @@ export class MiniAppStore {
       : sourceInput;
     const files = validateMiniAppFiles(filesInput);
     const now = Date.now();
-    const bundle: MiniAppBundle = {
+    const stored = {
       manifest,
-      html: files['index.html']!,
       files,
       createdAt: previous?.createdAt ?? now,
       updatedAt: now,
       ...(catalogRef ? { catalogRef } : previous?.catalogRef ? { catalogRef: previous.catalogRef } : {}),
     };
-    const result = await this.kv.put(APP_DOMAIN, appKey(manifest.id), bundle);
+    const result = await this.kv.put(APP_DOMAIN, appKey(manifest.id), stored);
     if (!result.ok) throw new Error(result.reason ?? '保存小程序失败');
-    return bundle;
+    return { ...stored, html: files['index.html']! };
   }
 
   async get(id: string): Promise<MiniAppBundle | null> {
@@ -98,15 +97,16 @@ export class MiniAppStore {
     const path = validateMiniAppFilePath(pathInput);
     if (typeof contentInput !== 'string') throw new Error('小程序文件内容必须是文本');
     const files = validateMiniAppFiles({ ...bundle.files, [path]: contentInput });
-    const updated: MiniAppBundle = {
-      ...bundle,
+    const updated = {
+      manifest: bundle.manifest,
       files,
-      html: files['index.html']!,
+      createdAt: bundle.createdAt,
       updatedAt: Date.now(),
+      ...(bundle.catalogRef ? { catalogRef: bundle.catalogRef } : {}),
     };
     const result = await this.kv.put(APP_DOMAIN, appKey(id), updated);
     if (!result.ok) throw new Error(result.reason ?? '写入小程序文件失败');
-    return updated;
+    return { ...updated, html: files['index.html']! };
   }
 
   async deleteFile(id: string, pathInput: unknown): Promise<void> {
@@ -117,7 +117,13 @@ export class MiniAppStore {
     if (bundle.files[path] === undefined) throw new Error('小程序文件不存在：' + path);
     const files = { ...bundle.files };
     delete files[path];
-    const updated: MiniAppBundle = { ...bundle, files, updatedAt: Date.now() };
+    const updated = {
+      manifest: bundle.manifest,
+      files,
+      createdAt: bundle.createdAt,
+      updatedAt: Date.now(),
+      ...(bundle.catalogRef ? { catalogRef: bundle.catalogRef } : {}),
+    };
     const result = await this.kv.put(APP_DOMAIN, appKey(id), updated);
     if (!result.ok) throw new Error(result.reason ?? '删除小程序文件失败');
   }
