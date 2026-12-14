@@ -1,4 +1,5 @@
 import { ChatHistoryManager } from '../../../../../../application/assistant/ChatHistoryManager';
+import { ChatSessionIndex, type ChatSessionSummary } from '../../../../../../application/assistant/ChatSessionIndex';
 import { IndexedDBChatAttachmentStore } from '../../../../../../infrastructure/storage/adapters/web/IndexedDBChatAttachmentStore';
 import { FavoriteService } from '../../../../../../services/favorite/FavoriteService';
 import { IndexedDBAdapter } from '../../../../../../infrastructure/storage/adapters/web/IndexedDBAdapter';
@@ -39,11 +40,14 @@ export async function initializeChatPageStorage(
 
   const attachmentStore = new IndexedDBChatAttachmentStore();
   await attachmentStore.initialize();
+  const indexStorage = new IndexedDBAdapter<ChatSessionSummary>(config.dbName, 'chat-session-index');
+  await indexStorage.initialize();
   const history = new ChatHistoryManager(
     new FavoriteService(storage),
     config.chatCategory,
     (sessionId) => kvKit.service.clearSession(sessionId),
     attachmentStore,
+    new ChatSessionIndex(indexStorage),
   );
 
   return { kvKit, history, remoteToolKitProvider, githubToolKitProvider };

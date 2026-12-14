@@ -22,6 +22,7 @@ export class ChatSessionLifecycleManager {
     private readonly generateTitle: () => string,
     private readonly attachmentManager: ChatAttachmentManager,
     private readonly onSessionClear?: (sessionId: string) => Promise<void>,
+    private readonly onSessionChanged?: (sessionId: string, data: ChatSessionData | null) => Promise<void>,
   ) {}
 
   private async readSessionData(sessionId: string): Promise<ChatSessionData> {
@@ -38,11 +39,13 @@ export class ChatSessionLifecycleManager {
 
   private async writeSessionData(sessionId: string, data: ChatSessionData): Promise<void> {
     const current = this.getCurrentSession();
-    await this.favoriteService.addFavorite(this.category, sessionId, {
+    const updated: ChatSessionData = {
       ...data,
       messages: current?.sessionId === sessionId ? current.messages : data.messages,
       updatedAt: Date.now(),
-    } as unknown as Record<string, unknown>);
+    };
+    await this.favoriteService.addFavorite(this.category, sessionId, updated as unknown as Record<string, unknown>);
+    await this.onSessionChanged?.(sessionId, updated);
   }
 
   private async clearSessionHandoffs(sessionId: string): Promise<void> {
@@ -63,14 +66,16 @@ export class ChatSessionLifecycleManager {
     }
     const existing = await this.favoriteService.getFavorite(this.category, sessionId);
     const existingData = existing?.data as unknown as ChatSessionData | undefined;
-    await this.favoriteService.addFavorite(this.category, sessionId, {
+    const data: ChatSessionData = {
       title: clampTitle(title),
       messages: current.messages,
       createdAt: existingData?.createdAt || Date.now(),
       // 标题精炼不应改变历史列表排序。
       updatedAt: existingData?.updatedAt ?? Date.now(),
       ...(existingData?.role ? { role: existingData.role } : {}),
-    });
+    };
+    await this.favoriteService.addFavorite(this.category, sessionId, data as unknown as Record<string, unknown>);
+    await this.onSessionChanged?.(sessionId, data);
   }
 
   async setCurrentSessionRole(role: string): Promise<void> {
@@ -78,13 +83,15 @@ export class ChatSessionLifecycleManager {
     if (!current) return;
     const existing = await this.favoriteService.getFavorite(this.category, current.sessionId);
     const existingData = existing?.data as unknown as ChatSessionData | undefined;
-    await this.favoriteService.addFavorite(this.category, current.sessionId, {
+    const data: ChatSessionData = {
       title: existingData?.title || this.generateTitle(),
       messages: current.messages,
       createdAt: existingData?.createdAt || Date.now(),
       updatedAt: Date.now(),
       role,
-    });
+    };
+    await this.favoriteService.addFavorite(this.category, current.sessionId, data as unknown as Record<string, unknown>);
+    await this.onSessionChanged?.(current.sessionId, data);
   }
 
   async clearCurrentSession(): Promise<void> {
@@ -95,13 +102,15 @@ export class ChatSessionLifecycleManager {
     const existingData = existing?.data as unknown as ChatSessionData | undefined;
     const removedAttachments = current.messages.flatMap((message) => message.attachments ?? []);
     this.clearCurrentMessages();
-    await this.favoriteService.addFavorite(this.category, current.sessionId, {
+    const data: ChatSessionData = {
       title: '新对话',
       messages: [],
       createdAt: existingData?.createdAt || Date.now(),
       updatedAt: Date.now(),
       ...(existingData?.role ? { role: existingData.role } : {}),
-    });
+    };
+    await this.favoriteService.addFavorite(this.category, current.sessionId, data as unknown as Record<string, unknown>);
+    await this.onSessionChanged?.(current.sessionId, data);
     await this.attachmentManager.collectUnreferencedAttachments(removedAttachments);
   }
 
@@ -111,6 +120,7 @@ export class ChatSessionLifecycleManager {
     const removedAttachments = ((favorite?.data as unknown as ChatSessionData | undefined)?.messages ?? [])
       .flatMap((message) => message.attachments ?? []);
     if (favorite) await this.favoriteService.removeFavorite(favorite.id);
+    await this.onSessionChanged?.(sessionId, null);
     await this.attachmentManager.collectUnreferencedAttachments(removedAttachments);
     if (this.getCurrentSession()?.sessionId === sessionId) this.resetCurrentSession();
   }
@@ -122,6 +132,7 @@ export class ChatSessionLifecycleManager {
     );
     await Promise.all(sessions.map((session) => this.clearSessionHandoffs(session.sessionId)));
     await this.favoriteService.clear(this.category);
+    await this.onSessionChanged?.('*', null);
     await this.attachmentManager.collectUnreferencedAttachments(removedAttachments);
     this.resetCurrentSession();
   }
