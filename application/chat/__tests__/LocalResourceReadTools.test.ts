@@ -163,7 +163,10 @@ describe('createLocalResourceReadToolKit', () => {
     const first = createResourceChunk(source, 0, 2);
     expect(first.content).toBe('a');
     const second = createResourceChunk(source, first.nextOffset, 2);
-    expect(first.content + second.content).toBe(source);
+    expect(second.content).toBe('🙂');
+    const third = createResourceChunk(source, second.nextOffset, 2);
+    expect(third.content).toBe('b');
+    expect(first.content + second.content + third.content).toBe(source);
   });
 
   it('exposes read operations only and marks them as preparatory', async () => {
