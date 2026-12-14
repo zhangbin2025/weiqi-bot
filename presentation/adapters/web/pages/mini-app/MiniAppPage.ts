@@ -45,7 +45,7 @@ export class MiniAppPage {
       const surface = this.element('section', 'mini-app-surface');
       this.root.append(surface);
       this.sandbox = new MiniAppSandbox(this.bridge.createApi(id));
-      this.sandbox.mount(surface, bundle.html);
+      this.sandbox.mount(surface, bundle.files);
     } catch (error) {
       this.showNotice(this.errorText(error));
     }

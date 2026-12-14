@@ -1,11 +1,10 @@
 import type { KvService } from '../skill/kv/KvService';
-import { validateMiniAppHtml, validateMiniAppManifest } from './MiniAppManifest';
+import { validateMiniAppFiles, validateMiniAppManifest, validateMiniAppFilePath } from './MiniAppManifest';
 import type { MiniAppBundle, MiniAppCatalogRef, MiniAppManifest } from './MiniAppTypes';
 
 const APP_DOMAIN = 'mini_apps';
 const APP_DATA_DOMAIN = 'mini_app_data';
 const KEY_RE = /^[A-Za-z0-9_.-]{1,78}$/;
-const MAX_APP_DATA_CHARS = 100_000;
 
 function appKey(id: string): string {
   return id;
@@ -20,32 +19,44 @@ function dataKey(id: string, key: string): string {
 export class MiniAppStore {
   constructor(private readonly kv: KvService) {}
 
-  async save(manifestInput: unknown, htmlInput: unknown, catalogRef?: MiniAppCatalogRef): Promise<MiniAppBundle> {
+  /** string 输入兼容旧版单 HTML；对象输入保存完整多文件工程。 */
+  async save(
+    manifestInput: unknown,
+    sourceInput: unknown,
+    catalogRef?: MiniAppCatalogRef,
+  ): Promise<MiniAppBundle> {
     const manifest = validateMiniAppManifest(manifestInput);
-    const html = validateMiniAppHtml(htmlInput);
     const previous = await this.get(manifest.id);
+    const filesInput = typeof sourceInput === 'string'
+      ? { ...(previous?.files ?? {}), 'index.html': sourceInput }
+      : sourceInput;
+    const files = validateMiniAppFiles(filesInput);
     const now = Date.now();
-    const bundle: MiniAppBundle = {
+    const stored = {
       manifest,
-      html,
+      files,
       createdAt: previous?.createdAt ?? now,
       updatedAt: now,
       ...(catalogRef ? { catalogRef } : previous?.catalogRef ? { catalogRef: previous.catalogRef } : {}),
     };
-    const result = await this.kv.put(APP_DOMAIN, appKey(manifest.id), bundle);
+    const result = await this.kv.put(APP_DOMAIN, appKey(manifest.id), stored);
     if (!result.ok) throw new Error(result.reason ?? '保存小程序失败');
-    return bundle;
+    return { ...stored, html: files['index.html']! };
   }
 
   async get(id: string): Promise<MiniAppBundle | null> {
     if (!/^[a-z][a-z0-9-]{1,47}$/.test(id)) return null;
     const value = await this.kv.readRaw(APP_DOMAIN, appKey(id));
     if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
-    const bundle = value as Partial<MiniAppBundle>;
+    const bundle = value as Partial<MiniAppBundle> & { html?: unknown; files?: unknown };
     try {
+      // 旧版持久化记录只有 html；读取时无损映射成 index.html。
+      const source = bundle.files ?? (typeof bundle.html === 'string' ? { 'index.html': bundle.html } : null);
+      const files = validateMiniAppFiles(source);
       return {
         manifest: validateMiniAppManifest(bundle.manifest),
-        html: validateMiniAppHtml(bundle.html),
+        html: files['index.html']!,
+        files,
         createdAt: Number(bundle.createdAt) || 0,
         updatedAt: Number(bundle.updatedAt) || 0,
         ...(bundle.catalogRef
@@ -63,6 +74,58 @@ export class MiniAppStore {
     const entries = await this.kv.listMeta(APP_DOMAIN);
     const bundles = await Promise.all(entries.map((entry) => this.get(entry.key)));
     return bundles.flatMap((bundle) => bundle ? [bundle.manifest] : []);
+  }
+
+  async listFiles(id: string): Promise<string[]> {
+    const bundle = await this.get(id);
+    if (!bundle) throw new Error('小程序不存在');
+    return Object.keys(bundle.files).sort();
+  }
+
+  async readFile(id: string, pathInput: unknown): Promise<string> {
+    const bundle = await this.get(id);
+    if (!bundle) throw new Error('小程序不存在');
+    const path = validateMiniAppFilePath(pathInput);
+    const content = bundle.files[path];
+    if (content === undefined) throw new Error('小程序文件不存在：' + path);
+    return content;
+  }
+
+  async writeFile(id: string, pathInput: unknown, contentInput: unknown): Promise<MiniAppBundle> {
+    const bundle = await this.get(id);
+    if (!bundle) throw new Error('小程序不存在；请先调用 miniapp_save 创建小程序入口');
+    const path = validateMiniAppFilePath(pathInput);
+    if (typeof contentInput !== 'string') throw new Error('小程序文件内容必须是文本');
+    const files = validateMiniAppFiles({ ...bundle.files, [path]: contentInput });
+    const updated = {
+      manifest: bundle.manifest,
+      files,
+      createdAt: bundle.createdAt,
+      updatedAt: Date.now(),
+      ...(bundle.catalogRef ? { catalogRef: bundle.catalogRef } : {}),
+    };
+    const result = await this.kv.put(APP_DOMAIN, appKey(id), updated);
+    if (!result.ok) throw new Error(result.reason ?? '写入小程序文件失败');
+    return { ...updated, html: files['index.html']! };
+  }
+
+  async deleteFile(id: string, pathInput: unknown): Promise<void> {
+    const bundle = await this.get(id);
+    if (!bundle) throw new Error('小程序不存在');
+    const path = validateMiniAppFilePath(pathInput);
+    if (path === 'index.html') throw new Error('不能删除小程序入口文件 index.html');
+    if (bundle.files[path] === undefined) throw new Error('小程序文件不存在：' + path);
+    const files = { ...bundle.files };
+    delete files[path];
+    const updated = {
+      manifest: bundle.manifest,
+      files,
+      createdAt: bundle.createdAt,
+      updatedAt: Date.now(),
+      ...(bundle.catalogRef ? { catalogRef: bundle.catalogRef } : {}),
+    };
+    const result = await this.kv.put(APP_DOMAIN, appKey(id), updated);
+    if (!result.ok) throw new Error(result.reason ?? '删除小程序文件失败');
   }
 
   async delete(id: string): Promise<void> {
@@ -96,8 +159,8 @@ export class MiniAppStore {
     } catch {
       throw new Error('小程序数据必须是可 JSON 序列化的值');
     }
-    if (serialized === undefined || serialized.length > MAX_APP_DATA_CHARS) {
-      throw new Error(`小程序单条数据不能超过 ${MAX_APP_DATA_CHARS} 个字符`);
+    if (serialized === undefined || serialized.length > 100_000) {
+      throw new Error('小程序单条数据不能超过 100000 个字符');
     }
     const result = await this.kv.put(APP_DATA_DOMAIN, dataKey(id, key), value);
     if (!result.ok) throw new Error(result.reason ?? '保存小程序数据失败');

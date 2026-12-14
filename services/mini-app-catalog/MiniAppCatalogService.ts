@@ -1,4 +1,4 @@
-import { validateMiniAppHtml, validateMiniAppManifest } from '@application/mini-app/MiniAppManifest';
+import { validateMiniAppFiles, validateMiniAppManifest } from '@application/mini-app/MiniAppManifest';
 import type { MiniAppBundle, MiniAppCatalogRef, MiniAppManifest } from '@application/mini-app/MiniAppTypes';
 import type { MiniAppStore } from '@application/mini-app/MiniAppStore';
 import { PluginCatalogClient, PluginCatalogContractError } from '@services/plugin-catalog/PluginCatalogClient';
@@ -24,6 +24,7 @@ export interface MiniAppCatalogItem {
   state: MiniAppCatalogState;
   manifest?: MiniAppManifest;
   html?: string;
+  files?: Record<string, string>;
   reason?: string;
 }
 
@@ -75,7 +76,7 @@ export class MiniAppCatalogService {
   }
 
   async install(item: MiniAppCatalogItem): Promise<MiniAppCatalogInstallResult> {
-    if ((item.state !== 'new' && item.state !== 'update') || !item.manifest || item.html === undefined) {
+    if ((item.state !== 'new' && item.state !== 'update') || !item.manifest || !item.files) {
       return { ok: false, action: 'rejected', message: item.reason ?? '该小程序资源当前不可安装' };
     }
     const catalogRef: MiniAppCatalogRef = {
@@ -91,10 +92,10 @@ export class MiniAppCatalogService {
       };
     }
     const manifest = item.category ? { ...item.manifest, category: item.category } : item.manifest;
-    if (local && JSON.stringify(local.manifest) === JSON.stringify(manifest) && local.html === item.html) {
+    if (local && JSON.stringify(local.manifest) === JSON.stringify(manifest) && JSON.stringify(local.files) === JSON.stringify(item.files)) {
       return { ok: true, action: 'unchanged', message: '已是最新，无需更新', bundle: local };
     }
-    const bundle = await this.store.save(manifest, item.html, catalogRef);
+    const bundle = await this.store.save(manifest, item.files, catalogRef);
     return {
       ok: true,
       action: local ? 'updated' : 'installed',
@@ -121,17 +122,23 @@ export class MiniAppCatalogService {
     try {
       const remote = await this.client.fetchMiniAppBundle(item, noStore);
       let manifest: MiniAppManifest;
-      let html: string;
+      let files: Record<string, string>;
       try {
         manifest = validateMiniAppManifest(remote.manifest);
-        html = validateMiniAppHtml(remote.html);
+        files = validateMiniAppFiles(remote.files);
       } catch (error) {
         return { ...base, state: 'incompatible', reason: messageOf(error) };
+      }
+      // validateMiniAppFiles guarantees a non-empty index.html entry; keep the
+      // narrowed value rather than re-reading an unchecked Record index.
+      const html = files['index.html'];
+      if (html === undefined) {
+        return { ...base, state: 'incompatible', reason: '小程序必须包含非空 index.html 入口文件' };
       }
       const category = resource.category ?? manifest.category;
       const normalizedManifest = category ? { ...manifest, category } : manifest;
       const local = await this.store.get(normalizedManifest.id);
-      if (!local) return { ...base, name: normalizedManifest.name, summary: normalizedManifest.description, ...(category ? { category } : {}), manifest: normalizedManifest, html, state: 'new' };
+      if (!local) return { ...base, name: normalizedManifest.name, summary: normalizedManifest.description, ...(category ? { category } : {}), manifest: normalizedManifest, html, files, state: 'new' };
       const catalogRef = { registryUrl: source.url, resourceId: resource.id ?? item.manifestUrl };
       if (!sameCatalogRef(local.catalogRef, catalogRef)) {
         return {
@@ -141,11 +148,12 @@ export class MiniAppCatalogService {
           ...(category ? { category } : {}),
           manifest: normalizedManifest,
           html,
+          files,
           state: 'conflict',
           reason: '本地已有同 ID、但来源不同的小程序；不会自动覆盖。',
         };
       }
-      const changed = JSON.stringify(local.manifest) !== JSON.stringify(normalizedManifest) || local.html !== html;
+      const changed = JSON.stringify(local.manifest) !== JSON.stringify(normalizedManifest) || JSON.stringify(local.files) !== JSON.stringify(files);
       return {
         ...base,
         name: normalizedManifest.name,
@@ -153,6 +161,7 @@ export class MiniAppCatalogService {
         ...(category ? { category } : {}),
         manifest: normalizedManifest,
         html,
+        files,
         state: changed ? 'update' : 'installed',
       };
     } catch (error) {

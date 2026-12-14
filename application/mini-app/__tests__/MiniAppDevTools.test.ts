@@ -39,6 +39,17 @@ describe('Mini App developer tools', () => {
     expect(saved.ok).toBe(true);
     expect((await store.get('go-qa'))?.manifest.name).toBe('围棋知识问答');
 
+    const written = await kit.executors['miniapp_write_file']!(JSON.stringify({
+      id: 'go-qa', path: 'scripts/app.js', content: 'console.log("ready")',
+    }));
+    expect(written.ok).toBe(true);
+    const files = await kit.executors['miniapp_list_files']!(JSON.stringify({ id: 'go-qa' }));
+    expect(files.observation).toContain('scripts/app.js');
+    const read = await kit.executors['miniapp_read_file']!(JSON.stringify({
+      id: 'go-qa', path: 'scripts/app.js',
+    }));
+    expect(read.observation).toContain('console.log("ready")');
+
     const listed = await kit.executors['miniapp_list']!('{}');
     expect(listed.ok).toBe(true);
     expect(listed.observation).toContain('go-qa');

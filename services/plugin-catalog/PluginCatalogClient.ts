@@ -2,7 +2,7 @@
  * weiqi-assets 资源清单客户端（纯逻辑，浏览器 API 通过依赖注入）
  * @module services/plugin-catalog/PluginCatalogClient
  *
- * 共享读取 registry.json 与同源资源路径；插件取 manifest / 源码，提示词取 JSON 包，小程序取 manifest / HTML。
+ * 共享读取 registry.json 与同源资源路径；插件取 manifest / 源码，提示词取 JSON 包，小程序取 manifest / 多文件工程。
  * 不做安装、不碰工件存储、不碰 DOM。所有相对路径用 new URL(rel, base) 解析，
  * 并断言与清单同源：阻止 `..` 越界与 `https://evil.com/...` 外链。
  *
@@ -205,11 +205,11 @@ export class PluginCatalogClient {
     return { id, name, version, prompts };
   }
 
-  /** 读取在线小程序清单与入口 HTML；路径必须留在清单同源目录内。 */
+  /** 读取在线小程序清单及声明的工程文件；每个路径都必须留在资源同源目录内。 */
   async fetchMiniAppBundle(
     item: ParsedRegistryResource,
     noStore = false,
-  ): Promise<{ manifest: Record<string, unknown>; html: string }> {
+  ): Promise<{ manifest: Record<string, unknown>; html: string; files: Record<string, string> }> {
     if (item.resource.type !== 'miniapp') {
       throw new PluginCatalogContractError('资源类型不是 miniapp');
     }
@@ -225,10 +225,31 @@ export class PluginCatalogClient {
     if (entry !== 'index.html') {
       throw new PluginCatalogContractError('V1 小程序入口必须是 index.html');
     }
+    const declared = parsed['files'] === undefined ? [entry] : parsed['files'];
+    if (!Array.isArray(declared) || declared.length === 0 || !declared.every((path) => typeof path === 'string' && path.trim())) {
+      throw new PluginCatalogContractError('miniapp.json.files 必须是非空相对路径数组');
+    }
+    const paths = declared as string[];
+    if (!paths.includes(entry)) throw new PluginCatalogContractError('miniapp.json.files 必须包含 index.html');
+    if (new Set(paths).size !== paths.length) throw new PluginCatalogContractError('miniapp.json.files 不能包含重复路径');
     const base = new URL('.', item.manifestUrl).toString();
-    const htmlUrl = resolveSameOrigin(entry, base, item.manifestUrl);
-    const html = await this.getText(htmlUrl, noStore);
-    return { manifest: parsed, html };
+    const files: Record<string, string> = {};
+    let totalChars = 0;
+    for (const path of paths) {
+      if (path.startsWith('/') || path.includes('\\') || /[:?#]/.test(path)
+        || path.split('/').some((part) => !part || part === '.' || part === '..')
+        || !/^[A-Za-z0-9._/-]+$/.test(path)) {
+        throw new PluginCatalogContractError('miniapp.json.files 包含不合法的工程相对路径：' + path);
+      }
+      const fileUrl = resolveSameOrigin(path, base, item.manifestUrl);
+      const content = await this.getText(fileUrl, noStore);
+      totalChars += content.length;
+      if (content.length > 1_000_000 || totalChars > 1_000_000) {
+        throw new PluginCatalogContractError('小程序工程源码总量超过 1 MB');
+      }
+      files[path] = content;
+    }
+    return { manifest: parsed, html: files[entry]!, files };
   }
 
   /** 取源码正文；不执行、不求值，只作为字符串交给宿主校验 */

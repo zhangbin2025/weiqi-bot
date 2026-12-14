@@ -1,4 +1,5 @@
 import type { MiniAppHostApi, MiniAppRequest, MiniAppResponse } from '../../../../../application/mini-app/MiniAppTypes';
+import { buildMiniAppDocument } from './MiniAppDocumentBuilder';
 
 const BRIDGE_SCRIPT = [
   '(() => {',
@@ -46,7 +47,7 @@ export class MiniAppSandbox {
 
   constructor(private readonly hostApi: MiniAppHostApi) {}
 
-  mount(container: HTMLElement, html: string): void {
+  mount(container: HTMLElement, source: string | Record<string, string>): void {
     this.unmount();
     const frame = document.createElement('iframe');
     frame.title = 'Mini App';
@@ -63,6 +64,7 @@ export class MiniAppSandbox {
     frame.style.height = '100%';
     frame.style.minHeight = '0';
     frame.style.border = '0';
+    const html = typeof source === 'string' ? source : buildMiniAppDocument(source);
     frame.srcdoc = withSandboxPolicy(html);
     this.frame = frame;
     window.addEventListener('message', this.onMessage);
