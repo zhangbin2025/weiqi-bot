@@ -39,15 +39,15 @@ describe('稳定工具提示词包', () => {
     expect(save.description).toContain('宿主小程序资源库');
     expect(save.parameters['manifest.id']).toContain('稳定');
     expect(save.parameters['manifest.version']).toContain('语义版本');
-    expect(save.parameters.html).toContain('完整可运行的 index.html 源码');
-    expect(save.parameters.html).toContain('原生 CSS/JavaScript');
+    expect(save.parameters['html']).toContain('完整可运行的 index.html 源码');
+    expect(save.parameters['html']).toContain('原生 CSS/JavaScript');
     expect(getToolPromptSurface('tool.miniapp_list', 'model').description).toContain('列出');
     expect(getToolPromptSurface('tool.miniapp_list_files', 'model').description).toContain('全部工程文件路径');
     expect(getToolPromptSurface('tool.miniapp_read_file', 'model').parameters.path).toContain('工程相对路径');
     expect(getToolPromptSurface('tool.miniapp_write_file', 'model').parameters.content).toContain('当前文件');
     expect(getToolPromptSurface('tool.miniapp_delete_file', 'model').parameters.path).toContain('不能删除 index.html');
-    expect(getToolPromptSurface('tool.miniapp_delete', 'model').parameters.id).toContain('准确 ID');
-    expect(getToolPromptSurface('tool.miniapp_delete', 'model').parameters.id).toContain('无法通过本地列表恢复');
+    expect(getToolPromptSurface('tool.miniapp_delete', 'model').parameters['id']).toContain('准确 ID');
+    expect(getToolPromptSurface('tool.miniapp_delete', 'model').parameters['id']).toContain('无法通过本地列表恢复');
   });
 
   it('第一批修复：图片格式、浏览器采集读取和工作流结果读取与执行能力一致', () => {
