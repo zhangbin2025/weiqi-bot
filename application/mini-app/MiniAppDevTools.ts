@@ -23,7 +23,7 @@ const tools: ModelToolDefinition[] = [
           required: ['id', 'name', 'description', 'version', 'entry'],
           additionalProperties: false,
         },
-        html: { type: 'string', get description() { return getToolPromptSurface('tool.miniapp_save', 'model').parameters.html; } },
+        html: { type: 'string', get description() { return getToolPromptSurface('tool.miniapp_save', 'model').parameters['html']; } },
       },
       required: ['manifest', 'html'],
       additionalProperties: false,
