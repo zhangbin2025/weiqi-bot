@@ -123,14 +123,16 @@ export class MiniAppCatalogService {
       } catch (error) {
         return { ...base, state: 'incompatible', reason: messageOf(error) };
       }
+      const category = resource.category ?? manifest.category;
       const local = await this.store.get(manifest.id);
-      if (!local) return { ...base, name: manifest.name, summary: manifest.description, manifest, html, state: 'new' };
+      if (!local) return { ...base, name: manifest.name, summary: manifest.description, ...(category ? { category } : {}), manifest, html, state: 'new' };
       const catalogRef = { registryUrl: source.url, resourceId: resource.id ?? item.manifestUrl };
       if (!sameCatalogRef(local.catalogRef, catalogRef)) {
         return {
           ...base,
           name: manifest.name,
           summary: manifest.description,
+          ...(category ? { category } : {}),
           manifest,
           html,
           state: 'conflict',
@@ -142,6 +144,7 @@ export class MiniAppCatalogService {
         ...base,
         name: manifest.name,
         summary: manifest.description,
+        ...(category ? { category } : {}),
         manifest,
         html,
         state: changed ? 'update' : 'installed',
