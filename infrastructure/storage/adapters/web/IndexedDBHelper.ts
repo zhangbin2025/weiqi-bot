@@ -13,14 +13,14 @@ export function openDatabase(
 ): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
     let settled = false;
-    const timeout = window.setTimeout(() => {
+    const timeout = globalThis.setTimeout(() => {
       fail(new Error(`打开 IndexedDB ${dbName}/${storeName} 超时：数据库升级可能被其他页面占用，请关闭其他应用页面后重试`));
     }, 8_000);
 
     const fail = (error: Error) => {
       if (settled) return;
       settled = true;
-      window.clearTimeout(timeout);
+      globalThis.clearTimeout(timeout);
       reject(error);
     };
     const succeed = (db: IDBDatabase) => {
@@ -29,7 +29,7 @@ export function openDatabase(
         return;
       }
       settled = true;
-      window.clearTimeout(timeout);
+      globalThis.clearTimeout(timeout);
       // 其他标签页请求升级时，主动释放连接，避免长期阻塞版本升级。
       db.onversionchange = () => db.close();
       resolve(db);
