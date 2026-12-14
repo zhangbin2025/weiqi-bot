@@ -24,12 +24,18 @@ export class MiniAppPage {
       this.showNotice('请从助手的「小程序」管理入口打开应用。');
       return;
     }
+    this.root.textContent = '正在读取小程序数据……';
     await this.openApp(id);
   }
 
   private async openApp(id: string): Promise<void> {
     try {
-      const bundle = await this.store.get(id);
+      const bundle = await Promise.race([
+        this.store.get(id),
+        new Promise<never>((_, reject) => {
+          window.setTimeout(() => reject(new Error('读取小程序数据超时。请检查本地 IndexedDB 是否可用。')), 10_000);
+        }),
+      ]);
       if (!bundle) {
         this.showNotice(`找不到小程序：${id}。它可能已被卸载。`);
         return;
