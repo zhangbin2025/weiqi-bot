@@ -24,19 +24,19 @@ const BRIDGE_SCRIPT = [
   '    }),',
   '  });',
   '})();',
-].join('\\n');
+].join('\n');
 
 function withSandboxPolicy(html: string, viewportWidth: number): string {
   const policy = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'">`;
   const bridge = '<scr' + 'ipt>' + BRIDGE_SCRIPT + '</scr' + 'ipt>';
   const viewport = `<meta name="viewport" content="width=${Math.max(1, Math.round(viewportWidth))}, initial-scale=1, viewport-fit=cover">`;
-  const head = html.match(/<head\\b[^>]*>/i);
+  const head = html.match(/<head\b[^>]*>/i);
   if (head) {
-    const viewportPattern = /<meta\\s+name=["']viewport["'][^>]*>/i;
+    const viewportPattern = /<meta\s+name=["']viewport["'][^>]*>/i;
     const withViewport = viewportPattern.test(html)
       ? html.replace(viewportPattern, viewport)
-      : html.replace(head[0], head[0] + '\\n' + viewport);
-    return withViewport.replace(head[0], head[0] + '\\n' + policy + bridge);
+      : html.replace(head[0], head[0] + '\n' + viewport);
+    return withViewport.replace(head[0], head[0] + '\n' + policy + bridge);
   }
   return '<!doctype html><html><head>' + viewport + policy + bridge + '</head><body>' + html + '</body></html>';
 }
