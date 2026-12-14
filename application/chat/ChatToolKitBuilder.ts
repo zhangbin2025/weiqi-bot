@@ -277,6 +277,36 @@ export async function buildChatToolKit(
   }
 
   /** 「远程」角色：闲聊工具集 + 已连接 MCP 服务动态提供的工具；不加载技能开发工具。 */
+function mergeToolKits(base: ToolKit, extra: ToolKit, ensureTaskPlan = false): ToolKit {
+    const tools = [...base.tools];
+    const executors: Record<string, ToolExecutor> = { ...base.executors };
+    for (const tool of extra.tools) {
+      const execute = extra.executors[tool.name];
+      if (execute && !executors[tool.name]) {
+        tools.push(tool);
+        executors[tool.name] = execute;
+      }
+    }
+    const basePrompt = base.systemPrompt;
+    const extraPrompt = extra.systemPrompt;
+    const systemPrompt = async (): Promise<string> => {
+      const first = basePrompt === undefined ? '' : (typeof basePrompt === 'function' ? await basePrompt() : basePrompt);
+      const second = extraPrompt === undefined ? '' : (typeof extraPrompt === 'function' ? await extraPrompt() : extraPrompt);
+      const combined = [first, second].filter(Boolean).join('\\n\\n');
+      return ensureTaskPlan ? ensureTaskPlanSystemPrompt(combined) : combined;
+    };
+    return {
+      tools,
+      executors,
+      systemPrompt,
+      ...((base.helpModules || extra.helpModules)
+        ? { helpModules: { ...(base.helpModules ?? {}), ...(extra.helpModules ?? {}) } }
+        : {}),
+      ...(base.maxTurns !== undefined ? { maxTurns: base.maxTurns } : {}),
+    };
+  }
+
+  /** 「远程」角色：本地只读自建资源工具 + 闲聊工具集 + 已连接 MCP 服务工具。 */
 export async function buildRemoteToolKit(
   deps: ChatToolKitDeps,
     messages: ModelMessage[],
@@ -286,35 +316,23 @@ export async function buildRemoteToolKit(
     signal?: AbortSignal,
   ): Promise<ToolKit> {
     const chat = await buildChatToolKit(deps, messages, hasNewParts, false, onTrace, sessionId, signal);
-    if (!deps.remoteToolKitProvider) return chat;
+    // 本地资源读取器始终由浏览器宿主执行；即使 MCP 服务暂时不可用，也保留只读能力。
+    const local = deps.localResourceToolKit
+      ? mergeToolKits(chat, deps.localResourceToolKit)
+      : chat;
+    if (!deps.remoteToolKitProvider) return local;
     try {
       const remote = await deps.remoteToolKitProvider();
-      const tools = [...chat.tools];
-      const executors: Record<string, ToolExecutor> = { ...chat.executors };
-      for (const tool of remote.tools) {
-        const execute = remote.executors[tool.name];
-        if (execute && !executors[tool.name]) {
-          tools.push(tool);
-          executors[tool.name] = execute;
-        }
-      }
-      const basePrompt = chat.systemPrompt;
-      const remotePrompt = remote.systemPrompt;
-      const systemPrompt = async (): Promise<string> => {
-        const base = basePrompt === undefined ? '' : (typeof basePrompt === 'function' ? await basePrompt() : basePrompt);
-        const extra = remotePrompt === undefined ? '' : (typeof remotePrompt === 'function' ? await remotePrompt() : remotePrompt);
-        return ensureTaskPlanSystemPrompt([base, extra].filter(Boolean).join('\n\n'));
-      };
-      return { tools, executors, systemPrompt, ...(chat.helpModules ? { helpModules: chat.helpModules } : {}) };
+      return mergeToolKits(local, remote, true);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       console.warn('[remote-mcp] 工具装配失败：', message);
-      const basePrompt = chat.systemPrompt;
+      const basePrompt = local.systemPrompt;
       const systemPrompt = async (): Promise<string> => {
         const base = basePrompt === undefined ? '' : (typeof basePrompt === 'function' ? await basePrompt() : basePrompt);
-        return [base, `远程服务当前不可用：${message}。本轮不要声称已执行远程操作。`].filter(Boolean).join('\n\n');
+        return [base, `远程服务当前不可用：${message}。本轮不要声称已执行远程操作。`].filter(Boolean).join('\\n\\n');
       };
-      return { ...chat, systemPrompt };
+      return { ...local, systemPrompt };
     }
   }
 
