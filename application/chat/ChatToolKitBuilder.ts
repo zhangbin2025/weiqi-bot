@@ -292,7 +292,7 @@ function mergeToolKits(base: ToolKit, extra: ToolKit, ensureTaskPlan = false): T
     const systemPrompt = async (): Promise<string> => {
       const first = basePrompt === undefined ? '' : (typeof basePrompt === 'function' ? await basePrompt() : basePrompt);
       const second = extraPrompt === undefined ? '' : (typeof extraPrompt === 'function' ? await extraPrompt() : extraPrompt);
-      const combined = [first, second].filter(Boolean).join('\\n\\n');
+      const combined = [first, second].filter(Boolean).join('\n\n');
       return ensureTaskPlan ? ensureTaskPlanSystemPrompt(combined) : combined;
     };
     return {
@@ -330,7 +330,7 @@ export async function buildRemoteToolKit(
       const basePrompt = local.systemPrompt;
       const systemPrompt = async (): Promise<string> => {
         const base = basePrompt === undefined ? '' : (typeof basePrompt === 'function' ? await basePrompt() : basePrompt);
-        return [base, `远程服务当前不可用：${message}。本轮不要声称已执行远程操作。`].filter(Boolean).join('\\n\\n');
+        return [base, `远程服务当前不可用：${message}。本轮不要声称已执行远程操作。`].filter(Boolean).join('\n\n');
       };
       return { ...local, systemPrompt };
     }
