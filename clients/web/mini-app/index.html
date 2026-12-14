@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#667eea">
-  <title>我的小程序 · 围棋 AI</title>
+  <title>小程序运行器 · 围棋 AI</title>
   <style>
     * { box-sizing: border-box; }
     body { margin: 0; min-height: 100vh; background: #f6f7fb; color: #242438; font-family: system-ui, sans-serif; }
@@ -12,14 +12,8 @@
     .mini-app-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
     .mini-app-header h1 { margin: 0; font-size: 20px; }
     .mini-app-header a, .mini-app-header button { color: #5549b8; font: inherit; }
-    .mini-app-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 14px; align-content: start; }
-    .mini-app-card { padding: 18px; border: 1px solid #e6e7ef; border-radius: 14px; background: white; display: flex; flex-direction: column; gap: 10px; }
-    .mini-app-card h2, .mini-app-card p { margin: 0; }
-    .mini-app-card h2 { font-size: 17px; }
-    .mini-app-card p, .mini-app-empty { color: #6f7080; line-height: 1.6; }
-    .mini-app-card small { color: #9697a5; }
+    .mini-app-empty { color: #6f7080; line-height: 1.6; }
     button { border: 0; border-radius: 9px; padding: 10px 14px; background: #6558c8; color: white; font: inherit; cursor: pointer; }
-    .mini-app-card button { margin-top: auto; }
     .mini-app-surface { flex: 1; min-height: 0; overflow: hidden; border: 1px solid #e6e7ef; border-radius: 14px; background: white; }
     .mini-app-surface iframe { display: block; min-height: 70vh; }
     .mini-app-error { color: #b42318; }
