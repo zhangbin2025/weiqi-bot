@@ -26,9 +26,11 @@ export class MiniAppStore {
     catalogRef?: MiniAppCatalogRef,
   ): Promise<MiniAppBundle> {
     const manifest = validateMiniAppManifest(manifestInput);
-    const filesInput = typeof sourceInput === 'string' ? { 'index.html': sourceInput } : sourceInput;
-    const files = validateMiniAppFiles(filesInput);
     const previous = await this.get(manifest.id);
+    const filesInput = typeof sourceInput === 'string'
+      ? { ...(previous?.files ?? {}), 'index.html': sourceInput }
+      : sourceInput;
+    const files = validateMiniAppFiles(filesInput);
     const now = Date.now();
     const bundle: MiniAppBundle = {
       manifest,
