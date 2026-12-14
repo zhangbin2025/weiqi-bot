@@ -54,6 +54,9 @@ export function validateMiniAppFilePath(value: unknown): string {
     || path.split('/').some((part) => !part || part === '.' || part === '..')) {
     throw new Error('小程序文件路径必须是工程目录内的相对路径');
   }
+  if (path === '__proto__' || path === 'constructor' || path === 'prototype') {
+    throw new Error('小程序文件路径使用了保留名称');
+  }
   if (!/^[A-Za-z0-9._/-]+$/.test(path)) {
     throw new Error('小程序文件路径包含不支持的字符');
   }
