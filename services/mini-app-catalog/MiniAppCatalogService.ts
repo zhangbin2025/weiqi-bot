@@ -1,6 +1,6 @@
 import { validateMiniAppHtml, validateMiniAppManifest } from '@application/mini-app/MiniAppManifest';
 import type { MiniAppBundle, MiniAppCatalogRef, MiniAppManifest } from '@application/mini-app/MiniAppTypes';
-import { MiniAppStore } from '@application/mini-app/MiniAppStore';
+import type { MiniAppStore } from '@application/mini-app/MiniAppStore';
 import { PluginCatalogClient, PluginCatalogContractError } from '@services/plugin-catalog/PluginCatalogClient';
 import type { ParsedRegistryResource } from '@services/plugin-catalog/PluginCatalogClient';
 import { PluginCatalogSources } from '@services/plugin-catalog/PluginCatalogSources';
