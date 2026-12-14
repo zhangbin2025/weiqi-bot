@@ -73,6 +73,9 @@ export const TOOL_PROMPT_CONTRACTS: Readonly<Record<string, ToolPromptContract>>
   'tool.plugin_apply': { surfaces: ['model'], parameters: ['artifactId'] },
   'tool.plugin_rollback': { surfaces: ['model'], parameters: ['artifactId', 'version'] },
   'tool.plugin_rename': { surfaces: ['model'], parameters: ['artifactId', 'newId'] },
+  'tool.miniapp_save': { surfaces: ['model'], parameters: ['manifest.id', 'manifest.version', 'html'] },
+  'tool.miniapp_list': { surfaces: ['model'], parameters: [] },
+  'tool.miniapp_delete': { surfaces: ['model'], parameters: ['id'] },
 };
 
 export function validateToolPromptBundle(id: string, value: unknown): string[] {
