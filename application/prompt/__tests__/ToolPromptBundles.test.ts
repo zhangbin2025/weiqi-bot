@@ -28,7 +28,8 @@ describe('稳定工具提示词包', () => {
       'tool.plugin_toggle', 'tool.plugin_delete', 'tool.plugin_apply', 'tool.plugin_rollback', 'tool.plugin_rename',
       'tool.workflow_json', 'tool.workflow_regex', 'tool.output_operator_create', 'tool.output_operator_append',
       'tool.output_operator_finalize', 'tool.output_operator_markdown_to_html',
-      'tool.miniapp_save', 'tool.miniapp_list', 'tool.miniapp_delete',
+      'tool.miniapp_save', 'tool.miniapp_list', 'tool.miniapp_list_files', 'tool.miniapp_read_file',
+      'tool.miniapp_write_file', 'tool.miniapp_delete_file', 'tool.miniapp_delete',
     ];
     for (const id of ids) expect(getToolPromptBundle(id), id).toBeTruthy();
   });
@@ -41,6 +42,10 @@ describe('稳定工具提示词包', () => {
     expect(save.parameters.html).toContain('完整可运行的 index.html 源码');
     expect(save.parameters.html).toContain('原生 CSS/JavaScript');
     expect(getToolPromptSurface('tool.miniapp_list', 'model').description).toContain('列出');
+    expect(getToolPromptSurface('tool.miniapp_list_files', 'model').description).toContain('全部工程文件路径');
+    expect(getToolPromptSurface('tool.miniapp_read_file', 'model').parameters.path).toContain('工程相对路径');
+    expect(getToolPromptSurface('tool.miniapp_write_file', 'model').parameters.content).toContain('当前文件');
+    expect(getToolPromptSurface('tool.miniapp_delete_file', 'model').parameters.path).toContain('不能删除 index.html');
     expect(getToolPromptSurface('tool.miniapp_delete', 'model').parameters.id).toContain('准确 ID');
     expect(getToolPromptSurface('tool.miniapp_delete', 'model').parameters.id).toContain('无法通过本地列表恢复');
   });
