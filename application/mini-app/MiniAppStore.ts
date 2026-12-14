@@ -48,6 +48,11 @@ export class MiniAppStore {
         html: validateMiniAppHtml(bundle.html),
         createdAt: Number(bundle.createdAt) || 0,
         updatedAt: Number(bundle.updatedAt) || 0,
+        ...(bundle.catalogRef
+          && typeof bundle.catalogRef.registryUrl === 'string'
+          && typeof bundle.catalogRef.resourceId === 'string'
+          ? { catalogRef: { ...bundle.catalogRef } }
+          : {}),
       };
     } catch {
       return null;
