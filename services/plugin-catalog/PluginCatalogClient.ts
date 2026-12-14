@@ -222,6 +222,9 @@ export class PluginCatalogClient {
       throw new PluginCatalogContractError('miniapp.json.id 与 registry 条目不一致');
     }
     const entry = requireString(parsed, 'entry');
+    if (entry !== 'index.html') {
+      throw new PluginCatalogContractError('V1 小程序入口必须是 index.html');
+    }
     const base = new URL('.', item.manifestUrl).toString();
     const htmlUrl = resolveSameOrigin(entry, base, item.manifestUrl);
     const html = await this.getText(htmlUrl, noStore);
