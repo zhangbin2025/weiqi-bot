@@ -3,6 +3,7 @@
  */
 import type { PromptManager, PromptEntry } from '../../../../../../application/prompt/PromptManager';
 import { applyEnabledPromptPlugins } from '../../../../../../application/prompt/PromptPluginService';
+import { PromptAssetSyncService } from '../../../../../../application/prompt/PromptAssetSyncService';
 import { refreshConversationPrompts } from '../../../../../../application/chat/ConversationPrompt';
 import { refreshBrowserCapturePrompt } from '../../../../../../application/chat/BrowserCapture';
 import promptBootstrap from '../../../../../../application/prompt/bootstrap-prompts.json';
@@ -18,6 +19,8 @@ export interface ChatPromptControllerDeps {
 }
 
 export class ChatPromptController {
+  private readonly assetSync = new PromptAssetSyncService();
+
   constructor(private readonly deps: ChatPromptControllerDeps) {}
 
   async reloadPromptPlugins(): Promise<void> {
@@ -29,6 +32,12 @@ export class ChatPromptController {
       version: 1,
       updatedAt: 0,
     } as PromptEntry)));
+    try {
+      const assets = await this.assetSync.sync(promptManager);
+      for (const error of assets.errors) console.warn('[prompts] weiqi-assets：', error);
+    } catch (error) {
+      console.warn('[prompts] 同步在线提示词失败：', error);
+    }
     const plugin = this.deps.getPlugin();
     if (!plugin) {
       refreshConversationPrompts();
