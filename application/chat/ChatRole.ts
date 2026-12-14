@@ -66,7 +66,7 @@ export const CHAT_ROLES: readonly ChatRoleConfig[] = [
   {
     id: 'remote',
     label: '远程',
-    description: '闲聊能力 + 已连接的远程服务工具',
+    description: '远程服务工具 + 本地自建插件、技能和小程序只读访问',
     icon: '🌐',
     placeholder: '描述需要远程处理的事项…',
     agent: false,
