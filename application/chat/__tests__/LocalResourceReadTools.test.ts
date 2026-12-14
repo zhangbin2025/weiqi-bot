@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createLocalResourceReadToolKit } from '../LocalResourceReadTools';
+import { createLocalResourceReadToolKit, type LocalResourceReadDeps } from '../LocalResourceReadTools';
 
 describe('createLocalResourceReadToolKit', () => {
   const localPlugin = {
@@ -40,7 +40,7 @@ describe('createLocalResourceReadToolKit', () => {
       listFiles: vi.fn(async () => Object.keys(localApp.files)),
       readFile: vi.fn(async (_id: string, path: string) => localApp.files[path as keyof typeof localApp.files] ?? ''),
     };
-    return { kit: createLocalResourceReadToolKit({ plugins, skills, miniApps }), plugins, skills, miniApps };
+    return { kit: createLocalResourceReadToolKit({ plugins, skills, miniApps } as unknown as LocalResourceReadDeps), plugins, skills, miniApps };
   }
 
   it('only lists self-created plugins, skills and mini apps', async () => {
