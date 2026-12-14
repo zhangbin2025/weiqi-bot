@@ -1,4 +1,4 @@
-import type { ModelToolDefinition } from './IModelGateway';
+import type { ModelToolDefinition } from '../model/IModelGateway';
 import type { ToolKit, ToolOutcome } from './ToolLoop';
 import type { PluginArtifactService } from '../plugin/PluginArtifactService';
 import type { PluginArtifact } from '../../domain/plugin/types';
@@ -202,9 +202,9 @@ export function createLocalResourceReadToolKit(deps: LocalResourceReadDeps): Too
       const args = parseArgs(argsJson);
       const id = requiredString(args, 'id');
       const path = requiredString(args, 'path');
-      const content = await deps.miniApps.readFile(id, path);
-      // readFile 本身不区分在线安装资源；再次检查来源，确保远程角色只能读自建项目。
+      // 先验证来源，再读取文件，确保在线安装资源不会进入读取链路。
       await getCustomMiniApp(id);
+      const content = await deps.miniApps.readFile(id, path);
       return result(JSON.stringify({ id, path, content }), `读取本地自建小程序文件 ${id}/${path}`);
     } catch (error) { return failure(error, '读取本地自建小程序文件失败'); }
   };
