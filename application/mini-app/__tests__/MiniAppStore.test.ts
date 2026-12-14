@@ -69,6 +69,9 @@ describe('MiniAppStore', () => {
     await store.writeFile('go-qa', 'scripts/app.js', 'document.body.dataset.ready = "1";');
     expect(await store.listFiles('go-qa')).toEqual(['index.html', 'scripts/app.js', 'styles/app.css']);
     expect(await store.readFile('go-qa', 'styles/app.css')).toContain('color: red');
+    await store.save(manifest, '<!doctype html><h1>更新入口</h1>');
+    expect(await store.readFile('go-qa', 'styles/app.css')).toContain('color: red');
+    expect(await store.readFile('go-qa', 'index.html')).toContain('更新入口');
     await expect(store.writeFile('go-qa', '../outside.js', 'bad')).rejects.toThrow('相对路径');
     await store.deleteFile('go-qa', 'scripts/app.js');
     expect(await store.listFiles('go-qa')).toEqual(['index.html', 'styles/app.css']);
