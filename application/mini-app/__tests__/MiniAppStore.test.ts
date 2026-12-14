@@ -62,6 +62,32 @@ describe('MiniAppStore', () => {
     expect(await store.get('go-qa')).toBeNull();
   });
 
+  it('保存和增量维护多文件工程，并拒绝越界路径', async () => {
+    const { store } = createStore();
+    await store.save(manifest, '<!doctype html><link rel="stylesheet" href="styles/app.css"><script src="scripts/app.js"></script>');
+    await store.writeFile('go-qa', 'styles/app.css', 'body { color: red; }');
+    await store.writeFile('go-qa', 'scripts/app.js', 'document.body.dataset.ready = "1";');
+    expect(await store.listFiles('go-qa')).toEqual(['index.html', 'scripts/app.js', 'styles/app.css']);
+    expect(await store.readFile('go-qa', 'styles/app.css')).toContain('color: red');
+    await expect(store.writeFile('go-qa', '../outside.js', 'bad')).rejects.toThrow('相对路径');
+    await store.deleteFile('go-qa', 'scripts/app.js');
+    expect(await store.listFiles('go-qa')).toEqual(['index.html', 'styles/app.css']);
+    await expect(store.deleteFile('go-qa', 'index.html')).rejects.toThrow('不能删除');
+  });
+
+  it('读取旧版 html 持久化记录时自动映射为 index.html', async () => {
+    const { store, kv } = createStore();
+    await kv.put('mini_apps', 'go-qa', {
+      manifest,
+      html: '<!doctype html><h1>旧版应用</h1>',
+      createdAt: 1,
+      updatedAt: 2,
+    });
+    const loaded = await store.get('go-qa');
+    expect(loaded?.files).toEqual({ 'index.html': '<!doctype html><h1>旧版应用</h1>' });
+    expect(loaded?.html).toContain('旧版应用');
+  });
+
   it('读取时保留在线资源来源标识', async () => {
     const { store } = createStore();
     const catalogRef = {
