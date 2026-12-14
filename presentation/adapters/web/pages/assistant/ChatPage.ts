@@ -46,6 +46,7 @@ import { ChatMemoryController } from './chat-page/ChatMemoryController';
 import { ChatTaskController } from './chat-page/ChatTaskController';
 import { ChatSkillController } from './chat-page/ChatSkillController';
 import { ChatPluginController } from './chat-page/ChatPluginController';
+import { ChatMiniAppController } from './chat-page/ChatMiniAppController';
 import { ChatConversationController } from './chat-page/ChatConversationController';
 import { ChatPageUiController } from './chat-page/ChatPageUiController';
 import {
@@ -66,6 +67,7 @@ import type { BrowserCaptureDeps } from '../../../../../application/chat/Browser
 
 import type { KvKit } from '../../../../../application/skill/kv/KvKit';
 import { MiniAppStore } from '../../../../../application/mini-app/MiniAppStore';
+import { MiniAppCatalogService } from '../../../../../services/mini-app-catalog/MiniAppCatalogService';
 import type { SkillCatalogService, SkillPluginInstaller } from '../../../../../services/skill-catalog/SkillCatalogService';
 
 
@@ -114,6 +116,9 @@ export class ChatPage {
   private readonly tasks: ChatTaskController;
   private readonly skills: ChatSkillController;
   private readonly plugins: ChatPluginController;
+  private readonly miniApps: ChatMiniAppController;
+  private miniAppStore: MiniAppStore | undefined;
+  private miniAppCatalog: MiniAppCatalogService | undefined;
   private readonly conversation: ChatConversationController;
   private readonly ui: ChatPageUiController;
   private history!: ChatHistoryManager;
@@ -245,6 +250,13 @@ export class ChatPage {
       renameRow: (actions, id, save, error, cancel) => buildInlineRenameRow(actions, id, save, error, cancel, createExtensionAction),
       confirmInstall: (recipe) => this.confirmSkillPluginInstall(recipe),
     });
+    this.miniApps = new ChatMiniAppController({
+      dialog: this.dialog,
+      closeMenu: () => this.toggleMenu(false),
+      getStore: () => this.miniAppStore,
+      getCatalog: () => this.miniAppCatalog,
+      createAction: (label, onClick, extraClass) => createExtensionAction(label, onClick, extraClass),
+    });
     this.conversation = new ChatConversationController({
       renderer: this.renderer,
       dialog: this.dialog,
@@ -269,6 +281,7 @@ export class ChatPage {
       plugins: this.plugins,
       promptController: this.promptController,
       skills: this.skills,
+      miniApps: this.miniApps,
       tokenPanel: this.tokenPanel,
       roles: this.roles,
       getUseCase: () => this.useCase,
@@ -304,6 +317,8 @@ export class ChatPage {
       await this.remoteAvailability.refresh(false);
     });
     const { kvKit } = storage;
+    this.miniAppStore = new MiniAppStore(kvKit.service);
+    this.miniAppCatalog = new MiniAppCatalogService(this.miniAppStore);
     this.history = storage.history;
     // 默认记忆插件只初始化本地 IndexedDB，不读取记忆内容；内容读取仍由用户指令触发。
     const memory = await initializeChatPageMemory();
@@ -374,7 +389,7 @@ export class ChatPage {
       renderer: this.renderer,
       // plugin 角色只挂插件工具集，与闲聊共用同一个标准 tool-calling loop
       pluginToolKit: this.plugin?.toolKit,
-      miniAppStore: new MiniAppStore(kvKit.service),
+      miniAppStore: this.miniAppStore,
       // 角色由页面持有，用例只读取、不猜测、不持久化
       getRole: () => this.currentRole,
       webTools,
