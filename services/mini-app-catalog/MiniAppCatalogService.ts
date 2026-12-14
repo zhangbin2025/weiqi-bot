@@ -4,7 +4,6 @@ import type { MiniAppStore } from '@application/mini-app/MiniAppStore';
 import { PluginCatalogClient, PluginCatalogContractError } from '@services/plugin-catalog/PluginCatalogClient';
 import type { ParsedRegistryResource } from '@services/plugin-catalog/PluginCatalogClient';
 import { PluginCatalogSources } from '@services/plugin-catalog/PluginCatalogSources';
-import type { CatalogSource } from '@services/plugin-catalog/PluginCatalogTypes';
 
 export type MiniAppCatalogState =
   | 'new'
@@ -50,18 +49,6 @@ export class MiniAppCatalogService {
   ) {
     this.client = deps.client ?? new PluginCatalogClient();
     this.sources = deps.sources ?? new PluginCatalogSources();
-  }
-
-  currentSource(): Promise<CatalogSource> {
-    return this.sources.current();
-  }
-
-  setSource(url: string): Promise<string> {
-    return this.sources.setCurrent(url);
-  }
-
-  resetSource(): Promise<void> {
-    return this.sources.reset();
   }
 
   async browse(noStore = false): Promise<MiniAppCatalogBrowseResult> {
