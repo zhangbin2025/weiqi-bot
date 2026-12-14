@@ -10,8 +10,8 @@ import { MiniAppCatalogService } from '../MiniAppCatalogService';
 
 function createStore(): MiniAppStore {
   const domains: KvDomainDescriptor[] = [
-    { name: 'mini_apps', summary: 'apps', driver: new MemoryKvDriver(), visibility: 'opaque', writableBy: 'host', physicalPrefix: 'apps.' },
-    { name: 'mini_app_data', summary: 'data', driver: new MemoryKvDriver(), visibility: 'opaque', writableBy: 'host', physicalPrefix: 'data.' },
+    { name: 'mini_apps', summary: 'apps', driver: new MemoryKvDriver({ id: 'mini-apps' }), visibility: 'opaque', writableBy: 'host', physicalPrefix: 'apps.' },
+    { name: 'mini_app_data', summary: 'data', driver: new MemoryKvDriver({ id: 'mini-app-data' }), visibility: 'opaque', writableBy: 'host', physicalPrefix: 'data.' },
   ];
   return new MiniAppStore(new KvService(new KvDomainRegistry(domains)));
 }
