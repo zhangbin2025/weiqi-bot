@@ -3,7 +3,7 @@
  */
 import type { PromptManager, PromptEntry } from '../../../../../../application/prompt/PromptManager';
 import { applyEnabledPromptPlugins } from '../../../../../../application/prompt/PromptPluginService';
-import { PromptAssetSyncService } from '../../../../../../application/prompt/PromptAssetSyncService';
+import { PromptAssetSyncService } from '../../../../../../services/prompt-catalog/PromptAssetSyncService';
 import { refreshConversationPrompts } from '../../../../../../application/chat/ConversationPrompt';
 import { refreshBrowserCapturePrompt } from '../../../../../../application/chat/BrowserCapture';
 import promptBootstrap from '../../../../../../application/prompt/bootstrap-prompts.json';
