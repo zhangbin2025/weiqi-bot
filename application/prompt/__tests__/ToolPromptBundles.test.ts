@@ -30,8 +30,24 @@ describe('稳定工具提示词包', () => {
       'tool.output_operator_finalize', 'tool.output_operator_markdown_to_html',
       'tool.miniapp_save', 'tool.miniapp_list', 'tool.miniapp_list_files', 'tool.miniapp_read_file',
       'tool.miniapp_write_file', 'tool.miniapp_delete_file', 'tool.miniapp_delete',
+      'tool.local_plugin_list', 'tool.local_plugin_read', 'tool.local_skill_list', 'tool.local_skill_read',
+      'tool.local_miniapp_list', 'tool.local_miniapp_list_files', 'tool.local_miniapp_read_file',
     ];
     for (const id of ids) expect(getToolPromptBundle(id), id).toBeTruthy();
+  });
+
+
+  it('本地自建资源只读工具均已登记模型提示词契约', () => {
+    const ids = [
+      'tool.local_plugin_list', 'tool.local_plugin_read',
+      'tool.local_skill_list', 'tool.local_skill_read',
+      'tool.local_miniapp_list', 'tool.local_miniapp_list_files', 'tool.local_miniapp_read_file',
+    ];
+    for (const id of ids) {
+      expect(getToolPromptSurface(id, 'model').description, id).toBeTruthy();
+      expect(validateToolPromptBundle(id, getToolPromptBundle(id)), id).toEqual([]);
+    }
+    expect(validateToolPromptBundle('tool_local_plugin_list', getToolPromptBundle('tool.local_plugin_list'))).toEqual([]);
   });
 
   it('Mini App 工具说明从稳定 Prompt ID 读取', () => {
