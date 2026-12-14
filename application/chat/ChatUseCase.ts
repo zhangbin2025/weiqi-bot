@@ -734,6 +734,7 @@ export class ChatUseCase {
       captureDeps: this.captureDeps,
       remoteToolKitProvider: this.remoteToolKitProvider,
       pluginToolKit: this.pluginToolKit,
+      localResourceToolKit: this.localResourceToolKit,
       getPreviousSkillIds: () => this.previousSkillIds,
       setPreviousSkillIds: (ids: string[]) => { this.previousSkillIds = ids; },
     };
