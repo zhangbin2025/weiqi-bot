@@ -167,6 +167,29 @@ export class PluginCatalogClient {
     return { manifest, codeUrl };
   }
 
+  /** 读取在线小程序清单与入口 HTML；路径必须留在清单同源目录内。 */
+  async fetchMiniAppBundle(
+    item: ParsedRegistryResource,
+    noStore = false,
+  ): Promise<{ manifest: Record<string, unknown>; html: string }> {
+    if (item.resource.type !== 'miniapp') {
+      throw new PluginCatalogContractError('资源类型不是 miniapp');
+    }
+    const text = await this.getText(item.manifestUrl, noStore);
+    const parsed: unknown = parseCatalogJson(text, 'miniapp.json');
+    if (!isRecord(parsed)) throw new PluginCatalogContractError('miniapp.json 不是对象');
+    if (parsed['type'] !== 'miniapp') throw new PluginCatalogContractError('miniapp.json.type 必须是 miniapp');
+    const id = requireString(parsed, 'id');
+    if (item.resource.id !== undefined && id !== item.resource.id) {
+      throw new PluginCatalogContractError('miniapp.json.id 与 registry 条目不一致');
+    }
+    const entry = requireString(parsed, 'entry');
+    const base = new URL('.', item.manifestUrl).toString();
+    const htmlUrl = resolveSameOrigin(entry, base, item.manifestUrl);
+    const html = await this.getText(htmlUrl, noStore);
+    return { manifest: parsed, html };
+  }
+
   /** 取源码正文；不执行、不求值，只作为字符串交给宿主校验 */
   async fetchCode(codeUrl: string, noStore = false): Promise<string> {
     return this.getText(codeUrl, noStore);
