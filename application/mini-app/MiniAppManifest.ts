@@ -8,26 +8,26 @@ export function validateMiniAppManifest(value: unknown): MiniAppManifest {
     throw new Error('小程序清单必须是对象');
   }
   const input = value as Record<string, unknown>;
-  if (typeof input.id !== 'string' || !ID_RE.test(input.id)) {
+  if (typeof input['id'] !== 'string' || !ID_RE.test(input['id'])) {
     throw new Error('小程序 id 必须为 2~48 位小写字母、数字或连字符，且以字母开头');
   }
-  if (typeof input.name !== 'string' || !input.name.trim() || input.name.length > 40) {
+  if (typeof input['name'] !== 'string' || !input['name'].trim() || input['name'].length > 40) {
     throw new Error('小程序名称不能为空且不能超过 40 个字符');
   }
-  if (typeof input.description !== 'string' || input.description.length > 160) {
+  if (typeof input['description'] !== 'string' || input['description'].length > 160) {
     throw new Error('小程序描述不能超过 160 个字符');
   }
-  if (typeof input.version !== 'string' || !VERSION_RE.test(input.version)) {
+  if (typeof input['version'] !== 'string' || !VERSION_RE.test(input['version'])) {
     throw new Error('小程序 version 必须符合 x.y.z 格式');
   }
-  if (input.entry !== 'index.html') {
+  if (input['entry'] !== 'index.html') {
     throw new Error('V1 只支持 index.html 作为入口');
   }
   return {
-    id: input.id,
-    name: input.name.trim(),
-    description: input.description.trim(),
-    version: input.version,
+    id: input['id'],
+    name: input['name'].trim(),
+    description: input['description'].trim(),
+    version: input['version'],
     entry: 'index.html',
   };
 }
