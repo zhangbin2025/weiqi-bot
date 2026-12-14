@@ -43,8 +43,8 @@ describe('稳定工具提示词包', () => {
     expect(save.parameters['html']).toContain('原生 CSS/JavaScript');
     expect(getToolPromptSurface('tool.miniapp_list', 'model').description).toContain('列出');
     expect(getToolPromptSurface('tool.miniapp_list_files', 'model').description).toContain('全部工程文件路径');
-    expect(getToolPromptSurface('tool.miniapp_read_file', 'model').parameters.path).toContain('工程相对路径');
-    expect(getToolPromptSurface('tool.miniapp_write_file', 'model').parameters.content).toContain('当前文件');
+    expect(getToolPromptSurface('tool.miniapp_read_file', 'model').parameters['path']).toContain('工程相对路径');
+    expect(getToolPromptSurface('tool.miniapp_write_file', 'model').parameters['content']).toContain('当前文件');
     expect(getToolPromptSurface('tool.miniapp_delete_file', 'model').parameters.path).toContain('不能删除 index.html');
     expect(getToolPromptSurface('tool.miniapp_delete', 'model').parameters['id']).toContain('准确 ID');
     expect(getToolPromptSurface('tool.miniapp_delete', 'model').parameters['id']).toContain('无法通过本地列表恢复');
