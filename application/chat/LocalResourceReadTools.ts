@@ -92,6 +92,11 @@ export function createResourceChunk(
   if (!Number.isSafeInteger(offset) || offset < 0 || offset > text.length) {
     throw new Error(`offset 必须在 0 到 ${text.length} 之间`);
   }
+  if (offset > 0 && offset < text.length
+    && text.charCodeAt(offset) >= 0xdc00 && text.charCodeAt(offset) <= 0xdfff
+    && text.charCodeAt(offset - 1) >= 0xd800 && text.charCodeAt(offset - 1) <= 0xdbff) {
+    throw new Error('offset 不能位于 Unicode 字符的代理项中间');
+  }
   if (!Number.isSafeInteger(requestedLimit) || requestedLimit <= 0) {
     throw new Error('limit 必须是正安全整数');
   }
@@ -209,7 +214,7 @@ export function createLocalResourceReadToolKit(deps: LocalResourceReadDeps): Too
 
   tools.push(
     chunkTool('tool.local_miniapp_list', []),
-    chunkTool('tool.local_miniapp_list_files', ['id']),
+    chunkTool('tool.local_miniapp_list_files', ['id', 'offset', 'limit']),
     chunkTool('tool.local_miniapp_read_file', ['id', 'path', 'offset', 'limit']),
   );
   const getCustomMiniApp = async (id: string) => {
@@ -235,7 +240,7 @@ export function createLocalResourceReadToolKit(deps: LocalResourceReadDeps): Too
       const bundle = await getCustomMiniApp(id);
       const files = Object.entries(bundle.files).sort(([a], [b]) => a.localeCompare(b))
         .map(([path, content]) => ({ path, totalLength: content.length }));
-      return result(JSON.stringify({ id, files }), `列出本地自建小程序文件 ${id}`);
+      return result(readChunk(JSON.stringify(files), parseArgs(argsJson)), `列出本地自建小程序文件 ${id}（分块）`);
     } catch (error) { return failure(error, '列出本地自建小程序文件失败'); }
   };
   executors['local_miniapp_read_file'] = async (argsJson): Promise<ToolOutcome> => {
