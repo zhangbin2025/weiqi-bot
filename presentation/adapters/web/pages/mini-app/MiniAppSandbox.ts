@@ -26,19 +26,12 @@ const BRIDGE_SCRIPT = [
   '})();',
 ].join('\n');
 
-function withSandboxPolicy(html: string, viewportWidth: number): string {
+function withSandboxPolicy(html: string): string {
   const policy = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'">`;
   const bridge = '<scr' + 'ipt>' + BRIDGE_SCRIPT + '</scr' + 'ipt>';
-  const viewport = `<meta name="viewport" content="width=${Math.max(1, Math.round(viewportWidth))}, initial-scale=1, viewport-fit=cover">`;
-  const head = html.match(/<head\b[^>]*>/i);
-  if (head) {
-    const viewportPattern = /<meta\s+name=["']viewport["'][^>]*>/i;
-    const withViewport = viewportPattern.test(html)
-      ? html.replace(viewportPattern, viewport)
-      : html.replace(head[0], head[0] + '\n' + viewport);
-    return withViewport.replace(head[0], head[0] + '\n' + policy + bridge);
-  }
-  return '<!doctype html><html><head>' + viewport + policy + bridge + '</head><body>' + html + '</body></html>';
+  const head = html.match(/<head\\b[^>]*>/i);
+  if (head) return html.replace(head[0], head[0] + '\\n' + policy + bridge);
+  return '<!doctype html><html><head>' + policy + bridge + '</head><body>' + html + '</body></html>';
 }
 
 /** 单 iframe、无同源权限、禁用网络连接的小程序渲染器。 */
@@ -70,23 +63,7 @@ export class MiniAppSandbox {
     frame.style.height = '100%';
     frame.style.minHeight = '0';
     frame.style.border = '0';
-    frame.srcdoc = withSandboxPolicy(html, window.innerWidth);
-    frame.addEventListener('load', () => {
-      const rect = frame.getBoundingClientRect();
-      const surface = frame.parentElement;
-      const surfaceRect = surface?.getBoundingClientRect();
-      const root = surface?.parentElement;
-      const rootRect = root?.getBoundingClientRect();
-      const hostDiagnostic = {
-        window: { innerWidth: window.innerWidth, innerHeight: window.innerHeight, outerWidth: window.outerWidth, devicePixelRatio: window.devicePixelRatio, screenWidth: screen.width, screenHeight: screen.height, visualViewport: window.visualViewport ? { width: window.visualViewport.width, height: window.visualViewport.height, scale: window.visualViewport.scale } : null },
-        document: { clientWidth: document.documentElement.clientWidth, scrollWidth: document.documentElement.scrollWidth, viewportMeta: document.querySelector('meta[name="viewport"]')?.getAttribute('content') ?? 'MISSING' },
-        root: rootRect ? { width: rootRect.width, height: rootRect.height, cssWidth: root ? getComputedStyle(root).width : null, display: root ? getComputedStyle(root).display : null } : null,
-        surface: surfaceRect ? { width: surfaceRect.width, height: surfaceRect.height, cssWidth: surface ? getComputedStyle(surface).width : null, position: surface ? getComputedStyle(surface).position : null, left: surface ? getComputedStyle(surface).left : null, right: surface ? getComputedStyle(surface).right : null } : null,
-        iframe: { width: rect.width, height: rect.height, cssWidth: getComputedStyle(frame).width, position: getComputedStyle(frame).position, left: getComputedStyle(frame).left, right: getComputedStyle(frame).right }
-      };
-      console.log('[MiniApp host layout diagnostic]', hostDiagnostic);
-      frame.contentWindow?.postMessage({ channel: 'weiqi-mini-app:host-diagnostic', payload: hostDiagnostic }, '*');
-    }, { once: true });
+    frame.srcdoc = withSandboxPolicy(html);
     this.frame = frame;
     window.addEventListener('message', this.onMessage);
     container.replaceChildren(frame);
