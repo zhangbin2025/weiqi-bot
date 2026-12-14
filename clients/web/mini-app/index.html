@@ -2,21 +2,91 @@
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#667eea">
   <title>小程序运行器 · 围棋 AI</title>
   <style>
     * { box-sizing: border-box; }
-    body { margin: 0; min-height: 100vh; background: #f6f7fb; color: #242438; font-family: system-ui, sans-serif; }
-    #app { width: min(900px, 100%); min-height: 100vh; margin: 0 auto; padding: 20px; display: flex; flex-direction: column; gap: 18px; }
-    .mini-app-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-    .mini-app-header h1 { margin: 0; font-size: 20px; }
-    .mini-app-header a, .mini-app-header button { color: #5549b8; font: inherit; }
-    .mini-app-empty { color: #6f7080; line-height: 1.6; }
-    button { border: 0; border-radius: 9px; padding: 10px 14px; background: #6558c8; color: white; font: inherit; cursor: pointer; }
-    .mini-app-surface { flex: 1; min-height: 0; overflow: hidden; border: 1px solid #e6e7ef; border-radius: 14px; background: white; }
-    .mini-app-surface iframe { display: block; min-height: 70vh; }
-    .mini-app-error { color: #b42318; }
+    html, body { width: 100%; min-width: 0; height: 100%; margin: 0; }
+    body {
+      min-height: 100vh;
+      min-height: 100dvh;
+      overflow: hidden;
+      background: #f6f7fb;
+      color: #242438;
+      font-family: system-ui, sans-serif;
+    }
+    #app {
+      width: 100%;
+      max-width: none;
+      height: 100vh;
+      height: 100dvh;
+      min-width: 0;
+      min-height: 0;
+      margin: 0;
+      padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+      display: flex;
+      flex-direction: column;
+      gap: 0;
+    }
+    .mini-app-header {
+      flex: 0 0 auto;
+      min-width: 0;
+      min-height: 48px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 8px 16px;
+      background: #fff;
+      border-bottom: 1px solid #e6e7ef;
+    }
+    .mini-app-header h1 {
+      min-width: 0;
+      margin: 0;
+      font-size: 16px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .mini-app-header a, .mini-app-header button {
+      flex: 0 0 auto;
+      color: #5549b8;
+      font: inherit;
+    }
+    .mini-app-empty { margin: 16px; color: #6f7080; line-height: 1.6; }
+    button {
+      min-height: 40px;
+      border: 0;
+      border-radius: 9px;
+      padding: 8px 14px;
+      background: #6558c8;
+      color: white;
+      font: inherit;
+      cursor: pointer;
+    }
+    .mini-app-surface {
+      flex: 1 1 auto;
+      width: 100%;
+      min-width: 0;
+      min-height: 0;
+      overflow: hidden;
+      border: 0;
+      border-radius: 0;
+      background: white;
+    }
+    .mini-app-surface iframe {
+      display: block;
+      width: 100%;
+      height: 100%;
+      min-width: 0;
+      min-height: 0;
+      border: 0;
+    }
+    .mini-app-error { margin: 16px; color: #b42318; }
+    @media (min-width: 700px) {
+      .mini-app-header { padding-right: 24px; padding-left: 24px; }
+    }
   </style>
 </head>
 <body>
