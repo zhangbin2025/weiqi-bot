@@ -28,8 +28,19 @@ describe('稳定工具提示词包', () => {
       'tool.plugin_toggle', 'tool.plugin_delete', 'tool.plugin_apply', 'tool.plugin_rollback', 'tool.plugin_rename',
       'tool.workflow_json', 'tool.workflow_regex', 'tool.output_operator_create', 'tool.output_operator_append',
       'tool.output_operator_finalize', 'tool.output_operator_markdown_to_html',
+      'tool.miniapp_save', 'tool.miniapp_list', 'tool.miniapp_delete',
     ];
     for (const id of ids) expect(getToolPromptBundle(id), id).toBeTruthy();
+  });
+
+  it('Mini App 工具说明从稳定 Prompt ID 读取', () => {
+    const save = getToolPromptSurface('tool.miniapp_save', 'model');
+    expect(save.description).toContain('宿主小程序资源库');
+    expect(save.parameters['manifest.id']).toContain('稳定');
+    expect(save.parameters['manifest.version']).toContain('语义版本');
+    expect(save.parameters.html).toContain('完整单文件 HTML');
+    expect(getToolPromptSurface('tool.miniapp_list', 'model').description).toContain('列出');
+    expect(getToolPromptSurface('tool.miniapp_delete', 'model').parameters.id).toContain('运行数据');
   });
 
   it('第一批修复：图片格式、浏览器采集读取和工作流结果读取与执行能力一致', () => {
