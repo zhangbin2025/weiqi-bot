@@ -52,8 +52,16 @@ export class MiniAppSandbox {
     frame.title = 'Mini App';
     frame.setAttribute('sandbox', 'allow-scripts');
     frame.setAttribute('referrerpolicy', 'no-referrer');
+    frame.setAttribute('width', '100%');
+    frame.setAttribute('height', '100%');
+    frame.style.display = 'block';
+    frame.style.flex = '1 1 auto';
+    frame.style.alignSelf = 'stretch';
     frame.style.width = '100%';
+    frame.style.maxWidth = '100%';
+    frame.style.minWidth = '0';
     frame.style.height = '100%';
+    frame.style.minHeight = '0';
     frame.style.border = '0';
     frame.srcdoc = withSandboxPolicy(html);
     this.frame = frame;
