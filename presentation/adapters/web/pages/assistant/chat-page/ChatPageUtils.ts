@@ -61,6 +61,11 @@ export function pluginCategory(pointId: string | undefined, explicit?: string): 
   }
   return '未分类';
 }
+/** 小程序：优先使用 manifest / registry 的显式分类，缺省归入未分类。 */
+export function miniAppCategory(explicit?: string): ExtensionCategory {
+  return normalizeCategory(explicit) ?? '未分类';
+}
+
 /** 技能：优先清单标注，缺省按 id 第一段（命名空间）推导 */
 export function skillCategory(id: string, explicit?: string): ExtensionCategory {
   const declared = normalizeCategory(explicit);
