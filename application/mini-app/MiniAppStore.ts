@@ -12,7 +12,7 @@ function appKey(id: string): string {
 
 function dataKey(id: string, key: string): string {
   if (!KEY_RE.test(key)) throw new Error('小程序存储 key 不合法');
-  return \`\${id}.\${key}\`;
+  return `${id}.${key}`;
 }
 
 /** 小程序工件与运行数据均由现有 KvService / IndexedDB 驱动持久化。 */
@@ -127,13 +127,13 @@ export class MiniAppStore {
     // 主体删除是卸载的完成条件；运行数据清理放到后台，不能阻塞管理界面。
     await this.kv.remove(APP_DOMAIN, appKey(id));
     void this.cleanupData(id).catch((error: unknown) => {
-      console.warn(\`清理小程序运行数据失败（\${id}）：\`, error);
+      console.warn(`清理小程序运行数据失败（${id}）：`, error);
     });
   }
 
   private async cleanupData(id: string): Promise<void> {
     const entries = await this.kv.listMeta(APP_DATA_DOMAIN);
-    const prefix = \`\${id}.\`;
+    const prefix = `${id}.`;
     const keys = entries.filter((entry) => entry.key.startsWith(prefix)).map((entry) => entry.key);
     for (const key of keys) await this.kv.remove(APP_DATA_DOMAIN, key);
   }
