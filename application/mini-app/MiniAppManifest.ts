@@ -29,6 +29,9 @@ export function validateMiniAppManifest(value: unknown): MiniAppManifest {
     description: input['description'].trim(),
     version: input['version'],
     entry: 'index.html',
+    ...(typeof input['category'] === 'string' && input['category'].trim()
+      ? { category: input['category'].trim().slice(0, 24) }
+      : {}),
   };
 }
 
