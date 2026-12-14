@@ -29,5 +29,8 @@ describe('MiniAppDocumentBuilder', () => {
       'index.html': '<script type="module" src="scripts/app.js"></script>',
       'scripts/app.js': 'export {};',
     })).toThrow('ES Module');
+    expect(() => buildMiniAppDocument({
+      'index.html': '<script type="module">import "./app.js";</script>',
+    })).toThrow('ES Module');
   });
 });
