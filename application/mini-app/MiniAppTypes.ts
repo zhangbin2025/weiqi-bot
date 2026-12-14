@@ -19,7 +19,9 @@ export interface MiniAppCatalogRef {
 
 export interface MiniAppBundle {
   manifest: MiniAppManifest;
+  /** index.html；保留为便捷兼容字段，实际工程文件以 files 为准。 */
   html: string;
+  files: Record<string, string>;
   createdAt: number;
   updatedAt: number;
   catalogRef?: MiniAppCatalogRef;
