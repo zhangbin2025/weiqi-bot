@@ -2,6 +2,9 @@
 export function buildMiniAppDocument(files: Record<string, string>): string {
   let html = files['index.html'];
   if (typeof html !== 'string' || !html.trim()) throw new Error('小程序缺少 index.html 入口文件');
+  if (/<script\b[^>]*\btype\s*=\s*(["'])module\1/i.test(html)) {
+    throw new Error('暂不支持 ES Module；请使用普通 JavaScript 文件');
+  }
 
   html = html.replace(
     /<link\b([^>]*?)\bhref\s*=\s*(["'])(.*?)\2([^>]*)>/gi,
