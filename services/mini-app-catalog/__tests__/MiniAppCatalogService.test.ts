@@ -69,6 +69,7 @@ describe('MiniAppCatalogService', () => {
       registryUrl,
       resourceId: 'go-learning',
     });
+    await store.setData('go-learning', 'learning-progress', { learned: ['气'], attempts: 3 });
 
     expect((await catalog.browse()).items[0]?.state).toBe('installed');
     version = '1.1.0';
@@ -77,6 +78,10 @@ describe('MiniAppCatalogService', () => {
     expect(updated.items[0]?.state).toBe('update');
     expect((await catalog.install(updated.items[0]!)).action).toBe('updated');
     expect((await store.get('go-learning'))?.manifest.version).toBe('1.1.0');
+    expect(await store.getData('go-learning', 'learning-progress')).toEqual({
+      learned: ['气'],
+      attempts: 3,
+    });
   });
 
   it('不覆盖同 ID 但来源不同的本地小程序', async () => {
