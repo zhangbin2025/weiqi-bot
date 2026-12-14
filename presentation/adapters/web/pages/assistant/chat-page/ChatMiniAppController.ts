@@ -43,7 +43,8 @@ export class ChatMiniAppController {
           const tab = button.dataset['tab'];
           if (tab === 'local' || tab === 'online') {
             this.tab = tab;
-            void this.refreshPanel();
+            // 在线资源切换时绕过浏览器缓存，确保能看到刚发布的目录和小程序内容。
+            void this.refreshPanel(tab === 'online');
           }
         });
       });
@@ -108,6 +109,9 @@ export class ChatMiniAppController {
       const result = await catalog.browse(noStore);
       if (!this.isCurrent(sequence, body)) return;
       body.replaceChildren();
+      body.append(this.deps.createAction('刷新在线资源', () => {
+        void this.refreshPanel(true);
+      }));
       for (const failure of result.failures) {
         body.append(this.message(`资源源不可达：${failure.reason}`, true));
       }
@@ -153,7 +157,7 @@ export class ChatMiniAppController {
     } catch (error) {
       this.notice = { text: `安装小程序失败：${this.errorText(error)}`, error: true };
     }
-    await this.refreshPanel();
+    await this.refreshPanel(this.tab === 'online');
   }
 
   private async uninstall(
