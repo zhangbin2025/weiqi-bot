@@ -128,7 +128,7 @@ export function createLocalResourceReadToolKit(deps: LocalResourceReadDeps): Too
 
   if (deps.plugins) {
     tools.push(pluginListTool, pluginReadTool);
-    executors.local_plugin_list = async (): Promise<ToolOutcome> => {
+    executors['local_plugin_list'] = async (): Promise<ToolOutcome> => {
       try {
         const items = (await deps.plugins!.list()).filter((item) => item.catalogRef === undefined);
         const summary = items.map(({ id, name, pointId, version, enabled, intent }) => ({
@@ -137,7 +137,7 @@ export function createLocalResourceReadToolKit(deps: LocalResourceReadDeps): Too
         return result(JSON.stringify({ count: summary.length, plugins: summary }), `列出 ${summary.length} 个本地自建插件`);
       } catch (error) { return failure(error, '列出本地自建插件失败'); }
     };
-    executors.local_plugin_read = async (argsJson): Promise<ToolOutcome> => {
+    executors['local_plugin_read'] = async (argsJson): Promise<ToolOutcome> => {
       try {
         const id = requiredString(parseArgs(argsJson), 'id');
         const artifact = await deps.plugins!.get(id);
@@ -149,7 +149,7 @@ export function createLocalResourceReadToolKit(deps: LocalResourceReadDeps): Too
 
   if (deps.skills) {
     tools.push(skillListTool, skillReadTool);
-    executors.local_skill_list = async (): Promise<ToolOutcome> => {
+    executors['local_skill_list'] = async (): Promise<ToolOutcome> => {
       try {
         const items = (await deps.skills!.list()).filter((entry) => entry.source === 'custom');
         const skills = items.map(({ recipe, enabled }) => ({
@@ -159,7 +159,7 @@ export function createLocalResourceReadToolKit(deps: LocalResourceReadDeps): Too
         return result(JSON.stringify({ count: skills.length, skills }), `列出 ${skills.length} 条本地自建技能`);
       } catch (error) { return failure(error, '列出本地自建技能失败'); }
     };
-    executors.local_skill_read = async (argsJson): Promise<ToolOutcome> => {
+    executors['local_skill_read'] = async (argsJson): Promise<ToolOutcome> => {
       try {
         const id = requiredString(parseArgs(argsJson), 'id');
         const entry = (await deps.skills!.list()).find((item) =>
@@ -177,7 +177,7 @@ export function createLocalResourceReadToolKit(deps: LocalResourceReadDeps): Too
     if (!bundle || bundle.catalogRef !== undefined) throw new Error('本地自建小程序不存在');
     return bundle;
   };
-  executors.local_miniapp_list = async (): Promise<ToolOutcome> => {
+  executors['local_miniapp_list'] = async (): Promise<ToolOutcome> => {
     try {
       const manifests = await deps.miniApps.list();
       const bundles = await Promise.all(manifests.map((manifest) => deps.miniApps.get(manifest.id)));
@@ -189,7 +189,7 @@ export function createLocalResourceReadToolKit(deps: LocalResourceReadDeps): Too
       return result(JSON.stringify({ count: apps.length, miniApps: apps }), `列出 ${apps.length} 个本地自建小程序`);
     } catch (error) { return failure(error, '列出本地自建小程序失败'); }
   };
-  executors.local_miniapp_list_files = async (argsJson): Promise<ToolOutcome> => {
+  executors['local_miniapp_list']_files = async (argsJson): Promise<ToolOutcome> => {
     try {
       const id = requiredString(parseArgs(argsJson), 'id');
       await getCustomMiniApp(id);
@@ -197,7 +197,7 @@ export function createLocalResourceReadToolKit(deps: LocalResourceReadDeps): Too
       return result(JSON.stringify({ id, files }), `列出本地自建小程序文件 ${id}`);
     } catch (error) { return failure(error, '列出本地自建小程序文件失败'); }
   };
-  executors.local_miniapp_read_file = async (argsJson): Promise<ToolOutcome> => {
+  executors['local_miniapp_read_file'] = async (argsJson): Promise<ToolOutcome> => {
     try {
       const args = parseArgs(argsJson);
       const id = requiredString(args, 'id');
