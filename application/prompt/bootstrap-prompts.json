@@ -626,7 +626,7 @@
       "module": "mini-app",
       "level": "tool",
       "loadPolicy": "always",
-      "content": "{\"contractVersion\":1,\"model\":{\"description\":\"创建或更新小程序入口与 manifest，保存到宿主小程序资源库。创建应用时先提交最小可运行 index.html，再用文件工具逐个创建 CSS/JavaScript；更新入口时保留其他已有文件。\",\"parameters\":{\"manifest.id\":\"稳定的小程序标识，例如 go-qa；创建后保持不变。\",\"manifest.version\":\"小程序语义版本，例如 1.0.0。\",\"html\":\"完整可运行的 index.html 入口源码；主要负责页面结构和资源引用，样式与业务逻辑应按需放入单独的 CSS/JavaScript 文件并通过相对路径引用。使用原生 HTML/CSS/JavaScript，只调用宿主 window.miniapp API，不使用外部依赖或网络请求。\"}}}"
+      "content": "{\"contractVersion\":1,\"model\":{\"description\":\"创建或更新小程序入口与 manifest，保存到宿主小程序资源库。创建应用时先提交最小可运行 index.html，再用文件工具逐个创建 CSS/JavaScript；更新入口时保留其他已有文件。\",\"parameters\":{\"manifest.id\":\"稳定的小程序标识，例如 go-qa；创建后保持不变。\",\"manifest.version\":\"小程序语义版本，例如 1.0.0。\",\"html\":\"完整可运行的 index.html 入口源码；主要负责页面结构和资源引用，样式与业务逻辑应按需放入单独的 CSS/JavaScript 文件并通过相对路径引用。使用原生 HTML，样式与逻辑使用原生 CSS/JavaScript；只调用宿主 window.miniapp API，不使用外部依赖或网络请求。\"}}}"
     },
     {
       "id": "tool.miniapp_list",
