@@ -2,27 +2,28 @@ import type { ModelToolDefinition } from '../model/IModelGateway';
 import type { ToolKit, ToolOutcome } from '../chat/ToolLoop';
 import { MiniAppStore } from './MiniAppStore';
 import { getPromptText } from '../prompt/PromptManager';
+import { getToolPromptSurface } from '../prompt/ToolPromptBundles';
 
 const tools: ModelToolDefinition[] = [
   {
     name: 'miniapp_save',
-    description: '将完整的小程序应用保存到宿主的小程序资源库，供助手的小程序管理入口打开运行；不是生成可下载的 HTML 网页。V1 提交 manifest 和完整单文件 HTML，使用原生 CSS/JavaScript，通过 window.miniapp.llm.chat(messages)、window.miniapp.storage.get(key)、window.miniapp.storage.set(key,value) 调用宿主能力。',
+    get description() { return getToolPromptSurface('tool.miniapp_save', 'model').description; },
     parameters: {
       type: 'object',
       properties: {
         manifest: {
           type: 'object',
           properties: {
-            id: { type: 'string', description: '稳定的小程序 id，例如 go-qa' },
+            id: { type: 'string', get description() { return getToolPromptSurface('tool.miniapp_save', 'model').parameters['manifest.id']; } },
             name: { type: 'string' },
             description: { type: 'string' },
-            version: { type: 'string', description: '语义版本，例如 1.0.0' },
+            version: { type: 'string', get description() { return getToolPromptSurface('tool.miniapp_save', 'model').parameters['manifest.version']; } },
             entry: { type: 'string', enum: ['index.html'] },
           },
           required: ['id', 'name', 'description', 'version', 'entry'],
           additionalProperties: false,
         },
-        html: { type: 'string', description: '完整、可直接运行的 index.html 源码，保存到宿主小程序资源库；禁止外部 CDN、npm 包或网络请求' },
+        html: { type: 'string', get description() { return getToolPromptSurface('tool.miniapp_save', 'model').parameters.html; } },
       },
       required: ['manifest', 'html'],
       additionalProperties: false,
@@ -30,12 +31,12 @@ const tools: ModelToolDefinition[] = [
   },
   {
     name: 'miniapp_list',
-    description: '列出当前已保存的小程序及其名称、描述和版本。',
+    get description() { return getToolPromptSurface('tool.miniapp_list', 'model').description; },
     parameters: { type: 'object', properties: {}, additionalProperties: false },
   },
   {
     name: 'miniapp_delete',
-    description: '删除指定小程序及其独立运行数据。',
+    get description() { return getToolPromptSurface('tool.miniapp_delete', 'model').description; },
     parameters: {
       type: 'object',
       properties: { id: { type: 'string' } },
