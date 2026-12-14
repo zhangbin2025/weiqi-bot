@@ -42,11 +42,8 @@ export class MiniAppPage {
       }
       this.closeApp();
       this.root.replaceChildren();
-      const header = this.element('header', 'mini-app-header');
-      const back = this.link('../assistant/chat.html', '‹ 返回助手');
-      header.append(back, this.element('h1', '', bundle.manifest.name));
       const surface = this.element('section', 'mini-app-surface');
-      this.root.append(header, surface);
+      this.root.append(surface);
       this.sandbox = new MiniAppSandbox(this.bridge.createApi(id));
       this.sandbox.mount(surface, bundle.html);
     } catch (error) {
@@ -57,9 +54,7 @@ export class MiniAppPage {
   private showNotice(message: string): void {
     this.closeApp();
     this.root.replaceChildren();
-    const header = this.element('header', 'mini-app-header');
-    header.append(this.link('../assistant/chat.html', '‹ 返回助手'));
-    this.root.append(header, this.element('p', 'mini-app-empty', message));
+    this.root.append(this.element('p', 'mini-app-empty', message));
   }
 
   private closeApp(): void {
@@ -76,11 +71,6 @@ export class MiniAppPage {
     return node;
   }
 
-  private link(href: string, text: string): HTMLAnchorElement {
-    const node = this.element('a', '', text);
-    node.href = href;
-    return node;
-  }
 
   private errorText(error: unknown): string {
     return error instanceof Error ? error.message : String(error);
