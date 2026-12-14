@@ -23,7 +23,7 @@ const tools: ModelToolDefinition[] = [
           required: ['id', 'name', 'description', 'version', 'entry'],
           additionalProperties: false,
         },
-        html: { type: 'string', get description() { return getToolPromptSurface('tool.miniapp_save', 'model').parameters.html; } },
+        html: { type: 'string', get description() { return getToolPromptSurface('tool.miniapp_save', 'model').parameters['html']; } },
       },
       required: ['manifest', 'html'],
       additionalProperties: false,
@@ -83,7 +83,7 @@ export function createMiniAppDevToolKit(store: MiniAppStore): ToolKit {
           const apps = await store.list();
           return outcome(
             apps.length
-              ? `已保存的小程序：\n${apps.map((app) => `- ${app.name}（${app.id}，v${app.version}）：${app.description}`).join('\n')}`
+              ? `已保存的小程序：\\n${apps.map((app) => `- ${app.name}（${app.id}，v${app.version}）：${app.description}`).join('\\n')}`
               : '当前没有已保存的小程序。',
             true,
             `列出 ${apps.length} 个小程序`,
