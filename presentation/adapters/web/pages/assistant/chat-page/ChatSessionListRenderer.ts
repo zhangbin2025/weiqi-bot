@@ -52,8 +52,8 @@ export class ChatSessionListRenderer {
   private async loadPage(sequence: number): Promise<void> {
     if (this.loading) return;
     this.loading = true;
-    const list = document.querySelector<HTMLElement>('.session-home .session-list');
-    const moreWrap = document.querySelector<HTMLElement>('.session-home .session-list-more-wrap');
+    const list = document.querySelector<HTMLElement>('#sessionHome .session-list, .session-home .session-list');
+    const moreWrap = document.querySelector<HTMLElement>('#sessionHome .session-list-more-wrap, .session-home .session-list-more-wrap');
     const moreButton = moreWrap?.querySelector<HTMLButtonElement>('.session-list-more');
     if (!list) {
       this.loading = false;
@@ -64,7 +64,19 @@ export class ChatSessionListRenderer {
       moreButton.textContent = '加载中…';
     }
     try {
-      const sessions = await this.deps.getHistory().getSessionSummaries(this.offset, this.pageSize);
+      const history = this.deps.getHistory();
+      const sessions = typeof history.getSessionSummaries === 'function'
+        ? await history.getSessionSummaries(this.offset, this.pageSize)
+        : (await history.getAllSessions())
+          .sort((a, b) => b.data.updatedAt - a.data.updatedAt)
+          .slice(this.offset, this.offset + this.pageSize)
+          .map((session) => ({
+            id: session.sessionId,
+            sessionId: session.sessionId,
+            title: session.data.title || '新对话',
+            updatedAt: session.data.updatedAt,
+            ...(session.data.role ? { role: session.data.role } : {}),
+          }));
       if (sequence !== this.sequence) return;
       if (this.offset === 0) list.innerHTML = '';
       if (sessions.length === 0 && this.offset === 0) {
