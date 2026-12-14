@@ -2,7 +2,7 @@
   "id": "builtin",
   "name": "宿主内置提示词",
   "type": "prompt",
-  "version": 38,
+  "version": 39,
   "prompts": [
     {
       "id": "chat.conversation.system",
@@ -722,7 +722,7 @@
       "module": "local-resources",
       "level": "tool",
       "loadPolicy": "always",
-      "content": "{\"contractVersion\":1,\"model\":{\"description\":\"列出指定本地自建小程序的全部工程文件路径。\",\"parameters\":{\"id\":\"本地自建小程序 ID\"}}}"
+      "content": "{\"contractVersion\":1,\"model\":{\"description\":\"列出指定本地自建小程序的工程文件路径和字符长度。清单过长时会分块返回；hasMore=true 时使用 nextOffset 继续读取，直到 hasMore=false。\",\"parameters\":{\"id\":\"本地自建小程序 ID\",\"offset\":\"从上次返回的 nextOffset 继续读取；首次省略或填 0\",\"limit\":\"本次期望读取的字符数，可省略；宿主会按工具观察长度自动缩小\"}}}"
     },
     {
       "id": "tool.local_miniapp_read_file",
