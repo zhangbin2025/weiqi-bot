@@ -65,15 +65,20 @@
       font: inherit;
       cursor: pointer;
     }
+    /* 运行区域直接锚定浏览器视口，避免被宿主页面的居中/限宽布局压缩。 */
     .mini-app-surface {
-      position: relative;
-      display: flex;
-      flex: 1 1 auto;
-      align-self: stretch;
-      width: 100%;
-      min-width: 100%;
-      max-width: 100%;
+      position: fixed;
+      z-index: 1;
+      top: calc(48px + env(safe-area-inset-top));
+      right: env(safe-area-inset-right);
+      bottom: env(safe-area-inset-bottom);
+      left: env(safe-area-inset-left);
+      display: block;
+      width: auto;
+      height: auto;
+      min-width: 0;
       min-height: 0;
+      max-width: none;
       overflow: hidden;
       border: 0;
       border-radius: 0;
@@ -86,7 +91,7 @@
       width: 100%;
       max-width: none;
       height: 100%;
-      min-width: 100%;
+      min-width: 0;
       min-height: 0;
       border: 0;
     }
