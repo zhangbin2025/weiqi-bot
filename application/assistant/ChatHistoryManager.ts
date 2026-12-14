@@ -357,7 +357,9 @@ export class ChatHistoryManager {
       updatedAt: Date.now(),
       ...(existingData?.role ? { role: existingData.role } : {}),
     };
-    await this.favoriteService.addFavorite(this.category, this.currentSessionId, data);
+    await this.favoriteService.addFavorite(
+      this.category, this.currentSessionId, data as unknown as Record<string, unknown>,
+    );
     await this.sessionIndex?.upsert(this.currentSessionId, data);
   }
 
