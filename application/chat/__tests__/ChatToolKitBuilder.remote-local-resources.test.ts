@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { IModelGateway } from '../model/IModelGateway';
-import type { ToolKit } from './ToolLoop';
-import { buildRemoteToolKit } from './ChatToolKitBuilder';
+import type { IModelGateway } from '../../model/IModelGateway';
+import type { ToolKit } from '../ToolLoop';
+import { buildRemoteToolKit } from '../ChatToolKitBuilder';
 
 const localResourceKit: ToolKit = {
   tools: [{
