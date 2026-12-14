@@ -2,7 +2,7 @@
   "id": "builtin",
   "name": "宿主内置提示词",
   "type": "prompt",
-  "version": 34,
+  "version": 35,
   "prompts": [
     {
       "id": "chat.conversation.system",
@@ -619,6 +619,30 @@
       "module": "mini-app",
       "level": "core",
       "loadPolicy": "always"
+    },
+    {
+      "id": "tool.miniapp_save",
+      "name": "工具提示词包：miniapp_save",
+      "module": "mini-app",
+      "level": "tool",
+      "loadPolicy": "always",
+      "content": "{\n  \"contractVersion\": 1,\n  \"model\": {\n    \"description\": \"将完整的小程序应用保存到宿主小程序资源库，供助手的小程序管理入口打开运行。V1 使用 manifest 和完整单文件 HTML，禁止交付可下载网页或外部依赖。\",\n    \"parameters\": {\n      \"manifest.id\": \"稳定的小程序标识，例如 go-qa；创建后保持不变。\",\n      \"manifest.version\": \"小程序语义版本，例如 1.0.0。\",\n      \"html\": \"完整可运行的 index.html 源码；使用原生 CSS/JavaScript，只通过宿主提供的 window.miniapp API，不使用外部 CDN、npm 包或网络请求。\"\n    }\n  }\n}"
+    },
+    {
+      "id": "tool.miniapp_list",
+      "name": "工具提示词包：miniapp_list",
+      "module": "mini-app",
+      "level": "tool",
+      "loadPolicy": "always",
+      "content": "{\n  \"contractVersion\": 1,\n  \"model\": {\n    \"description\": \"列出当前已保存的小程序及其名称、描述和版本；修改已有小程序前先调用以确认资源 ID。\",\n    \"parameters\": {}\n  }\n}"
+    },
+    {
+      "id": "tool.miniapp_delete",
+      "name": "工具提示词包：miniapp_delete",
+      "module": "mini-app",
+      "level": "tool",
+      "loadPolicy": "always",
+      "content": "{\n  \"contractVersion\": 1,\n  \"model\": {\n    \"description\": \"删除指定小程序及其独立运行数据；只有用户明确要求删除时才调用。\",\n    \"parameters\": {\n      \"id\": \"要删除的小程序 ID；使用 miniapp_list 返回的准确 ID。删除后无法通过本地列表恢复。\"\n    }\n  }\n}"
     }
   ]
 }
