@@ -50,6 +50,18 @@ describe('MiniAppStore', () => {
   });
 
 
+
+  it('卸载不等待运行数据清理完成', async () => {
+    const { store, kv } = createStore();
+    await store.save(manifest, '<p>Go</p>');
+    vi.spyOn(kv, 'listMeta').mockImplementation(
+      () => new Promise(() => { /* 模拟 IndexedDB 运行数据清理迟迟未完成 */ }),
+    );
+
+    await expect(store.delete('go-qa')).resolves.toBeUndefined();
+    expect(await store.get('go-qa')).toBeNull();
+  });
+
   it('读取时保留在线资源来源标识', async () => {
     const { store } = createStore();
     const catalogRef = {
