@@ -55,8 +55,6 @@ export class ChatMiniAppController {
     const root = document.getElementById('miniAppPanelRoot');
     const body = document.getElementById('miniAppPanelBody');
     if (!root || !body) return;
-    root.querySelectorAll<HTMLButtonElement>('.mini-app-panel__tab')
-      .forEach((button) => button.classList.toggle('plugin-panel__tab--active', button.dataset['tab'] === this.tab));
     root.querySelectorAll<HTMLButtonElement>('.plugin-panel__tab')
       .forEach((button) => button.classList.toggle('plugin-panel__tab--active', button.dataset['tab'] === this.tab));
     if (this.tab === 'online') await this.showOnline(body, sequence, noStore);
@@ -145,8 +143,12 @@ export class ChatMiniAppController {
   private async install(item: MiniAppCatalogItem): Promise<void> {
     const catalog = this.deps.getCatalog();
     if (!catalog) return;
-    const result = await catalog.install(item);
-    this.notice = { text: result.message, error: !result.ok };
+    try {
+      const result = await catalog.install(item);
+      this.notice = { text: result.message, error: !result.ok };
+    } catch (error) {
+      this.notice = { text: `安装小程序失败：${this.errorText(error)}`, error: true };
+    }
     await this.refreshPanel();
   }
 
