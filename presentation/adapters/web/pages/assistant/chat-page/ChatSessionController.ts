@@ -39,7 +39,6 @@ export class ChatSessionController {
   private renderSessionSequence = 0;
   private sessionSelectionSequence = 0;
   private sessionLoadQueue: Promise<void> = Promise.resolve();
-  private sessionListEventsBound = false;
   private readonly sessionList: ChatSessionListRenderer;
 
   constructor(private readonly deps: ChatSessionControllerDeps) {
