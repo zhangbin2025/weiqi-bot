@@ -75,6 +75,9 @@ export function validateMiniAppFiles(value: unknown): Record<string, string> {
     const path = validateMiniAppFilePath(rawPath);
     if (typeof rawContent !== 'string') throw new Error('小程序文件必须是文本：' + path);
     if (rawContent.length > MAX_FILE_CHARS) throw new Error('小程序文件超过 1 MB：' + path);
+    if (path === 'index.html' && /<\s*base\b/i.test(rawContent)) {
+      throw new Error('小程序不能修改文档 base URL');
+    }
     total += rawContent.length;
     if (total > MAX_PROJECT_CHARS) throw new Error('小程序工程源码总量超过 1 MB');
     files[path] = rawContent;
