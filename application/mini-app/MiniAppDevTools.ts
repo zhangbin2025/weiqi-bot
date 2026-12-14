@@ -61,14 +61,14 @@ function outcome(observation: string, ok: boolean, detail: string): ToolOutcome 
 export function createMiniAppDevToolKit(store: MiniAppStore): ToolKit {
   return {
     tools,
-    systemPrompt: () => getPromptText('miniapp.dev.system'),
+    systemPrompt: async () => getPromptText('miniapp.dev.system'),
     executors: {
       miniapp_save: async (argsJson) => {
         try {
           const args = parseArgs(argsJson);
           const bundle = await store.save(args['manifest'], args['html']);
           return outcome(
-            `小程序已保存：${bundle.manifest.name}（${bundle.manifest.id}，v${bundle.manifest.version}）。源码长度 ${bundle.html.length} 字符。请告知用户可以在小程序列表中预览。`,
+            `小程序已保存：${bundle.manifest.name}（${bundle.manifest.id}，v${bundle.manifest.version}）。源码长度 ${bundle.html.length} 字符。请告知用户从助手的「小程序」管理入口打开运行。`,
             true,
             `保存小程序 ${bundle.manifest.id}`,
           );
