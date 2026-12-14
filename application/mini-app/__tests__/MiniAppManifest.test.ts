@@ -12,6 +12,13 @@ describe('Mini App manifest', () => {
     }).id).toBe('go-qa');
   });
 
+  it('保留可选分类标签', () => {
+    expect(validateMiniAppManifest({
+      id: 'go-qa', name: '围棋问答', description: '', version: '1.0.0',
+      entry: 'index.html', category: '围棋',
+    }).category).toBe('围棋');
+  });
+
   it('拒绝不合法 id、版本和多文件入口', () => {
     const base = { id: 'go-qa', name: '围棋问答', description: '', version: '1.0.0', entry: 'index.html' };
     expect(() => validateMiniAppManifest({ ...base, id: '../escape' })).toThrow('id');
