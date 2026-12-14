@@ -4,6 +4,46 @@ import type { PluginArtifactService } from '../plugin/PluginArtifactService';
 import type { PluginArtifact } from '../../domain/plugin/types';
 import type { UserSkillStore } from '../skill/dev/UserSkillStore';
 import type { MiniAppStore } from '../mini-app/MiniAppStore';
+import { getPromptText } from '../prompt/PromptManager';
+import { getToolPromptSurface } from '../prompt/ToolPromptBundles';
+
+export interface LocalResourceReadDeps {
+  plugins?: Pick<PluginArtifactService, 'list' | 'get'>;
+  skills?: Pick<UserSkillStore, 'list'>;
+  miniApps: Pick<MiniAppStore, 'list' | 'get' | 'listFiles' | 'readFile'>;
+}
+
+function parseArgs(argsJson: string): Record<string, unknown> {
+  const value: unknown = JSON.parse(argsJson);
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    throw new Error('工具参数必须是 JSON 对象');
+  }
+  return value as Record<string, unknown>;
+}
+
+function requiredString(args: Record<string, unknown>, key: string): string {
+  const value = args[key];
+  if (typeof value !== 'string' || !value.trim()) throw new Error(`缺少参数 ${key}`);
+  return value.trim();
+}
+
+function result(observation: string, detail: string): ToolOutcome {
+  return { observation, ok: true, detail, preparatory: true };
+}
+
+function failure(error: unknown, detail: string): ToolOutcome {
+  const reason = error instanceof Error ? error.message : String(error);
+  return { observation: `读取本地自建资源失败：${reason}`, ok: false, detail, preparatory: true };
+}
+
+mport type { ModelToolDefinition } from '../model/IModelGateway';
+import type { ToolKit, ToolOutcome } from './ToolLoop';
+import type { PluginArtifactService } from '../plugin/PluginArtifactService';
+import type { PluginArtifact } from '../../domain/plugin/types';
+import type { UserSkillStore } from '../skill/dev/UserSkillStore';
+import type { MiniAppStore } from '../mini-app/MiniAppStore';
+import { getPromptText } from '../prompt/PromptManager';
+import { getToolPromptSurface } from '../prompt/ToolPromptBundles';
 
 export interface LocalResourceReadDeps {
   plugins?: Pick<PluginArtifactService, 'list' | 'get'>;
@@ -45,57 +85,78 @@ const LOCAL_RESOURCE_SYSTEM = [
 
 const pluginListTool: ModelToolDefinition = {
   name: 'local_plugin_list',
-  description: '列出本地自建插件（不包含在线安装插件），只返回摘要和 ID。',
-  parameters: { type: 'object', properties: {}, additionalProperties: false },
+  get description() { return getToolPromptSurface('tool.local_plugin_list', 'model').description; },
+  parameters: {
+    type: 'object',
+    properties: {
+    },
+    additionalProperties: false,
+  },
 };
 const pluginReadTool: ModelToolDefinition = {
   name: 'local_plugin_read',
-  description: '按 ID 读取本地自建插件的完整定义和当前源码；不包含历史版本，也不包含在线安装插件。',
+  get description() { return getToolPromptSurface('tool.local_plugin_read', 'model').description; },
   parameters: {
     type: 'object',
-    properties: { id: { type: 'string', description: '本地自建插件 ID' } },
+    properties: {
+      id: { type: 'string', get description() { return getToolPromptSurface('tool.local_plugin_read', 'model').parameters['id']; } },
+    },
     required: ['id'],
     additionalProperties: false,
   },
 };
 const skillListTool: ModelToolDefinition = {
   name: 'local_skill_list',
-  description: '列出本地自建技能（不包含在线安装技能），只返回摘要和 ID。',
-  parameters: { type: 'object', properties: {}, additionalProperties: false },
+  get description() { return getToolPromptSurface('tool.local_skill_list', 'model').description; },
+  parameters: {
+    type: 'object',
+    properties: {
+    },
+    additionalProperties: false,
+  },
 };
 const skillReadTool: ModelToolDefinition = {
   name: 'local_skill_read',
-  description: '按 ID 读取本地自建技能的完整配方声明；不包含在线安装技能。',
+  get description() { return getToolPromptSurface('tool.local_skill_read', 'model').description; },
   parameters: {
     type: 'object',
-    properties: { id: { type: 'string', description: '本地自建技能 ID' } },
+    properties: {
+      id: { type: 'string', get description() { return getToolPromptSurface('tool.local_skill_read', 'model').parameters['id']; } },
+    },
     required: ['id'],
     additionalProperties: false,
   },
 };
 const miniAppListTool: ModelToolDefinition = {
   name: 'local_miniapp_list',
-  description: '列出本地自建小程序（不包含在线安装小程序），返回 manifest 摘要。',
-  parameters: { type: 'object', properties: {}, additionalProperties: false },
+  get description() { return getToolPromptSurface('tool.local_miniapp_list', 'model').description; },
+  parameters: {
+    type: 'object',
+    properties: {
+    },
+    additionalProperties: false,
+  },
 };
 const miniAppFilesTool: ModelToolDefinition = {
   name: 'local_miniapp_list_files',
-  description: '列出指定本地自建小程序的全部工程文件路径。',
+  get description() { return getToolPromptSurface('tool.local_miniapp_list_files', 'model').description; },
   parameters: {
     type: 'object',
-    properties: { id: { type: 'string', description: '本地自建小程序 ID' } },
+    properties: {
+      id: { type: 'string', get description() { return getToolPromptSurface('tool.local_miniapp_list_files', 'model').parameters['id']; } },
+    },
     required: ['id'],
     additionalProperties: false,
   },
 };
 const miniAppReadTool: ModelToolDefinition = {
   name: 'local_miniapp_read_file',
-  description: '按小程序 ID 和相对路径读取一个本地自建小程序的文本文件。',
+  get description() { return getToolPromptSurface('tool.local_miniapp_read_file', 'model').description; },
   parameters: {
     type: 'object',
     properties: {
-      id: { type: 'string', description: '本地自建小程序 ID' },
-      path: { type: 'string', description: '工程内相对文件路径' },
+      id: { type: 'string', get description() { return getToolPromptSurface('tool.local_miniapp_read_file', 'model').parameters['id']; } },
+      path: { type: 'string', get description() { return getToolPromptSurface('tool.local_miniapp_read_file', 'model').parameters['path']; } },
     },
     required: ['id', 'path'],
     additionalProperties: false,
@@ -212,6 +273,6 @@ export function createLocalResourceReadToolKit(deps: LocalResourceReadDeps): Too
   return {
     tools,
     executors,
-    systemPrompt: async () => LOCAL_RESOURCE_SYSTEM,
+    systemPrompt: async () => getPromptText('local.resources.system'),
   };
 }
