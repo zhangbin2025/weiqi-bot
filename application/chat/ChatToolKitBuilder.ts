@@ -8,6 +8,7 @@ import type { IModelGateway, ModelMessage, ModelToolDefinition } from '../model/
 import type { PluginTraceStep } from '@domain/plugin/types';
 import type { OperatorRegistry } from '../plugin/OperatorRegistry';
 import type { ToolKit, ToolExecutor, ToolOutcome } from './ToolLoop';
+import { getPromptText } from '../prompt/PromptManager';
 import { createWebToolKit } from './WebToolLoop';
 import { WEB_READ_PDF_TOOL, WEB_READ_IMAGE_TOOL } from './WebResourceTools';
 import type { WebFetchToolDeps } from './WebFetchTool';
@@ -351,7 +352,8 @@ export async function buildDevToolKit(
     const resolveSystem = async (value: ToolKit['systemPrompt']): Promise<string> =>
       value === undefined ? '' : (typeof value === 'function' ? await value() : value);
     const chatSystemContent = await resolveSystem(chatSystem);
-    const systemPrompt = ensureTaskPlanSystemPrompt(chatSystemContent);
+    const miniAppEntry = getPromptText('miniapp.dev.entry');
+    const systemPrompt = ensureTaskPlanSystemPrompt([chatSystemContent, miniAppEntry].filter(Boolean).join('\n\n'));
     const helpModules = {
       ...(chat.helpModules ?? {}),
       plugin: { content: async () => resolveSystem(pluginSystem), tools: plugin?.tools ?? [] },
