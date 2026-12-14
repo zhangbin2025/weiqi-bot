@@ -317,8 +317,9 @@ export class ChatPage {
       await this.remoteAvailability.refresh(false);
     });
     const { kvKit } = storage;
-    this.miniAppStore = new MiniAppStore(kvKit.service);
-    this.miniAppCatalog = new MiniAppCatalogService(this.miniAppStore);
+    const miniAppStore = new MiniAppStore(kvKit.service);
+    this.miniAppStore = miniAppStore;
+    this.miniAppCatalog = new MiniAppCatalogService(miniAppStore);
     this.history = storage.history;
     // 默认记忆插件只初始化本地 IndexedDB，不读取记忆内容；内容读取仍由用户指令触发。
     const memory = await initializeChatPageMemory();
@@ -389,7 +390,7 @@ export class ChatPage {
       renderer: this.renderer,
       // plugin 角色只挂插件工具集，与闲聊共用同一个标准 tool-calling loop
       pluginToolKit: this.plugin?.toolKit,
-      miniAppStore: this.miniAppStore,
+      miniAppStore,
       // 角色由页面持有，用例只读取、不猜测、不持久化
       getRole: () => this.currentRole,
       webTools,
