@@ -1,6 +1,6 @@
 import type { KvService } from '../skill/kv/KvService';
 import { validateMiniAppHtml, validateMiniAppManifest } from './MiniAppManifest';
-import type { MiniAppBundle, MiniAppManifest } from './MiniAppTypes';
+import type { MiniAppBundle, MiniAppCatalogRef, MiniAppManifest } from './MiniAppTypes';
 
 const APP_DOMAIN = 'mini_apps';
 const APP_DATA_DOMAIN = 'mini_app_data';
@@ -20,7 +20,7 @@ function dataKey(id: string, key: string): string {
 export class MiniAppStore {
   constructor(private readonly kv: KvService) {}
 
-  async save(manifestInput: unknown, htmlInput: unknown): Promise<MiniAppBundle> {
+  async save(manifestInput: unknown, htmlInput: unknown, catalogRef?: MiniAppCatalogRef): Promise<MiniAppBundle> {
     const manifest = validateMiniAppManifest(manifestInput);
     const html = validateMiniAppHtml(htmlInput);
     const previous = await this.get(manifest.id);
@@ -30,6 +30,7 @@ export class MiniAppStore {
       html,
       createdAt: previous?.createdAt ?? now,
       updatedAt: now,
+      ...(catalogRef ?? previous?.catalogRef ? { catalogRef: catalogRef ?? previous?.catalogRef } : {}),
     };
     const result = await this.kv.put(APP_DOMAIN, appKey(manifest.id), bundle);
     if (!result.ok) throw new Error(result.reason ?? '保存小程序失败');
