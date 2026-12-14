@@ -7,11 +7,20 @@ import type { MiniAppStore } from '../mini-app/MiniAppStore';
 import { getPromptText } from '../prompt/PromptManager';
 import { getToolPromptSurface } from '../prompt/ToolPromptBundles';
 
+/**
+ * 远程角色的本地资源读取适配器。
+ * 数据仍由开发角色使用的 PluginArtifactService / UserSkillStore / MiniAppStore 读取；
+ * 本模块只负责收窄到自建资源、序列化和分块回传，不持有第二份存储。
+ */
 export interface LocalResourceReadDeps {
   plugins?: Pick<PluginArtifactService, 'list' | 'get'>;
   skills?: Pick<UserSkillStore, 'list'>;
   miniApps: Pick<MiniAppStore, 'list' | 'get' | 'listFiles' | 'readFile'>;
 }
+
+const MAX_OBSERVATION_CHARS = 6_500;
+const DEFAULT_CHUNK_LIMIT = 5_000;
+const MAX_CHUNK_LIMIT = 5_000;
 
 function parseArgs(argsJson: string): Record<string, unknown> {
   const value: unknown = JSON.parse(argsJson);
@@ -27,6 +36,15 @@ function requiredString(args: Record<string, unknown>, key: string): string {
   return value.trim();
 }
 
+function optionalInteger(args: Record<string, unknown>, key: string, fallback: number): number {
+  const value = args[key];
+  if (value === undefined) return fallback;
+  if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0) {
+    throw new Error(`参数 ${key} 必须是非负安全整数`);
+  }
+  return value;
+}
+
 function result(observation: string, detail: string): ToolOutcome {
   return { observation, ok: true, detail, preparatory: true };
 }
@@ -36,85 +54,78 @@ function failure(error: unknown, detail: string): ToolOutcome {
   return { observation: `读取本地自建资源失败：${reason}`, ok: false, detail, preparatory: true };
 }
 
-const pluginListTool: ModelToolDefinition = {
-  name: 'local_plugin_list',
-  get description() { return getToolPromptSurface('tool.local_plugin_list', 'model').description; },
-  parameters: {
-    type: 'object',
-    properties: {
+function chunkTool(promptId: string, parameters: string[]): ModelToolDefinition {
+  return {
+    name: promptId.slice('tool.'.length),
+    get description() { return getToolPromptSurface(promptId, 'model').description; },
+    parameters: {
+      type: 'object',
+      properties: Object.fromEntries(parameters.map((name) => [name, {
+        type: name === 'offset' || name === 'limit' ? 'integer' : 'string',
+        get description() { return getToolPromptSurface(promptId, 'model').parameters[name]; },
+      }])),
+      required: parameters.filter((name) => name === 'id' || name === 'path'),
+      additionalProperties: false,
     },
-    additionalProperties: false,
-  },
-};
-const pluginReadTool: ModelToolDefinition = {
-  name: 'local_plugin_read',
-  get description() { return getToolPromptSurface('tool.local_plugin_read', 'model').description; },
-  parameters: {
-    type: 'object',
-    properties: {
-      id: { type: 'string', get description() { return getToolPromptSurface('tool.local_plugin_read', 'model').parameters['id']; } },
-    },
-    required: ['id'],
-    additionalProperties: false,
-  },
-};
-const skillListTool: ModelToolDefinition = {
-  name: 'local_skill_list',
-  get description() { return getToolPromptSurface('tool.local_skill_list', 'model').description; },
-  parameters: {
-    type: 'object',
-    properties: {
-    },
-    additionalProperties: false,
-  },
-};
-const skillReadTool: ModelToolDefinition = {
-  name: 'local_skill_read',
-  get description() { return getToolPromptSurface('tool.local_skill_read', 'model').description; },
-  parameters: {
-    type: 'object',
-    properties: {
-      id: { type: 'string', get description() { return getToolPromptSurface('tool.local_skill_read', 'model').parameters['id']; } },
-    },
-    required: ['id'],
-    additionalProperties: false,
-  },
-};
-const miniAppListTool: ModelToolDefinition = {
-  name: 'local_miniapp_list',
-  get description() { return getToolPromptSurface('tool.local_miniapp_list', 'model').description; },
-  parameters: {
-    type: 'object',
-    properties: {
-    },
-    additionalProperties: false,
-  },
-};
-const miniAppFilesTool: ModelToolDefinition = {
-  name: 'local_miniapp_list_files',
-  get description() { return getToolPromptSurface('tool.local_miniapp_list_files', 'model').description; },
-  parameters: {
-    type: 'object',
-    properties: {
-      id: { type: 'string', get description() { return getToolPromptSurface('tool.local_miniapp_list_files', 'model').parameters['id']; } },
-    },
-    required: ['id'],
-    additionalProperties: false,
-  },
-};
-const miniAppReadTool: ModelToolDefinition = {
-  name: 'local_miniapp_read_file',
-  get description() { return getToolPromptSurface('tool.local_miniapp_read_file', 'model').description; },
-  parameters: {
-    type: 'object',
-    properties: {
-      id: { type: 'string', get description() { return getToolPromptSurface('tool.local_miniapp_read_file', 'model').parameters['id']; } },
-      path: { type: 'string', get description() { return getToolPromptSurface('tool.local_miniapp_read_file', 'model').parameters['path']; } },
-    },
-    required: ['id', 'path'],
-    additionalProperties: false,
-  },
-};
+  };
+}
+
+/** 不拆开 UTF-16 surrogate pair；offset 与 totalLength 均以 JS 字符串索引计。 */
+function safeEnd(text: string, end: number): number {
+  if (end > 0 && end < text.length) {
+    const current = text.charCodeAt(end);
+    const previous = text.charCodeAt(end - 1);
+    if (current >= 0xdc00 && current <= 0xdfff && previous >= 0xd800 && previous <= 0xdbff) return end - 1;
+  }
+  return end;
+}
+
+/**
+ * 在最终 JSON observation 的实际序列化长度预算内选取最大块。
+ * 这样不会依赖 ToolLoop 的 8000 字符兜底裁剪，也能正确处理换行、反斜线和控制字符。
+ */
+export function createResourceChunk(
+  text: string,
+  offset: number,
+  requestedLimit = DEFAULT_CHUNK_LIMIT,
+): { content: string; totalLength: number; offset: number; nextOffset: number; hasMore: boolean } {
+  if (!Number.isSafeInteger(offset) || offset < 0 || offset > text.length) {
+    throw new Error(`offset 必须在 0 到 ${text.length} 之间`);
+  }
+  if (!Number.isSafeInteger(requestedLimit) || requestedLimit <= 0) {
+    throw new Error('limit 必须是正安全整数');
+  }
+  const cap = Math.min(requestedLimit, MAX_CHUNK_LIMIT);
+  let low = 0;
+  let high = Math.min(cap, text.length - offset);
+  const envelope = (end: number) => ({
+    content: text.slice(offset, safeEnd(text, end)),
+    totalLength: text.length,
+    offset,
+    nextOffset: safeEnd(text, end),
+    hasMore: safeEnd(text, end) < text.length,
+  });
+  while (low < high) {
+    const mid = Math.ceil((low + high) / 2);
+    const candidate = envelope(offset + mid);
+    if (JSON.stringify(candidate).length <= MAX_OBSERVATION_CHARS) low = mid;
+    else high = mid - 1;
+  }
+  const chunk = envelope(offset + low);
+  if (low === 0 && offset < text.length) {
+    throw new Error('资源包含无法放入单条工具观察的字符');
+  }
+  return chunk;
+}
+
+function readChunk(
+  serialized: string,
+  args: Record<string, unknown>,
+): string {
+  const offset = optionalInteger(args, 'offset', 0);
+  const limit = optionalInteger(args, 'limit', DEFAULT_CHUNK_LIMIT);
+  return JSON.stringify(createResourceChunk(serialized, offset, limit));
+}
 
 function publicPlugin(artifact: PluginArtifact): Record<string, unknown> {
   return {
@@ -141,7 +152,10 @@ export function createLocalResourceReadToolKit(deps: LocalResourceReadDeps): Too
   const executors: ToolKit['executors'] = {};
 
   if (deps.plugins) {
-    tools.push(pluginListTool, pluginReadTool);
+    tools.push(
+      chunkTool('tool.local_plugin_list', []),
+      chunkTool('tool.local_plugin_read', ['id', 'offset', 'limit']),
+    );
     executors['local_plugin_list'] = async (): Promise<ToolOutcome> => {
       try {
         const items = (await deps.plugins!.list()).filter((item) => item.catalogRef === undefined);
@@ -153,16 +167,21 @@ export function createLocalResourceReadToolKit(deps: LocalResourceReadDeps): Too
     };
     executors['local_plugin_read'] = async (argsJson): Promise<ToolOutcome> => {
       try {
-        const id = requiredString(parseArgs(argsJson), 'id');
+        const args = parseArgs(argsJson);
+        const id = requiredString(args, 'id');
         const artifact = await deps.plugins!.get(id);
         if (!artifact || artifact.catalogRef !== undefined) throw new Error('本地自建插件不存在');
-        return result(JSON.stringify(publicPlugin(artifact)), `读取本地自建插件 ${id}`);
+        const serialized = JSON.stringify(publicPlugin(artifact));
+        return result(readChunk(serialized, args), `读取本地自建插件 ${id}（分块）`);
       } catch (error) { return failure(error, '读取本地自建插件失败'); }
     };
   }
 
   if (deps.skills) {
-    tools.push(skillListTool, skillReadTool);
+    tools.push(
+      chunkTool('tool.local_skill_list', []),
+      chunkTool('tool.local_skill_read', ['id', 'offset', 'limit']),
+    );
     executors['local_skill_list'] = async (): Promise<ToolOutcome> => {
       try {
         const items = (await deps.skills!.list()).filter((entry) => entry.source === 'custom');
@@ -175,17 +194,24 @@ export function createLocalResourceReadToolKit(deps: LocalResourceReadDeps): Too
     };
     executors['local_skill_read'] = async (argsJson): Promise<ToolOutcome> => {
       try {
-        const id = requiredString(parseArgs(argsJson), 'id');
+        const args = parseArgs(argsJson);
+        const id = requiredString(args, 'id');
         const entry = (await deps.skills!.list()).find((item) =>
           item.source === 'custom' && item.recipe.id === id);
         if (!entry) throw new Error('本地自建技能不存在');
-        return result(JSON.stringify({ enabled: entry.enabled, updatedAt: entry.updatedAt, recipe: entry.recipe }),
-          `读取本地自建技能 ${id}`);
+        const serialized = JSON.stringify({
+          enabled: entry.enabled, updatedAt: entry.updatedAt, recipe: entry.recipe,
+        });
+        return result(readChunk(serialized, args), `读取本地自建技能 ${id}（分块）`);
       } catch (error) { return failure(error, '读取本地自建技能失败'); }
     };
   }
 
-  tools.push(miniAppListTool, miniAppFilesTool, miniAppReadTool);
+  tools.push(
+    chunkTool('tool.local_miniapp_list', []),
+    chunkTool('tool.local_miniapp_list_files', ['id']),
+    chunkTool('tool.local_miniapp_read_file', ['id', 'path', 'offset', 'limit']),
+  );
   const getCustomMiniApp = async (id: string) => {
     const bundle = await deps.miniApps.get(id);
     if (!bundle || bundle.catalogRef !== undefined) throw new Error('本地自建小程序不存在');
@@ -206,8 +232,9 @@ export function createLocalResourceReadToolKit(deps: LocalResourceReadDeps): Too
   executors['local_miniapp_list_files'] = async (argsJson): Promise<ToolOutcome> => {
     try {
       const id = requiredString(parseArgs(argsJson), 'id');
-      await getCustomMiniApp(id);
-      const files = await deps.miniApps.listFiles(id);
+      const bundle = await getCustomMiniApp(id);
+      const files = Object.entries(bundle.files).sort(([a], [b]) => a.localeCompare(b))
+        .map(([path, content]) => ({ path, totalLength: content.length }));
       return result(JSON.stringify({ id, files }), `列出本地自建小程序文件 ${id}`);
     } catch (error) { return failure(error, '列出本地自建小程序文件失败'); }
   };
@@ -216,10 +243,10 @@ export function createLocalResourceReadToolKit(deps: LocalResourceReadDeps): Too
       const args = parseArgs(argsJson);
       const id = requiredString(args, 'id');
       const path = requiredString(args, 'path');
-      // 先验证来源，再读取文件，确保在线安装资源不会进入读取链路。
+      // 先验证来源，再通过开发角色共用的 MiniAppStore 读取服务读取文件。
       await getCustomMiniApp(id);
       const content = await deps.miniApps.readFile(id, path);
-      return result(JSON.stringify({ id, path, content }), `读取本地自建小程序文件 ${id}/${path}`);
+      return result(readChunk(content, args), `读取本地自建小程序文件 ${id}/${path}（分块）`);
     } catch (error) { return failure(error, '读取本地自建小程序文件失败'); }
   };
 
