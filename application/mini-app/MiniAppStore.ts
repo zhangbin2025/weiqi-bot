@@ -67,12 +67,18 @@ export class MiniAppStore {
 
   async delete(id: string): Promise<void> {
     if (!/^[a-z][a-z0-9-]{1,47}$/.test(id)) throw new Error('小程序 id 不合法');
+    // 主体删除是卸载的完成条件；运行数据清理放到后台，不能阻塞管理界面。
     await this.kv.remove(APP_DOMAIN, appKey(id));
+    void this.cleanupData(id).catch((error: unknown) => {
+      console.warn(`清理小程序运行数据失败（${id}）：`, error);
+    });
+  }
+
+  private async cleanupData(id: string): Promise<void> {
     const entries = await this.kv.listMeta(APP_DATA_DOMAIN);
     const prefix = `${id}.`;
-    await Promise.all(entries
-      .filter((entry) => entry.key.startsWith(prefix))
-      .map((entry) => this.kv.remove(APP_DATA_DOMAIN, entry.key)));
+    const keys = entries.filter((entry) => entry.key.startsWith(prefix)).map((entry) => entry.key);
+    for (const key of keys) await this.kv.remove(APP_DATA_DOMAIN, key);
   }
 
   async getData(id: string, key: string): Promise<unknown | null> {
