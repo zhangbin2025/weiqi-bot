@@ -41,7 +41,8 @@ describe('稳定工具提示词包', () => {
     expect(save.parameters.html).toContain('完整可运行的 index.html 源码');
     expect(save.parameters.html).toContain('原生 CSS/JavaScript');
     expect(getToolPromptSurface('tool.miniapp_list', 'model').description).toContain('列出');
-    expect(getToolPromptSurface('tool.miniapp_delete', 'model').parameters.id).toContain('运行数据');
+    expect(getToolPromptSurface('tool.miniapp_delete', 'model').parameters.id).toContain('准确 ID');
+    expect(getToolPromptSurface('tool.miniapp_delete', 'model').parameters.id).toContain('无法通过本地列表恢复');
   });
 
   it('第一批修复：图片格式、浏览器采集读取和工作流结果读取与执行能力一致', () => {
