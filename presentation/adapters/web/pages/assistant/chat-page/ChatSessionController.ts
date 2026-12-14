@@ -32,6 +32,10 @@ export interface ChatSessionControllerDeps {
 }
 
 export class ChatSessionController {
+  /** document 级事件委托只注册一次，避免旧控制器闭包继续处理新页面事件。 */
+  private static activeCardController: ChatSessionController | null = null;
+  private static cardEventsBound = false;
+
   private renderSessionSequence = 0;
   private sessionSelectionSequence = 0;
   private sessionLoadQueue: Promise<void> = Promise.resolve();
@@ -303,52 +307,51 @@ export class ChatSessionController {
   }
 
   bindSessionCards(): void {
-    if (this.sessionListEventsBound) return;
-    this.sessionListEventsBound = true;
-    // 委托到 document：历史卡片可能由测试夹具或页面恢复流程动态挂载。
+    ChatSessionController.activeCardController = this;
+    if (ChatSessionController.cardEventsBound) return;
+    ChatSessionController.cardEventsBound = true;
     document.addEventListener('click', (event) => {
-      const target = event.target as HTMLElement;
-      if (target.closest('.session-list-more')) {
-        void this.sessionList.loadNext();
-        return;
-      }
-      const card = target.closest<HTMLElement>('.session-card');
-      if (!card) return;
-      if (target.closest('.session-card__delete')) {
-        event.stopPropagation();
-        void this.confirmDeleteSession(card);
-        return;
-      }
-      if (target.closest('.session-card__confirm')) return;
-      void (async () => {
-        this.deps.dialog.close();
-        const id = card.getAttribute('data-session-id');
-        if (!id) return;
-        this.deps.abortCurrentResponse();
-        this.sessionList.invalidate();
-        const selection = ++this.sessionSelectionSequence;
-        const messages = await this.loadSessionInOrder(id);
-        if (selection !== this.sessionSelectionSequence || !messages) return;
-        localStorage.setItem(LAST_SESSION_KEY, id);
-        this.deps.getKvKit()?.service.setSessionScope(id);
-        const role = await this.deps.roles.readSessionRole(id);
-        if (selection !== this.sessionSelectionSequence) return;
-        this.deps.roles.setCurrentRole(role);
-        this.pushConversationHistory(id);
-        this.showConversationView();
-        await this.renderSession(messages, id);
-        if (selection !== this.sessionSelectionSequence) return;
-        this.deps.roles.syncRoleUI();
-        this.deps.syncReadyState();
-      })();
+      ChatSessionController.activeCardController?.handleSessionCardClick(event);
     });
   }
 
-  /**
-   * 删除会话走卡片内联二次确认：WebDialog 是单例，不能嵌套弹确认框；
-   * window.confirm 在 WebView 里行为不可控，与插件面板的删除保持一致。
-   * 卡片上的会话标题只用于确认文案，textContent 写入防注入。
-   */
+  private handleSessionCardClick(event: Event): void {
+    const target = event.target as HTMLElement;
+    if (target.closest('.session-list-more')) {
+      void this.sessionList.loadNext();
+      return;
+    }
+    const card = target.closest<HTMLElement>('.session-card');
+    if (!card) return;
+    if (target.closest('.session-card__delete')) {
+      event.stopPropagation();
+      void this.confirmDeleteSession(card);
+      return;
+    }
+    if (target.closest('.session-card__confirm')) return;
+    void (async () => {
+      this.deps.dialog.close();
+      const id = card.getAttribute('data-session-id');
+      if (!id) return;
+      this.deps.abortCurrentResponse();
+      this.sessionList.invalidate();
+      const selection = ++this.sessionSelectionSequence;
+      const messages = await this.loadSessionInOrder(id);
+      if (selection !== this.sessionSelectionSequence || !messages) return;
+      localStorage.setItem(LAST_SESSION_KEY, id);
+      this.deps.getKvKit()?.service.setSessionScope(id);
+      const role = await this.deps.roles.readSessionRole(id);
+      if (selection !== this.sessionSelectionSequence) return;
+      this.deps.roles.setCurrentRole(role);
+      this.pushConversationHistory(id);
+      this.showConversationView();
+      await this.renderSession(messages, id);
+      if (selection !== this.sessionSelectionSequence) return;
+      this.deps.roles.syncRoleUI();
+      this.deps.syncReadyState();
+    })();
+  }
+
   async confirmDeleteSession(card: HTMLElement): Promise<void> {
     const id = card.getAttribute('data-session-id');
     if (!id || card.querySelector('.session-card__confirm')) return;
