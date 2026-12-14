@@ -38,6 +38,8 @@ export interface ChatToolKitDeps {
   captureDeps?: BrowserCaptureDeps | undefined;
   remoteToolKitProvider?: (() => Promise<ToolKit>) | undefined;
   pluginToolKit?: ToolKit | undefined;
+  /** 远程角色按需读取本地自建资源；执行器仍在本地宿主运行。 */
+  localResourceToolKit?: ToolKit | undefined;
   getPreviousSkillIds(): string[];
   setPreviousSkillIds(ids: string[]): void;
 }
