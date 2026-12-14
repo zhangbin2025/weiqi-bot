@@ -11,18 +11,6 @@ const BRIDGE_SCRIPT = [
   '    pending.delete(event.data.payload.id);',
   "    event.data.payload.ok ? item.resolve(event.data.payload.result) : item.reject(new Error(event.data.payload.error || '宿主调用失败'));",
   '  });',
-  "  window.addEventListener('message', (event) => {",
-  "    if (event.source !== window.parent || event.data?.channel !== 'weiqi-mini-app:host-diagnostic') return;",
-  '    const width = Number(event.data.payload?.window?.innerWidth);',
-  '    if (!Number.isFinite(width) || width <= 0) return;',
-  "    let viewport = document.querySelector('meta[name=\"viewport\"]');",
-  '    if (!viewport) {',
-  "      viewport = document.createElement('meta');",
-  "      viewport.name = 'viewport';",
-  '      document.head.appendChild(viewport);',
-  '    }',
-  "    viewport.setAttribute('content', 'width=' + Math.round(width) + ', initial-scale=1, viewport-fit=cover');",
-  '  });',
   '  const request = (type, payload) => new Promise((resolve, reject) => {',
   '    const id = String(++sequence);',
   '    pending.set(id, { resolve, reject });',
@@ -36,16 +24,19 @@ const BRIDGE_SCRIPT = [
   '    }),',
   '  });',
   '})();',
-].join('\n');
+].join('\\n');
 
-function withSandboxPolicy(html: string): string {
+function withSandboxPolicy(html: string, viewportWidth: number): string {
   const policy = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'">`;
   const bridge = '<scr' + 'ipt>' + BRIDGE_SCRIPT + '</scr' + 'ipt>';
-  const viewport = '<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">';
-  const head = html.match(/<head\b[^>]*>/i);
+  const viewport = `<meta name="viewport" content="width=${Math.max(1, Math.round(viewportWidth))}, initial-scale=1, viewport-fit=cover">`;
+  const head = html.match(/<head\\b[^>]*>/i);
   if (head) {
-    const viewportTag = /<meta\s+name=["']viewport["']/i.test(html) ? '' : viewport;
-    return html.replace(head[0], head[0] + '\n' + viewportTag + policy + bridge);
+    const viewportPattern = /<meta\\s+name=["']viewport["'][^>]*>/i;
+    const withViewport = viewportPattern.test(html)
+      ? html.replace(viewportPattern, viewport)
+      : html.replace(head[0], head[0] + '\\n' + viewport);
+    return withViewport.replace(head[0], head[0] + '\\n' + policy + bridge);
   }
   return '<!doctype html><html><head>' + viewport + policy + bridge + '</head><body>' + html + '</body></html>';
 }
@@ -79,7 +70,7 @@ export class MiniAppSandbox {
     frame.style.height = '100%';
     frame.style.minHeight = '0';
     frame.style.border = '0';
-    frame.srcdoc = withSandboxPolicy(html);
+    frame.srcdoc = withSandboxPolicy(html, window.innerWidth);
     frame.addEventListener('load', () => {
       const rect = frame.getBoundingClientRect();
       const surface = frame.parentElement;
