@@ -98,7 +98,7 @@ export class MiniAppCatalogService {
         message: `本地已有同 ID 的小程序「${local.manifest.name}」，来源不同；为避免覆盖，拒绝安装。`,
       };
     }
-    if (local && local.manifest.version === item.manifest.version && local.html === item.html) {
+    if (local && JSON.stringify(local.manifest) === JSON.stringify(item.manifest) && local.html === item.html) {
       return { ok: true, action: 'unchanged', message: '已是最新，无需更新', bundle: local };
     }
     const bundle = await this.store.save(item.manifest, item.html, catalogRef);
@@ -149,7 +149,7 @@ export class MiniAppCatalogService {
           reason: '本地已有同 ID、但来源不同的小程序；不会自动覆盖。',
         };
       }
-      const changed = local.manifest.version !== manifest.version || local.html !== html;
+      const changed = JSON.stringify(local.manifest) !== JSON.stringify(manifest) || local.html !== html;
       return {
         ...base,
         name: manifest.name,
