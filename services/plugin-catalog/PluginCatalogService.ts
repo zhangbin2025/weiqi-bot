@@ -123,6 +123,7 @@ export class PluginCatalogService {
 
       const perSource: CatalogEntry[] = [];
       for (const item of parsed.resources) {
+        if (item.resource.type !== 'plugin' && item.resource.type !== 'tool') continue;
         perSource.push(await this.buildEntry(source, item, locals, noStore));
       }
       await this.cache.save(source.url, perSource);
@@ -163,7 +164,9 @@ export class PluginCatalogService {
       }
 
       const matches = parsed.resources.filter((item) =>
-        typeof item.resource.id === 'string' && wanted.has(item.resource.id),
+        (item.resource.type === 'plugin' || item.resource.type === 'tool')
+        && typeof item.resource.id === 'string'
+        && wanted.has(item.resource.id),
       );
       for (const item of matches) {
         entries.push(await this.buildEntry(source, item, locals, noStore));
