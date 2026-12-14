@@ -11,11 +11,17 @@ export interface MiniAppManifest {
   entry: 'index.html';
 }
 
+export interface MiniAppCatalogRef {
+  registryUrl: string;
+  resourceId: string;
+}
+
 export interface MiniAppBundle {
   manifest: MiniAppManifest;
   html: string;
   createdAt: number;
   updatedAt: number;
+  catalogRef?: MiniAppCatalogRef;
 }
 
 export type MiniAppRequest =
