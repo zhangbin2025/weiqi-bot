@@ -70,9 +70,9 @@ describe('createLocalResourceReadToolKit', () => {
       const outcome = await execute(JSON.stringify({ ...args, offset }));
       expect(outcome.ok).toBe(true);
       const chunk = JSON.parse(outcome.observation) as {
-        content: string; nextOffset: number; hasMore: boolean; totalLength: number;
+        content: string; offset: number; nextOffset: number; hasMore: boolean; totalLength: number;
       };
-      expect(chunk.offset ?? offset).toBe(offset);
+      expect(chunk.offset).toBe(offset);
       combined += chunk.content;
       if (!chunk.hasMore) {
         expect(chunk.nextOffset).toBe(chunk.totalLength);
