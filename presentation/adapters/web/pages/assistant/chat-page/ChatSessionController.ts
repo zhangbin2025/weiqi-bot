@@ -303,10 +303,10 @@ export class ChatSessionController {
   }
 
   bindSessionCards(): void {
-    const home = document.getElementById('sessionHome') ?? document;
     if (this.sessionListEventsBound) return;
     this.sessionListEventsBound = true;
-    home.addEventListener('click', (event) => {
+    // 委托到 document：历史卡片可能由测试夹具或页面恢复流程动态挂载。
+    document.addEventListener('click', (event) => {
       const target = event.target as HTMLElement;
       if (target.closest('.session-list-more')) {
         void this.sessionList.loadNext();
