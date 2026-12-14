@@ -122,6 +122,7 @@ describe('createLocalResourceReadToolKit', () => {
     await expect(kit.executors['local_miniapp_read_file']!(
       JSON.stringify({ id: 'online-miniapp', path: 'index.html' }),
     )).resolves.toMatchObject({ ok: false });
+    expect(miniApps.listFiles).toHaveBeenCalledTimes(1);
     expect(miniApps.readFile).toHaveBeenCalledTimes(1);
   });
 
