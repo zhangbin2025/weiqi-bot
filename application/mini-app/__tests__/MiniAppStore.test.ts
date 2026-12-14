@@ -49,6 +49,17 @@ describe('MiniAppStore', () => {
     expect(await store.get('go-qa')).toBeNull();
   });
 
+
+  it('读取时保留在线资源来源标识', async () => {
+    const { store } = createStore();
+    const catalogRef = {
+      registryUrl: 'https://assets.example/registry.json',
+      resourceId: 'go-learning',
+    };
+    await store.save(manifest, '<p>Go</p>', catalogRef);
+    expect((await store.get('go-qa'))?.catalogRef).toEqual(catalogRef);
+  });
+
   it('按小程序 id 隔离运行数据，删除小程序时一并清理', async () => {
     const { store } = createStore();
     await store.save(manifest, '<!doctype html><p>Go</p>');
