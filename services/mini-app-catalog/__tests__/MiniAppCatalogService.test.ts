@@ -35,6 +35,7 @@ describe('MiniAppCatalogService', () => {
             name: '围棋理论学习',
             summary: '逐个知识点学习并练习',
             path: 'mini-apps/go-learning/miniapp.json',
+            category: '围棋',
           }],
         }), { status: 200 });
       }
@@ -65,6 +66,7 @@ describe('MiniAppCatalogService', () => {
 
     const installed = await catalog.install(first.items[0]!);
     expect(installed).toMatchObject({ ok: true, action: 'installed' });
+    expect((await store.get('go-learning'))?.manifest.category).toBe('围棋');
     expect((await store.get('go-learning'))?.catalogRef).toEqual({
       registryUrl,
       resourceId: 'go-learning',
