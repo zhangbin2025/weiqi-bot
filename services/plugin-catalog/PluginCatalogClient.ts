@@ -235,6 +235,11 @@ export class PluginCatalogClient {
     const base = new URL('.', item.manifestUrl).toString();
     const files: Record<string, string> = {};
     for (const path of paths) {
+      if (path.startsWith('/') || path.includes('\\') || /[:?#]/.test(path)
+        || path.split('/').some((part) => !part || part === '.' || part === '..')
+        || !/^[A-Za-z0-9._/-]+$/.test(path)) {
+        throw new PluginCatalogContractError('miniapp.json.files 包含不合法的工程相对路径：' + path);
+      }
       const fileUrl = resolveSameOrigin(path, base, item.manifestUrl);
       files[path] = await this.getText(fileUrl, noStore);
     }
