@@ -11,7 +11,6 @@ const BRIDGE_SCRIPT = [
   '    pending.delete(event.data.payload.id);',
   "    event.data.payload.ok ? item.resolve(event.data.payload.result) : item.reject(new Error(event.data.payload.error || '宿主调用失败'));",
   '  });',
-  '  });',
   "  window.addEventListener('message', (event) => {",
   "    if (event.source !== window.parent || event.data?.channel !== 'weiqi-mini-app:host-diagnostic') return;",
   '    const width = Number(event.data.payload?.window?.innerWidth);',
