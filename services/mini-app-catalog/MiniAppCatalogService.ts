@@ -89,7 +89,8 @@ export class MiniAppCatalogService {
     if (local && JSON.stringify(local.manifest) === JSON.stringify(item.manifest) && local.html === item.html) {
       return { ok: true, action: 'unchanged', message: '已是最新，无需更新', bundle: local };
     }
-    const bundle = await this.store.save(item.manifest, item.html, catalogRef);
+    const manifest = item.category ? { ...item.manifest, category: item.category } : item.manifest;
+    const bundle = await this.store.save(manifest, item.html, catalogRef);
     return {
       ok: true,
       action: local ? 'updated' : 'installed',
