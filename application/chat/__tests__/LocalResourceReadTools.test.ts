@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createLocalResourceReadToolKit, type LocalResourceReadDeps } from '../LocalResourceReadTools';
+import {
+  createLocalResourceReadToolKit, createResourceChunk, type LocalResourceReadDeps,
+} from '../LocalResourceReadTools';
 
 describe('createLocalResourceReadToolKit', () => {
   const localPlugin = {
@@ -28,19 +30,58 @@ describe('createLocalResourceReadToolKit', () => {
     catalogRef: { registryUrl: 'https://assets.test', resourceId: 'online-miniapp' },
   };
 
-  function createKit() {
+  function createKit(large = false) {
     const plugins = {
       list: vi.fn(async () => [localPlugin, onlinePlugin]),
-      get: vi.fn(async (id: string) => id === localPlugin.id ? localPlugin : id === onlinePlugin.id ? onlinePlugin : null),
+      get: vi.fn(async (id: string) => id === localPlugin.id
+        ? { ...localPlugin, code: large ? 'plugin源码🙂\\n'.repeat(2_000) : localPlugin.code }
+        : id === onlinePlugin.id ? onlinePlugin : null),
     };
-    const skills = { list: vi.fn(async () => [localSkill, onlineSkill]) };
+    const skills = {
+      list: vi.fn(async () => [
+        { ...localSkill, recipe: { ...localSkill.recipe, prompt: large ? '技能说明\\\\🙂\n'.repeat(2_000) : localSkill.recipe.prompt } },
+        onlineSkill,
+      ]),
+    };
     const miniApps = {
       list: vi.fn(async () => [localApp.manifest, onlineApp.manifest]),
-      get: vi.fn(async (id: string) => id === localApp.manifest.id ? localApp : id === onlineApp.manifest.id ? onlineApp : null),
+      get: vi.fn(async (id: string) => id === localApp.manifest.id
+        ? { ...localApp, files: { ...localApp.files, 'scripts/app.js': large ? 'console.log("🙂\\\\");\n'.repeat(2_000) : localApp.files['scripts/app.js'] } }
+        : id === onlineApp.manifest.id ? onlineApp : null),
       listFiles: vi.fn(async () => Object.keys(localApp.files)),
-      readFile: vi.fn(async (_id: string, path: string) => localApp.files[path as keyof typeof localApp.files] ?? ''),
+      readFile: vi.fn(async (_id: string, path: string) => {
+        const content = large ? 'console.log("🙂\\\\");\n'.repeat(2_000) : localApp.files[path as keyof typeof localApp.files];
+        return content ?? '';
+      }),
     };
-    return { kit: createLocalResourceReadToolKit({ plugins, skills, miniApps } as unknown as LocalResourceReadDeps), plugins, skills, miniApps };
+    return {
+      kit: createLocalResourceReadToolKit({ plugins, skills, miniApps } as unknown as LocalResourceReadDeps),
+      plugins, skills, miniApps,
+    };
+  }
+
+  async function readAll(
+    execute: (args: string) => Promise<{ observation: string; ok: boolean }>,
+    args: Record<string, unknown>,
+  ): Promise<string> {
+    let offset = 0;
+    let combined = '';
+    for (;;) {
+      const outcome = await execute(JSON.stringify({ ...args, offset }));
+      expect(outcome.ok).toBe(true);
+      const chunk = JSON.parse(outcome.observation) as {
+        content: string; nextOffset: number; hasMore: boolean; totalLength: number;
+      };
+      expect(chunk.offset ?? offset).toBe(offset);
+      combined += chunk.content;
+      if (!chunk.hasMore) {
+        expect(chunk.nextOffset).toBe(chunk.totalLength);
+        break;
+      }
+      expect(chunk.nextOffset).toBeGreaterThan(offset);
+      offset = chunk.nextOffset;
+    }
+    return combined;
   }
 
   it('only lists self-created plugins, skills and mini apps', async () => {
@@ -70,17 +111,54 @@ describe('createLocalResourceReadToolKit', () => {
       .resolves.toMatchObject({ ok: false });
   });
 
-  it('reads mini app files but rejects online-installed mini apps', async () => {
+  it('reads mini app files and reports file lengths but rejects online-installed mini apps', async () => {
     const { kit, miniApps } = createKit();
     const files = await kit.executors['local_miniapp_list_files']!(JSON.stringify({ id: 'my-miniapp' }));
     const file = await kit.executors['local_miniapp_read_file']!(JSON.stringify({ id: 'my-miniapp', path: 'scripts/app.js' }));
 
     expect(files.observation).toContain('scripts/app.js');
+    expect(files.observation).toContain('totalLength');
     expect(file.observation).toContain('console.log');
     await expect(kit.executors['local_miniapp_read_file']!(
       JSON.stringify({ id: 'online-miniapp', path: 'index.html' }),
     )).resolves.toMatchObject({ ok: false });
     expect(miniApps.readFile).toHaveBeenCalledTimes(1);
+  });
+
+  it('reassembles large plugin, skill and mini-app source without losing characters', async () => {
+    const { kit } = createKit(true);
+    const pluginText = await readAll(kit.executors['local_plugin_read']!, { id: 'custom-rank' });
+    const skillText = await readAll(kit.executors['local_skill_read']!, { id: 'user.my-skill' });
+    const appText = await readAll(kit.executors['local_miniapp_read_file']!, {
+      id: 'my-miniapp', path: 'scripts/app.js',
+    });
+
+    expect(JSON.parse(pluginText).code).toBe('plugin源码🙂\\n'.repeat(2_000));
+    expect(JSON.parse(skillText).recipe.prompt).toBe('技能说明\\\\🙂\n'.repeat(2_000));
+    expect(appText).toBe('console.log("🙂\\\\");\n'.repeat(2_000));
+  });
+
+  it('keeps every serialized observation below the ToolLoop clipping limit', () => {
+    const source = ('\\\\\\n🙂中文\t'.repeat(3_000));
+    let offset = 0;
+    while (offset < source.length) {
+      const chunk = createResourceChunk(source, offset);
+      expect(JSON.stringify(chunk).length).toBeLessThanOrEqual(6_500);
+      expect(source.slice(offset, chunk.nextOffset)).toBe(chunk.content);
+      offset = chunk.nextOffset;
+    }
+    expect(offset).toBe(source.length);
+  });
+
+  it('rejects invalid offsets and limits and never splits a surrogate pair', () => {
+    expect(() => createResourceChunk('abc', -1)).toThrow(/offset/);
+    expect(() => createResourceChunk('abc', 4)).toThrow(/offset/);
+    expect(() => createResourceChunk('abc', 0, 0)).toThrow(/limit/);
+    const source = 'a🙂b';
+    const first = createResourceChunk(source, 0, 2);
+    expect(first.content).toBe('a');
+    const second = createResourceChunk(source, first.nextOffset, 2);
+    expect(first.content + second.content).toBe(source);
   });
 
   it('exposes read operations only and marks them as preparatory', async () => {
