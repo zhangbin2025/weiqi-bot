@@ -1,8 +1,8 @@
 /**
- * 远程插件清单客户端（纯逻辑，浏览器 API 通过依赖注入）
+ * weiqi-assets 资源清单客户端（纯逻辑，浏览器 API 通过依赖注入）
  * @module services/plugin-catalog/PluginCatalogClient
  *
- * 只做三件事：取 registry.json → 逐条取 manifest → 逐条取源码。
+ * 共享读取 registry.json 与同源资源路径；插件取 manifest / 源码，提示词取 JSON 包，小程序取 manifest / HTML。
  * 不做安装、不碰工件存储、不碰 DOM。所有相对路径用 new URL(rel, base) 解析，
  * 并断言与清单同源：阻止 `..` 越界与 `https://evil.com/...` 外链。
  *
