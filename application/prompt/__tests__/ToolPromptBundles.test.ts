@@ -38,7 +38,8 @@ describe('稳定工具提示词包', () => {
     expect(save.description).toContain('宿主小程序资源库');
     expect(save.parameters['manifest.id']).toContain('稳定');
     expect(save.parameters['manifest.version']).toContain('语义版本');
-    expect(save.parameters.html).toContain('完整单文件 HTML');
+    expect(save.parameters.html).toContain('完整可运行的 index.html 源码');
+    expect(save.parameters.html).toContain('原生 CSS/JavaScript');
     expect(getToolPromptSurface('tool.miniapp_list', 'model').description).toContain('列出');
     expect(getToolPromptSurface('tool.miniapp_delete', 'model').parameters.id).toContain('运行数据');
   });
