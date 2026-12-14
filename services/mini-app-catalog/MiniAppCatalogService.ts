@@ -129,10 +129,16 @@ export class MiniAppCatalogService {
       } catch (error) {
         return { ...base, state: 'incompatible', reason: messageOf(error) };
       }
+      // validateMiniAppFiles guarantees a non-empty index.html entry; keep the
+      // narrowed value rather than re-reading an unchecked Record index.
+      const html = files['index.html'];
+      if (html === undefined) {
+        return { ...base, state: 'incompatible', reason: '小程序必须包含非空 index.html 入口文件' };
+      }
       const category = resource.category ?? manifest.category;
       const normalizedManifest = category ? { ...manifest, category } : manifest;
       const local = await this.store.get(normalizedManifest.id);
-      if (!local) return { ...base, name: normalizedManifest.name, summary: normalizedManifest.description, ...(category ? { category } : {}), manifest: normalizedManifest, html: files['index.html'], files, state: 'new' };
+      if (!local) return { ...base, name: normalizedManifest.name, summary: normalizedManifest.description, ...(category ? { category } : {}), manifest: normalizedManifest, html, files, state: 'new' };
       const catalogRef = { registryUrl: source.url, resourceId: resource.id ?? item.manifestUrl };
       if (!sameCatalogRef(local.catalogRef, catalogRef)) {
         return {
@@ -141,7 +147,7 @@ export class MiniAppCatalogService {
           summary: normalizedManifest.description,
           ...(category ? { category } : {}),
           manifest: normalizedManifest,
-          html: files['index.html'],
+          html,
           files,
           state: 'conflict',
           reason: '本地已有同 ID、但来源不同的小程序；不会自动覆盖。',
@@ -154,7 +160,7 @@ export class MiniAppCatalogService {
         summary: normalizedManifest.description,
         ...(category ? { category } : {}),
         manifest: normalizedManifest,
-        html: files['index.html'],
+        html,
         files,
         state: changed ? 'update' : 'installed',
       };
