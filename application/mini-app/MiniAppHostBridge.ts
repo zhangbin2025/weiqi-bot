@@ -1,17 +1,12 @@
 import type { IModelGateway, ModelMessage } from '../model/IModelGateway';
 import type { KvService } from '../skill/kv/KvService';
 import { MiniAppStore } from './MiniAppStore';
+import { getPromptText } from '../prompt/PromptManager';
 import type { MiniAppChatMessage, MiniAppHostApi } from './MiniAppTypes';
 
 const MAX_MESSAGES = 20;
 const MAX_MESSAGE_CHARS = 8_000;
 const MAX_TOTAL_CHARS = 24_000;
-const SYSTEM_PROMPT = [
-  '你是一个嵌入式小程序的问答助手。',
-  '直接回答用户在当前小程序中的问题，保持上下文连贯。',
-  '不要声称可以访问宿主凭据、文件或未提供的外部资源。',
-].join('\n');
-
 function normalizeMessages(
   messages: MiniAppChatMessage[],
 ): ModelMessage[] {
@@ -50,7 +45,7 @@ export class MiniAppHostBridge {
         const result = await this.gateway.execute({
           task: 'chat.reply',
           messages: [
-            { role: 'system', content: SYSTEM_PROMPT },
+            { role: 'system', content: getPromptText('miniapp.runtime.chat.system') },
             ...normalizeMessages(messages),
           ],
           options: { maxTokens: 1200, timeoutMs: 45_000 },
