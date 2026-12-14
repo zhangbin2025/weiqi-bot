@@ -45,15 +45,8 @@ export class ChatMiniAppController {
         + '</div>',
       buttons: [{ id: 'close', text: '关闭' }],
     });
-    const tabs = document.getElementById('miniAppPanelTabs');
-    const refreshButton = this.deps.createAction('↻ 刷新', () => {
-      void this.refreshOnline();
-    }, 'plugin-panel__tab');
-    refreshButton.id = 'miniAppPanelRefresh';
-    refreshButton.hidden = true;
-    refreshButton.title = '忽略浏览器缓存，重新读取在线小程序目录';
-    tabs?.append(refreshButton);
-    tabs?.querySelectorAll<HTMLButtonElement>('.plugin-panel__tab[data-tab]')
+    document.getElementById('miniAppPanelTabs')
+      ?.querySelectorAll<HTMLButtonElement>('.plugin-panel__tab[data-tab]')
       .forEach((button) => {
         button.addEventListener('click', () => {
           const tab = button.dataset['tab'];
@@ -74,26 +67,9 @@ export class ChatMiniAppController {
     if (!root || !body) return;
     root.querySelectorAll<HTMLButtonElement>('.plugin-panel__tab[data-tab]')
       .forEach((button) => button.classList.toggle('plugin-panel__tab--active', button.dataset['tab'] === this.tab));
-    const refreshButton = document.getElementById('miniAppPanelRefresh');
-    if (refreshButton) refreshButton.hidden = this.tab !== 'online';
     if (bar) this.renderCategoryBar(bar, []);
     if (this.tab === 'online') await this.showOnline(body, sequence, noStore);
     else await this.showLocal(body, sequence);
-  }
-
-  private async refreshOnline(): Promise<void> {
-    const button = document.getElementById('miniAppPanelRefresh') as HTMLButtonElement | null;
-    if (!button || button.disabled) return;
-    button.disabled = true;
-    button.textContent = '刷新中…';
-    try {
-      await this.refreshPanel(true);
-    } finally {
-      if (button.isConnected) {
-        button.disabled = false;
-        button.textContent = '↻ 刷新';
-      }
-    }
   }
 
   private async showLocal(body: HTMLElement, sequence: number): Promise<void> {
@@ -147,9 +123,25 @@ export class ChatMiniAppController {
     }
     body.append(createPanelMessage('正在读取 weiqi-assets 小程序资源…'));
     try {
-      const result = await catalog.browse(noStore);
+      const [result, source] = await Promise.all([
+        catalog.browse(noStore), catalog.currentSource(),
+      ]);
       if (!this.isCurrent(sequence, body)) return;
       body.replaceChildren();
+      const sourceBar = document.createElement('div');
+      sourceBar.className = 'plugin-panel__sources';
+      const sourceHead = document.createElement('div');
+      sourceHead.className = 'plugin-panel__sources-head';
+      const sourceInfo = document.createElement('span');
+      sourceInfo.className = 'plugin-panel__source-current';
+      sourceInfo.textContent = source.official ? `官方 · ${source.url}` : source.url;
+      const refreshButton = this.deps.createAction('刷新', () => {
+        void this.refreshOnline(sourceHead);
+      });
+      refreshButton.title = '忽略浏览器缓存，重新读取在线小程序目录';
+      sourceHead.append(sourceInfo, refreshButton);
+      sourceBar.append(sourceHead);
+      body.append(sourceBar);
       for (const failure of result.failures) {
         body.append(createPanelMessage(`资源源不可达：${failure.reason}`));
       }
@@ -172,6 +164,23 @@ export class ChatMiniAppController {
       body.replaceChildren(createPanelMessage(`读取在线小程序失败：${this.errorText(error)}`));
     }
     this.applyNotice(body);
+  }
+
+  private async refreshOnline(sourceHead?: HTMLElement): Promise<void> {
+    const button = sourceHead?.querySelector<HTMLButtonElement>('button');
+    if (button?.disabled) return;
+    if (button) {
+      button.disabled = true;
+      button.textContent = '刷新中…';
+    }
+    try {
+      await this.refreshPanel(true);
+    } finally {
+      if (button?.isConnected) {
+        button.disabled = false;
+        button.textContent = '刷新';
+      }
+    }
   }
 
   private onlineCard(item: MiniAppCatalogItem, category: ExtensionCategory): HTMLElement {
