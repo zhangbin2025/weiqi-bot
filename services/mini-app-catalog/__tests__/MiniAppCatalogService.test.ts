@@ -20,7 +20,8 @@ describe('MiniAppCatalogService', () => {
   it('从共享 registry 发现、安装并更新小程序，且保留来源身份', async () => {
     const registryUrl = 'https://assets.example/registry.json';
     let version = '1.0.0';
-    let html = '<!doctype html><h1>围棋学习</h1>';
+    let html = '<!doctype html><link rel="stylesheet" href="styles/app.css"><h1>围棋学习</h1>';
+    let css = 'body { color: black; }';
     const fetchImpl = vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
       if (url === registryUrl) {
@@ -47,9 +48,11 @@ describe('MiniAppCatalogService', () => {
           type: 'miniapp',
           version,
           entry: 'index.html',
+          files: ['index.html', 'styles/app.css'],
         }), { status: 200 });
       }
       if (url.endsWith('/index.html')) return new Response(html, { status: 200 });
+      if (url.endsWith('/styles/app.css')) return new Response(css, { status: 200 });
       return new Response('', { status: 404 });
     }) as unknown as typeof fetch;
     const client = new PluginCatalogClient({ fetchImpl });
@@ -67,6 +70,7 @@ describe('MiniAppCatalogService', () => {
     const installed = await catalog.install(first.items[0]!);
     expect(installed).toMatchObject({ ok: true, action: 'installed' });
     expect((await store.get('go-learning'))?.manifest.category).toBe('围棋');
+    expect((await store.get('go-learning'))?.files['styles/app.css']).toContain('color: black');
     expect((await store.get('go-learning'))?.catalogRef).toEqual({
       registryUrl,
       resourceId: 'go-learning',
@@ -75,11 +79,13 @@ describe('MiniAppCatalogService', () => {
 
     expect((await catalog.browse()).items[0]?.state).toBe('installed');
     version = '1.1.0';
-    html = '<!doctype html><h1>围棋理论学习 · 更新</h1>';
+    html = '<!doctype html><link rel="stylesheet" href="styles/app.css"><h1>围棋理论学习 · 更新</h1>';
+    css = 'body { color: purple; }';
     const updated = await catalog.browse();
     expect(updated.items[0]?.state).toBe('update');
     expect((await catalog.install(updated.items[0]!)).action).toBe('updated');
     expect((await store.get('go-learning'))?.manifest.version).toBe('1.1.0');
+    expect((await store.get('go-learning'))?.files['styles/app.css']).toContain('purple');
     expect(await store.getData('go-learning', 'learning-progress')).toEqual({
       learned: ['气'],
       attempts: 3,
