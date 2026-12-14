@@ -45,8 +45,15 @@ export class ChatMiniAppController {
         + '</div>',
       buttons: [{ id: 'close', text: '关闭' }],
     });
-    document.getElementById('miniAppPanelTabs')
-      ?.querySelectorAll<HTMLButtonElement>('.plugin-panel__tab')
+    const tabs = document.getElementById('miniAppPanelTabs');
+    const refreshButton = this.deps.createAction('↻ 刷新', () => {
+      void this.refreshOnline();
+    }, 'plugin-panel__tab');
+    refreshButton.id = 'miniAppPanelRefresh';
+    refreshButton.hidden = true;
+    refreshButton.title = '忽略浏览器缓存，重新读取在线小程序目录';
+    tabs?.append(refreshButton);
+    tabs?.querySelectorAll<HTMLButtonElement>('.plugin-panel__tab[data-tab]')
       .forEach((button) => {
         button.addEventListener('click', () => {
           const tab = button.dataset['tab'];
@@ -65,11 +72,28 @@ export class ChatMiniAppController {
     const body = document.getElementById('miniAppPanelBody');
     const bar = document.getElementById('miniAppPanelCategories');
     if (!root || !body) return;
-    root.querySelectorAll<HTMLButtonElement>('.plugin-panel__tab')
+    root.querySelectorAll<HTMLButtonElement>('.plugin-panel__tab[data-tab]')
       .forEach((button) => button.classList.toggle('plugin-panel__tab--active', button.dataset['tab'] === this.tab));
+    const refreshButton = document.getElementById('miniAppPanelRefresh');
+    if (refreshButton) refreshButton.hidden = this.tab !== 'online';
     if (bar) this.renderCategoryBar(bar, []);
     if (this.tab === 'online') await this.showOnline(body, sequence, noStore);
     else await this.showLocal(body, sequence);
+  }
+
+  private async refreshOnline(): Promise<void> {
+    const button = document.getElementById('miniAppPanelRefresh') as HTMLButtonElement | null;
+    if (!button || button.disabled) return;
+    button.disabled = true;
+    button.textContent = '刷新中…';
+    try {
+      await this.refreshPanel(true);
+    } finally {
+      if (button.isConnected) {
+        button.disabled = false;
+        button.textContent = '↻ 刷新';
+      }
+    }
   }
 
   private async showLocal(body: HTMLElement, sequence: number): Promise<void> {
