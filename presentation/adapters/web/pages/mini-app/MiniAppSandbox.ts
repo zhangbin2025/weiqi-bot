@@ -29,9 +29,13 @@ const BRIDGE_SCRIPT = [
 function withSandboxPolicy(html: string): string {
   const policy = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'">`;
   const bridge = '<scr' + 'ipt>' + BRIDGE_SCRIPT + '</scr' + 'ipt>';
+  const viewport = '<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">';
   const head = html.match(/<head\b[^>]*>/i);
-  if (head) return html.replace(head[0], head[0] + '\n' + policy + bridge);
-  return '<!doctype html><html><head>' + policy + bridge + '</head><body>' + html + '</body></html>';
+  if (head) {
+    const viewportTag = /<meta\s+name=["']viewport["']/i.test(html) ? '' : viewport;
+    return html.replace(head[0], head[0] + '\n' + viewportTag + policy + bridge);
+  }
+  return '<!doctype html><html><head>' + viewport + policy + bridge + '</head><body>' + html + '</body></html>';
 }
 
 /** 单 iframe、无同源权限、禁用网络连接的小程序渲染器。 */
