@@ -203,6 +203,9 @@ export class ChatMiniAppController {
       item.state === 'new' || item.state === 'update' ? 'plugin-panel__primary' : undefined);
     button.disabled = item.state !== 'new' && item.state !== 'update';
     actions.append(button);
+    if (item.state === 'installed' && item.manifest) {
+      actions.append(this.deps.createAction('打开', () => this.openApp(item.manifest!.id), 'plugin-panel__primary'));
+    }
     card.append(actions);
     return card;
   }
