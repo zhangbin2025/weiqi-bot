@@ -39,9 +39,9 @@ export class MiniAppSandbox {
   private frame: HTMLIFrameElement | null = null;
   private readonly onMessage = (event: MessageEvent): void => {
     if (!this.frame?.contentWindow || event.source !== this.frame.contentWindow) return;
-    const data = event.data as { channel?: unknown; payload?: MiniAppResponse } | null;
+    const data = event.data as { channel?: unknown; payload?: MiniAppRequest } | null;
     if (data?.channel !== 'weiqi-mini-app:request' || !data.payload) return;
-    void this.handle(data.payload as MiniAppRequest);
+    void this.handle(data.payload);
   };
 
   constructor(private readonly hostApi: MiniAppHostApi) {}
