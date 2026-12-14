@@ -234,6 +234,7 @@ export class PluginCatalogClient {
     if (new Set(paths).size !== paths.length) throw new PluginCatalogContractError('miniapp.json.files 不能包含重复路径');
     const base = new URL('.', item.manifestUrl).toString();
     const files: Record<string, string> = {};
+    let totalChars = 0;
     for (const path of paths) {
       if (path.startsWith('/') || path.includes('\\') || /[:?#]/.test(path)
         || path.split('/').some((part) => !part || part === '.' || part === '..')
@@ -241,7 +242,12 @@ export class PluginCatalogClient {
         throw new PluginCatalogContractError('miniapp.json.files 包含不合法的工程相对路径：' + path);
       }
       const fileUrl = resolveSameOrigin(path, base, item.manifestUrl);
-      files[path] = await this.getText(fileUrl, noStore);
+      const content = await this.getText(fileUrl, noStore);
+      totalChars += content.length;
+      if (content.length > 1_000_000 || totalChars > 1_000_000) {
+        throw new PluginCatalogContractError('小程序工程源码总量超过 1 MB');
+      }
+      files[path] = content;
     }
     return { manifest: parsed, html: files[entry]!, files };
   }
