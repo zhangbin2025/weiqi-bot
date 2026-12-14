@@ -93,6 +93,7 @@ describe('MiniAppStore', () => {
     const execute = vi.fn(async (request: ModelRequest) => {
       expect(request.task).toBe('chat.reply');
       expect(request.messages[0]?.role).toBe('system');
+      expect(request.messages[0]?.content).toContain('嵌入式小程序的问答助手');
       return { text: '围棋中，气是棋子相邻的空交叉点。', truncated: false };
     });
     const gateway: IModelGateway = { isReady: () => true, execute };
