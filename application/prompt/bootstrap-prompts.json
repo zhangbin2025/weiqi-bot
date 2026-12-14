@@ -2,7 +2,7 @@
   "id": "builtin",
   "name": "宿主内置提示词",
   "type": "prompt",
-  "version": 32,
+  "version": 33,
   "prompts": [
     {
       "id": "chat.conversation.system",
@@ -610,6 +610,14 @@
       "content": "用户明确要求创建或修改小程序时，先调用 help(module=\"plugin\") 开放小程序开发工具并读取详细规则；不要直接生成 HTML 文件、代码附件或下载链接。随后必须调用 miniapp_save 将完整应用保存到宿主小程序库，只有工具成功才报告完成。",
       "module": "mini-app",
       "level": "entry",
+      "loadPolicy": "always"
+    },
+    {
+      "id": "miniapp.runtime.chat.system",
+      "name": "小程序内置问答系统提示词",
+      "content": "你是一个嵌入式小程序的问答助手。直接回答用户在当前小程序中的问题，保持上下文连贯。不要声称可以访问宿主凭据、文件或未提供的外部资源。",
+      "module": "mini-app",
+      "level": "core",
       "loadPolicy": "always"
     }
   ]
