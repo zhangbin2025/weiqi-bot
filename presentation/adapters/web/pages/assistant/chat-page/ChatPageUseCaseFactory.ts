@@ -10,6 +10,9 @@ import type { KvKit } from '../../../../../../application/skill/kv/KvKit';
 import type { OperatorRegistry } from '../../../../../../application/plugin/OperatorRegistry';
 import type { MiniAppStore } from '../../../../../../application/mini-app/MiniAppStore';
 import { createMiniAppDevToolKit } from '../../../../../../application/mini-app/MiniAppDevTools';
+import { createLocalResourceReadToolKit } from '../../../../../../application/chat/LocalResourceReadTools';
+import type { PluginArtifactService } from '../../../../../../application/plugin/PluginArtifactService';
+import type { UserSkillStore } from '../../../../../../application/skill/dev/UserSkillStore';
 
 /** ChatUseCase 的页面装配输入；每项依赖都由页面显式提供。 */
 export interface ChatPageUseCaseDeps {
@@ -18,6 +21,8 @@ export interface ChatPageUseCaseDeps {
   renderer: IMessageRenderer;
   pluginToolKit: ToolKit | undefined;
   miniAppStore: MiniAppStore;
+  pluginArtifacts?: Pick<PluginArtifactService, 'list' | 'get'>;
+  userSkills?: Pick<UserSkillStore, 'list'>;
   getRole(): ChatRoleId;
   webTools: WebFetchToolDeps;
   skills: SkillDeps;
@@ -33,6 +38,11 @@ export interface ChatPageUseCaseDeps {
 
 /** 集中维护 ChatUseCase 的构造参数顺序，页面只负责提供依赖。 */
 export function createChatPageUseCase(deps: ChatPageUseCaseDeps): ChatUseCase {
+  const localResourceToolKit = createLocalResourceReadToolKit({
+    ...(deps.pluginArtifacts ? { plugins: deps.pluginArtifacts } : {}),
+    ...(deps.userSkills ? { skills: deps.userSkills } : {}),
+    miniApps: deps.miniAppStore,
+  });
   return new ChatUseCase(
     deps.gateway,
     deps.history,
@@ -49,6 +59,7 @@ export function createChatPageUseCase(deps: ChatPageUseCaseDeps): ChatUseCase {
     deps.loadSessionMemoryContext,
     deps.createSessionMemoryToolKit,
     deps.githubToolKitProvider,
+    localResourceToolKit,
   );
 }
 
