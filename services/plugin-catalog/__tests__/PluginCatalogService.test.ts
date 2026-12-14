@@ -43,6 +43,10 @@ function registry(pluginCode: string) {
         id: 'web-fetch.v1', type: 'tool', name: 'web_fetch', summary: '声明镜像',
         path: 'tools/web-fetch/v1/tool.json',
       },
+      {
+        id: 'go-learning', type: 'miniapp', name: '围棋学习', summary: '小程序资源，不应进入插件列表',
+        path: 'mini-apps/go-learning/miniapp.json',
+      },
     ],
     _pluginCode: pluginCode,
   };
@@ -115,6 +119,7 @@ describe('PluginCatalogService.browse', () => {
     expect(result.failures).toHaveLength(0);
     const tool = result.entries.find((e) => e.kind === 'tool');
     expect(tool?.state).toBe('tool-only');
+    expect(result.entries.some((e) => e.resourceId === 'go-learning')).toBe(false);
     const plugin = result.entries.find((e) => e.kind === 'plugin');
     expect(plugin?.state).toBe('new');
     expect(plugin?.remoteCode).toBe(CODE_V1);

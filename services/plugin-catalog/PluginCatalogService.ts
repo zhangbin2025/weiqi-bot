@@ -123,6 +123,7 @@ export class PluginCatalogService {
 
       const perSource: CatalogEntry[] = [];
       for (const item of parsed.resources) {
+        if (item.resource.type !== 'plugin' && item.resource.type !== 'tool') continue;
         perSource.push(await this.buildEntry(source, item, locals, noStore));
       }
       await this.cache.save(source.url, perSource);
@@ -158,12 +159,16 @@ export class PluginCatalogService {
       } catch (error) {
         failures.push({ registryUrl: source.url, reason: messageOf(error) });
         const cached = await this.cachedEntries(source, locals);
-        entries.push(...cached.filter((entry) => wanted.has(entry.resourceId)));
+        entries.push(...cached.filter((entry) =>
+          (entry.kind === 'plugin' || entry.kind === 'tool') && wanted.has(entry.resourceId),
+        ));
         continue;
       }
 
       const matches = parsed.resources.filter((item) =>
-        typeof item.resource.id === 'string' && wanted.has(item.resource.id),
+        (item.resource.type === 'plugin' || item.resource.type === 'tool')
+        && typeof item.resource.id === 'string'
+        && wanted.has(item.resource.id),
       );
       for (const item of matches) {
         entries.push(await this.buildEntry(source, item, locals, noStore));
@@ -434,7 +439,9 @@ export class PluginCatalogService {
     locals: PluginArtifact[],
   ): Promise<CatalogEntry[]> {
     const cached = await this.cache.load(source.url);
-    return cached.map((s) => fromStatic(s, source, locals));
+    return cached
+      .filter((entry) => entry.kind === 'plugin' || entry.kind === 'tool')
+      .map((entry) => fromStatic(entry, source, locals));
   }
 }
 

@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#667eea">
+  <title>小程序运行器 · 围棋 AI</title>
+  <style>
+    * { box-sizing: border-box; }
+    html, body { width: 100%; min-width: 0; height: 100%; margin: 0; }
+    body {
+      min-height: 100vh;
+      min-height: 100dvh;
+      overflow: hidden;
+      background: #f6f7fb;
+      color: #242438;
+      font-family: system-ui, sans-serif;
+    }
+    #app {
+      width: 100%;
+      max-width: none;
+      height: 100vh;
+      height: 100dvh;
+      min-width: 0;
+      min-height: 0;
+      margin: 0;
+      padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+      display: flex;
+      flex-direction: column;
+      gap: 0;
+    }
+    .mini-app-empty { margin: 16px; color: #6f7080; line-height: 1.6; }
+    button {
+      min-height: 40px;
+      border: 0;
+      border-radius: 9px;
+      padding: 8px 14px;
+      background: #6558c8;
+      color: white;
+      font: inherit;
+      cursor: pointer;
+    }
+    /* 运行区域直接锚定浏览器视口，避免被宿主页面的居中/限宽布局压缩。 */
+    .mini-app-surface {
+      position: fixed;
+      z-index: 1;
+      top: env(safe-area-inset-top);
+      right: env(safe-area-inset-right);
+      bottom: env(safe-area-inset-bottom);
+      left: env(safe-area-inset-left);
+      display: block;
+      width: auto;
+      height: auto;
+      min-width: 0;
+      min-height: 0;
+      max-width: none;
+      overflow: hidden;
+      border: 0;
+      border-radius: 0;
+      background: white;
+    }
+    .mini-app-surface iframe {
+      position: absolute;
+      inset: 0;
+      display: block;
+      width: 100%;
+      max-width: none;
+      height: 100%;
+      min-width: 0;
+      min-height: 0;
+      border: 0;
+    }
+    .mini-app-error { margin: 16px; color: #b42318; }
+  </style>
+</head>
+<body>
+  <main id="app" data-startup="waiting"><p>正在加载小程序……</p></main>
+  <script>
+    // 若入口模块本身未能下载或执行，不能无限显示初始加载文案。
+    window.setTimeout(() => {
+      const root = document.getElementById('app');
+      if (root && root.dataset['startup'] === 'waiting') {
+        root.className = 'mini-app-error';
+        root.textContent = '小程序启动脚本未能执行。请检查 Web 构建产物是否包含 mini-app 入口脚本，以及浏览器控制台中的资源加载错误。';
+      }
+    }, 8000);
+  </script>
+  <script type="module" src="./main.ts"></script>
+</body>
+</html>

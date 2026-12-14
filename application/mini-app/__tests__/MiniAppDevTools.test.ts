@@ -1,0 +1,50 @@
+import { describe, expect, it } from 'vitest';
+import { KvService } from '../../skill/kv/KvService';
+import { KvDomainRegistry } from '../../skill/kv/KvDomains';
+import { MemoryKvDriver } from '../../skill/kv/KvDrivers';
+import type { KvDomainDescriptor } from '../../skill/kv/KvTypes';
+import { MiniAppStore } from '../MiniAppStore';
+import { createMiniAppDevToolKit } from '../MiniAppDevTools';
+
+function createStore(): MiniAppStore {
+  const domains: KvDomainDescriptor[] = [
+    {
+      name: 'mini_apps', summary: 'apps', driver: new MemoryKvDriver(),
+      visibility: 'opaque', writableBy: 'host', physicalPrefix: 'apps.',
+    },
+    {
+      name: 'mini_app_data', summary: 'data', driver: new MemoryKvDriver(),
+      visibility: 'opaque', writableBy: 'host', physicalPrefix: 'data.',
+    },
+  ];
+  return new MiniAppStore(new KvService(new KvDomainRegistry(domains)));
+}
+
+describe('Mini App developer tools', () => {
+  it('LLM 可以通过工具创建、列举和删除小程序', async () => {
+    const store = createStore();
+    const kit = createMiniAppDevToolKit(store);
+    const developerPrompt = await kit.systemPrompt?.();
+    expect(developerPrompt).toContain('不是交付给用户下载的普通网页');
+    expect(developerPrompt).toContain('miniapp_save');
+    expect(developerPrompt).toContain('mobile-first');
+    expect(developerPrompt).toContain('320px');
+    const manifest = {
+      id: 'go-qa', name: '围棋知识问答', description: '沉浸式问答',
+      version: '1.0.0', entry: 'index.html',
+    };
+    const saved = await kit.executors['miniapp_save']!(JSON.stringify({
+      manifest, html: '<!doctype html><h1>围棋问答</h1>',
+    }));
+    expect(saved.ok).toBe(true);
+    expect((await store.get('go-qa'))?.manifest.name).toBe('围棋知识问答');
+
+    const listed = await kit.executors['miniapp_list']!('{}');
+    expect(listed.ok).toBe(true);
+    expect(listed.observation).toContain('go-qa');
+
+    const deleted = await kit.executors['miniapp_delete']!(JSON.stringify({ id: 'go-qa' }));
+    expect(deleted.ok).toBe(true);
+    expect(await store.get('go-qa')).toBeNull();
+  });
+});

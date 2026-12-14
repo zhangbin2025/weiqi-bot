@@ -1,8 +1,8 @@
 /**
- * 远程插件清单客户端（纯逻辑，浏览器 API 通过依赖注入）
+ * weiqi-assets 资源清单客户端（纯逻辑，浏览器 API 通过依赖注入）
  * @module services/plugin-catalog/PluginCatalogClient
  *
- * 只做三件事：取 registry.json → 逐条取 manifest → 逐条取源码。
+ * 共享读取 registry.json 与同源资源路径；插件取 manifest / 源码，提示词取 JSON 包，小程序取 manifest / HTML。
  * 不做安装、不碰工件存储、不碰 DOM。所有相对路径用 new URL(rel, base) 解析，
  * 并断言与清单同源：阻止 `..` 越界与 `https://evil.com/...` 外链。
  *
@@ -165,6 +165,70 @@ export class PluginCatalogClient {
 
     const codeUrl = resolveSameOrigin(manifest.code, item.baseUrl, item.manifestUrl);
     return { manifest, codeUrl };
+  }
+
+  /** 读取 weiqi-assets 的纯 JSON 提示词包；正文只覆盖宿主预先登记的 Prompt ID。 */
+  async fetchPromptBundle(
+    item: ParsedRegistryResource,
+    noStore = false,
+  ): Promise<{ id: string; name: string; version: number; prompts: Array<{ id: string; name: string; content: string }> }> {
+    if (item.resource.type !== 'prompt') {
+      throw new PluginCatalogContractError('资源类型不是 prompt');
+    }
+    const text = await this.getText(item.manifestUrl, noStore);
+    const parsed: unknown = parseCatalogJson(text, 'prompt.json');
+    if (!isRecord(parsed)) throw new PluginCatalogContractError('prompt.json 不是对象');
+    if (parsed['type'] !== 'prompt') throw new PluginCatalogContractError('prompt.json.type 必须是 prompt');
+    const id = requireString(parsed, 'id');
+    if (item.resource.id !== undefined && id !== item.resource.id) {
+      throw new PluginCatalogContractError('prompt.json.id 与 registry 条目不一致');
+    }
+    const name = requireString(parsed, 'name');
+    const version = requireInteger(parsed, 'version');
+    const rawPrompts = parsed['prompts'];
+    if (!Array.isArray(rawPrompts) || rawPrompts.length === 0) {
+      throw new PluginCatalogContractError('prompt.json.prompts 必须是非空数组');
+    }
+    const seen = new Set<string>();
+    const prompts = rawPrompts.map((raw, index) => {
+      if (!isRecord(raw)) throw new PluginCatalogContractError(`prompts[${index}] 必须是对象`);
+      const promptId = requireString(raw, 'id');
+      const promptName = requireString(raw, 'name');
+      const content = requireString(raw, 'content');
+      if (!/^[a-z0-9][a-z0-9._-]*$/.test(promptId)) {
+        throw new PluginCatalogContractError(`prompts[${index}].id 格式不合法`);
+      }
+      if (seen.has(promptId)) throw new PluginCatalogContractError(`Prompt ID 重复：${promptId}`);
+      seen.add(promptId);
+      return { id: promptId, name: promptName, content };
+    });
+    return { id, name, version, prompts };
+  }
+
+  /** 读取在线小程序清单与入口 HTML；路径必须留在清单同源目录内。 */
+  async fetchMiniAppBundle(
+    item: ParsedRegistryResource,
+    noStore = false,
+  ): Promise<{ manifest: Record<string, unknown>; html: string }> {
+    if (item.resource.type !== 'miniapp') {
+      throw new PluginCatalogContractError('资源类型不是 miniapp');
+    }
+    const text = await this.getText(item.manifestUrl, noStore);
+    const parsed: unknown = parseCatalogJson(text, 'miniapp.json');
+    if (!isRecord(parsed)) throw new PluginCatalogContractError('miniapp.json 不是对象');
+    if (parsed['type'] !== 'miniapp') throw new PluginCatalogContractError('miniapp.json.type 必须是 miniapp');
+    const id = requireString(parsed, 'id');
+    if (item.resource.id !== undefined && id !== item.resource.id) {
+      throw new PluginCatalogContractError('miniapp.json.id 与 registry 条目不一致');
+    }
+    const entry = requireString(parsed, 'entry');
+    if (entry !== 'index.html') {
+      throw new PluginCatalogContractError('V1 小程序入口必须是 index.html');
+    }
+    const base = new URL('.', item.manifestUrl).toString();
+    const htmlUrl = resolveSameOrigin(entry, base, item.manifestUrl);
+    const html = await this.getText(htmlUrl, noStore);
+    return { manifest: parsed, html };
   }
 
   /** 取源码正文；不执行、不求值，只作为字符串交给宿主校验 */

@@ -4,6 +4,7 @@ import type { TokenUsagePanel } from '../TokenUsagePanel';
 import type { ChatAttachmentController } from './ChatAttachmentController';
 import type { ChatMemoryController } from './ChatMemoryController';
 import type { ChatPluginController } from './ChatPluginController';
+import type { ChatMiniAppController } from './ChatMiniAppController';
 import type { ChatPromptController } from './ChatPromptController';
 import type { ChatRoleController } from './ChatRoleController';
 import type { ChatSessionController } from './ChatSessionController';
@@ -16,6 +17,7 @@ export interface ChatPageUiControllerDeps {
   tasks: ChatTaskController;
   sessions: ChatSessionController;
   plugins: ChatPluginController;
+  miniApps: ChatMiniAppController;
   promptController: ChatPromptController;
   skills: ChatSkillController;
   tokenPanel: TokenUsagePanel;
@@ -99,6 +101,7 @@ export class ChatPageUiController {
     document.getElementById('miExport')?.addEventListener('click', () => void this.deps.sessions.exportCurrent());
     document.getElementById('miClear')?.addEventListener('click', () => void this.deps.sessions.clearCurrent());
     document.getElementById('miPlugin')?.addEventListener('click', () => void this.deps.plugins.showPanel());
+    document.getElementById('miMiniApp')?.addEventListener('click', () => void this.deps.miniApps.showPanel());
     document.getElementById('miPrompts')?.addEventListener('click', () => void this.deps.promptController.showPromptPanel());
     document.getElementById('miSkill')?.addEventListener('click', () => void this.deps.skills.showPanel());
     document.getElementById('miToken')?.addEventListener('click', () => {

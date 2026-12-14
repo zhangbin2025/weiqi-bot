@@ -8,6 +8,8 @@ import type { WebFetchToolDeps } from '../../../../../../application/chat/WebFet
 import type { BrowserCaptureDeps } from '../../../../../../application/chat/BrowserCapture';
 import type { KvKit } from '../../../../../../application/skill/kv/KvKit';
 import type { OperatorRegistry } from '../../../../../../application/plugin/OperatorRegistry';
+import type { MiniAppStore } from '../../../../../../application/mini-app/MiniAppStore';
+import { createMiniAppDevToolKit } from '../../../../../../application/mini-app/MiniAppDevTools';
 
 /** ChatUseCase 的页面装配输入；每项依赖都由页面显式提供。 */
 export interface ChatPageUseCaseDeps {
@@ -15,6 +17,7 @@ export interface ChatPageUseCaseDeps {
   history: ChatHistoryManager;
   renderer: IMessageRenderer;
   pluginToolKit: ToolKit | undefined;
+  miniAppStore: MiniAppStore;
   getRole(): ChatRoleId;
   webTools: WebFetchToolDeps;
   skills: SkillDeps;
@@ -34,7 +37,7 @@ export function createChatPageUseCase(deps: ChatPageUseCaseDeps): ChatUseCase {
     deps.gateway,
     deps.history,
     deps.renderer,
-    deps.pluginToolKit,
+    mergeToolKits(deps.pluginToolKit, createMiniAppDevToolKit(deps.miniAppStore)),
     deps.getRole,
     deps.webTools,
     deps.skills,
@@ -47,4 +50,28 @@ export function createChatPageUseCase(deps: ChatPageUseCaseDeps): ChatUseCase {
     deps.createSessionMemoryToolKit,
     deps.githubToolKitProvider,
   );
+}
+
+/** 把 Mini App 开发工具并入现有开发角色工具集，不复制或替换插件工具。 */
+function mergeToolKits(base: ToolKit | undefined, extra: ToolKit): ToolKit {
+  if (!base) return extra;
+  const tools = [...base.tools];
+  const executors = { ...base.executors };
+  for (const tool of extra.tools) {
+    if (!tools.some((item) => item.name === tool.name)) tools.push(tool);
+    if (!executors[tool.name] && extra.executors[tool.name]) {
+      executors[tool.name] = extra.executors[tool.name]!;
+    }
+  }
+  const resolvePrompt = async (value: ToolKit['systemPrompt']): Promise<string> =>
+    value === undefined ? '' : typeof value === 'function' ? value() : value;
+  const helpModules = { ...(base.helpModules ?? {}), ...(extra.helpModules ?? {}) };
+  return {
+    tools,
+    executors,
+    systemPrompt: async () => [await resolvePrompt(base.systemPrompt), await resolvePrompt(extra.systemPrompt)]
+      .filter(Boolean).join('\n\n'),
+    ...(Object.keys(helpModules).length ? { helpModules } : {}),
+    ...(base.maxTurns !== undefined ? { maxTurns: base.maxTurns } : {}),
+  };
 }

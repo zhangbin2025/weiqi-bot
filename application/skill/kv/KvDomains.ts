@@ -80,6 +80,22 @@ export function createDefaultKvDomains(): KvDomainDescriptor[] {
       writableBy: 'host',
       physicalPrefix: 'skill.kv.outputs.',
     },
+    {
+      name: 'mini_apps',
+      summary: 'LLM 创建的小程序工件（清单与 HTML 源码），仅宿主代码可读写。',
+      driver: new IndexedDbKvDriver('weiqi-mini-apps', 'apps'),
+      visibility: 'opaque',
+      writableBy: 'host',
+      physicalPrefix: 'mini-apps.',
+    },
+    {
+      name: 'mini_app_data',
+      summary: '小程序独立的本地 KV 数据，每个小程序按自身 id 隔离，仅宿主运行时可读写。',
+      driver: new IndexedDbKvDriver('weiqi-mini-apps', 'data'),
+      visibility: 'opaque',
+      writableBy: 'host',
+      physicalPrefix: 'mini-app-data.',
+    },
   ];
 }
 

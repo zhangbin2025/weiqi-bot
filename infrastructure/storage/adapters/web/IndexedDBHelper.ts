@@ -12,52 +12,60 @@ export function openDatabase(
   version: number = 1
 ): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
-    // 先尝试以当前版本打开
-    const checkRequest = indexedDB.open(dbName);
-    
-    checkRequest.onerror = () => {
-      reject(new Error(`Failed to open database: ${checkRequest.error}`));
+    let settled = false;
+    const timeout = globalThis.setTimeout(() => {
+      fail(new Error(`打开 IndexedDB ${dbName}/${storeName} 超时：数据库升级可能被其他页面占用，请关闭其他应用页面后重试`));
+    }, 8_000);
+
+    const fail = (error: Error) => {
+      if (settled) return;
+      settled = true;
+      globalThis.clearTimeout(timeout);
+      reject(error);
     };
-    
+    const succeed = (db: IDBDatabase) => {
+      if (settled) {
+        db.close();
+        return;
+      }
+      settled = true;
+      globalThis.clearTimeout(timeout);
+      // 其他标签页请求升级时，主动释放连接，避免长期阻塞版本升级。
+      db.onversionchange = () => db.close();
+      resolve(db);
+    };
+    const attachOpenErrors = (request: IDBOpenDBRequest, label: string) => {
+      request.onerror = () => fail(new Error(`${label}: ${request.error?.message ?? '未知 IndexedDB 错误'}`));
+      request.onblocked = () => fail(new Error(`打开 IndexedDB ${dbName}/${storeName} 被其他页面阻塞。请关闭其他打开此应用的标签页后重试。`));
+    };
+
+    // 先打开现有数据库，读取当前版本与 object store 清单。
+    const checkRequest = indexedDB.open(dbName);
+    attachOpenErrors(checkRequest, `检查 IndexedDB ${dbName} 失败`);
+
     checkRequest.onsuccess = () => {
       const existingDb = checkRequest.result;
       const existingVersion = existingDb.version;
+      const hasStore = existingDb.objectStoreNames.contains(storeName);
       existingDb.close();
-      
-      // 使用已存在版本或默认版本
-      const targetVersion = existingVersion > 0 ? existingVersion : version;
-      
-      const request = indexedDB.open(dbName, targetVersion);
-      
-      request.onerror = () => {
-        reject(new Error(`Failed to open database: ${request.error}`));
-      };
-      
-      request.onsuccess = () => {
-        const db = request.result;
-        // 如果 object store 不存在，需要升级版本
-        if (!db.objectStoreNames.contains(storeName)) {
-          const currentVersion = db.version;
-          db.close();
-          // 创建新版本
-          const upgradeRequest = indexedDB.open(dbName, currentVersion + 1);
-          upgradeRequest.onerror = () => reject(new Error(`Failed to upgrade database: ${upgradeRequest.error}`));
-          upgradeRequest.onupgradeneeded = (event) => {
-            const upgradeDb = (event.target as IDBOpenDBRequest).result;
-            upgradeDb.createObjectStore(storeName, { keyPath: 'id' });
-          };
-          upgradeRequest.onsuccess = () => resolve(upgradeRequest.result);
-          return;
-        }
-        resolve(db);
-      };
-      
-      request.onupgradeneeded = (event) => {
-        const db = (event.target as IDBOpenDBRequest).result;
+
+      if (hasStore) {
+        const request = indexedDB.open(dbName, existingVersion);
+        attachOpenErrors(request, `打开 IndexedDB ${dbName} 失败`);
+        request.onsuccess = () => succeed(request.result);
+        return;
+      }
+
+      // 目标 store 不存在时只升级一次版本，并在升级事务中创建。
+      const upgradeRequest = indexedDB.open(dbName, existingVersion + 1);
+      attachOpenErrors(upgradeRequest, `升级 IndexedDB ${dbName} 失败`);
+      upgradeRequest.onupgradeneeded = () => {
+        const db = upgradeRequest.result;
         if (!db.objectStoreNames.contains(storeName)) {
           db.createObjectStore(storeName, { keyPath: 'id' });
         }
       };
+      upgradeRequest.onsuccess = () => succeed(upgradeRequest.result);
     };
   });
 }

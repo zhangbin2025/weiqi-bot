@@ -87,7 +87,9 @@ export class IndexedDBAdapter<T extends { id: string }>
 
   async delete(id: string): Promise<void> {
     const store = this.getStore('readwrite');
-    await promisifyRequest(store.delete(id));
+    const transactionDone = promisifyTransaction(store.transaction);
+    const requestDone = promisifyRequest(store.delete(id));
+    await Promise.all([requestDone, transactionDone]);
   }
 
   async deleteMany(ids: string[]): Promise<void> {

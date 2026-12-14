@@ -16,7 +16,7 @@
  * 插件数据来自独立工件存储，不来自会话历史 —— 新会话、老会话、会话清空后
  * LLM 都能看到并修改插件。装配失败时降级为闲聊能力。
  *
- * 首页展示最近会话卡片，底部输入框创建新会话；详情页右上角菜单提供导出 / 清空 / 插件 / 技能 /
+ * 首页展示最近会话卡片，底部输入框创建新会话；详情页右上角菜单提供导出 / 清空 / 小程序 / 插件 / 技能 /
  * Token 消耗。Token 面板读本地压缩统计，与会话数据完全独立。
  * 「插件」是人工确认闸门：查看完整源码、复制、启停、删除都由用户显式操作。
  * 「技能」是安装制：在线源只浏览/安装，装进本地库（与自建技能一起列在「我的技能」）
@@ -46,6 +46,7 @@ import { ChatMemoryController } from './chat-page/ChatMemoryController';
 import { ChatTaskController } from './chat-page/ChatTaskController';
 import { ChatSkillController } from './chat-page/ChatSkillController';
 import { ChatPluginController } from './chat-page/ChatPluginController';
+import { ChatMiniAppController } from './chat-page/ChatMiniAppController';
 import { ChatConversationController } from './chat-page/ChatConversationController';
 import { ChatPageUiController } from './chat-page/ChatPageUiController';
 import {
@@ -65,6 +66,8 @@ import type { BrowserCaptureDeps } from '../../../../../application/chat/Browser
 
 
 import type { KvKit } from '../../../../../application/skill/kv/KvKit';
+import { MiniAppStore } from '../../../../../application/mini-app/MiniAppStore';
+import { MiniAppCatalogService } from '../../../../../services/mini-app-catalog/MiniAppCatalogService';
 import type { SkillCatalogService, SkillPluginInstaller } from '../../../../../services/skill-catalog/SkillCatalogService';
 
 
@@ -113,6 +116,9 @@ export class ChatPage {
   private readonly tasks: ChatTaskController;
   private readonly skills: ChatSkillController;
   private readonly plugins: ChatPluginController;
+  private readonly miniApps: ChatMiniAppController;
+  private miniAppStore: MiniAppStore | undefined;
+  private miniAppCatalog: MiniAppCatalogService | undefined;
   private readonly conversation: ChatConversationController;
   private readonly ui: ChatPageUiController;
   private history!: ChatHistoryManager;
@@ -244,6 +250,13 @@ export class ChatPage {
       renameRow: (actions, id, save, error, cancel) => buildInlineRenameRow(actions, id, save, error, cancel, createExtensionAction),
       confirmInstall: (recipe) => this.confirmSkillPluginInstall(recipe),
     });
+    this.miniApps = new ChatMiniAppController({
+      dialog: this.dialog,
+      closeMenu: () => this.toggleMenu(false),
+      getStore: () => this.miniAppStore,
+      getCatalog: () => this.miniAppCatalog,
+      createAction: (label, onClick, extraClass) => createExtensionAction(label, onClick, extraClass),
+    });
     this.conversation = new ChatConversationController({
       renderer: this.renderer,
       dialog: this.dialog,
@@ -268,6 +281,7 @@ export class ChatPage {
       plugins: this.plugins,
       promptController: this.promptController,
       skills: this.skills,
+      miniApps: this.miniApps,
       tokenPanel: this.tokenPanel,
       roles: this.roles,
       getUseCase: () => this.useCase,
@@ -303,6 +317,9 @@ export class ChatPage {
       await this.remoteAvailability.refresh(false);
     });
     const { kvKit } = storage;
+    const miniAppStore = new MiniAppStore(kvKit.service);
+    this.miniAppStore = miniAppStore;
+    this.miniAppCatalog = new MiniAppCatalogService(miniAppStore);
     this.history = storage.history;
     // 默认记忆插件只初始化本地 IndexedDB，不读取记忆内容；内容读取仍由用户指令触发。
     const memory = await initializeChatPageMemory();
@@ -373,6 +390,7 @@ export class ChatPage {
       renderer: this.renderer,
       // plugin 角色只挂插件工具集，与闲聊共用同一个标准 tool-calling loop
       pluginToolKit: this.plugin?.toolKit,
+      miniAppStore,
       // 角色由页面持有，用例只读取、不猜测、不持久化
       getRole: () => this.currentRole,
       webTools,
