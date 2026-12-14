@@ -96,7 +96,17 @@
   </style>
 </head>
 <body>
-  <main id="app"><p>正在加载小程序……</p></main>
+  <main id="app" data-startup="waiting"><p>正在加载小程序……</p></main>
+  <script>
+    // 若入口模块本身未能下载或执行，不能无限显示初始加载文案。
+    window.setTimeout(() => {
+      const root = document.getElementById('app');
+      if (root && root.dataset['startup'] === 'waiting') {
+        root.className = 'mini-app-error';
+        root.textContent = '小程序启动脚本未能执行。请检查 Web 构建产物是否包含 mini-app 入口脚本，以及浏览器控制台中的资源加载错误。';
+      }
+    }, 8000);
+  </script>
   <script type="module" src="./main.ts"></script>
 </body>
 </html>
