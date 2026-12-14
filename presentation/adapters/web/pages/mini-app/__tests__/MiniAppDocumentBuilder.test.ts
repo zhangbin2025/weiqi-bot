@@ -10,7 +10,7 @@ describe('MiniAppDocumentBuilder', () => {
     });
     expect(html).toContain('<style>');
     expect(html).toContain('body { color: red; }');
-    expect(html).toContain('<script>');
+    expect(html).toMatch(/<script\s*>/);
     expect(html).toContain('document.body.dataset.ready');
     expect(html).not.toContain('src="scripts/app.js"');
   });
