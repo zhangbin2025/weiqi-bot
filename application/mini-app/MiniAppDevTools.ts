@@ -1,11 +1,12 @@
 import type { ModelToolDefinition } from '../model/IModelGateway';
 import type { ToolKit, ToolOutcome } from '../chat/ToolLoop';
 import { MiniAppStore } from './MiniAppStore';
+import { getPromptText } from '../prompt/PromptManager';
 
 const tools: ModelToolDefinition[] = [
   {
     name: 'miniapp_save',
-    description: '创建或更新一个可运行的小程序。V1 必须提交 manifest 和完整的单文件 HTML；HTML 使用原生 CSS/JavaScript，通过 window.miniapp.llm.chat(messages)、window.miniapp.storage.get(key)、window.miniapp.storage.set(key,value) 调用宿主能力。保存后可立即预览。',
+    description: '将完整的小程序应用保存到宿主的小程序资源库，供助手的小程序管理入口打开运行；不是生成可下载的 HTML 网页。V1 提交 manifest 和完整单文件 HTML，使用原生 CSS/JavaScript，通过 window.miniapp.llm.chat(messages)、window.miniapp.storage.get(key)、window.miniapp.storage.set(key,value) 调用宿主能力。',
     parameters: {
       type: 'object',
       properties: {
@@ -21,7 +22,7 @@ const tools: ModelToolDefinition[] = [
           required: ['id', 'name', 'description', 'version', 'entry'],
           additionalProperties: false,
         },
-        html: { type: 'string', description: '完整、可直接运行的 index.html 源码，不依赖外部 CDN、npm 包或网络请求' },
+        html: { type: 'string', description: '完整、可直接运行的 index.html 源码，保存到宿主小程序资源库；禁止外部 CDN、npm 包或网络请求' },
       },
       required: ['manifest', 'html'],
       additionalProperties: false,
@@ -60,7 +61,7 @@ function outcome(observation: string, ok: boolean, detail: string): ToolOutcome 
 export function createMiniAppDevToolKit(store: MiniAppStore): ToolKit {
   return {
     tools,
-    systemPrompt: '小程序开发：用户明确要求创建或修改可交互程序时，使用 miniapp_save 提交完整的单文件 HTML。只使用原生 HTML/CSS/JavaScript，不依赖外部 CDN、npm 包或网络请求；调用宿主能力只能使用 window.miniapp.llm.chat、window.miniapp.storage.get/set。完成保存后告知用户从「我的小程序」打开预览。',
+    systemPrompt: () => getPromptText('miniapp.dev.system'),
     executors: {
       miniapp_save: async (argsJson) => {
         try {
