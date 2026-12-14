@@ -303,8 +303,8 @@ export class ChatSessionController {
   }
 
   bindSessionCards(): void {
-    const home = document.getElementById('sessionHome');
-    if (!home || this.sessionListEventsBound) return;
+    const home = document.getElementById('sessionHome') ?? document;
+    if (this.sessionListEventsBound) return;
     this.sessionListEventsBound = true;
     home.addEventListener('click', (event) => {
       const target = event.target as HTMLElement;
@@ -396,7 +396,7 @@ export class ChatSessionController {
     const card = Array.from(document.querySelectorAll<HTMLElement>('.session-card'))
       .find((item) => item.getAttribute('data-session-id') === sessionId);
     card?.remove();
-    const list = document.querySelector('.session-home .session-list');
+    const list = document.querySelector('#sessionHome .session-list, .session-home .session-list');
     if (list && !list.querySelector('.session-card')) {
       const empty = document.createElement('div');
       empty.className = 'session-empty';
