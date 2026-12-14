@@ -3,6 +3,12 @@ import type {
   MiniAppCatalogItem, MiniAppCatalogService,
 } from '@services/mini-app-catalog/MiniAppCatalogService';
 import type { WebDialog } from '../../../components/Dialog';
+import {
+  CATEGORY_ALL, miniAppCategory, type CategoryFilter, type ExtensionCategory,
+} from './ChatPageUtils';
+import {
+  applyCategoryFilter, appendCategoryBadge, buildCategoryBar, createPanelMessage,
+} from './ExtensionPanelUi';
 
 export interface ChatMiniAppControllerDeps {
   dialog: WebDialog;
@@ -15,6 +21,7 @@ export interface ChatMiniAppControllerDeps {
 /** 小程序资源管理面板；管理入口与插件、技能一致，运行时由独立 sandbox 页面承载。 */
 export class ChatMiniAppController {
   private tab: 'local' | 'online' = 'local';
+  private categoryFilter: CategoryFilter = CATEGORY_ALL;
   private sequence = 0;
   private notice: { text: string; error: boolean } | undefined;
 
@@ -23,6 +30,7 @@ export class ChatMiniAppController {
   async showPanel(): Promise<void> {
     this.deps.closeMenu();
     this.tab = 'local';
+    this.categoryFilter = CATEGORY_ALL;
     void this.deps.dialog.show({
       type: 'custom',
       title: '小程序管理',
@@ -32,6 +40,7 @@ export class ChatMiniAppController {
         + '<button type="button" class="plugin-panel__tab" data-tab="local">我的小程序</button>'
         + '<button type="button" class="plugin-panel__tab" data-tab="online">在线小程序</button>'
         + '</div>'
+        + '<div class="plugin-panel__categories" id="miniAppPanelCategories"></div>'
         + '<div class="plugin-panel__body" id="miniAppPanelBody"></div>'
         + '</div>',
       buttons: [{ id: 'close', text: '关闭' }],
@@ -54,9 +63,11 @@ export class ChatMiniAppController {
     const sequence = ++this.sequence;
     const root = document.getElementById('miniAppPanelRoot');
     const body = document.getElementById('miniAppPanelBody');
+    const bar = document.getElementById('miniAppPanelCategories');
     if (!root || !body) return;
     root.querySelectorAll<HTMLButtonElement>('.plugin-panel__tab')
       .forEach((button) => button.classList.toggle('plugin-panel__tab--active', button.dataset['tab'] === this.tab));
+    if (bar) this.renderCategoryBar(bar, []);
     if (this.tab === 'online') await this.showOnline(body, sequence, noStore);
     else await this.showLocal(body, sequence);
   }
@@ -65,19 +76,23 @@ export class ChatMiniAppController {
     body.replaceChildren();
     const store = this.deps.getStore();
     if (!store) {
-      body.append(this.message('小程序存储尚未就绪。', true));
+      body.append(createPanelMessage('小程序存储尚未就绪。'));
       return;
     }
     try {
       const apps = await store.list();
       if (!this.isCurrent(sequence, body)) return;
       if (apps.length === 0) {
-        body.append(this.message('还没有小程序。可以切换到「在线小程序」安装，或在「开发」角色中让 LLM 创建。'));
+        body.append(createPanelMessage('还没有小程序。可以切换到「在线小程序」安装，或在「开发」角色中让 LLM 创建。'));
         this.applyNotice(body);
         return;
       }
+      const present: ExtensionCategory[] = [];
       for (const app of apps) {
-        const card = this.card(app.name, app.description, `v${app.version} · ${app.id}`);
+        const category = miniAppCategory(app.category);
+        present.push(category);
+        const card = this.card(app.name, app.description, `v${app.version} · ${app.id}`, category);
+        card.dataset['category'] = category;
         const actions = document.createElement('div');
         actions.className = 'plugin-panel__actions';
         const uninstallButton = this.deps.createAction('卸载', () => {
@@ -90,8 +105,11 @@ export class ChatMiniAppController {
         card.append(actions);
         body.append(card);
       }
+      const bar = document.getElementById('miniAppPanelCategories');
+      if (bar) this.renderCategoryBar(bar, present);
+      applyCategoryFilter(body, this.categoryFilter);
     } catch (error) {
-      body.append(this.message(`读取本地小程序失败：${this.errorText(error)}`, true));
+      body.append(createPanelMessage(`读取本地小程序失败：${this.errorText(error)}`));
     }
     this.applyNotice(body);
   }
@@ -100,34 +118,43 @@ export class ChatMiniAppController {
     body.replaceChildren();
     const catalog = this.deps.getCatalog();
     if (!catalog) {
-      body.append(this.message('小程序资源目录尚未就绪。', true));
+      body.append(createPanelMessage('小程序资源目录尚未就绪。'));
       return;
     }
-    body.append(this.message('正在读取 weiqi-assets 小程序资源…'));
+    body.append(createPanelMessage('正在读取 weiqi-assets 小程序资源…'));
     try {
       const result = await catalog.browse(noStore);
       if (!this.isCurrent(sequence, body)) return;
       body.replaceChildren();
       for (const failure of result.failures) {
-        body.append(this.message(`资源源不可达：${failure.reason}`, true));
+        body.append(createPanelMessage(`资源源不可达：${failure.reason}`));
       }
       if (result.items.length === 0) {
-        body.append(this.message(result.failures.length ? '暂时没有可显示的小程序。' : '当前资源源尚未发布小程序。'));
+        body.append(createPanelMessage(result.failures.length ? '暂时没有可显示的小程序。' : '当前资源源尚未发布小程序。'));
       }
-      for (const item of result.items) body.append(this.onlineCard(item));
+      const present: ExtensionCategory[] = [];
+      for (const item of result.items) {
+        const category = miniAppCategory(item.category);
+        present.push(category);
+        const card = this.onlineCard(item, category);
+        card.dataset['category'] = category;
+        body.append(card);
+      }
+      const bar = document.getElementById('miniAppPanelCategories');
+      if (bar) this.renderCategoryBar(bar, present);
+      applyCategoryFilter(body, this.categoryFilter);
     } catch (error) {
       if (!this.isCurrent(sequence, body)) return;
-      body.replaceChildren(this.message(`读取在线小程序失败：${this.errorText(error)}`, true));
+      body.replaceChildren(createPanelMessage(`读取在线小程序失败：${this.errorText(error)}`));
     }
     this.applyNotice(body);
-    if (noStore) body.prepend(this.message('已重新读取在线资源（忽略浏览器缓存）。'));
   }
 
-  private onlineCard(item: MiniAppCatalogItem): HTMLElement {
+  private onlineCard(item: MiniAppCatalogItem, category: ExtensionCategory): HTMLElement {
     const meta = item.manifest
       ? `v${item.manifest.version} · ${item.manifest.id}`
       : item.resourceId;
-    const card = this.card(item.name, item.summary, meta);
+    const card = this.card(item.name, item.summary, meta, category);
     const status = document.createElement('p');
     status.className = 'plugin-panel__reason';
     status.textContent = item.reason ?? this.stateLabel(item.state);
@@ -137,10 +164,13 @@ export class ChatMiniAppController {
       : item.state === 'installed' ? '已安装'
       : item.state === 'conflict' ? 'ID 冲突'
       : item.state === 'incompatible' ? '不兼容' : '不可用';
+    const actions = document.createElement('div');
+    actions.className = 'plugin-panel__actions';
     const button = this.deps.createAction(actionLabel, () => { void this.install(item); },
       item.state === 'new' || item.state === 'update' ? 'plugin-panel__primary' : undefined);
     button.disabled = item.state !== 'new' && item.state !== 'update';
-    card.append(button);
+    actions.append(button);
+    card.append(actions);
     return card;
   }
 
@@ -168,10 +198,9 @@ export class ChatMiniAppController {
     button.textContent = '卸载中…';
     try {
       await store.delete(id);
-      // 不依赖 IndexedDB 删除后立即 list() 的读写时序；成功后直接移除当前卡片。
       card.remove();
       if (!body.querySelector('.plugin-panel__card')) {
-        body.append(this.message('还没有小程序。可以切换到「在线小程序」安装，或在「开发」角色中让 LLM 创建。'));
+        body.append(createPanelMessage('还没有小程序。可以切换到「在线小程序」安装，或在「开发」角色中让 LLM 创建。'));
       }
       this.notice = { text: `已卸载小程序 ${id}。`, error: false };
     } catch (error) {
@@ -186,23 +215,45 @@ export class ChatMiniAppController {
     window.location.href = `../mini-app/index.html?id=${encodeURIComponent(id)}`;
   }
 
-  private card(name: string, description: string, meta: string): HTMLElement {
+  private card(name: string, description: string, meta: string, category: ExtensionCategory): HTMLElement {
     const card = document.createElement('article');
     card.className = 'plugin-panel__card';
-    const title = document.createElement('strong');
+    const head = document.createElement('div');
+    head.className = 'plugin-panel__head';
+    const title = document.createElement('span');
+    title.className = 'plugin-panel__name';
     title.textContent = name;
+    appendCategoryBadge(head, category);
+    head.prepend(title);
     const detail = document.createElement('p');
     detail.textContent = description;
     const small = document.createElement('small');
     small.textContent = meta;
-    card.append(title, detail, small);
+    card.append(head, detail, small);
     return card;
   }
 
+  private renderCategoryBar(bar: HTMLElement, present: readonly ExtensionCategory[]): void {
+    buildCategoryBar(bar, present, this.categoryFilter, (next) => this.selectCategory(next), this.deps.createAction);
+  }
+
+  private selectCategory(next: CategoryFilter): void {
+    this.categoryFilter = next;
+    const body = document.getElementById('miniAppPanelBody');
+    const bar = document.getElementById('miniAppPanelCategories');
+    if (!body) return;
+    const present: ExtensionCategory[] = [];
+    body.querySelectorAll<HTMLElement>('.plugin-panel__card').forEach((card) => {
+      const category = card.dataset['category'] as ExtensionCategory | undefined;
+      if (category && !present.includes(category)) present.push(category);
+      card.hidden = false;
+    });
+    if (bar) this.renderCategoryBar(bar, present);
+    applyCategoryFilter(body, next);
+  }
+
   private message(text: string, error = false): HTMLElement {
-    const node = document.createElement('p');
-    node.className = 'plugin-panel__message';
-    node.textContent = text;
+    const node = createPanelMessage(text);
     if (error) node.style.color = '#c23b3b';
     return node;
   }
@@ -220,8 +271,7 @@ export class ChatMiniAppController {
   }
 
   private isCurrent(sequence: number, body: HTMLElement): boolean {
-    return sequence === this.sequence
-      && body.isConnected
+    return sequence === this.sequence && body.isConnected
       && document.getElementById('miniAppPanelBody') === body;
   }
 
