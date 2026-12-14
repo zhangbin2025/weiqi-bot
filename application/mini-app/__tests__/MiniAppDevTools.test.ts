@@ -24,6 +24,9 @@ describe('Mini App developer tools', () => {
   it('LLM 可以通过工具创建、列举和删除小程序', async () => {
     const store = createStore();
     const kit = createMiniAppDevToolKit(store);
+    const developerPrompt = await kit.systemPrompt?.();
+    expect(developerPrompt).toContain('不是交付给用户下载的普通网页');
+    expect(developerPrompt).toContain('miniapp_save');
     const manifest = {
       id: 'go-qa', name: '围棋知识问答', description: '沉浸式问答',
       version: '1.0.0', entry: 'index.html',
