@@ -3,6 +3,7 @@ import type { MiniAppBundle, MiniAppCatalogRef, MiniAppManifest } from '@applica
 import type { MiniAppStore } from '@application/mini-app/MiniAppStore';
 import { PluginCatalogClient, PluginCatalogContractError } from '@services/plugin-catalog/PluginCatalogClient';
 import type { ParsedRegistryResource } from '@services/plugin-catalog/PluginCatalogClient';
+import type { CatalogSource } from '@services/plugin-catalog/PluginCatalogTypes';
 import { PluginCatalogSources } from '@services/plugin-catalog/PluginCatalogSources';
 
 export type MiniAppCatalogState =
