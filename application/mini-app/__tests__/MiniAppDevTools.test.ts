@@ -27,6 +27,8 @@ describe('Mini App developer tools', () => {
     const developerPrompt = await kit.systemPrompt?.();
     expect(developerPrompt).toContain('不是交付给用户下载的普通网页');
     expect(developerPrompt).toContain('miniapp_save');
+    expect(developerPrompt).toContain('mobile-first');
+    expect(developerPrompt).toContain('320px');
     const manifest = {
       id: 'go-qa', name: '围棋知识问答', description: '沉浸式问答',
       version: '1.0.0', entry: 'index.html',
