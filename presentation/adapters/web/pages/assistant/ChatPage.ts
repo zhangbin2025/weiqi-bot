@@ -65,6 +65,7 @@ import type { BrowserCaptureDeps } from '../../../../../application/chat/Browser
 
 
 import type { KvKit } from '../../../../../application/skill/kv/KvKit';
+import { MiniAppStore } from '../../../../../application/mini-app/MiniAppStore';
 import type { SkillCatalogService, SkillPluginInstaller } from '../../../../../services/skill-catalog/SkillCatalogService';
 
 
@@ -373,6 +374,7 @@ export class ChatPage {
       renderer: this.renderer,
       // plugin 角色只挂插件工具集，与闲聊共用同一个标准 tool-calling loop
       pluginToolKit: this.plugin?.toolKit,
+      miniAppStore: new MiniAppStore(kvKit.service),
       // 角色由页面持有，用例只读取、不猜测、不持久化
       getRole: () => this.currentRole,
       webTools,

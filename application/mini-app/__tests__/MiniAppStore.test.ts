@@ -1,0 +1,95 @@
+import { describe, expect, it, vi } from 'vitest';
+import { KvService } from '../../skill/kv/KvService';
+import { KvDomainRegistry } from '../../skill/kv/KvDomains';
+import { MemoryKvDriver } from '../../skill/kv/KvDrivers';
+import type { KvDomainDescriptor } from '../../skill/kv/KvTypes';
+import { MiniAppStore } from '../MiniAppStore';
+import { MiniAppHostBridge } from '../MiniAppHostBridge';
+import type { IModelGateway, ModelRequest } from '../../model/IModelGateway';
+
+function createStore(): { store: MiniAppStore; kv: KvService } {
+  const domains: KvDomainDescriptor[] = [
+    {
+      name: 'mini_apps',
+      summary: 'apps',
+      driver: new MemoryKvDriver({ id: 'apps' }),
+      visibility: 'opaque',
+      writableBy: 'host',
+      physicalPrefix: 'apps.',
+    },
+    {
+      name: 'mini_app_data',
+      summary: 'app data',
+      driver: new MemoryKvDriver({ id: 'app-data' }),
+      visibility: 'opaque',
+      writableBy: 'host',
+      physicalPrefix: 'data.',
+    },
+  ];
+  const kv = new KvService(new KvDomainRegistry(domains));
+  return { store: new MiniAppStore(kv), kv };
+}
+
+const manifest = {
+  id: 'go-qa',
+  name: '围棋知识问答',
+  description: '沉浸式围棋问答',
+  version: '1.0.0',
+  entry: 'index.html',
+} as const;
+
+describe('MiniAppStore', () => {
+  it('保存、读取、列举和删除小程序工件', async () => {
+    const { store } = createStore();
+    const saved = await store.save(manifest, '<!doctype html><h1>围棋问答</h1>');
+    expect(saved.manifest).toEqual(manifest);
+    expect((await store.get('go-qa'))?.html).toContain('围棋问答');
+    expect(await store.list()).toEqual([manifest]);
+    await store.delete('go-qa');
+    expect(await store.get('go-qa')).toBeNull();
+  });
+
+  it('按小程序 id 隔离运行数据，删除小程序时一并清理', async () => {
+    const { store } = createStore();
+    await store.save(manifest, '<!doctype html><p>Go</p>');
+    await store.save({ ...manifest, id: 'go-study', name: '围棋学习' }, '<p>Study</p>');
+    await store.setData('go-qa', 'draft', { question: '什么是气？' });
+    await store.setData('go-study', 'draft', { lesson: 1 });
+    expect(await store.getData('go-qa', 'draft')).toEqual({ question: '什么是气？' });
+    expect(await store.getData('go-study', 'draft')).toEqual({ lesson: 1 });
+    await store.delete('go-qa');
+    expect(await store.getData('go-study', 'draft')).toEqual({ lesson: 1 });
+  });
+
+  it('拒绝不可序列化或超限的运行数据', async () => {
+    const { store } = createStore();
+    await store.save(manifest, '<p>Go</p>');
+    const cyclic: Record<string, unknown> = {};
+    cyclic['self'] = cyclic;
+    await expect(store.setData('go-qa', 'cyclic', cyclic)).rejects.toThrow('可 JSON 序列化');
+    await expect(store.setData('go-qa', 'large', 'x'.repeat(100_001))).rejects.toThrow('不能超过');
+  });
+
+  it('小程序不存在时拒绝读写运行数据', async () => {
+    const { store } = createStore();
+    await expect(store.getData('go-qa', 'draft')).rejects.toThrow('小程序不存在');
+    await expect(store.setData('go-qa', 'draft', 'x')).rejects.toThrow('小程序不存在');
+  });
+
+  it('宿主 LLM 桥复用 IModelGateway，且不把凭据暴露给调用方', async () => {
+    const { store, kv } = createStore();
+    await store.save(manifest, '<p>Go</p>');
+    const execute = vi.fn(async (request: ModelRequest) => {
+      expect(request.task).toBe('chat.reply');
+      expect(request.messages[0]?.role).toBe('system');
+      return { text: '围棋中，气是棋子相邻的空交叉点。', truncated: false };
+    });
+    const gateway: IModelGateway = { isReady: () => true, execute };
+    const bridge = new MiniAppHostBridge(gateway, kv);
+    const api = bridge.createApi('go-qa');
+    expect(await api.chat([{ role: 'user', content: '什么是气？' }])).toContain('气是棋子');
+    await api.set('history', [{ role: 'user', content: '什么是气？' }]);
+    expect(await api.get('history')).toEqual([{ role: 'user', content: '什么是气？' }]);
+    expect(execute).toHaveBeenCalledTimes(1);
+  });
+});

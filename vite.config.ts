@@ -161,6 +161,7 @@ export default defineConfig({
         'play/index': path.resolve(__dirname, 'clients/web/play/index.html'),
         'assistant/index': path.resolve(__dirname, 'clients/web/assistant/index.html'),
         'assistant/chat': path.resolve(__dirname, 'clients/web/assistant/chat.html'),
+        'mini-app/index': path.resolve(__dirname, 'clients/web/mini-app/index.html'),
         'joseki/index': path.resolve(__dirname, 'clients/web/joseki/index.html'),
         'joseki/list': path.resolve(__dirname, 'clients/web/joseki/list.html'),
         'joseki/explore': path.resolve(__dirname, 'clients/web/joseki/explore.html'),
