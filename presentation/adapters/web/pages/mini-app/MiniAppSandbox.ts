@@ -58,9 +58,9 @@ export class MiniAppSandbox {
     frame.setAttribute('referrerpolicy', 'no-referrer');
     frame.setAttribute('width', '100%');
     frame.setAttribute('height', '100%');
+    frame.style.position = 'absolute';
+    frame.style.inset = '0';
     frame.style.display = 'block';
-    frame.style.flex = '1 1 auto';
-    frame.style.alignSelf = 'stretch';
     frame.style.width = '100%';
     frame.style.maxWidth = '100%';
     frame.style.minWidth = '0';
