@@ -29,31 +29,6 @@
       flex-direction: column;
       gap: 0;
     }
-    .mini-app-header {
-      flex: 0 0 auto;
-      min-width: 0;
-      min-height: 48px;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-      padding: 8px 16px;
-      background: #fff;
-      border-bottom: 1px solid #e6e7ef;
-    }
-    .mini-app-header h1 {
-      min-width: 0;
-      margin: 0;
-      font-size: 16px;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-    }
-    .mini-app-header a, .mini-app-header button {
-      flex: 0 0 auto;
-      color: #5549b8;
-      font: inherit;
-    }
     .mini-app-empty { margin: 16px; color: #6f7080; line-height: 1.6; }
     button {
       min-height: 40px;
@@ -69,7 +44,7 @@
     .mini-app-surface {
       position: fixed;
       z-index: 1;
-      top: calc(48px + env(safe-area-inset-top));
+      top: env(safe-area-inset-top);
       right: env(safe-area-inset-right);
       bottom: env(safe-area-inset-bottom);
       left: env(safe-area-inset-left);
@@ -96,9 +71,6 @@
       border: 0;
     }
     .mini-app-error { margin: 16px; color: #b42318; }
-    @media (min-width: 700px) {
-      .mini-app-header { padding-right: 24px; padding-left: 24px; }
-    }
   </style>
 </head>
 <body>
