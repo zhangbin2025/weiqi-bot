@@ -34,7 +34,7 @@ export interface ChatSessionControllerDeps {
 export class ChatSessionController {
   /** document 级事件委托只注册一次，避免旧控制器闭包继续处理新页面事件。 */
   private static activeCardController: ChatSessionController | null = null;
-  private static cardEventsBound = false;
+  private static boundCardEventsDocument: Document | null = null;
 
   private renderSessionSequence = 0;
   private sessionSelectionSequence = 0;
@@ -307,8 +307,10 @@ export class ChatSessionController {
 
   bindSessionCards(): void {
     ChatSessionController.activeCardController = this;
-    if (ChatSessionController.cardEventsBound) return;
-    ChatSessionController.cardEventsBound = true;
+    // 测试环境或页面重建时 document 可能变化；监听器必须绑定到当前 document。
+    // 同一 document 只注册一次，避免旧控制器闭包和重复事件处理。
+    if (ChatSessionController.boundCardEventsDocument === document) return;
+    ChatSessionController.boundCardEventsDocument = document;
     // 捕获阶段也能接收非 bubbling 的程序化 click（例如恢复流程/测试触发）。
     document.addEventListener('click', (event) => {
       ChatSessionController.activeCardController?.handleSessionCardClick(event);
