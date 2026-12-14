@@ -205,11 +205,11 @@ export class PluginCatalogClient {
     return { id, name, version, prompts };
   }
 
-  /** 读取在线小程序清单与入口 HTML；路径必须留在清单同源目录内。 */
+  /** 读取在线小程序清单及声明的工程文件；每个路径都必须留在资源同源目录内。 */
   async fetchMiniAppBundle(
     item: ParsedRegistryResource,
     noStore = false,
-  ): Promise<{ manifest: Record<string, unknown>; html: string }> {
+  ): Promise<{ manifest: Record<string, unknown>; html: string; files: Record<string, string> }> {
     if (item.resource.type !== 'miniapp') {
       throw new PluginCatalogContractError('资源类型不是 miniapp');
     }
@@ -225,10 +225,20 @@ export class PluginCatalogClient {
     if (entry !== 'index.html') {
       throw new PluginCatalogContractError('V1 小程序入口必须是 index.html');
     }
+    const declared = parsed['files'] === undefined ? [entry] : parsed['files'];
+    if (!Array.isArray(declared) || declared.length === 0 || !declared.every((path) => typeof path === 'string' && path.trim())) {
+      throw new PluginCatalogContractError('miniapp.json.files 必须是非空相对路径数组');
+    }
+    const paths = declared as string[];
+    if (!paths.includes(entry)) throw new PluginCatalogContractError('miniapp.json.files 必须包含 index.html');
+    if (new Set(paths).size !== paths.length) throw new PluginCatalogContractError('miniapp.json.files 不能包含重复路径');
     const base = new URL('.', item.manifestUrl).toString();
-    const htmlUrl = resolveSameOrigin(entry, base, item.manifestUrl);
-    const html = await this.getText(htmlUrl, noStore);
-    return { manifest: parsed, html };
+    const files: Record<string, string> = {};
+    for (const path of paths) {
+      const fileUrl = resolveSameOrigin(path, base, item.manifestUrl);
+      files[path] = await this.getText(fileUrl, noStore);
+    }
+    return { manifest: parsed, html: files[entry]!, files };
   }
 
   /** 取源码正文；不执行、不求值，只作为字符串交给宿主校验 */
