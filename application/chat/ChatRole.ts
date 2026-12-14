@@ -11,7 +11,7 @@
  * 「开发」——技能要引用插件算子，两条开发链本就该在同一会话里完成。历史会话里
  * 持久化的旧 id 由 parseRoleId 统一映射到 dev。
  *
- * - remote「远程」：chat 超集 + 已连接的远程 MCP 工具，不包含技能开发工具。
+ * - remote「远程」：chat 超集 + 已连接的远程 MCP 工具 + 本地自建资源只读工具，不包含开发写入工具。
  * 扩展性：新增角色只需在 CHAT_ROLES 里加一项（id / 展示 / 能力开关）。
  */
 
@@ -66,7 +66,7 @@ export const CHAT_ROLES: readonly ChatRoleConfig[] = [
   {
     id: 'remote',
     label: '远程',
-    description: '闲聊能力 + 已连接的远程服务工具',
+    description: '远程服务工具 + 本地自建插件、技能和小程序只读访问',
     icon: '🌐',
     placeholder: '描述需要远程处理的事项…',
     agent: false,

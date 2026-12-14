@@ -391,6 +391,8 @@ export class ChatPage {
       // plugin 角色只挂插件工具集，与闲聊共用同一个标准 tool-calling loop
       pluginToolKit: this.plugin?.toolKit,
       miniAppStore,
+      ...(this.plugin?.artifacts ? { pluginArtifacts: this.plugin.artifacts } : {}),
+      ...(this.skillCatalog ? { userSkills: this.skillCatalog.userStore() } : {}),
       // 角色由页面持有，用例只读取、不猜测、不持久化
       getRole: () => this.currentRole,
       webTools,

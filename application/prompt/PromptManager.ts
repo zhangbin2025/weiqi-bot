@@ -89,10 +89,15 @@ export class PromptManager {
     overrides: Readonly<Record<string, ToolPromptBundle>>,
     source: string,
   ): Promise<number> {
-    const entries = Object.entries(overrides);
+    const entries = Object.entries(overrides).map(([id, bundle]) => [
+      id.startsWith('tool_') ? `tool.${id.slice(5)}` : id,
+      bundle,
+    ] as const);
     const errors = entries.flatMap(([id, bundle]) => validateToolPromptBundle(id, bundle));
     if (errors.length) throw new Error(errors.join('；'));
-    for (const [id, bundle] of entries) {
+    const ids = entries.map(([id]) => id);
+    if (new Set(ids).size !== ids.length) throw new Error('同一工具提示词接口不能同时使用点号和下划线 ID 重复覆盖');
+    for (const [id] of entries) {
       if (!this.entries.has(id)) throw new Error(`宿主未注册工具提示词接口：${id}`);
     }
     for (const [id, bundle] of entries) {

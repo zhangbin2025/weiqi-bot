@@ -203,6 +203,8 @@ export class ChatUseCase {
     private readonly createSessionMemoryToolKit?: (sessionId: string) => ToolKit,
     /** 启用的 GitHub 插件：所有角色共享，工具仅在 help(github) 后开放。 */
     private readonly githubToolKitProvider?: () => Promise<ToolKit | undefined>,
+    /** 仅远程角色装配的本地自建资源只读工具。 */
+    private readonly localResourceToolKit?: ToolKit,
   ) {}
 
   isReady(): boolean {
@@ -732,6 +734,7 @@ export class ChatUseCase {
       captureDeps: this.captureDeps,
       remoteToolKitProvider: this.remoteToolKitProvider,
       pluginToolKit: this.pluginToolKit,
+      localResourceToolKit: this.localResourceToolKit,
       getPreviousSkillIds: () => this.previousSkillIds,
       setPreviousSkillIds: (ids: string[]) => { this.previousSkillIds = ids; },
     };
