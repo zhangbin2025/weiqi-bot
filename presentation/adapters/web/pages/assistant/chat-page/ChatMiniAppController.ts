@@ -80,9 +80,12 @@ export class ChatMiniAppController {
         const card = this.card(app.name, app.description, `v${app.version} · ${app.id}`);
         const actions = document.createElement('div');
         actions.className = 'plugin-panel__actions';
+        const uninstallButton = this.deps.createAction('卸载', () => {
+          void this.uninstall(app.id, card, body, uninstallButton);
+        });
         actions.append(
           this.deps.createAction('打开', () => this.openApp(app.id), 'plugin-panel__primary'),
-          this.deps.createAction('卸载', () => { void this.uninstall(app.id); }),
+          uninstallButton,
         );
         card.append(actions);
         body.append(card);
@@ -153,16 +156,30 @@ export class ChatMiniAppController {
     await this.refreshPanel();
   }
 
-  private async uninstall(id: string): Promise<void> {
+  private async uninstall(
+    id: string,
+    card: HTMLElement,
+    body: HTMLElement,
+    button: HTMLButtonElement,
+  ): Promise<void> {
     const store = this.deps.getStore();
     if (!store) return;
+    button.disabled = true;
+    button.textContent = '卸载中…';
     try {
       await store.delete(id);
+      // 不依赖 IndexedDB 删除后立即 list() 的读写时序；成功后直接移除当前卡片。
+      card.remove();
+      if (!body.querySelector('.plugin-panel__card')) {
+        body.append(this.message('还没有小程序。可以切换到「在线小程序」安装，或在「开发」角色中让 LLM 创建。'));
+      }
       this.notice = { text: `已卸载小程序 ${id}。`, error: false };
     } catch (error) {
+      button.disabled = false;
+      button.textContent = '卸载';
       this.notice = { text: `卸载失败：${this.errorText(error)}`, error: true };
     }
-    await this.refreshPanel();
+    if (body.isConnected) this.applyNotice(body);
   }
 
   private openApp(id: string): void {
