@@ -125,28 +125,29 @@ export class MiniAppCatalogService {
         return { ...base, state: 'incompatible', reason: messageOf(error) };
       }
       const category = resource.category ?? manifest.category;
-      const local = await this.store.get(manifest.id);
-      if (!local) return { ...base, name: manifest.name, summary: manifest.description, ...(category ? { category } : {}), manifest, html, state: 'new' };
+      const normalizedManifest = category ? { ...manifest, category } : manifest;
+      const local = await this.store.get(normalizedManifest.id);
+      if (!local) return { ...base, name: normalizedManifest.name, summary: normalizedManifest.description, ...(category ? { category } : {}), manifest: normalizedManifest, html, state: 'new' };
       const catalogRef = { registryUrl: source.url, resourceId: resource.id ?? item.manifestUrl };
       if (!sameCatalogRef(local.catalogRef, catalogRef)) {
         return {
           ...base,
-          name: manifest.name,
-          summary: manifest.description,
+          name: normalizedManifest.name,
+          summary: normalizedManifest.description,
           ...(category ? { category } : {}),
-          manifest,
+          manifest: normalizedManifest,
           html,
           state: 'conflict',
           reason: '本地已有同 ID、但来源不同的小程序；不会自动覆盖。',
         };
       }
-      const changed = JSON.stringify(local.manifest) !== JSON.stringify(manifest) || local.html !== html;
+      const changed = JSON.stringify(local.manifest) !== JSON.stringify(normalizedManifest) || local.html !== html;
       return {
         ...base,
-        name: manifest.name,
-        summary: manifest.description,
+        name: normalizedManifest.name,
+        summary: normalizedManifest.description,
         ...(category ? { category } : {}),
-        manifest,
+        manifest: normalizedManifest,
         html,
         state: changed ? 'update' : 'installed',
       };
