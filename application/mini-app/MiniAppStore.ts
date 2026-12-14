@@ -30,7 +30,7 @@ export class MiniAppStore {
       html,
       createdAt: previous?.createdAt ?? now,
       updatedAt: now,
-      ...(catalogRef ?? previous?.catalogRef ? { catalogRef: catalogRef ?? previous?.catalogRef } : {}),
+      ...(catalogRef ? { catalogRef } : previous?.catalogRef ? { catalogRef: previous.catalogRef } : {}),
     };
     const result = await this.kv.put(APP_DOMAIN, appKey(manifest.id), bundle);
     if (!result.ok) throw new Error(result.reason ?? '保存小程序失败');
