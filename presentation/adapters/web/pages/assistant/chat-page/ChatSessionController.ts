@@ -309,9 +309,10 @@ export class ChatSessionController {
     ChatSessionController.activeCardController = this;
     if (ChatSessionController.cardEventsBound) return;
     ChatSessionController.cardEventsBound = true;
+    // 捕获阶段也能接收非 bubbling 的程序化 click（例如恢复流程/测试触发）。
     document.addEventListener('click', (event) => {
       ChatSessionController.activeCardController?.handleSessionCardClick(event);
-    });
+    }, true);
   }
 
   private handleSessionCardClick(event: Event): void {
