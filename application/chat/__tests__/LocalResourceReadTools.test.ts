@@ -154,6 +154,10 @@ describe('createLocalResourceReadToolKit', () => {
     expect(() => createResourceChunk('abc', -1)).toThrow(/offset/);
     expect(() => createResourceChunk('abc', 4)).toThrow(/offset/);
     expect(() => createResourceChunk('abc', 0, 0)).toThrow(/limit/);
+    const tinyEmoji = createResourceChunk('🙂x', 0, 1);
+    expect(tinyEmoji.content).toBe('🙂');
+    expect(tinyEmoji.nextOffset).toBe(2);
+    expect(() => createResourceChunk('a🙂b', 2, 1)).toThrow(/代理项中间/);
     const source = 'a🙂b';
     const first = createResourceChunk(source, 0, 2);
     expect(first.content).toBe('a');
