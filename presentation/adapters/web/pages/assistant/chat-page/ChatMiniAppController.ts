@@ -73,6 +73,7 @@ export class ChatMiniAppController {
       if (!this.isCurrent(sequence, body)) return;
       if (apps.length === 0) {
         body.append(this.message('还没有小程序。可以切换到「在线小程序」安装，或在「开发」角色中让 LLM 创建。'));
+        this.applyNotice(body);
         return;
       }
       for (const app of apps) {
