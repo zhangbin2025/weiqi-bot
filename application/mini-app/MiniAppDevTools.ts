@@ -40,7 +40,7 @@ const tools: ModelToolDefinition[] = [
     parameters: {
       type: 'object',
       properties: {
-        id: { type: 'string', get description() { return getToolPromptSurface('tool.miniapp_list_files', 'model').parameters.id; } },
+        id: { type: 'string', get description() { return getToolPromptSurface('tool.miniapp_list_files', 'model').parameters['id']; } },
       },
       required: ['id'],
       additionalProperties: false,
@@ -52,8 +52,8 @@ const tools: ModelToolDefinition[] = [
     parameters: {
       type: 'object',
       properties: {
-        id: { type: 'string', get description() { return getToolPromptSurface('tool.miniapp_read_file', 'model').parameters.id; } },
-        path: { type: 'string', get description() { return getToolPromptSurface('tool.miniapp_read_file', 'model').parameters.path; } },
+        id: { type: 'string', get description() { return getToolPromptSurface('tool.miniapp_read_file', 'model').parameters['id']; } },
+        path: { type: 'string', get description() { return getToolPromptSurface('tool.miniapp_read_file', 'model').parameters['path']; } },
       },
       required: ['id', 'path'],
       additionalProperties: false,
@@ -65,9 +65,9 @@ const tools: ModelToolDefinition[] = [
     parameters: {
       type: 'object',
       properties: {
-        id: { type: 'string', get description() { return getToolPromptSurface('tool.miniapp_write_file', 'model').parameters.id; } },
-        path: { type: 'string', get description() { return getToolPromptSurface('tool.miniapp_write_file', 'model').parameters.path; } },
-        content: { type: 'string', get description() { return getToolPromptSurface('tool.miniapp_write_file', 'model').parameters.content; } },
+        id: { type: 'string', get description() { return getToolPromptSurface('tool.miniapp_write_file', 'model').parameters['id']; } },
+        path: { type: 'string', get description() { return getToolPromptSurface('tool.miniapp_write_file', 'model').parameters['path']; } },
+        content: { type: 'string', get description() { return getToolPromptSurface('tool.miniapp_write_file', 'model').parameters['content']; } },
       },
       required: ['id', 'path', 'content'],
       additionalProperties: false,
@@ -79,8 +79,8 @@ const tools: ModelToolDefinition[] = [
     parameters: {
       type: 'object',
       properties: {
-        id: { type: 'string', get description() { return getToolPromptSurface('tool.miniapp_delete_file', 'model').parameters.id; } },
-        path: { type: 'string', get description() { return getToolPromptSurface('tool.miniapp_delete_file', 'model').parameters.path; } },
+        id: { type: 'string', get description() { return getToolPromptSurface('tool.miniapp_delete_file', 'model').parameters['id']; } },
+        path: { type: 'string', get description() { return getToolPromptSurface('tool.miniapp_delete_file', 'model').parameters['path']; } },
       },
       required: ['id', 'path'],
       additionalProperties: false,
@@ -135,7 +135,7 @@ export function createMiniAppDevToolKit(store: MiniAppStore): ToolKit {
           const apps = await store.list();
           return outcome(
             apps.length
-              ? `已保存的小程序：\\n${apps.map((app) => `- ${app.name}（${app.id}，v${app.version}）：${app.description}`).join('\\n')}`
+              ? `已保存的小程序：\n${apps.map((app) => `- ${app.name}（${app.id}，v${app.version}）：${app.description}`).join('\n')}`
               : '当前没有已保存的小程序。',
             true,
             `列出 ${apps.length} 个小程序`,
@@ -151,7 +151,7 @@ export function createMiniAppDevToolKit(store: MiniAppStore): ToolKit {
           if (typeof id !== 'string') throw new Error('缺少小程序 id');
           const files = await store.listFiles(id);
           return outcome(
-            files.length ? `小程序 ${id} 的文件：\\n${files.map((path) => '- ' + path).join('\\n')}` : `小程序 ${id} 没有文件`,
+            files.length ? `小程序 ${id} 的文件：\n${files.map((path) => '- ' + path).join('\n')}` : `小程序 ${id} 没有文件`,
             true,
             `列出小程序文件 ${id}`,
           );
@@ -167,7 +167,7 @@ export function createMiniAppDevToolKit(store: MiniAppStore): ToolKit {
             throw new Error('必须提供小程序 id 和文件 path');
           }
           const content = await store.readFile(args['id'], args['path']);
-          return outcome(`文件 ${args['path']} 内容：\\n${content}`, true, `读取小程序文件 ${args['path']}`);
+          return outcome(`文件 ${args['path']} 内容：\n${content}`, true, `读取小程序文件 ${args['path']}`);
         } catch (error) {
           const message = error instanceof Error ? error.message : String(error);
           return outcome(`读取小程序文件失败：${message}`, false, '读取小程序文件失败');
