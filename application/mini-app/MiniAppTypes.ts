@@ -9,6 +9,7 @@ export interface MiniAppManifest {
   description: string;
   version: string;
   entry: 'index.html';
+  category?: string;
 }
 
 export interface MiniAppCatalogRef {
