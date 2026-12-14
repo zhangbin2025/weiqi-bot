@@ -85,7 +85,7 @@ export const TOOL_PROMPT_CONTRACTS: Readonly<Record<string, ToolPromptContract>>
   'tool.local_skill_list': { surfaces: ['model'], parameters: [] },
   'tool.local_skill_read': { surfaces: ['model'], parameters: ['id', 'offset', 'limit'], optionalParameters: ['offset', 'limit'] },
   'tool.local_miniapp_list': { surfaces: ['model'], parameters: [] },
-  'tool.local_miniapp_list_files': { surfaces: ['model'], parameters: ['id'] },
+  'tool.local_miniapp_list_files': { surfaces: ['model'], parameters: ['id', 'offset', 'limit'], optionalParameters: ['offset', 'limit'] },
   'tool.local_miniapp_read_file': { surfaces: ['model'], parameters: ['id', 'path', 'offset', 'limit'], optionalParameters: ['offset', 'limit'] },
   // 兼容提示词插件使用下划线形式的工具接口 ID。
   'tool_local_plugin_list': { surfaces: ['model'], parameters: [] },
@@ -93,7 +93,7 @@ export const TOOL_PROMPT_CONTRACTS: Readonly<Record<string, ToolPromptContract>>
   'tool_local_skill_list': { surfaces: ['model'], parameters: [] },
   'tool_local_skill_read': { surfaces: ['model'], parameters: ['id', 'offset', 'limit'], optionalParameters: ['offset', 'limit'] },
   'tool_local_miniapp_list': { surfaces: ['model'], parameters: [] },
-  'tool_local_miniapp_list_files': { surfaces: ['model'], parameters: ['id'] },
+  'tool_local_miniapp_list_files': { surfaces: ['model'], parameters: ['id', 'offset', 'limit'], optionalParameters: ['offset', 'limit'] },
   'tool_local_miniapp_read_file': { surfaces: ['model'], parameters: ['id', 'path', 'offset', 'limit'], optionalParameters: ['offset', 'limit'] },
 };
 
