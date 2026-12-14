@@ -103,6 +103,8 @@ export function createResourceChunk(
   const cap = Math.min(requestedLimit, MAX_CHUNK_LIMIT);
   let low = 0;
   let high = Math.min(cap, text.length - offset);
+  // limit=1 遇到代理对时允许多取一个 UTF-16 code unit，避免 nextOffset 无法前进。 
+  if (high > 0 && safeEnd(text, offset + high) === offset) high = Math.min(text.length - offset, high + 1);
   const envelope = (end: number) => ({
     content: text.slice(offset, safeEnd(text, end)),
     totalLength: text.length,
@@ -113,7 +115,8 @@ export function createResourceChunk(
   while (low < high) {
     const mid = Math.ceil((low + high) / 2);
     const candidate = envelope(offset + mid);
-    if (JSON.stringify(candidate).length <= MAX_OBSERVATION_CHARS) low = mid;
+    if (candidate.nextOffset === offset) low = mid + 1;
+    else if (JSON.stringify(candidate).length <= MAX_OBSERVATION_CHARS) low = mid;
     else high = mid - 1;
   }
   const chunk = envelope(offset + low);
