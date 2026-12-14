@@ -52,6 +52,10 @@ export class MiniAppCatalogService {
     this.sources = deps.sources ?? new PluginCatalogSources();
   }
 
+  async currentSource(): Promise<CatalogSource> {
+    return this.sources.current();
+  }
+
   async browse(noStore = false): Promise<MiniAppCatalogBrowseResult> {
     const items: MiniAppCatalogItem[] = [];
     const failures: MiniAppCatalogBrowseResult['failures'] = [];
