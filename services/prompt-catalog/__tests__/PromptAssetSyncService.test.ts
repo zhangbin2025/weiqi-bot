@@ -4,7 +4,7 @@ import { PromptAssetSyncService } from '../PromptAssetSyncService';
 import type { PluginCatalogClient } from '@services/plugin-catalog/PluginCatalogClient';
 import type { PluginCatalogSources } from '@services/plugin-catalog/PluginCatalogSources';
 
-function createManager(): PromptManager {
+async function createManager(): Promise<PromptManager> {
   const manager = new PromptManager();
   const entry: PromptEntry = {
     id: 'miniapp.dev.system',
@@ -17,12 +17,13 @@ function createManager(): PromptManager {
     level: 'help',
     loadPolicy: 'on_demand',
   };
+  await manager.initialize([entry]);
   return manager;
 }
 
 describe('PromptAssetSyncService', () => {
   it('只覆盖宿主已登记的 Prompt ID', async () => {
-    const manager = createManager();
+    const manager = await createManager();
     const client = {
       fetchRegistry: async () => ({
         resources: [{ resource: { id: 'prompt.core', type: 'prompt' }, manifestUrl: 'https://assets.example/prompts/core/prompt.json', baseUrl: 'https://assets.example/' }],
