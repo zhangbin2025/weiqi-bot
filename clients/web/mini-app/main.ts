@@ -60,17 +60,17 @@ async function start(): Promise<void> {
     installLLMProxy(proxyResolution);
     const proxyUrl = await proxyResolution;
 
-    const { gateway, webTools, captureDeps, capturePrimitives } = initializeChatPageNetwork(undefined, proxyUrl);
+    const { gateway, webTools } = initializeChatPageNetwork(undefined, proxyUrl);
     const kv = getKvKit();
     const skillRuntime = await createChatPageSkillRuntime({
       kvKit: kv,
       webTools,
-      capturePrimitives,
+      capturePrimitives: [],
       getOperatorNames: () => [],
     });
     const operatorRuntime = await initializeChatPageOperatorRegistry({
       holder: { item: undefined },
-      primitives: [...createBasicPrimitives(webTools), ...capturePrimitives],
+      primitives: [...createBasicPrimitives(webTools)],
       hostOperators: [
         ...createHostWorkflowOperators(),
         ...kv.outputWorkflowOperators,
@@ -78,7 +78,7 @@ async function start(): Promise<void> {
     });
     const page = new MiniAppPage(
       root, new MiniAppStore(kv.service), gateway, kv, webTools,
-      skillRuntime.skillDeps, operatorRuntime.registry, captureDeps,
+      skillRuntime.skillDeps, operatorRuntime.registry,
     );
     await page.init();
     root.dataset['startup'] = 'ready';
