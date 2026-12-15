@@ -600,19 +600,21 @@ export class ChatUseCase {
     // chat 角色没装网络工具依赖时退回单次纯文本调用（精简装配场景）。
     // 保留 options.jsonMode=false，与既有配置口径一致。
     if (!usePlugin && !remoteMode && !this.webTools) {
-      // 纯文本降级分支：错误本来就冒泡到 send() 的失败提示 / 上下文超限提示，
-      // 上下文超限错误由 send() 统一转换为新建会话提示。
-      const result = await this.gateway.execute({
-        task: 'chat.reply',
-        messages,
-        options: { jsonMode: false },
-        ...(onText ? { onText } : {}),
-        ...(signal ? { signal } : {}),
-      });
-      if (signal?.aborted) throw new DOMException('当前响应已结束', 'AbortError');
-      return {
-        reply: result.text, trace: [], attachments: [], assistantAttachments: [], turns: 1, exhausted: false,
-      };
+      // 精简装配没有工具时也走统一 Runtime；网关会因 tools 为空自动使用纯文本链路。
+      return new LLMExecutionRuntime(this.gateway, this.kvKit?.outputService).execute(
+        {
+          tools: [],
+          executors: {},
+          rethrow: isContextOverflowError,
+          source: 'web',
+        },
+        {
+          messages,
+          ...(onTrace ? { onTrace } : {}),
+          ...(onText ? { onText } : {}),
+          ...(signal ? { signal } : {}),
+        },
+      );
     }
 
     // chat 角色：基础 web 工具恒定挂载；装了技能系统时，先由 LLM 路由理解本轮意图
