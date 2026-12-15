@@ -109,12 +109,11 @@ export class LLMExecutionRuntime {
     request: ToolLoopRequest,
     options: LLMExecutionOptions = {},
   ): Promise<LLMExecutionResult> {
-    const hasOutputListener = Boolean(options.onEvent && typeof this.outputService?.setProgressListener === 'function');
-    if (hasOutputListener) {
-      this.outputService!.setProgressListener((progress) => {
+    const unsubscribeOutput = options.onEvent
+      ? this.outputService?.subscribeProgress((progress) => {
         emit(options.onEvent, { type: 'output.progress', progress });
-      });
-    }
+      })
+      : undefined;
     const loopRequest: ToolLoopRequest = {
       ...request,
       ...(request.onText || options.onEvent ? {
@@ -154,7 +153,7 @@ export class LLMExecutionRuntime {
       const data = await this.ensureJson(result.reply, options.output, request.signal);
       return { ...result, data };
     } finally {
-      if (hasOutputListener) this.outputService!.setProgressListener(undefined);
+      unsubscribeOutput?.();
     }
   }
 
