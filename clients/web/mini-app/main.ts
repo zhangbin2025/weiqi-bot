@@ -47,9 +47,9 @@ async function start(): Promise<void> {
     // LLM 代理解析不阻塞小程序页面启动。
     installLLMProxy(resolveProxyUrl());
 
-    const { gateway } = initializeChatPageNetwork(undefined, undefined);
+    const { gateway, webTools } = initializeChatPageNetwork(undefined, undefined);
     const kv = getKvKit();
-    const page = new MiniAppPage(root, new MiniAppStore(kv.service), gateway, kv.service);
+    const page = new MiniAppPage(root, new MiniAppStore(kv.service), gateway, kv.service, webTools);
     await page.init();
     root.dataset['startup'] = 'ready';
   } catch (error) {
