@@ -45,7 +45,7 @@ function makeHarness(
   // 直接在它的 body 上铺 DOM。
   const doc = document;
   doc.body.innerHTML = `
-    <button id="roleBtn"></button><div id="roleMenu"></div>
+    <div class="role-picker"><button id="roleBtn"></button><div id="roleMenu"></div></div>
     <textarea id="userInput"></textarea><div id="chatTitle"></div><div id="sessionHome"></div><div id="chatContainer"></div><button id="backToSessions"></button>`;
 
   const calls = {
@@ -211,6 +211,7 @@ describe('角色 UI：锁定态与历史列表徽标', () => {
     (page['roles'] as ChatRoleController).syncRoleUI();
 
     const btn = doc.getElementById('roleBtn')!;
+    expect(doc.querySelector<HTMLElement>('.role-picker')?.style.display).toBe('');
     expect(btn.textContent).toContain('🔒');
     expect(btn.classList.contains('role-btn--locked')).toBe(true);
     expect(doc.querySelector('.role-menu__hint')).not.toBeNull();
@@ -224,6 +225,7 @@ describe('角色 UI：锁定态与历史列表徽标', () => {
   it('空会话默认隐藏未启用的远程角色', () => {
     const { page, doc } = makeHarness([], { realRoleUI: true });
     (page['roles'] as ChatRoleController).syncRoleUI();
+    expect(doc.querySelector<HTMLElement>('.role-picker')?.style.display).toBe('none');
     expect([...doc.querySelectorAll('.role-option')].map((o) => o.textContent)).toHaveLength(1);
     expect(doc.querySelector('.role-option')?.textContent).not.toContain('远程');
   });
