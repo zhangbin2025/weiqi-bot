@@ -174,6 +174,7 @@ export class LLMExecutionRuntime {
     try {
       const result = await runToolLoop({ ...deps, gateway: this.gateway }, loopRequest);
       if (options.output?.format !== 'json') return result;
+      emit(options.onEvent, { type: 'text.reset' });
       const data = await this.ensureJson(result.reply, request.messages, options.output, request.signal);
       return { ...result, data };
     } finally {
