@@ -1,4 +1,4 @@
-import type { IModelGateway } from '../model/IModelGateway';
+import type { IModelGateway, ModelMessage } from '../model/IModelGateway';
 import type { PluginTraceStep } from '@domain/plugin/types';
 import type { OutputProgress, OutputService } from '../output/OutputService';
 import {
@@ -165,7 +165,7 @@ export class LLMExecutionRuntime {
     try {
       const result = await runToolLoop({ ...deps, gateway: this.gateway }, loopRequest);
       if (options.output?.format !== 'json') return result;
-      const data = await this.ensureJson(result.reply, options.output, request.signal);
+      const data = await this.ensureJson(result.reply, request.messages, options.output, request.signal);
       return { ...result, data };
     } finally {
       unsubscribeOutput?.();
@@ -174,6 +174,7 @@ export class LLMExecutionRuntime {
 
   private async ensureJson(
     reply: string,
+    originalMessages: ModelMessage[],
     output: LLMJsonOutput,
     signal?: AbortSignal,
   ): Promise<unknown> {
@@ -196,6 +197,7 @@ export class LLMExecutionRuntime {
             { role: 'system', content: '你是 JSON 数据修复器。只输出一个严格合法的 JSON 对象或数组，不要 Markdown、代码围栏或解释。不得凭空编造、删除或概括原始数据；只修复格式并满足给定 Schema。' },
             { role: 'user', content: JSON.stringify({
               schema: output.schema ?? null,
+              context: originalMessages.filter((message) => message.role === 'user').slice(-3).map((message) => message.content),
               validationError: lastError,
               originalResponse: candidate,
               instruction: `请修复上面的 JSON。Schema：${schemaText}`,
