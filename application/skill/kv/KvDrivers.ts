@@ -100,7 +100,7 @@ export class IndexedDbKvDriver implements KvDriver {
   readonly id: string;
   readonly capabilities: ReadonlySet<KvCapability>;
   private readonly adapter: IndexedDBAdapter<KvDoc>;
-  private readonly beforeInitialize?: () => Promise<void>;
+  private readonly beforeInitialize: (() => Promise<void>) | undefined;
   private init: Promise<void> | null = null;
 
   constructor(
