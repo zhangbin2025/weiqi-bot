@@ -111,7 +111,7 @@ export class LLMExecutionRuntime {
   ): Promise<LLMExecutionResult> {
     const outputTaskIds = new Set<string>();
     const unsubscribeOutput = options.onEvent
-      ? this.outputService?.subscribeProgress((progress) => {
+      ? this.outputService?.subscribeProgress?.((progress) => {
         if (outputTaskIds.has(progress.taskId)) emit(options.onEvent, { type: 'output.progress', progress });
       })
       : undefined;
@@ -138,6 +138,15 @@ export class LLMExecutionRuntime {
       ...(request.onToolCallProgress || options.onEvent ? {
         onToolCallProgress: (name, argumentsSoFar) => {
           request.onToolCallProgress?.(name, argumentsSoFar);
+          if (name === 'output_append' || name === 'output_finalize' || name === 'format_convert') {
+            try {
+              const args = JSON.parse(argumentsSoFar) as Record<string, unknown>;
+              for (const key of ['taskId', 'sourceTaskId']) {
+                const id = args[key];
+                if (typeof id === 'string') outputTaskIds.add(id);
+              }
+            } catch { /* tool arguments may still be streaming */ }
+          }
           emit(options.onEvent, { type: 'tool.progress', name });
         },
       } : {}),
