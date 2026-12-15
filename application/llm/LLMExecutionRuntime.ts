@@ -1,4 +1,4 @@
-import type { IModelGateway, ModelMessage } from '../model/IModelGateway';
+import type { IModelGateway } from '../model/IModelGateway';
 import type { PluginTraceStep } from '@domain/plugin/types';
 import type { OutputProgress, OutputService } from '../output/OutputService';
 import {
@@ -109,11 +109,9 @@ export class LLMExecutionRuntime {
     request: ToolLoopRequest,
     options: LLMExecutionOptions = {},
   ): Promise<LLMExecutionResult> {
-    let latestOutput: OutputProgress | undefined;
     const hasOutputListener = Boolean(options.onEvent && typeof this.outputService?.setProgressListener === 'function');
     if (hasOutputListener) {
       this.outputService!.setProgressListener((progress) => {
-        latestOutput = progress;
         emit(options.onEvent, { type: 'output.progress', progress });
       });
     }
@@ -138,20 +136,9 @@ export class LLMExecutionRuntime {
         },
       } : {}),
       ...(request.onToolCallProgress || options.onEvent ? {
-        onToolCallProgress: (name, argumentsSoFar) => {
+        onToolCallProgress: (name, _argumentsSoFar) => {
           request.onToolCallProgress?.(name, argumentsSoFar);
           emit(options.onEvent, { type: 'tool.progress', name });
-          if (name === 'output_append' && latestOutput?.status === 'writing') {
-            const content = readPartialJsonStringField(argumentsSoFar, 'content');
-            const taskId = readPartialJsonStringField(argumentsSoFar, 'taskId');
-            if (content !== null && taskId === latestOutput.taskId) {
-              const progress = {
-                ...latestOutput,
-                characters: latestOutput.characters + Array.from(content).length,
-              };
-              emit(options.onEvent, { type: 'output.progress', progress });
-            }
-          }
         },
       } : {}),
       ...(request.onToolResult || options.onEvent ? {
