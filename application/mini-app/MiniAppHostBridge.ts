@@ -33,7 +33,7 @@ export class MiniAppHostBridge {
 
   constructor(
     private readonly gateway: IModelGateway,
-    kv: KvService,
+    private readonly kv: KvService,
     private readonly webTools: WebFetchToolDeps,
   ) {
     this.store = new MiniAppStore(kv);
@@ -45,7 +45,7 @@ export class MiniAppHostBridge {
 
   createApi(
     appId: string,
-    navigate?: (path: string, label?: string, query?: Record<string, string>) => Promise<void>,
+    navigate?: (path: string, label?: string, query?: Record<string, string>, handoff?: unknown) => Promise<void>,
   ): MiniAppHostApi {
     return {
       chat: async (messages) => {
@@ -75,10 +75,10 @@ export class MiniAppHostBridge {
         if (!await this.store.get(appId)) throw new Error('小程序不存在');
         return fetchWebText(url, this.webTools, headers);
       },
-      navigate: async (path, label, query) => {
+      navigate: async (path, label, query, handoff) => {
         if (!await this.store.get(appId)) throw new Error('小程序不存在');
         if (!navigate) throw new Error('宿主未提供导航能力');
-        await navigate(path, label, query);
+        await navigate(path, label, query, handoff);
       },
     };
   }
