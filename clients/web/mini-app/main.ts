@@ -37,7 +37,6 @@ async function start(): Promise<void> {
       { initializeChatPageOperatorRegistry },
       { createBasicPrimitives },
       { createHostWorkflowOperators },
-      { createWorkflowStorageOperators },
       { initializeChatPagePrompts },
     ] = await Promise.all([
       import('../../../application/skill/kv/KvKit'),
@@ -51,7 +50,6 @@ async function start(): Promise<void> {
       import('../../../presentation/adapters/web/pages/assistant/chat-page/ChatPageOperatorRegistryInitializer'),
       import('../../../application/skill/primitives/BasicPrimitives'),
       import('../../../application/plugin/HostWorkflowOperators'),
-      import('../../../application/plugin/WorkflowStorageOperators'),
       import('../../../presentation/adapters/web/pages/assistant/chat-page/ChatPagePromptInitializer'),
     ]);
 
@@ -75,7 +73,6 @@ async function start(): Promise<void> {
       primitives: [...createBasicPrimitives(webTools), ...capturePrimitives],
       hostOperators: [
         ...createHostWorkflowOperators(),
-        ...createWorkflowStorageOperators(kv.service),
         ...kv.outputWorkflowOperators,
       ],
     });
