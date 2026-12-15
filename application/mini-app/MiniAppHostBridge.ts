@@ -182,6 +182,7 @@ export class MiniAppHostBridge {
     });
 
     let data = result.data;
+    let normalizedJsonBlob: Blob | undefined;
     const jsonFile = result.assistantAttachments.find((attachment) =>
       attachment.kind === 'file'
       && (attachment.mimeType.toLowerCase().includes('json') || attachment.label.toLowerCase().endsWith('.json')),
@@ -189,6 +190,7 @@ export class MiniAppHostBridge {
     if (data === undefined && request.output?.format === 'json' && jsonFile?.kind === 'file'
       && jsonFile.blob.size <= 2 * 1024 * 1024) {
       data = await this.runtime.normalizeJsonOutput(await jsonFile.blob.text(), messages, request.output);
+      normalizedJsonBlob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json;charset=utf-8' });
     }
 
     const files = result.assistantAttachments.flatMap((attachment) =>
@@ -196,7 +198,7 @@ export class MiniAppHostBridge {
         ? [{
           name: attachment.label,
           mimeType: attachment.mimeType,
-          blob: attachment.blob,
+          blob: attachment === jsonFile && normalizedJsonBlob ? normalizedJsonBlob : attachment.blob,
           ...(attachment.characters !== undefined ? { characters: attachment.characters } : {}),
         }]
         : [],
