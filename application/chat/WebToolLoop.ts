@@ -17,7 +17,8 @@ import {
   WEB_READ_PDF_TOOL, WEB_READ_PDF_TOOL_NAME, WEB_READ_IMAGE_TOOL, WEB_READ_IMAGE_TOOL_NAME,
   executeWebReadPdf, executeWebReadImage,
 } from './WebResourceTools';
-import { runToolLoop, type ToolKit, type ToolLoopResult, type ToolOutcome } from './ToolLoop';
+import { type ToolKit, type ToolLoopResult, type ToolOutcome } from './ToolLoop';
+import { LLMExecutionRuntime } from '../llm/LLMExecutionRuntime';
 
 /** 网络智能体过程步骤；source='web' 与插件调试步骤区分，展示层各自过滤 */
 export type WebTraceStep = Omit<PluginTraceStep, 'source'> & { source: 'web' };
@@ -71,9 +72,8 @@ export async function runWebToolLoop(
     [WEB_READ_PDF_TOOL_NAME]: (args) => executeWebReadPdf(parseToolArgs(args), deps.toolDeps),
     [WEB_READ_IMAGE_TOOL_NAME]: (args) => executeWebReadImage(parseToolArgs(args), deps.toolDeps),
   };
-  return runToolLoop(
+  return new LLMExecutionRuntime(deps.gateway).execute(
     {
-      gateway: deps.gateway,
       tools: [...WEB_TOOLS],
       executors,
       source: 'web',
