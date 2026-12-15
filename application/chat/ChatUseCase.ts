@@ -605,7 +605,7 @@ export class ChatUseCase {
         {
           tools: [],
           executors: {},
-          rethrow: isContextOverflowError,
+          rethrow: () => true,
           source: 'web',
         },
         {
@@ -688,7 +688,7 @@ export class ChatUseCase {
         ...(kit.systemPrompt ? { systemPrompt: kit.systemPrompt } : {}),
         ...(kit.maxTurns !== undefined ? { maxTurns: kit.maxTurns } : {}),
         // 上下文超限必须冒泡到 send()，统一提示新建会话；绝不缩窗重试。
-        rethrow: isContextOverflowError,
+        rethrow: () => true,
         source,
       },
       {
