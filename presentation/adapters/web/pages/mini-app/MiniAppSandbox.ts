@@ -19,7 +19,8 @@ const BRIDGE_SCRIPT = [
   '  });',
   '  window.miniapp = Object.freeze({',
   "    llm: Object.freeze({ chat: (messages) => request('llm.chat', { messages }) }),",
-  '    storage: Object.freeze({',
+  '    network: Object.freeze({ fetch: (url, headers) => request(\'network.fetch\', { url, headers }) }),',
+  '    storage: Object.freeze({
   "      get: (key) => request('storage.get', { key }),",
   "      set: (key, value) => request('storage.set', { key, value }),",
   '    }),',
@@ -91,6 +92,9 @@ export class MiniAppSandbox {
         case 'storage.set':
           await this.hostApi.set(request.key, request.value);
           result = true;
+          break;
+        case 'network.fetch':
+          result = await this.hostApi.fetch(request.url, request.headers);
           break;
         default:
           throw new Error('不支持的小程序 API');
