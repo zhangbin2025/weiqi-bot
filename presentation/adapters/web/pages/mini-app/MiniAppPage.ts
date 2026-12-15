@@ -47,7 +47,7 @@ export class MiniAppPage {
       const surface = this.element('section', 'mini-app-surface');
       this.root.append(surface);
       this.sandbox = new MiniAppSandbox(this.bridge.createApi(id, async (path, _label, query) => {
-        if (typeof path !== 'string' || path.length > 2_048 || !path.startsWith('/') || path.startsWith('//') || path.includes('..') || /[\\\\\\u0000-\\\\\\u001f]/.test(path)) {
+        if (typeof path !== 'string' || path.length > 2_048 || !path.startsWith('/') || path.startsWith('//') || path.includes('..') || path.includes('\\') || [...path].some(char => char.charCodeAt(0) < 32 || char.charCodeAt(0) === 127)) {
           throw new Error('导航路径不合法');
         }
         const target = new URL(path, window.location.origin);
