@@ -120,11 +120,27 @@ export class MiniAppHostBridge {
       },
     ];
     onEvent?.({ type: 'progress', phase: 'prepare', message: '正在准备 AI 执行环境' });
+    // 小程序模型只能使用本次应用允许的工具；禁止把宿主全局 KV 域和凭据型原语暴露给第三方应用。
+    const scopedKvKit: KvKit = {
+      ...this.kv,
+      primitives: this.kv.primitives.filter((primitive) =>
+        primitive.name.startsWith('output_') || primitive.name === 'format_convert',
+      ),
+      systemSuffix: '',
+    };
+    const scopedSkills: SkillDeps | undefined = this.skills
+      ? {
+        ...this.skills,
+        primitives: this.skills.primitives.filter((primitive) =>
+          !primitive.name.startsWith('kv_') && !primitive.name.startsWith('auth_'),
+        ),
+      }
+      : undefined;
     const kit = await buildChatToolKit({
       gateway: this.gateway,
       webTools: this.webTools,
-      skills: this.skills,
-      kvKit: this.kv,
+      skills: scopedSkills,
+      kvKit: scopedKvKit,
       operatorRegistry: this.operatorRegistry,
       captureDeps: this.captureDeps,
       getPreviousSkillIds: () => this.previousSkillIds.get(appId) ?? [],
