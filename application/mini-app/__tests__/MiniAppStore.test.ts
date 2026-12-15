@@ -162,13 +162,25 @@ describe('MiniAppStore', () => {
       expect(request.task).toBe('chat.reply');
       expect(request.messages[0]?.role).toBe('system');
       expect(request.messages[0]?.content).toContain('嵌入式小程序的问答助手');
-      return { text: '围棋中，气是棋子相邻的空交叉点。', truncated: false };
+      return { text: '```json\\n{"answer":"气是棋子相邻的空交叉点"}\\n```', truncated: false };
     });
     const gateway: IModelGateway = { isReady: () => true, execute };
     const bridge = new MiniAppHostBridge(gateway, createKit(kv), { proxyUrl: 'https://proxy.example', timeoutMs: 5000 });
     const api = bridge.createApi('go-qa');
-    const result = await api.llm.execute({ prompt: '什么是气？' });
+    const result = await api.llm.execute({
+      prompt: '什么是气？',
+      output: {
+        format: 'json',
+        schema: {
+          type: 'object',
+          required: ['answer'],
+          properties: { answer: { type: 'string' } },
+          additionalProperties: false,
+        },
+      },
+    });
     expect(result.text).toContain('气是棋子');
+    expect(result.data).toEqual({ answer: '气是棋子相邻的空交叉点' });
     await api.set('history', [{ role: 'user', content: '什么是气？' }]);
     expect(await api.get('history')).toEqual([{ role: 'user', content: '什么是气？' }]);
     expect(execute).toHaveBeenCalledTimes(1);
