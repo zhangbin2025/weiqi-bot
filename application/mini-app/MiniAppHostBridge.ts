@@ -3,6 +3,7 @@ import type { KvService } from '../skill/kv/KvService';
 import { MiniAppStore } from './MiniAppStore';
 import { getPromptText } from '../prompt/PromptManager';
 import type { MiniAppChatMessage, MiniAppHostApi } from './MiniAppTypes';
+import { fetchWebText, type WebFetchToolDeps } from '../chat/WebFetchTool';
 
 const MAX_MESSAGES = 20;
 const MAX_MESSAGE_CHARS = 8_000;
@@ -33,6 +34,7 @@ export class MiniAppHostBridge {
   constructor(
     private readonly gateway: IModelGateway,
     kv: KvService,
+    private readonly webTools: WebFetchToolDeps,
   ) {
     this.store = new MiniAppStore(kv);
   }
@@ -62,6 +64,10 @@ export class MiniAppHostBridge {
       },
       get: (key) => this.store.getData(appId, key),
       set: (key, value) => this.store.setData(appId, key, value),
+      fetch: async (url, headers) => {
+        if (!await this.store.get(appId)) throw new Error('小程序不存在');
+        return fetchWebText(url, this.webTools, headers);
+      },
     };
   }
 }
