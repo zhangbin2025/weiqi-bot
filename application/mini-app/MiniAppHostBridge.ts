@@ -54,8 +54,8 @@ export class MiniAppHostBridge {
         });
         if (result.truncated) {
           throw new Error(
-            'LLM 输出达到 token 上限，内容被截断。请执行 /llm maxtokens 8192 提高输出预算，' +
-            '或减少小程序本批生成数量后重试。',
+            'LLM 输出达到 token 上限，内容被截断。当前模型或服务端可能不支持 8192 输出 tokens，' +
+            '请减少小程序本批生成数量，或更换支持更长输出的模型后重试。',
           );
         }
         return result.text;
