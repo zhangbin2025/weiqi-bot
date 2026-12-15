@@ -34,7 +34,7 @@ export type { LocalFileInput } from './ChatInputPreparer';
 import { describeAttachment } from './ChatAttachment';
 import {
   isContextOverflowError,
-  CONTEXT_CAPACITY_NOTICE, CONTEXT_LIMITS, CONVERSATION_SYSTEM_PROMPT,
+  CONTEXT_CAPACITY_NOTICE,
 } from './ConversationPrompt';
 import { clampTitle, generateSessionTitle } from './SessionTitle';
 import type { PdfPageSelection } from './PdfImageConverter';
