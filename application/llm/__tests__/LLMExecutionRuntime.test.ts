@@ -3,7 +3,7 @@ import { parseJsonOutput, validateJsonSchema } from '../LLMExecutionRuntime';
 
 describe('LLMExecutionRuntime JSON output', () => {
   it('parses JSON wrapped in a Markdown fence', () => {
-    expect(parseJsonOutput('\\`\\`\\`json\\n{"items":[1,2]}\\n\\`\\`\\`')).toEqual({ items: [1, 2] });
+    expect(parseJsonOutput('```json\n{"items":[1,2]}\n```')).toEqual({ items: [1, 2] });
   });
 
   it('extracts a JSON object surrounded by explanatory text', () => {
