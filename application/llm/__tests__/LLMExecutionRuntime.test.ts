@@ -29,7 +29,7 @@ describe('LLMExecutionRuntime JSON output', () => {
       },
       additionalProperties: false,
     };
-    expect(validateJsonSchema({ lessons: [{ title: '气', questions: ['什么是气？'] }] }, schema)).toBeNull();
-    expect(validateJsonSchema({ lessons: [{ title: '气', questions: [1] }] }, schema)).toContain('应为 string');
+    expect(validateJsonSchema({ lessons: [{ title: '气', questions: ['什么是气？'] }] }, schema as Record<string, unknown>)).toBeNull();
+    expect(validateJsonSchema({ lessons: [{ title: '气', questions: [1] }] }, schema as Record<string, unknown>)).toContain('应为 string');
   });
 });
