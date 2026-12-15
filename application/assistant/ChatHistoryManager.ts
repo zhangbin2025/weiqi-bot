@@ -12,6 +12,7 @@ import {
   type ChatAttachmentEntry, type IChatAttachmentStore,
 } from '../chat/ChatAttachmentStore';
 import { clampTitle } from '../chat/SessionTitle';
+import type { ChatSessionIndex, ChatSessionSummary } from './ChatSessionIndex';
 /** 聊天消息 */
 export interface ChatMessage {
   /** 页面内稳定标识：用于删除按钮精确定位；老会话没有该字段时按原始字段回退。 */
@@ -100,6 +101,7 @@ export class ChatHistoryManager {
     category: string = 'chat-session',
     onSessionClear?: (sessionId: string) => Promise<void>,
     attachmentStore?: IChatAttachmentStore,
+    private readonly sessionIndex?: ChatSessionIndex,
   ) {
     this.favoriteService = favoriteService;
     this.category = category;
@@ -133,6 +135,11 @@ export class ChatHistoryManager {
       () => this.generateTitle(),
       this.attachmentManager,
       onSessionClear,
+      async (sessionId, data) => {
+        if (sessionId === '*') await this.sessionIndex?.clear();
+        else if (data) await this.sessionIndex?.upsert(sessionId, data);
+        else await this.sessionIndex?.remove(sessionId);
+      },
     );
     this.taskManager = new ChatTaskManager(
       favoriteService,
@@ -149,16 +156,9 @@ export class ChatHistoryManager {
     this.currentSessionId = sessionId;
     this.currentMessages = [];
     // 保存到收藏
-    await this.favoriteService.addFavorite(
-      this.category,
-      sessionId,
-      {
-        title: title || this.generateTitle(),
-        messages: [],
-        createdAt: now,
-        updatedAt: now,
-      }
-    );
+    const data = { title: title || this.generateTitle(), messages: [], createdAt: now, updatedAt: now };
+    await this.favoriteService.addFavorite(this.category, sessionId, data);
+    await this.sessionIndex?.upsert(sessionId, data);
     return sessionId;
   }
   /**
@@ -203,6 +203,35 @@ export class ChatHistoryManager {
       note: fav.note,
     }));
   }
+  /** 读取轻量会话索引；首次访问时从已有会话建立索引。 */
+  async getSessionSummaries(offset = 0, limit = 30): Promise<ChatSessionSummary[]> {
+    if (!this.sessionIndex) {
+      const sessions = await this.getAllSessions();
+      return sessions
+        .sort((a, b) => b.data.updatedAt - a.data.updatedAt)
+        .slice(offset, offset + limit)
+        .map((session) => ({
+          id: session.sessionId,
+          sessionId: session.sessionId,
+          title: session.data.title || '新对话',
+          updatedAt: session.data.updatedAt,
+          ...(session.data.role ? { role: session.data.role } : {}),
+        }));
+    }
+
+    if (await this.sessionIndex.count() === 0) {
+      const existing = await this.getAllSessions();
+      for (const session of existing) {
+        await this.sessionIndex.upsert(session.sessionId, {
+          title: session.data.title || '新对话',
+          updatedAt: session.data.updatedAt,
+          ...(session.data.role ? { role: session.data.role } : {}),
+        });
+      }
+    }
+    return this.sessionIndex.list(offset, limit);
+  }
+
   /**
    * 加载会话
    */
@@ -321,17 +350,17 @@ export class ChatHistoryManager {
       ? existing.data as unknown as ChatSessionData
       : undefined;
 
+    const data: ChatSessionData = {
+      title: existingData?.title || this.generateTitle(),
+      messages: this.currentMessages,
+      createdAt: existingData?.createdAt || Date.now(),
+      updatedAt: Date.now(),
+      ...(existingData?.role ? { role: existingData.role } : {}),
+    };
     await this.favoriteService.addFavorite(
-      this.category,
-      this.currentSessionId,
-      {
-        title: existingData?.title || this.generateTitle(),
-        messages: this.currentMessages,
-        createdAt: existingData?.createdAt || Date.now(),
-        updatedAt: Date.now(),
-        ...(existingData?.role ? { role: existingData.role } : {}),
-      },
+      this.category, this.currentSessionId, data as unknown as Record<string, unknown>,
     );
+    await this.sessionIndex?.upsert(this.currentSessionId, data);
   }
 
   private async readSessionData(sessionId: string): Promise<ChatSessionData> {
@@ -345,11 +374,13 @@ export class ChatHistoryManager {
   }
 
   private async writeSessionData(sessionId: string, data: ChatSessionData): Promise<void> {
-    await this.favoriteService.addFavorite(this.category, sessionId, {
+    const updated: ChatSessionData = {
       ...data,
       messages: sessionId === this.currentSessionId ? this.currentMessages : data.messages,
       updatedAt: Date.now(),
-    } as unknown as Record<string, unknown>);
+    };
+    await this.favoriteService.addFavorite(this.category, sessionId, updated as unknown as Record<string, unknown>);
+    await this.sessionIndex?.upsert(sessionId, updated);
   }
 
   /** 把工具本轮读到的资源附件补写进最后一条 user 消息。 */

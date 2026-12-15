@@ -24,9 +24,28 @@
 import type { KvDomainDescriptor, KvCapability } from './KvTypes';
 import { LocalStorageKvDriver, IndexedDbKvDriver, TtlCacheKvDriver } from './KvDrivers';
 import { CONTEXT_LIMITS } from '@application/chat/ConversationPrompt';
+import { openDatabase } from '@infrastructure/storage/adapters/web/IndexedDBHelper';
 
 /** 域名的合法形状：模型只能给这个名字，不能给物理键 / namespace / dbName */
 export const KV_DOMAIN_NAME_RE = /^[a-z][a-z0-9_]*$/;
+
+/**
+ * mini_apps 与 mini_app_data 共用一个数据库。首次使用前一次性创建两个
+ * Object Store，避免第二个驱动初始化时升级数据库并关闭第一个驱动的连接。
+ */
+let miniAppsSchemaPromise: Promise<void> | null = null;
+
+function initializeMiniAppsSchema(): Promise<void> {
+  if (!miniAppsSchemaPromise) {
+    miniAppsSchemaPromise = openDatabase('weiqi-mini-apps', ['apps', 'data'])
+      .then((db) => { db.close(); })
+      .catch((error: unknown) => {
+        miniAppsSchemaPromise = null;
+        throw error;
+      });
+  }
+  return miniAppsSchemaPromise;
+}
 
 /**
  * 默认域清单。这里只放「框架自带、与具体业务无关」的通用域：
@@ -83,7 +102,7 @@ export function createDefaultKvDomains(): KvDomainDescriptor[] {
     {
       name: 'mini_apps',
       summary: 'LLM 创建的小程序工件（清单与 HTML 源码），仅宿主代码可读写。',
-      driver: new IndexedDbKvDriver('weiqi-mini-apps', 'apps'),
+      driver: new IndexedDbKvDriver('weiqi-mini-apps', 'apps', { beforeInitialize: initializeMiniAppsSchema }),
       visibility: 'opaque',
       writableBy: 'host',
       physicalPrefix: 'mini-apps.',
@@ -91,7 +110,7 @@ export function createDefaultKvDomains(): KvDomainDescriptor[] {
     {
       name: 'mini_app_data',
       summary: '小程序独立的本地 KV 数据，每个小程序按自身 id 隔离，仅宿主运行时可读写。',
-      driver: new IndexedDbKvDriver('weiqi-mini-apps', 'data'),
+      driver: new IndexedDbKvDriver('weiqi-mini-apps', 'data', { beforeInitialize: initializeMiniAppsSchema }),
       visibility: 'opaque',
       writableBy: 'host',
       physicalPrefix: 'mini-app-data.',

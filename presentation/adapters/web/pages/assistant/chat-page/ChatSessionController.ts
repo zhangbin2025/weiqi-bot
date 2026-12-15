@@ -1,7 +1,8 @@
 /**
  * 会话恢复、历史管理、导出/清空与会话标题。
  */
-import type { ChatHistoryManager, ChatMessage, ChatSession } from '../../../../../../application/assistant/ChatHistoryManager';
+import type { ChatHistoryManager, ChatMessage } from '../../../../../../application/assistant/ChatHistoryManager';
+import { ChatSessionListRenderer } from './ChatSessionListRenderer';
 import type { AssistantRenderer } from '../AssistantRenderer';
 import type { WebDialog } from '../../../components/Dialog';
 import type { WebFileExporter } from '../../../../../../infrastructure/utils/export/WebFileExporter';
@@ -10,7 +11,7 @@ import type { MemorySessionBindingStore } from '../../../../../../infrastructure
 import type { ChatAttachmentController } from './ChatAttachmentController';
 import type { ChatRoleController } from './ChatRoleController';
 import { clampTitle } from '../../../../../../application/chat/SessionTitle';
-import { DEFAULT_ROLE_ID, ROLE_STORAGE_KEY, getRole, parseRoleId } from '../../../../../../application/chat/ChatRole';
+import { DEFAULT_ROLE_ID, ROLE_STORAGE_KEY, parseRoleId } from '../../../../../../application/chat/ChatRole';
 import { LAST_SESSION_KEY } from './ChatPageUtils';
 
 export interface ChatSessionControllerDeps {
@@ -31,11 +32,22 @@ export interface ChatSessionControllerDeps {
 }
 
 export class ChatSessionController {
+  /** document 级事件委托只注册一次，避免旧控制器闭包继续处理新页面事件。 */
+  private static activeCardController: ChatSessionController | null = null;
+  private static boundCardEventsDocument: Document | null = null;
+
   private renderSessionSequence = 0;
   private sessionSelectionSequence = 0;
   private sessionLoadQueue: Promise<void> = Promise.resolve();
+  private readonly sessionList: ChatSessionListRenderer;
 
-  constructor(private readonly deps: ChatSessionControllerDeps) {}
+  constructor(private readonly deps: ChatSessionControllerDeps) {
+    this.sessionList = new ChatSessionListRenderer({
+      getHistory: deps.getHistory,
+      formatTime: deps.formatTime,
+      escapeHtml: deps.escapeHtml,
+    });
+  }
 
   /** 串行化会话加载，避免多个异步 loadSession 按完成顺序而非点击顺序改写当前会话。 */
   private loadSessionInOrder(sessionId: string): Promise<ChatMessage[] | null> {
@@ -139,31 +151,13 @@ export class ChatSessionController {
 
   async renderSessionList(): Promise<void> {
     this.viewMode = 'list';
-    const selection = ++this.sessionSelectionSequence;
-    const sessions = (await this.deps.getHistory().getAllSessions())
-      .sort((a, b) => b.data.updatedAt - a.data.updatedAt);
-    if (selection !== this.sessionSelectionSequence) return;
+    ++this.sessionSelectionSequence;
+    this.sessionList.reset();
     const home = document.getElementById('sessionHome');
     const chat = document.getElementById('chatContainer');
     if (!home || !chat) return;
-    const cards = sessions.length === 0
-      ? '<div class="session-empty">还没有会话，输入内容开始新的对话</div>'
-      : sessions.map((s) => {
-        const time = this.deps.formatTime(s.data.updatedAt);
-        const summary = this.deps.escapeHtml(this.sessionTitleFromSession(s));
-        const stored = parseRoleId(s.data.role);
-        const role = getRole(stored ?? DEFAULT_ROLE_ID);
-        const roleLabel = stored ? `${role.icon} ${role.label}` : `${role.icon} ${role.label}（旧）`;
-        const roleBadge = `<span class="session-card__role">${this.deps.escapeHtml(roleLabel)}</span>`;
-        return `<div class="session-card" data-session-id="${this.deps.escapeHtml(s.sessionId)}">
-          <div class="session-card__body">
-            <div class="session-card__time">${time}${roleBadge}</div>
-            <div class="session-card__summary">${summary}</div>
-          </div>
-          <button type="button" class="session-card__delete" title="删除会话" aria-label="删除会话">🗑</button>
-        </div>`;
-      }).join('');
-    home.innerHTML = `<div class="session-home-head">最近会话</div><div class="session-list">${cards}</div>`;
+
+    home.innerHTML = '<div class="session-home-head">最近会话</div><div class="session-list"><div class="session-loading">正在加载会话…</div></div><div class="session-list-more-wrap"><button type="button" class="session-list-more">加载更多</button></div>';
     chat.style.display = 'none';
     home.style.display = 'block';
     for (const id of ['miExport', 'miClear']) {
@@ -176,6 +170,7 @@ export class ChatSessionController {
     this.bindSessionCards();
     this.deps.roles.syncRoleUI();
     this.deps.syncReadyState();
+    await this.sessionList.loadNext();
   }
 
   /** 旧版计划操作区已移除；任务创建后立即执行。 */
@@ -311,42 +306,54 @@ export class ChatSessionController {
   }
 
   bindSessionCards(): void {
-    document.querySelectorAll<HTMLElement>('.session-card').forEach((card) => {
-      card.addEventListener('click', async (event) => {
-        // 删除按钮在卡片内，冒泡上来的点击不能顺手把会话又打开一遍
-        if ((event.target as HTMLElement).closest('.session-card__delete')) return;
-        this.deps.dialog.close();
-        const id = card.getAttribute('data-session-id');
-        if (!id) return;
-        this.deps.abortCurrentResponse();
-        const selection = ++this.sessionSelectionSequence;
-        const messages = await this.loadSessionInOrder(id);
-        if (selection !== this.sessionSelectionSequence || !messages) return;
-        localStorage.setItem(LAST_SESSION_KEY, id);
-        this.deps.getKvKit()?.service.setSessionScope(id);
-        const role = await this.deps.roles.readSessionRole(id);
-        if (selection !== this.sessionSelectionSequence) return;
-        this.deps.roles.setCurrentRole(role);
-        this.pushConversationHistory(id);
-        this.showConversationView();
-        await this.renderSession(messages, id);
-        if (selection !== this.sessionSelectionSequence) return;
-        this.deps.roles.syncRoleUI();
-        this.deps.syncReadyState();
-      });
-      const deleteBtn = card.querySelector<HTMLButtonElement>('.session-card__delete');
-      deleteBtn?.addEventListener('click', (event) => {
-        event.stopPropagation();
-        void this.confirmDeleteSession(card);
-      });
-    });
+    ChatSessionController.activeCardController = this;
+    // 测试环境或页面重建时 document 可能变化；监听器必须绑定到当前 document。
+    // 同一 document 只注册一次，避免旧控制器闭包和重复事件处理。
+    if (ChatSessionController.boundCardEventsDocument === document) return;
+    ChatSessionController.boundCardEventsDocument = document;
+    // 捕获阶段也能接收非 bubbling 的程序化 click（例如恢复流程/测试触发）。
+    document.addEventListener('click', (event) => {
+      ChatSessionController.activeCardController?.handleSessionCardClick(event);
+    }, true);
   }
 
-  /**
-   * 删除会话走卡片内联二次确认：WebDialog 是单例，不能嵌套弹确认框；
-   * window.confirm 在 WebView 里行为不可控，与插件面板的删除保持一致。
-   * 卡片上的会话标题只用于确认文案，textContent 写入防注入。
-   */
+  private handleSessionCardClick(event: Event): void {
+    const target = event.target as HTMLElement;
+    if (target.closest('.session-list-more')) {
+      void this.sessionList.loadNext();
+      return;
+    }
+    const card = target.closest<HTMLElement>('.session-card');
+    if (!card) return;
+    if (target.closest('.session-card__delete')) {
+      event.stopPropagation();
+      void this.confirmDeleteSession(card);
+      return;
+    }
+    if (target.closest('.session-card__confirm')) return;
+    void (async () => {
+      this.deps.dialog.close();
+      const id = card.getAttribute('data-session-id');
+      if (!id) return;
+      this.deps.abortCurrentResponse();
+      this.sessionList.invalidate();
+      const selection = ++this.sessionSelectionSequence;
+      const messages = await this.loadSessionInOrder(id);
+      if (selection !== this.sessionSelectionSequence || !messages) return;
+      localStorage.setItem(LAST_SESSION_KEY, id);
+      this.deps.getKvKit()?.service.setSessionScope(id);
+      const role = await this.deps.roles.readSessionRole(id);
+      if (selection !== this.sessionSelectionSequence) return;
+      this.deps.roles.setCurrentRole(role);
+      this.pushConversationHistory(id);
+      this.showConversationView();
+      await this.renderSession(messages, id);
+      if (selection !== this.sessionSelectionSequence) return;
+      this.deps.roles.syncRoleUI();
+      this.deps.syncReadyState();
+    })();
+  }
+
   async confirmDeleteSession(card: HTMLElement): Promise<void> {
     const id = card.getAttribute('data-session-id');
     if (!id || card.querySelector('.session-card__confirm')) return;
@@ -394,7 +401,7 @@ export class ChatSessionController {
     const card = Array.from(document.querySelectorAll<HTMLElement>('.session-card'))
       .find((item) => item.getAttribute('data-session-id') === sessionId);
     card?.remove();
-    const list = document.querySelector('.session-home .session-list');
+    const list = document.querySelector('#sessionHome .session-list, .session-home .session-list');
     if (list && !list.querySelector('.session-card')) {
       const empty = document.createElement('div');
       empty.className = 'session-empty';
@@ -417,13 +424,6 @@ export class ChatSessionController {
     }, '', window.location.href);
     // 删除当前会话后仍停留在列表，不自动跳进另一个历史会话，也不创建空会话。
     await this.renderSessionList();
-  }
-
-  sessionTitleFromSession(s: ChatSession): string {
-    const stored = s.data.title?.trim();
-    return stored
-      ? clampTitle(stored)
-      : this.sessionTitle({ sessionId: s.sessionId, messages: s.data.messages ?? [] });
   }
 
   // ---------- 导出 / 清空（仅当前会话） ----------

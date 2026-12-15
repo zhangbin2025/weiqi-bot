@@ -100,21 +100,32 @@ export class IndexedDbKvDriver implements KvDriver {
   readonly id: string;
   readonly capabilities: ReadonlySet<KvCapability>;
   private readonly adapter: IndexedDBAdapter<KvDoc>;
+  private readonly beforeInitialize: (() => Promise<void>) | undefined;
   private init: Promise<void> | null = null;
 
   constructor(
     dbName: string,
     storeName: string,
-    opts: { extraCapabilities?: Iterable<KvCapability>; id?: string } = {},
+    opts: {
+      extraCapabilities?: Iterable<KvCapability>;
+      id?: string;
+      beforeInitialize?: () => Promise<void>;
+    } = {},
   ) {
     this.adapter = new IndexedDBAdapter<KvDoc>(dbName, storeName);
+    this.beforeInitialize = opts.beforeInitialize;
     this.id = opts.id ?? `indexedDB:${dbName}:${storeName}`;
     this.capabilities = mergeCapabilities(opts.extraCapabilities);
   }
 
   initialize(): Promise<void> {
     if (!this.init) {
-      this.init = this.adapter.initialize().catch((e: unknown) => {
+      this.init = (async () => {
+        // Shared databases with multiple stores must complete schema setup before
+        // any adapter keeps a connection that a later version upgrade could close.
+        await this.beforeInitialize?.();
+        await this.adapter.initialize();
+      })().catch((e: unknown) => {
         this.init = null;
         throw e;
       });
