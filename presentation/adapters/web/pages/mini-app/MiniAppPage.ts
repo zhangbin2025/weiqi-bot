@@ -2,6 +2,7 @@ import { MiniAppHostBridge } from '../../../../../application/mini-app/MiniAppHo
 import type { MiniAppStore } from '../../../../../application/mini-app/MiniAppStore';
 import { MiniAppSandbox } from './MiniAppSandbox';
 import { MiniAppExecutionProgress } from './MiniAppExecutionProgress';
+import { HostResourceInputDialog } from '../../components/HostResourceInputDialog';
 import type { IModelGateway } from '../../../../../application/model/IModelGateway';
 import type { KvKit } from '../../../../../application/skill/kv/KvKit';
 import type { SkillDeps } from '../../../../../application/chat/ChatUseCase';
@@ -13,6 +14,7 @@ export class MiniAppPage {
   private readonly bridge: MiniAppHostBridge;
   private sandbox: MiniAppSandbox | null = null;
   private progress: MiniAppExecutionProgress | null = null;
+  private resourceInput: HostResourceInputDialog | null = null;
 
   constructor(
     private readonly root: HTMLElement,
@@ -53,6 +55,7 @@ export class MiniAppPage {
       const surface = this.element('section', 'mini-app-surface');
       this.root.append(surface);
       this.progress = new MiniAppExecutionProgress();
+      this.resourceInput = new HostResourceInputDialog(this.root);
       this.sandbox = new MiniAppSandbox(this.bridge.createApi(id, async (path, _label, query, handoff) => {
         if (typeof path !== 'string' || path.length > 2_048 || [...path].some(char => char.charCodeAt(0) < 32 || char.charCodeAt(0) === 127)) {
           throw new Error('导航路径不合法');
@@ -84,7 +87,7 @@ export class MiniAppPage {
           target.searchParams.set('draftKey', draftKey);
         }
         window.location.assign(target.pathname + target.search + target.hash);
-      }),
+      }, () => this.resourceInput?.request() ?? Promise.resolve(null)),
       (executionId) => this.progress?.begin(executionId),
       (executionId, event) => this.progress?.handle(executionId, event),
       (executionId, error) => this.progress?.finish(executionId, error));
@@ -106,6 +109,8 @@ export class MiniAppPage {
     this.sandbox = null;
     this.progress?.dispose();
     this.progress = null;
+    this.resourceInput?.dispose();
+    this.resourceInput = null;
   }
 
   private element<K extends keyof HTMLElementTagNameMap>(
