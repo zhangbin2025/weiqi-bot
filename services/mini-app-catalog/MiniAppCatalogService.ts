@@ -1,4 +1,4 @@
-import { validateMiniAppFiles, validateMiniAppManifest } from '@application/mini-app/MiniAppManifest';
+import { validateMiniAppManifest } from '@application/mini-app/MiniAppManifest';
 import type { MiniAppBundle, MiniAppCatalogRef, MiniAppManifest } from '@application/mini-app/MiniAppTypes';
 import type { MiniAppStore } from '@application/mini-app/MiniAppStore';
 import { PluginCatalogClient, PluginCatalogContractError } from '@services/plugin-catalog/PluginCatalogClient';
@@ -6,13 +6,7 @@ import type { ParsedRegistryResource } from '@services/plugin-catalog/PluginCata
 import type { CatalogSource } from '@services/plugin-catalog/PluginCatalogTypes';
 import { PluginCatalogSources } from '@services/plugin-catalog/PluginCatalogSources';
 
-export type MiniAppCatalogState =
-  | 'new'
-  | 'update'
-  | 'installed'
-  | 'conflict'
-  | 'incompatible'
-  | 'unavailable';
+export type MiniAppCatalogState = 'new' | 'update' | 'installed' | 'conflict' | 'incompatible' | 'unavailable';
 
 export interface MiniAppCatalogItem {
   registryUrl: string;
@@ -23,8 +17,8 @@ export interface MiniAppCatalogItem {
   category?: string;
   state: MiniAppCatalogState;
   manifest?: MiniAppManifest;
-  html?: string;
-  files?: Record<string, string>;
+  /** 内部定位信息；列表数据不携带工程源码。 */
+  catalogEntry: ParsedRegistryResource;
   reason?: string;
 }
 
@@ -40,7 +34,7 @@ export interface MiniAppCatalogInstallResult {
   bundle?: MiniAppBundle;
 }
 
-/** 小程序在线资源编排：复用插件目录的源配置、registry 解析和同源路径校验。 */
+/** 小程序在线资源编排：列表只取元数据，安装/更新时才下载完整工程。 */
 export class MiniAppCatalogService {
   private readonly client: PluginCatalogClient;
   private readonly sources: PluginCatalogSources;
@@ -68,21 +62,17 @@ export class MiniAppCatalogService {
         failures.push({ registryUrl: source.url, reason: messageOf(error) });
         continue;
       }
-      for (const resource of registry.resources.filter((entry) => entry.resource.type === 'miniapp')) {
-        items.push(await this.buildItem(source, resource, noStore));
-      }
+      const resources = registry.resources.filter((entry) => entry.resource.type === 'miniapp');
+      items.push(...await Promise.all(resources.map((resource) => this.buildItem(source, resource, noStore))));
     }
     return { items, failures };
   }
 
   async install(item: MiniAppCatalogItem): Promise<MiniAppCatalogInstallResult> {
-    if ((item.state !== 'new' && item.state !== 'update') || !item.manifest || !item.files) {
+    if ((item.state !== 'new' && item.state !== 'update') || !item.manifest) {
       return { ok: false, action: 'rejected', message: item.reason ?? '该小程序资源当前不可安装' };
     }
-    const catalogRef: MiniAppCatalogRef = {
-      registryUrl: item.registryUrl,
-      resourceId: item.resourceId,
-    };
+    const catalogRef: MiniAppCatalogRef = { registryUrl: item.registryUrl, resourceId: item.resourceId };
     const local = await this.store.get(item.manifest.id);
     if (local && !sameCatalogRef(local.catalogRef, catalogRef)) {
       return {
@@ -91,11 +81,18 @@ export class MiniAppCatalogService {
         message: `本地已有同 ID 的小程序「${local.manifest.name}」，来源不同；为避免覆盖，拒绝安装。`,
       };
     }
-    const manifest = item.category ? { ...item.manifest, category: item.category } : item.manifest;
-    if (local && JSON.stringify(local.manifest) === JSON.stringify(manifest) && JSON.stringify(local.files) === JSON.stringify(item.files)) {
+
+    // 用户明确点击安装/更新后，才下载 manifest 声明的完整工程文件。
+    const remote = await this.client.fetchMiniAppBundle(item.catalogEntry);
+    const manifest = validateMiniAppManifest(remote.manifest);
+    const category = item.category ?? manifest.category;
+    const normalizedManifest = category ? { ...manifest, category } : manifest;
+    if (local && local.manifest.version === normalizedManifest.version
+      && JSON.stringify(local.manifest) === JSON.stringify(normalizedManifest)
+      && JSON.stringify(local.files) === JSON.stringify(remote.files)) {
       return { ok: true, action: 'unchanged', message: '已是最新，无需更新', bundle: local };
     }
-    const bundle = await this.store.save(manifest, item.files, catalogRef);
+    const bundle = await this.store.save(normalizedManifest, remote.files, catalogRef);
     return {
       ok: true,
       action: local ? 'updated' : 'installed',
@@ -117,53 +114,29 @@ export class MiniAppCatalogService {
       name: resource.name ?? resource.id ?? '未命名小程序',
       summary: resource.summary ?? '',
       state: 'unavailable',
+      catalogEntry: item,
       ...(resource.category !== undefined ? { category: resource.category } : {}),
     };
     try {
-      const remote = await this.client.fetchMiniAppBundle(item, noStore);
-      let manifest: MiniAppManifest;
-      let files: Record<string, string>;
-      try {
-        manifest = validateMiniAppManifest(remote.manifest);
-        files = validateMiniAppFiles(remote.files);
-      } catch (error) {
-        return { ...base, state: 'incompatible', reason: messageOf(error) };
-      }
-      // validateMiniAppFiles guarantees a non-empty index.html entry; keep the
-      // narrowed value rather than re-reading an unchecked Record index.
-      const html = files['index.html'];
-      if (html === undefined) {
-        return { ...base, state: 'incompatible', reason: '小程序必须包含非空 index.html 入口文件' };
-      }
+      // 每个条目只读取小型 manifest；不读取 index.html、CSS、JS 等工程文件。
+      const remote = await this.client.fetchMiniAppManifest(item, noStore);
+      const manifest = validateMiniAppManifest(remote.manifest);
       const category = resource.category ?? manifest.category;
       const normalizedManifest = category ? { ...manifest, category } : manifest;
       const local = await this.store.get(normalizedManifest.id);
-      if (!local) return { ...base, name: normalizedManifest.name, summary: normalizedManifest.description, ...(category ? { category } : {}), manifest: normalizedManifest, html, files, state: 'new' };
-      const catalogRef = { registryUrl: source.url, resourceId: resource.id ?? item.manifestUrl };
-      if (!sameCatalogRef(local.catalogRef, catalogRef)) {
-        return {
-          ...base,
-          name: normalizedManifest.name,
-          summary: normalizedManifest.description,
-          ...(category ? { category } : {}),
-          manifest: normalizedManifest,
-          html,
-          files,
-          state: 'conflict',
-          reason: '本地已有同 ID、但来源不同的小程序；不会自动覆盖。',
-        };
-      }
-      const changed = JSON.stringify(local.manifest) !== JSON.stringify(normalizedManifest) || JSON.stringify(local.files) !== JSON.stringify(files);
-      return {
-        ...base,
+      const details = {
         name: normalizedManifest.name,
         summary: normalizedManifest.description,
         ...(category ? { category } : {}),
         manifest: normalizedManifest,
-        html,
-        files,
-        state: changed ? 'update' : 'installed',
       };
+      if (!local) return { ...base, ...details, state: 'new' };
+      const catalogRef = { registryUrl: source.url, resourceId: resource.id ?? item.manifestUrl };
+      if (!sameCatalogRef(local.catalogRef, catalogRef)) {
+        return { ...base, ...details, state: 'conflict', reason: '本地已有同 ID、但来源不同的小程序；不会自动覆盖。' };
+      }
+      // 资源仓库要求每次改动递增 SemVer；列表无需下载源码比较。
+      return { ...base, ...details, state: local.manifest.version === normalizedManifest.version ? 'installed' : 'update' };
     } catch (error) {
       return {
         ...base,
@@ -174,13 +147,8 @@ export class MiniAppCatalogService {
   }
 }
 
-function sameCatalogRef(
-  left: MiniAppCatalogRef | undefined,
-  right: MiniAppCatalogRef,
-): boolean {
-  return left !== undefined
-    && left.registryUrl === right.registryUrl
-    && left.resourceId === right.resourceId;
+function sameCatalogRef(left: MiniAppCatalogRef | undefined, right: MiniAppCatalogRef): boolean {
+  return left !== undefined && left.registryUrl === right.registryUrl && left.resourceId === right.resourceId;
 }
 
 function messageOf(error: unknown): string {
