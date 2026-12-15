@@ -2,7 +2,10 @@ import { MiniAppHostBridge } from '../../../../../application/mini-app/MiniAppHo
 import type { MiniAppStore } from '../../../../../application/mini-app/MiniAppStore';
 import { MiniAppSandbox } from './MiniAppSandbox';
 import type { IModelGateway } from '../../../../../application/model/IModelGateway';
-import type { KvService } from '../../../../../application/skill/kv/KvService';
+import type { KvKit } from '../../../../../application/skill/kv/KvKit';
+import type { SkillDeps } from '../../../../../application/chat/ChatUseCase';
+import type { OperatorRegistry } from '../../../../../application/plugin/OperatorRegistry';
+import type { BrowserCaptureDeps } from '../../../../../application/chat/BrowserCapture';
 import type { WebFetchToolDeps } from '../../../../../application/chat/WebFetchTool';
 
 /** 小程序运行页：只按资源 ID 启动应用，不承担列表、安装或资源管理。 */
@@ -14,10 +17,13 @@ export class MiniAppPage {
     private readonly root: HTMLElement,
     private readonly store: MiniAppStore,
     gateway: IModelGateway,
-    kv: KvService,
+    kv: KvKit,
     webTools: WebFetchToolDeps,
+    skills: SkillDeps,
+    operatorRegistry: OperatorRegistry,
+    captureDeps: BrowserCaptureDeps | undefined,
   ) {
-    this.bridge = new MiniAppHostBridge(gateway, kv, webTools);
+    this.bridge = new MiniAppHostBridge(gateway, kv, webTools, skills, operatorRegistry, captureDeps);
   }
 
   async init(): Promise<void> {
