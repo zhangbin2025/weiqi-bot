@@ -54,7 +54,20 @@ export class MiniAppPage {
       this.root.append(surface);
       this.progress = new MiniAppExecutionProgress();
       this.sandbox = new MiniAppSandbox(this.bridge.createApi(id, async (path, _label, query, handoff) => {
-        if (typeof path !== 'string' || path.length > 2_048 || !path.startsWith('/') || path.startsWith('//') || path.includes('..') || path.includes('\\') || [...path].some(char => char.charCodeAt(0) < 32 || char.charCodeAt(0) === 127)) {
+        if (typeof path !== 'string' || path.length > 2_048 || [...path].some(char => char.charCodeAt(0) < 32 || char.charCodeAt(0) === 127)) {
+          throw new Error('导航路径不合法');
+        }
+        if (path.startsWith('https://')) {
+          const external = new URL(path);
+          if (external.hostname !== 'www.baidu.com' || external.pathname !== '/s'
+            || external.username || external.password || !external.searchParams.get('wd')
+            || [...external.searchParams.keys()].some(key => key !== 'wd')) {
+            throw new Error('仅允许通过宿主打开百度关键词搜索');
+          }
+          window.location.assign(external.href);
+          return;
+        }
+        if (!path.startsWith('/') || path.startsWith('//') || path.includes('..') || path.includes('\\')) {
           throw new Error('导航路径不合法');
         }
         const target = new URL(path, window.location.origin);
