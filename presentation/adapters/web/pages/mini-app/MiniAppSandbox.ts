@@ -20,7 +20,7 @@ const BRIDGE_SCRIPT = [
   '  window.miniapp = Object.freeze({',
   "    llm: Object.freeze({ chat: (messages) => request('llm.chat', { messages }) }),",
   '    network: Object.freeze({ fetch: (url, headers) => request(\'network.fetch\', { url, headers }) }),',
-  '    storage: Object.freeze({
+  '    storage: Object.freeze({',
   "      get: (key) => request('storage.get', { key }),",
   "      set: (key, value) => request('storage.set', { key, value }),",
   '    }),',
