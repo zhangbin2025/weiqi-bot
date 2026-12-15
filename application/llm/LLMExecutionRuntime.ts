@@ -1,6 +1,7 @@
 import type { IModelGateway, ModelMessage } from '../model/IModelGateway';
 import type { PluginTraceStep } from '@domain/plugin/types';
 import type { OutputProgress, OutputService } from '../output/OutputService';
+import { getPromptText } from '../prompt/PromptManager';
 import {
   runToolLoop,
   type ToolLoopDeps,
@@ -214,7 +215,7 @@ export class LLMExecutionRuntime {
         const repaired = await this.gateway.execute({
           task: 'chat.reply',
           messages: [
-            { role: 'system', content: '你是 JSON 数据修复器。只输出一个严格合法的 JSON 对象或数组，不要 Markdown、代码围栏或解释。不得凭空编造、删除或概括原始数据；只修复格式并满足给定 Schema。' },
+            { role: 'system', content: getPromptText('llm.json-repair.system') },
             { role: 'user', content: JSON.stringify({
               schema: output.schema ?? null,
               context: repairContext,
