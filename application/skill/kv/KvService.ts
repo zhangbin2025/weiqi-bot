@@ -433,6 +433,22 @@ export class KvService implements KvServiceLike {
     return resolved;
   }
 
+  /** 小程序生成的结构化草稿：写入 handoffs 域的独立 miniapp 命名空间，不依赖聊天会话。 */
+  async putMiniAppHandoff(value: unknown): Promise<string> {
+    const d = this.registry.get('handoffs');
+    if (!d) throw new Error('handoffs 域不可用');
+    const ser = serializeValue(value);
+    if (!ser) throw new Error('交接数据不可序列化');
+    const key = `miniapp.${Date.now().toString(36)}.${Math.random().toString(36).slice(2, 10)}`;
+    const physicalKey = `${d.physicalPrefix}${key}`;
+    await d.driver.set(physicalKey, {
+      value: JSON.parse(ser.text) as unknown,
+      updatedAt: Date.now(),
+      size: ser.size,
+    });
+    return key;
+  }
+
   /** 面板写入（可写 host 域）；返回结构化结果，不给模型用 */
   async put(domain: string, key: string, value: unknown): Promise<{ ok: boolean; reason?: string }> {
     const d = this.registry.get(domain);
