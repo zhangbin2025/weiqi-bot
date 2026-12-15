@@ -85,10 +85,23 @@ export class MiniAppHostBridge {
       || request.prompt.length > MAX_PROMPT_CHARS) {
       throw new Error('AI 任务指令无效或过长');
     }
+    if (request.output && request.output.format !== 'json') throw new Error('暂不支持该模型输出格式');
+    let schemaText = '';
+    if (request.output?.schema !== undefined) {
+      if (!request.output.schema || typeof request.output.schema !== 'object' || Array.isArray(request.output.schema)) {
+        throw new Error('JSON Schema 必须是对象');
+      }
+      try { schemaText = JSON.stringify(request.output.schema); }
+      catch { throw new Error('JSON Schema 必须是可序列化对象'); }
+      if (schemaText.length > 32_000) throw new Error('JSON Schema 过大');
+    }
     let inputText = '';
     if (request.input !== undefined) {
-      try { inputText = JSON.stringify(request.input); }
-      catch { throw new Error('AI 任务输入必须是可序列化的数据'); }
+      try {
+        const serialized = JSON.stringify(request.input);
+        if (typeof serialized !== 'string') throw new Error('输入为空');
+        inputText = serialized;
+      } catch { throw new Error('AI 任务输入必须是可序列化的数据'); }
       if (new TextEncoder().encode(inputText).byteLength > MAX_INPUT_BYTES) {
         throw new Error('AI 任务输入数据过大，请先通过小程序网络或存储接口整理数据');
       }
@@ -127,7 +140,7 @@ export class MiniAppHostBridge {
         : typeof basePrompt === 'function' ? await basePrompt() : basePrompt;
       const jsonContract = request.output?.format === 'json'
         ? '本次任务最终结果必须是严格 JSON，不得输出 Markdown 或解释。'
-          + (request.output.schema ? ' 必须满足 Schema：' + JSON.stringify(request.output.schema) : '')
+          + (schemaText ? ' 必须满足 Schema：' + schemaText : '')
         : '';
       return [base || CONVERSATION_SYSTEM_PROMPT, getPromptText('miniapp.runtime.chat.system'), jsonContract]
         .filter(Boolean).join('\n\n');
