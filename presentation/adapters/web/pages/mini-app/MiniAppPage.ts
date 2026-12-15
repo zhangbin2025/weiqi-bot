@@ -5,7 +5,6 @@ import type { IModelGateway } from '../../../../../application/model/IModelGatew
 import type { KvKit } from '../../../../../application/skill/kv/KvKit';
 import type { SkillDeps } from '../../../../../application/chat/ChatUseCase';
 import type { OperatorRegistry } from '../../../../../application/plugin/OperatorRegistry';
-import type { BrowserCaptureDeps } from '../../../../../application/chat/BrowserCapture';
 import type { WebFetchToolDeps } from '../../../../../application/chat/WebFetchTool';
 
 /** 小程序运行页：只按资源 ID 启动应用，不承担列表、安装或资源管理。 */
@@ -21,9 +20,8 @@ export class MiniAppPage {
     webTools: WebFetchToolDeps,
     skills: SkillDeps,
     operatorRegistry: OperatorRegistry,
-    captureDeps: BrowserCaptureDeps | undefined,
   ) {
-    this.bridge = new MiniAppHostBridge(gateway, kv, webTools, skills, operatorRegistry, captureDeps);
+    this.bridge = new MiniAppHostBridge(gateway, kv, webTools, skills, operatorRegistry);
   }
 
   async init(): Promise<void> {
