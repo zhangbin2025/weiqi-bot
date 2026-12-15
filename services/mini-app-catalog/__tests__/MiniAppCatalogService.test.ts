@@ -63,11 +63,14 @@ describe('MiniAppCatalogService', () => {
     const catalog = new MiniAppCatalogService(store, { client, sources });
 
     const first = await catalog.browse();
+    // 列表浏览只请求 registry 和 manifest，不下载任何工程文件。
+    expect(fetchImpl.mock.calls.map((call) => String(call[0])).some((url) => url.endsWith('/index.html'))).toBe(false);
     expect(first.failures).toEqual([]);
     expect(first.items).toHaveLength(1);
     expect(first.items[0]?.state).toBe('new');
 
     const installed = await catalog.install(first.items[0]!);
+    expect(fetchImpl.mock.calls.map((call) => String(call[0])).filter((url) => url.endsWith('/index.html'))).toHaveLength(1);
     expect(installed).toMatchObject({ ok: true, action: 'installed' });
     expect((await store.get('go-learning'))?.manifest.category).toBe('围棋');
     expect((await store.get('go-learning'))?.files['styles/app.css']).toContain('color: black');
