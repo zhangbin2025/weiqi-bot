@@ -53,7 +53,12 @@ export class MiniAppSandbox {
     void this.handle(data.payload);
   };
 
-  constructor(private readonly hostApi: MiniAppHostApi) {}
+  constructor(
+    private readonly hostApi: MiniAppHostApi,
+    private readonly onLLMStart?: (id: string) => void,
+    private readonly onLLMEvent?: (id: string, event: MiniAppLLMEvent) => void,
+    private readonly onLLMFinish?: (id: string, error?: string) => void,
+  ) {}
 
   mount(container: HTMLElement, source: string | Record<string, string>): void {
     this.unmount();
@@ -87,11 +92,16 @@ export class MiniAppSandbox {
 
   private async handle(request: MiniAppRequest): Promise<void> {
     if (!request || typeof request.id !== 'string' || request.id.length > 32) return;
+    const isLLM = request.type === 'llm.execute';
+    if (isLLM) this.onLLMStart?.(request.id);
     try {
       let result: unknown;
       switch (request.type) {
         case 'llm.execute':
-          result = await this.hostApi.llm.execute(request.request, (event) => this.respondEvent(request.id, event));
+          result = await this.hostApi.llm.execute(request.request, (event) => {
+            this.respondEvent(request.id, event);
+            this.onLLMEvent?.(request.id, event);
+          });
           break;
         case 'storage.get':
           result = await this.hostApi.get(request.key);
@@ -110,8 +120,10 @@ export class MiniAppSandbox {
         default:
           throw new Error('不支持的小程序 API');
       }
+      if (isLLM) this.onLLMFinish?.(request.id);
       this.respond({ id: request.id, ok: true, result });
     } catch (error) {
+      if (isLLM) this.onLLMFinish?.(request.id, error instanceof Error ? error.message : String(error));
       this.respond({
         id: request.id,
         ok: false,
