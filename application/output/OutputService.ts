@@ -40,6 +40,7 @@ export interface OutputProgress {
 
 export class OutputService {
   private progressListener: ((progress: OutputProgress) => void) | undefined;
+  private readonly progressSubscribers = new Set<(progress: OutputProgress) => void>();
 
   constructor(private readonly files: IFileStorage, private readonly kv?: KvService) {}
 
@@ -48,16 +49,23 @@ export class OutputService {
     this.progressListener = listener;
   }
 
+  /** 独立订阅输出进度；多个调用方互不覆盖，返回取消订阅函数。 */
+  subscribeProgress(listener: (progress: OutputProgress) => void): () => void {
+    this.progressSubscribers.add(listener);
+    return () => this.progressSubscribers.delete(listener);
+  }
+
   private emitProgress(task: OutputTask): void {
-    try {
-      this.progressListener?.({
-        taskId: task.id,
-        filename: task.filename,
-        format: task.format,
-        characters: task.characters ?? 0,
-        status: task.status,
-      });
-    } catch { /* 纯展示回调不能影响文件生成 */ }
+    const progress: OutputProgress = {
+      taskId: task.id,
+      filename: task.filename,
+      format: task.format,
+      characters: task.characters ?? 0,
+      status: task.status,
+    };
+    for (const listener of [this.progressListener, ...this.progressSubscribers]) {
+      try { listener?.(progress); } catch { /* 纯展示回调不能影响文件生成 */ }
+    }
   }
 
   async initialize(): Promise<void> { await this.files.initialize(); }
