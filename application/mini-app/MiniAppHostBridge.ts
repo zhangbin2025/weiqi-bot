@@ -7,7 +7,7 @@ import type { OperatorRegistry } from '../plugin/OperatorRegistry';
 import { buildChatToolKit } from '../chat/ChatToolKitBuilder';
 import { buildChatHelpToolKit } from '../chat/ChatHelpToolKitBuilder';
 import type { ToolKit } from '../chat/ToolLoop';
-import { isContextOverflowError } from '../chat/ConversationPrompt';
+import { CONVERSATION_SYSTEM_PROMPT, isContextOverflowError } from '../chat/ConversationPrompt';
 import { LLMExecutionRuntime, type LLMExecutionEvent } from '../llm/LLMExecutionRuntime';
 import { getPromptText } from '../prompt/PromptManager';
 import { MiniAppStore } from './MiniAppStore';
@@ -125,7 +125,7 @@ export class MiniAppHostBridge {
       const base = basePrompt === undefined
         ? ''
         : typeof basePrompt === 'function' ? await basePrompt() : basePrompt;
-      return [base, getPromptText('miniapp.runtime.chat.system')].filter(Boolean).join('\n\n');
+      return [base || CONVERSATION_SYSTEM_PROMPT, getPromptText('miniapp.runtime.chat.system')].filter(Boolean).join('\n\n');
     };
 
     const result = await this.runtime.execute({
