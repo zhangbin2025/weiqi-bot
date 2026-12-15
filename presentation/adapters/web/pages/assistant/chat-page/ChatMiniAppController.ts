@@ -224,7 +224,7 @@ export class ChatMiniAppController {
         item.files = result.bundle.files;
         item.html = result.bundle.html;
         item.state = 'installed';
-        item.reason = undefined;
+        delete item.reason;
         const body = document.getElementById('miniAppPanelBody');
         const card = body?.querySelector<HTMLElement>(
           `.plugin-panel__card[data-mini-app-id="${CSS.escape(result.bundle.manifest.id)}"]`,
