@@ -19,7 +19,6 @@ export type LLMExecutionEvent =
   | { type: 'text.reset' }
   | { type: 'trace'; step: PluginTraceStep }
   | { type: 'tool.progress'; name: string }
-  | { type: 'tool.result'; name: string; ok: boolean; detail: string }
   | { type: 'output.progress'; progress: OutputProgress };
 
 export interface LLMExecutionResult extends ToolLoopResult {
@@ -167,7 +166,6 @@ export class LLMExecutionRuntime {
           if (outcome.assistantAttachment?.kind === 'file' && outcome.assistantAttachment.outputTaskId) {
             outputTaskIds.add(outcome.assistantAttachment.outputTaskId);
           }
-          emit(options.onEvent, { type: 'tool.result', name, ok: outcome.ok, detail: outcome.detail });
         },
       } : {}),
     };
