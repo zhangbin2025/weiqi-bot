@@ -204,13 +204,20 @@ export class LLMExecutionRuntime {
       } catch (error) {
         lastError = error instanceof Error ? error.message : String(error);
         if (attempt === attempts) break;
+        if (candidate.length > 60_000) {
+          lastError = 'JSON 数据量过大，无法安全自动修复格式';
+          break;
+        }
+        const repairContext = originalMessages.filter((message) => message.role === 'user').slice(-3).map((message) =>
+          typeof message.content === 'string' ? message.content.slice(-12_000) : '[非文本输入已省略]',
+        );
         const repaired = await this.gateway.execute({
           task: 'chat.reply',
           messages: [
             { role: 'system', content: '你是 JSON 数据修复器。只输出一个严格合法的 JSON 对象或数组，不要 Markdown、代码围栏或解释。不得凭空编造、删除或概括原始数据；只修复格式并满足给定 Schema。' },
             { role: 'user', content: JSON.stringify({
               schema: output.schema ?? null,
-              context: originalMessages.filter((message) => message.role === 'user').slice(-3).map((message) => message.content),
+              context: repairContext,
               validationError: lastError,
               originalResponse: candidate,
               instruction: `请修复上面的 JSON。Schema：${schemaText}`,
