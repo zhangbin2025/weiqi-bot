@@ -43,7 +43,8 @@ import type { OperatorRegistry } from '../plugin/OperatorRegistry';
 import type { KvKit } from '../skill/kv/KvKit';
 import type { OutputProgress } from '../output/OutputService';
 import type { PluginTraceStep } from '@domain/plugin/types';
-import { runToolLoop, type ToolKit, type ToolLoopResult } from './ToolLoop';
+import { type ToolKit, type ToolLoopResult } from './ToolLoop';
+import { LLMExecutionRuntime } from '../llm/LLMExecutionRuntime';
 import { buildChatToolKit, buildRemoteToolKit, buildDevToolKit } from './ChatToolKitBuilder';
 import { buildChatHelpToolKit } from './ChatHelpToolKitBuilder';
 import { buildChatTurnContext } from './ChatTurnContextBuilder';
@@ -677,9 +678,8 @@ export class ChatUseCase {
     });
 
     if (signal?.aborted) throw new DOMException('当前响应已结束', 'AbortError');
-    const result = await runToolLoop(
+    const result = await new LLMExecutionRuntime(this.gateway, this.kvKit?.outputService).execute(
       {
-        gateway: this.gateway,
         tools: kit.tools,
         executors: taskGuard.executors,
         // 只有插件工具集带动态 system；chat 沿用 messages[0] 的 CONVERSATION_SYSTEM_PROMPT
