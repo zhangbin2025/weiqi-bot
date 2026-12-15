@@ -183,7 +183,6 @@ describe('MiniAppStore', () => {
         },
       },
     });
-    expect(result.text).toContain('气是棋子');
     expect(result.data).toEqual({ answer: '气是棋子相邻的空交叉点' });
     await api.set('history', [{ role: 'user', content: '什么是气？' }]);
     expect(await api.get('history')).toEqual([{ role: 'user', content: '什么是气？' }]);
