@@ -1,5 +1,5 @@
 /** 宿主通用资源输入行为：Chat 与小程序共用文件选择、粘贴识别和附件预览。 */
-import { detectPastedTableFormat, LARGE_INPUT_TEXT_THRESHOLD } from '../pages/assistant/chat-page/ChatPageUtils';
+import { detectPastedTableFormat, LARGE_INPUT_TEXT_THRESHOLD } from '../../../../application/chat/ResourceInputPolicy';
 
 export interface HostResourceFileInput {
   name: string;
