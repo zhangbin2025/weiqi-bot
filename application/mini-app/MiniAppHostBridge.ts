@@ -48,8 +48,15 @@ export class MiniAppHostBridge {
             { role: 'system', content: getPromptText('miniapp.runtime.chat.system') },
             ...normalizeMessages(messages),
           ],
-          options: { maxTokens: 1200, timeoutMs: 45_000 },
+          // 小程序生成学习内容时可能需要较长结构化输出。
+          // 不再硬编码 1200 tokens / 45 秒，沿用用户在 /llm 中配置的预算与超时。
         });
+        if (result.truncated) {
+          throw new Error(
+            'LLM 输出达到 token 上限，内容被截断。请执行 /llm maxtokens 8192 提高输出预算，' +
+            '或减少小程序本批生成数量后重试。',
+          );
+        }
         return result.text;
       },
       get: (key) => this.store.getData(appId, key),
