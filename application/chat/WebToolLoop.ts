@@ -2,12 +2,12 @@
  * 闲聊角色的网络工具薄封装
  * @module application/chat/WebToolLoop
  *
- * 循环本身已抽到 ToolLoop.ts（chat 与 plugin 共用的唯一引擎）。
+ * 循环由 LLMExecutionRuntime 统一承载，内部复用 ToolLoop.ts。
  * 本文件只负责把三个网络工具 + 注入依赖绑成一套 ToolKit，
  * 保持 runWebToolLoop 的既有签名与全部行为，供闲聊角色与既有测试使用。
  */
 
-import type { IModelGateway } from '../model/IModelGateway';
+import type { IModelGateway, ModelMessage } from '../model/IModelGateway';
 import type { PluginTraceStep } from '@domain/plugin/types';
 import type { ChatAttachment } from './ChatAttachment';
 import { WEB_FETCH_TOOL, WEB_FETCH_TOOL_NAME, executeWebFetch } from './WebFetchTool';
@@ -34,7 +34,7 @@ export interface WebToolLoopDeps {
 
 export interface WebToolLoopRequest {
   /** 已含 system + 历史 + 当前句的完整消息数组 */
-  messages: Parameters<typeof runToolLoop>[1]['messages'];
+  messages: ModelMessage[];
   onTrace?: WebTraceSink;
 }
 
