@@ -38,6 +38,7 @@ async function start(): Promise<void> {
       { createBasicPrimitives },
       { createHostWorkflowOperators },
       { createWorkflowStorageOperators },
+      { initializeChatPagePrompts },
     ] = await Promise.all([
       import('../../../application/skill/kv/KvKit'),
       import('../../../application/mini-app/MiniAppStore'),
@@ -51,9 +52,11 @@ async function start(): Promise<void> {
       import('../../../application/skill/primitives/BasicPrimitives'),
       import('../../../application/plugin/HostWorkflowOperators'),
       import('../../../application/plugin/WorkflowStorageOperators'),
+      import('../../../presentation/adapters/web/pages/assistant/chat-page/ChatPagePromptInitializer'),
     ]);
 
     installTokenUsageRecorder();
+    await initializeChatPagePrompts();
     // 小程序网络请求与 LLM 共用同一代理解析结果（纯 Web 覆盖值 / 原生本地代理）。
     const proxyResolution = resolveProxyUrl();
     installLLMProxy(proxyResolution);
