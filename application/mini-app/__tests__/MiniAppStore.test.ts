@@ -138,7 +138,7 @@ describe('MiniAppStore', () => {
       return { text: '围棋中，气是棋子相邻的空交叉点。', truncated: false };
     });
     const gateway: IModelGateway = { isReady: () => true, execute };
-    const bridge = new MiniAppHostBridge(gateway, kv);
+    const bridge = new MiniAppHostBridge(gateway, kv, { proxyUrl: 'https://proxy.example', timeoutMs: 5000 });
     const api = bridge.createApi('go-qa');
     expect(await api.chat([{ role: 'user', content: '什么是气？' }])).toContain('气是棋子');
     await api.set('history', [{ role: 'user', content: '什么是气？' }]);
