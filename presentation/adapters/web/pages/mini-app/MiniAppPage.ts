@@ -6,7 +6,7 @@ import type { IModelGateway } from '../../../../../application/model/IModelGatew
 import type { KvKit } from '../../../../../application/skill/kv/KvKit';
 import type { SkillDeps } from '../../../../../application/chat/ChatUseCase';
 import type { OperatorRegistry } from '../../../../../application/plugin/OperatorRegistry';
-import type { WebFetchToolDeps } from '../../../../../application/chat/WebFetchTool';
+import { validateWebFetchUrl, type WebFetchToolDeps } from '../../../../../application/chat/WebFetchTool';
 
 /** 小程序运行页：只按资源 ID 启动应用，不承担列表、安装或资源管理。 */
 export class MiniAppPage {
@@ -57,13 +57,11 @@ export class MiniAppPage {
         if (typeof path !== 'string' || path.length > 2_048 || [...path].some(char => char.charCodeAt(0) < 32 || char.charCodeAt(0) === 127)) {
           throw new Error('导航路径不合法');
         }
-        if (path.startsWith('https://')) {
-          const external = new URL(path);
-          if (external.hostname !== 'www.baidu.com' || external.pathname !== '/s'
-            || external.username || external.password || !external.searchParams.get('wd')
-            || [...external.searchParams.keys()].some(key => key !== 'wd')) {
-            throw new Error('仅允许通过宿主打开百度关键词搜索');
-          }
+        if (/^https?:\/\//i.test(path)) {
+          // 外部导航是宿主的通用能力，不按具体小程序或业务站点维护域名白名单。
+          // 复用 web_fetch 的公开 URL 校验，拒绝环回和私网字面地址。
+          const external = new URL(validateWebFetchUrl(path));
+          if (external.protocol !== 'https:') throw new Error('外部导航只允许 HTTPS 链接');
           window.location.assign(external.href);
           return;
         }
