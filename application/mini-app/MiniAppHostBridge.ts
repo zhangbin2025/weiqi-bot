@@ -10,8 +10,10 @@ import { CONVERSATION_SYSTEM_PROMPT, isContextOverflowError } from '../chat/Conv
 import { LLMExecutionRuntime, type LLMExecutionEvent } from '../llm/LLMExecutionRuntime';
 import { getPromptText } from '../prompt/PromptManager';
 import { MiniAppStore } from './MiniAppStore';
+import { prepareLocalFiles } from '../chat/ChatInputPreparer';
+import { attachmentsToModelParts } from '../chat/ChatAttachment';
 import type {
-  MiniAppHostApi, MiniAppLLMEvent, MiniAppLLMRequest, MiniAppLLMResult,
+  MiniAppHostApi, MiniAppInputResult, MiniAppLLMEvent, MiniAppLLMRequest, MiniAppLLMResult,
 } from './MiniAppTypes';
 
 const EMPTY_TOOL_KIT: ToolKit = { tools: [], executors: {} };
@@ -42,11 +44,19 @@ export class MiniAppHostBridge {
   createApi(
     appId: string,
     navigate?: (path: string, label?: string, query?: Record<string, string>, handoff?: unknown) => Promise<void>,
+    requestInput?: () => Promise<MiniAppInputResult | null>,
   ): MiniAppHostApi {
     const assertInstalled = async (): Promise<void> => {
       if (!await this.store.get(appId)) throw new Error('小程序不存在');
     };
     return {
+      input: {
+        request: async () => {
+          await assertInstalled();
+          if (!requestInput) throw new Error('宿主未提供资源输入能力');
+          return requestInput();
+        },
+      },
       llm: {
         execute: async (request, onEvent) => {
           await assertInstalled();
@@ -96,6 +106,19 @@ export class MiniAppHostBridge {
       } catch { throw new Error('JSON Schema 必须是可序列化对象'); }
       if (schemaText.length > 32_000) throw new Error('JSON Schema 过大');
     }
+    const files = request.files ?? [];
+    if (!Array.isArray(files) || files.length > 20 || files.some((file) =>
+      !file || typeof file.name !== 'string' || typeof file.type !== 'string'
+      || typeof file.arrayBuffer !== 'function')) {
+      throw new Error('附件列表无效');
+    }
+    const prepared = files.length
+      ? await prepareLocalFiles(files, request.pdfMode === 'images' ? 'images' : 'text', undefined,
+        (filename, completed, total) => onEvent?.({
+          type: 'progress', phase: 'prepare', message: `正在转换 ${filename}：${completed}/${total} 页`,
+        }))
+      : { attachments: [], notes: [] };
+
     let inputText = '';
     if (request.input !== undefined) {
       try {
@@ -108,13 +131,19 @@ export class MiniAppHostBridge {
       }
     }
 
+    const userText = inputText
+      ? request.prompt + '\n\n【业务输入数据】\n' + inputText
+      : request.prompt;
+    const userParts = [
+      { type: 'text' as const, text: userText },
+      ...attachmentsToModelParts(prepared.attachments),
+      ...prepared.notes.map((note) => ({ type: 'text' as const, text: `[附件提示] ${note}` })),
+    ];
     const messages: ModelMessage[] = [
       { role: 'system', content: getPromptText('miniapp.runtime.llm.system') },
       {
         role: 'user',
-        content: inputText
-          ? request.prompt + '\n\n【业务输入数据】\n' + inputText
-          : request.prompt,
+        content: prepared.attachments.length || prepared.notes.length ? userParts : userText,
       },
     ];
     onEvent?.({ type: 'progress', phase: 'prepare', message: '正在准备 AI 执行环境' });
