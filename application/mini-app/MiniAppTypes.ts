@@ -30,7 +30,17 @@ export interface MiniAppBundle {
 export type MiniAppRequest =
   | { id: string; type: 'llm.chat'; messages: MiniAppChatMessage[] }
   | { id: string; type: 'storage.get'; key: string }
-  | { id: string; type: 'storage.set'; key: string; value: unknown };
+  | { id: string; type: 'storage.set'; key: string; value: unknown }
+  | { id: string; type: 'network.fetch'; url: string; headers?: Record<string, string> };
+
+export interface MiniAppNetworkResponse {
+  url: string;
+  status: number;
+  statusText: string;
+  contentType: string;
+  ok: boolean;
+  text: string;
+}
 
 export interface MiniAppResponse {
   id: string;
@@ -43,4 +53,5 @@ export interface MiniAppHostApi {
   chat(messages: MiniAppChatMessage[]): Promise<string>;
   get(key: string): Promise<unknown | null>;
   set(key: string, value: unknown): Promise<void>;
+  fetch(url: string, headers?: Record<string, string>): Promise<MiniAppNetworkResponse>;
 }
