@@ -399,7 +399,7 @@ export async function runToolLoop(
         task: 'chat.reply',
         messages,
         tools: requestTools,
-        options: { jsonMode: false },
+        ...(requestTools.length === 0 ? { options: { jsonMode: false } } : {}),
         ...(req.onText ? { onText: req.onText } : {}),
         ...(req.onToolCallProgress ? { onToolCallProgress: req.onToolCallProgress } : {}),
         ...(req.signal ? { signal: req.signal } : {}),
