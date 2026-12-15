@@ -2,7 +2,6 @@ import type { IModelGateway, ModelMessage } from '../model/IModelGateway';
 import type { KvKit } from '../skill/kv/KvKit';
 import { fetchWebText, type WebFetchToolDeps } from '../chat/WebFetchTool';
 import type { SkillDeps } from '../chat/ChatUseCase';
-import type { BrowserCaptureDeps } from '../chat/BrowserCapture';
 import type { OperatorRegistry } from '../plugin/OperatorRegistry';
 import { buildChatToolKit } from '../chat/ChatToolKitBuilder';
 import { buildChatHelpToolKit } from '../chat/ChatHelpToolKitBuilder';
@@ -31,7 +30,6 @@ export class MiniAppHostBridge {
     private readonly webTools: WebFetchToolDeps,
     private readonly skills?: SkillDeps,
     private readonly operatorRegistry?: OperatorRegistry,
-    private readonly captureDeps?: BrowserCaptureDeps,
   ) {
     this.store = new MiniAppStore(kv.service);
     this.runtime = new LLMExecutionRuntime(gateway, kv.outputService);
@@ -132,7 +130,8 @@ export class MiniAppHostBridge {
       ? {
         ...this.skills,
         primitives: this.skills.primitives.filter((primitive) =>
-          !primitive.name.startsWith('kv_') && !primitive.name.startsWith('auth_'),
+          !primitive.name.startsWith('kv_') && !primitive.name.startsWith('auth_')
+          && !primitive.name.startsWith('browser_capture'),
         ),
       }
       : undefined;
@@ -142,7 +141,6 @@ export class MiniAppHostBridge {
       skills: scopedSkills,
       kvKit: scopedKvKit,
       operatorRegistry: this.operatorRegistry,
-      captureDeps: this.captureDeps,
       getPreviousSkillIds: () => this.previousSkillIds.get(appId) ?? [],
       setPreviousSkillIds: (ids) => this.previousSkillIds.set(appId, ids),
     }, messages, false, false);
