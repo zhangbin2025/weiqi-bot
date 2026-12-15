@@ -178,14 +178,14 @@ export class LLMExecutionRuntime {
       );
       if (hasJsonFile) return result;
       emit(options.onEvent, { type: 'text.reset' });
-      const data = await this.ensureJson(result.reply, request.messages, options.output, request.signal);
+      const data = await this.normalizeJsonOutput(result.reply, request.messages, options.output, request.signal);
       return { ...result, data };
     } finally {
       unsubscribeOutput?.();
     }
   }
 
-  private async ensureJson(
+  async normalizeJsonOutput(
     reply: string,
     originalMessages: ModelMessage[],
     output: LLMJsonOutput,
