@@ -1,6 +1,6 @@
 import type { IModelGateway, ModelMessage } from '../model/IModelGateway';
 import type { KvKit } from '../skill/kv/KvKit';
-import type { WebFetchToolDeps } from '../chat/WebFetchTool';
+import { fetchWebText, type WebFetchToolDeps } from '../chat/WebFetchTool';
 import type { SkillDeps } from '../chat/ChatUseCase';
 import type { BrowserCaptureDeps } from '../chat/BrowserCapture';
 import type { OperatorRegistry } from '../plugin/OperatorRegistry';
@@ -8,7 +8,7 @@ import { buildChatToolKit } from '../chat/ChatToolKitBuilder';
 import { buildChatHelpToolKit } from '../chat/ChatHelpToolKitBuilder';
 import type { ToolKit } from '../chat/ToolLoop';
 import { isContextOverflowError } from '../chat/ConversationPrompt';
-import { LLMExecutionRuntime } from '../llm/LLMExecutionRuntime';
+import { LLMExecutionRuntime, type LLMExecutionEvent } from '../llm/LLMExecutionRuntime';
 import { getPromptText } from '../prompt/PromptManager';
 import { MiniAppStore } from './MiniAppStore';
 import type {
@@ -162,9 +162,7 @@ export class MiniAppHostBridge {
   }
 
   private forwardEvent(
-    event: Parameters<NonNullable<Parameters<MiniAppHostApi['llm']['execute']>[1]>>[0] extends never
-      ? never
-      : import('../llm/LLMExecutionRuntime').LLMExecutionEvent,
+    event: LLMExecutionEvent,
     handler: (event: MiniAppLLMEvent) => void,
   ): void {
     if (event.type === 'text.delta') {
@@ -197,5 +195,3 @@ export class MiniAppHostBridge {
     }
   }
 }
-
-import { fetchWebText } from '../chat/WebFetchTool';
