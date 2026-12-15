@@ -5,6 +5,7 @@ import 'fake-indexeddb/auto';
 import { describe, expect, it } from 'vitest';
 import { IndexedDBAdapter } from '../IndexedDBAdapter';
 import { openDatabase } from '../IndexedDBHelper';
+import { IndexedDbKvDriver } from '@application/skill/kv/KvDrivers';
 
 describe('IndexedDBHelper', () => {
   it('creates all stores before adapters retain connections to the same database', async () => {
@@ -31,4 +32,31 @@ describe('IndexedDBHelper', () => {
 
     await Promise.all([favorites.destroy(), index.destroy()]);
   });
+  it('initializes mini-app stores together before either KV driver keeps a connection', async () => {
+    const dbName = `mini-app-init-${Date.now()}-${Math.random()}`;
+    let schemaPromise: Promise<void> | null = null;
+    const ensureSchema = (): Promise<void> => {
+      if (!schemaPromise) {
+        schemaPromise = openDatabase(dbName, ['apps', 'data'])
+          .then((db) => { db.close(); });
+      }
+      return schemaPromise;
+    };
+
+    const apps = new IndexedDbKvDriver(dbName, 'apps', { beforeInitialize: ensureSchema });
+    const data = new IndexedDbKvDriver(dbName, 'data', { beforeInitialize: ensureSchema });
+
+    await Promise.all([
+      apps.set('mini-apps.study', { value: { id: 'study' }, updatedAt: 1, size: 13 }),
+      data.set('mini-app-data.study.progress', { value: { learned: 1 }, updatedAt: 2, size: 13 }),
+    ]);
+
+    expect(await apps.get('mini-apps.study')).toEqual({
+      value: { id: 'study' }, updatedAt: 1, size: 13,
+    });
+    expect(await data.get('mini-app-data.study.progress')).toEqual({
+      value: { learned: 1 }, updatedAt: 2, size: 13,
+    });
+  });
+
 });
