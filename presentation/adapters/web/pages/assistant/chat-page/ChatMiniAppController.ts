@@ -188,6 +188,7 @@ export class ChatMiniAppController {
       ? `v${item.manifest.version} · ${item.manifest.id}`
       : item.resourceId;
     const card = this.card(item.name, item.summary, meta, category);
+    if (item.manifest) card.dataset['miniAppId'] = item.manifest.id;
     const status = document.createElement('p');
     status.className = 'plugin-panel__reason';
     status.textContent = item.reason ?? this.stateLabel(item.state);
@@ -216,6 +217,22 @@ export class ChatMiniAppController {
     try {
       const result = await catalog.install(item);
       this.notice = { text: result.message, error: !result.ok };
+      if (result.ok && result.bundle) {
+        // 安装写入已完成：用 store 返回的权威结果就地更新卡片，
+        // 不再立刻重新请求在线目录，避免旧请求/缓存结果短暂覆盖为「有可用更新」。
+        item.manifest = result.bundle.manifest;
+        item.files = result.bundle.files;
+        item.html = result.bundle.html;
+        item.state = 'installed';
+        item.reason = undefined;
+        const body = document.getElementById('miniAppPanelBody');
+        const card = body?.querySelector<HTMLElement>(
+          `.plugin-panel__card[data-mini-app-id="${CSS.escape(result.bundle.manifest.id)}"]`,
+        );
+        if (card) card.replaceWith(this.onlineCard(item, miniAppCategory(item.category)));
+        if (body) this.applyNotice(body);
+        return;
+      }
     } catch (error) {
       this.notice = { text: `安装小程序失败：${this.errorText(error)}`, error: true };
     }
