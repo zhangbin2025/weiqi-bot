@@ -6,6 +6,7 @@ import type { KvDomainDescriptor } from '../../skill/kv/KvTypes';
 import { MiniAppStore } from '../MiniAppStore';
 import { MiniAppHostBridge } from '../MiniAppHostBridge';
 import type { IModelGateway, ModelRequest } from '../../model/IModelGateway';
+import type { KvKit } from '../../skill/kv/KvKit';
 
 function createStore(): { store: MiniAppStore; kv: KvService } {
   const domains: KvDomainDescriptor[] = [
@@ -28,6 +29,10 @@ function createStore(): { store: MiniAppStore; kv: KvService } {
   ];
   const kv = new KvService(new KvDomainRegistry(domains));
   return { store: new MiniAppStore(kv), kv };
+}
+
+function createKit(kv: KvService): KvKit {
+  return { service: kv, primitives: [], systemSuffix: '', outputService: { setProgressListener: vi.fn() }, outputWorkflowOperators: [] } as unknown as KvKit;
 }
 
 const manifest = {
@@ -137,7 +142,7 @@ describe('MiniAppStore', () => {
     }));
     const bridge = new MiniAppHostBridge(
       { isReady: () => false, execute: vi.fn() },
-      kv,
+      createKit(kv),
       { proxyUrl: 'https://proxy.example', timeoutMs: 5000, fetchImpl },
     );
     const api = bridge.createApi('go-qa');
@@ -160,9 +165,10 @@ describe('MiniAppStore', () => {
       return { text: '围棋中，气是棋子相邻的空交叉点。', truncated: false };
     });
     const gateway: IModelGateway = { isReady: () => true, execute };
-    const bridge = new MiniAppHostBridge(gateway, kv, { proxyUrl: 'https://proxy.example', timeoutMs: 5000 });
+    const bridge = new MiniAppHostBridge(gateway, createKit(kv), { proxyUrl: 'https://proxy.example', timeoutMs: 5000 });
     const api = bridge.createApi('go-qa');
-    expect(await api.chat([{ role: 'user', content: '什么是气？' }])).toContain('气是棋子');
+    const result = await api.llm.execute({ prompt: '什么是气？' });
+    expect(result.text).toContain('气是棋子');
     await api.set('history', [{ role: 'user', content: '什么是气？' }]);
     expect(await api.get('history')).toEqual([{ role: 'user', content: '什么是气？' }]);
     expect(execute).toHaveBeenCalledTimes(1);
