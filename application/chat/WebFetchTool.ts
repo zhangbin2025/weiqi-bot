@@ -253,7 +253,7 @@ export async function fetchWebText(
       || lower.startsWith('proxy-') || lower.startsWith('cf-') || lower.startsWith('x-target-header-')) {
       throw new Error(`不允许转发请求头：${name}`);
     }
-    if (typeof value !== 'string' || /[\\u0000-\\u0008\\u000A-\\u001F\\u007F]/.test(value)
+    if (typeof value !== 'string' || /[\u0000-\u0008\u000A-\u001F\u007F]/.test(value)
       || [...value].some((char) => char.charCodeAt(0) > 0xff)) {
       throw new Error(`请求头 ${name} 的值无效`);
     }
@@ -274,8 +274,8 @@ export async function fetchWebText(
       { method: 'GET', headers, signal: controller.signal, cache: 'no-store' },
     );
     const contentType = response.headers.get('content-type') ?? '';
-    if (/^(image|audio|video)\\//i.test(contentType)
-      || /^application\\/(pdf|octet-stream|zip|x-zip-compressed|gzip|x-tar|x-bzip2|wasm)/i.test(contentType)) {
+    if (/^(image|audio|video)\//i.test(contentType)
+      || /^application\/(pdf|octet-stream|zip|x-zip-compressed|gzip|x-tar|x-bzip2|wasm)/i.test(contentType)) {
       throw new Error(`当前接口返回二进制内容（${contentType}），小程序网络接口暂只支持文本响应`);
     }
     return {
