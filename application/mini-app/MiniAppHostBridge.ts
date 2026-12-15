@@ -12,6 +12,7 @@ import { getPromptText } from '../prompt/PromptManager';
 import { MiniAppStore } from './MiniAppStore';
 import { prepareLocalFiles } from '../chat/ChatInputPreparer';
 import { attachmentsToModelParts } from '../chat/ChatAttachment';
+import type { PdfPageSelection } from '../chat/PdfImageConverter';
 import type {
   MiniAppHostApi, MiniAppInputResult, MiniAppLLMEvent, MiniAppLLMRequest, MiniAppLLMResult,
 } from './MiniAppTypes';
@@ -32,6 +33,7 @@ export class MiniAppHostBridge {
     private readonly webTools: WebFetchToolDeps,
     private readonly skills?: SkillDeps,
     private readonly operatorRegistry?: OperatorRegistry,
+    private readonly selectPdfPages?: PdfPageSelection,
   ) {
     this.store = new MiniAppStore(kv.service);
     this.runtime = new LLMExecutionRuntime(gateway, kv.outputService);
@@ -113,7 +115,7 @@ export class MiniAppHostBridge {
       throw new Error('附件列表无效');
     }
     const prepared = files.length
-      ? await prepareLocalFiles(files, request.pdfMode === 'images' ? 'images' : 'text', undefined,
+      ? await prepareLocalFiles(files, request.pdfMode === 'images' ? 'images' : 'text', this.selectPdfPages,
         (filename, completed, total) => onEvent?.({
           type: 'progress', phase: 'prepare', message: `正在转换 ${filename}：${completed}/${total} 页`,
         }))
