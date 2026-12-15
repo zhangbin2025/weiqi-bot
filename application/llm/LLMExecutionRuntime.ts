@@ -136,7 +136,7 @@ export class LLMExecutionRuntime {
         },
       } : {}),
       ...(request.onToolCallProgress || options.onEvent ? {
-        onToolCallProgress: (name, _argumentsSoFar) => {
+        onToolCallProgress: (name, argumentsSoFar) => {
           request.onToolCallProgress?.(name, argumentsSoFar);
           emit(options.onEvent, { type: 'tool.progress', name });
         },
