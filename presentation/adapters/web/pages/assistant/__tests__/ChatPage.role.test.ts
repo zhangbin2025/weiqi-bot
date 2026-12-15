@@ -144,11 +144,11 @@ describe('角色锁定：已有聊天记录不能切换', () => {
     expect(calls.createSession).toBe(0);
   });
 
-  it('空会话允许直接切换：改写本会话角色，不新建会话（不留空会话垃圾）', async () => {
+  it('空会话允许切换到远程：改写本会话角色，不新建会话', async () => {
     const { page, calls } = makeHarness([]);
-    await ((page['roles'] as ChatRoleController).switchRole)(DEV);
-    expect(page['currentRole']).toBe(DEV);
-    expect(calls.setRole).toContain(DEV);
+    await ((page['roles'] as ChatRoleController).switchRole)('remote');
+    expect(page['currentRole']).toBe('remote');
+    expect(calls.setRole).toContain('remote');
     expect(calls.createSession).toBe(0);
     expect(calls.render.some((t) => t.includes('已切换到'))).toBe(true);
   });
@@ -224,7 +224,7 @@ describe('角色 UI：锁定态与历史列表徽标', () => {
   it('空会话默认隐藏未启用的远程角色', () => {
     const { page, doc } = makeHarness([], { realRoleUI: true });
     (page['roles'] as ChatRoleController).syncRoleUI();
-    expect([...doc.querySelectorAll('.role-option')].map((o) => o.textContent)).toHaveLength(2);
+    expect([...doc.querySelectorAll('.role-option')].map((o) => o.textContent)).toHaveLength(1);
     expect(doc.querySelector('.role-option')?.textContent).not.toContain('远程');
   });
 
