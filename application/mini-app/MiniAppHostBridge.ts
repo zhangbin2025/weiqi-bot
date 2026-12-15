@@ -185,6 +185,8 @@ export class MiniAppHostBridge {
   ): void {
     if (event.type === 'text.delta') {
       handler({ type: 'text', text: event.text });
+    } else if (event.type === 'text.reset') {
+      handler({ type: 'text', text: '', reset: true });
     } else if (event.type === 'trace') {
       handler({
         type: 'progress',
