@@ -36,7 +36,7 @@ function withSandboxPolicy(html: string): string {
   return '<!doctype html><html><head>' + policy + bridge + '</head><body>' + html + '</body></html>';
 }
 
-/** 单 iframe、无同源权限、禁用网络连接的小程序渲染器。 */
+/** 单 iframe、无同源权限、禁用 iframe 直连网络并通过宿主代理请求的小程序渲染器。 */
 export class MiniAppSandbox {
   private frame: HTMLIFrameElement | null = null;
   private readonly onMessage = (event: MessageEvent): void => {
