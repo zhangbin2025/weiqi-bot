@@ -205,11 +205,11 @@ export class PluginCatalogClient {
     return { id, name, version, prompts };
   }
 
-  /** 读取在线小程序清单及声明的工程文件；每个路径都必须留在资源同源目录内。 */
-  async fetchMiniAppBundle(
+  /** 只读取在线小程序 manifest 元数据；列表浏览不下载任何工程文件。 */
+  async fetchMiniAppManifest(
     item: ParsedRegistryResource,
     noStore = false,
-  ): Promise<{ manifest: Record<string, unknown>; html: string; files: Record<string, string> }> {
+  ): Promise<{ manifest: Record<string, unknown>; files: string[] }> {
     if (item.resource.type !== 'miniapp') {
       throw new PluginCatalogContractError('资源类型不是 miniapp');
     }
@@ -232,15 +232,27 @@ export class PluginCatalogClient {
     const paths = declared as string[];
     if (!paths.includes(entry)) throw new PluginCatalogContractError('miniapp.json.files 必须包含 index.html');
     if (new Set(paths).size !== paths.length) throw new PluginCatalogContractError('miniapp.json.files 不能包含重复路径');
-    const base = new URL('.', item.manifestUrl).toString();
-    const files: Record<string, string> = {};
-    let totalChars = 0;
     for (const path of paths) {
-      if (path.startsWith('/') || path.includes('\\') || /[:?#]/.test(path)
+      if (path.startsWith('/') || path.includes('\\\\') || /[:?#]/.test(path)
         || path.split('/').some((part) => !part || part === '.' || part === '..')
         || !/^[A-Za-z0-9._/-]+$/.test(path)) {
         throw new PluginCatalogContractError('miniapp.json.files 包含不合法的工程相对路径：' + path);
       }
+      resolveSameOrigin(path, new URL('.', item.manifestUrl).toString(), item.manifestUrl);
+    }
+    return { manifest: parsed, files: paths };
+  }
+
+  /** 仅在用户安装/更新时下载完整工程；列表浏览不得调用此方法。 */
+  async fetchMiniAppBundle(
+    item: ParsedRegistryResource,
+    noStore = false,
+  ): Promise<{ manifest: Record<string, unknown>; html: string; files: Record<string, string> }> {
+    const { manifest, files: paths } = await this.fetchMiniAppManifest(item, noStore);
+    const base = new URL('.', item.manifestUrl).toString();
+    const files: Record<string, string> = {};
+    let totalChars = 0;
+    for (const path of paths) {
       const fileUrl = resolveSameOrigin(path, base, item.manifestUrl);
       const content = await this.getText(fileUrl, noStore);
       totalChars += content.length;
@@ -249,7 +261,7 @@ export class PluginCatalogClient {
       }
       files[path] = content;
     }
-    return { manifest: parsed, html: files[entry]!, files };
+    return { manifest, html: files['index.html']!, files };
   }
 
   /** 取源码正文；不执行、不求值，只作为字符串交给宿主校验 */
