@@ -4,17 +4,23 @@
  */
 
 /**
- * 打开或创建数据库
+ * 打开或创建数据库，并确保指定的所有对象存储都存在。
+ *
+ * 多个适配器共用同一个数据库时，应在保留任何业务连接前一次性创建
+ * 所有对象存储，避免后续升级触发其他适配器连接的 versionchange 关闭。
  */
 export function openDatabase(
   dbName: string,
-  storeName: string,
+  storeNames: string | readonly string[],
   version: number = 1
 ): Promise<IDBDatabase> {
+  const requiredStores = [...new Set(typeof storeNames === 'string' ? [storeNames] : storeNames)];
+  const storeLabel = requiredStores.join(', ');
+
   return new Promise((resolve, reject) => {
     let settled = false;
     const timeout = globalThis.setTimeout(() => {
-      fail(new Error(`打开 IndexedDB ${dbName}/${storeName} 超时：数据库升级可能被其他页面占用，请关闭其他应用页面后重试`));
+      fail(new Error(`打开 IndexedDB ${dbName}/${storeLabel} 超时：数据库升级可能被其他页面占用，请关闭其他应用页面后重试`));
     }, 8_000);
 
     const fail = (error: Error) => {
@@ -36,7 +42,7 @@ export function openDatabase(
     };
     const attachOpenErrors = (request: IDBOpenDBRequest, label: string) => {
       request.onerror = () => fail(new Error(`${label}: ${request.error?.message ?? '未知 IndexedDB 错误'}`));
-      request.onblocked = () => fail(new Error(`打开 IndexedDB ${dbName}/${storeName} 被其他页面阻塞。请关闭其他打开此应用的标签页后重试。`));
+      request.onblocked = () => fail(new Error(`打开 IndexedDB ${dbName}/${storeLabel} 被其他页面阻塞。请关闭其他打开此应用的标签页后重试。`));
     };
 
     // 先打开现有数据库，读取当前版本与 object store 清单。
@@ -46,23 +52,25 @@ export function openDatabase(
     checkRequest.onsuccess = () => {
       const existingDb = checkRequest.result;
       const existingVersion = existingDb.version;
-      const hasStore = existingDb.objectStoreNames.contains(storeName);
+      const missingStores = requiredStores.filter((name) => !existingDb.objectStoreNames.contains(name));
       existingDb.close();
 
-      if (hasStore) {
+      if (missingStores.length === 0) {
         const request = indexedDB.open(dbName, existingVersion);
         attachOpenErrors(request, `打开 IndexedDB ${dbName} 失败`);
         request.onsuccess = () => succeed(request.result);
         return;
       }
 
-      // 目标 store 不存在时只升级一次版本，并在升级事务中创建。
+      // 所有缺失的 store 在同一次版本升级中创建，避免业务连接被反复关闭。
       const upgradeRequest = indexedDB.open(dbName, existingVersion + 1);
       attachOpenErrors(upgradeRequest, `升级 IndexedDB ${dbName} 失败`);
       upgradeRequest.onupgradeneeded = () => {
         const db = upgradeRequest.result;
-        if (!db.objectStoreNames.contains(storeName)) {
-          db.createObjectStore(storeName, { keyPath: 'id' });
+        for (const name of requiredStores) {
+          if (!db.objectStoreNames.contains(name)) {
+            db.createObjectStore(name, { keyPath: 'id' });
+          }
         }
       };
       upgradeRequest.onsuccess = () => succeed(upgradeRequest.result);
