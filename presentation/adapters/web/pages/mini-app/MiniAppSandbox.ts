@@ -97,6 +97,9 @@ export class MiniAppSandbox {
     try {
       let result: unknown;
       switch (request.type) {
+        case 'input.request':
+          result = await this.hostApi.input.request();
+          break;
         case 'llm.execute':
           result = await this.hostApi.llm.execute(request.request, (event) => {
             this.respondEvent(request.id, event);
