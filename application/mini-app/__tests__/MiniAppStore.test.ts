@@ -128,6 +128,28 @@ describe('MiniAppStore', () => {
     await expect(store.setData('go-qa', 'draft', 'x')).rejects.toThrow('小程序不存在');
   });
 
+  it('小程序网络请求复用 web_fetch 代理并返回原始文本', async () => {
+    const { store, kv } = createStore();
+    await store.save(manifest, '<p>Go</p>');
+    const fetchImpl = vi.fn(async () => new Response('v_s_sh600519="1~贵州茅台~sh600519~1500.00~2.00~0.13~100";', {
+      status: 200,
+      headers: { 'content-type': 'text/plain; charset=UTF-8' },
+    }));
+    const bridge = new MiniAppHostBridge(
+      { isReady: () => false, execute: vi.fn() },
+      kv,
+      { proxyUrl: 'https://proxy.example', timeoutMs: 5000, fetchImpl },
+    );
+    const api = bridge.createApi('go-qa');
+    const result = await api.fetch('https://qt.gtimg.cn/q=s_sh600519');
+    expect(result.ok).toBe(true);
+    expect(result.text).toContain('贵州茅台');
+    expect(fetchImpl).toHaveBeenCalledWith(
+      'https://proxy.example/?url=' + encodeURIComponent('https://qt.gtimg.cn/q=s_sh600519'),
+      expect.objectContaining({ method: 'GET' }),
+    );
+  });
+
   it('宿主 LLM 桥复用 IModelGateway，且不把凭据暴露给调用方', async () => {
     const { store, kv } = createStore();
     await store.save(manifest, '<p>Go</p>');
