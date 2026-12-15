@@ -25,7 +25,7 @@ const BRIDGE_SCRIPT = [
   '  });',
   '  window.miniapp = Object.freeze({',
   "    llm: Object.freeze({ execute: (request, options = {}) => sendRequest('llm.execute', { request }, options.onEvent) }),",
-  '    network: Object.freeze({ fetch: (url, headers) => request(\'network.fetch\', { url, headers }) }),',
+  '    network: Object.freeze({ fetch: (url, headers) => sendRequest(\'network.fetch\', { url, headers }) }),',
   "    navigation: Object.freeze({ open: ({ path, label, query, handoff } = {}) => sendRequest('navigation.open', { path, label, query, handoff }) }),",
   '    storage: Object.freeze({',
   "      get: (key) => sendRequest('storage.get', { key }),",
