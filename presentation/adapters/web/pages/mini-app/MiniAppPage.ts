@@ -46,7 +46,7 @@ export class MiniAppPage {
       this.root.replaceChildren();
       const surface = this.element('section', 'mini-app-surface');
       this.root.append(surface);
-      this.sandbox = new MiniAppSandbox(this.bridge.createApi(id, async (path, _label, query) => {
+      this.sandbox = new MiniAppSandbox(this.bridge.createApi(id, async (path, _label, query, handoff) => {
         if (typeof path !== 'string' || path.length > 2_048 || !path.startsWith('/') || path.startsWith('//') || path.includes('..') || path.includes('\\') || [...path].some(char => char.charCodeAt(0) < 32 || char.charCodeAt(0) === 127)) {
           throw new Error('导航路径不合法');
         }
@@ -59,6 +59,11 @@ export class MiniAppPage {
           }
         }
         params.forEach((value, key) => target.searchParams.set(key, value));
+        if (handoff !== undefined) {
+          if (!handoff || typeof handoff !== 'object' || Array.isArray(handoff)) throw new Error('交接数据必须是对象');
+          const draftKey = await this.bridge.createHandoff(handoff);
+          target.searchParams.set('draftKey', draftKey);
+        }
         window.location.assign(target.pathname + target.search + target.hash);
       }));
       this.sandbox.mount(surface, bundle.files);
