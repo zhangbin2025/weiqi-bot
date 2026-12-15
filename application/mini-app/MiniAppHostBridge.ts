@@ -116,6 +116,7 @@ export class MiniAppHostBridge {
           : request.prompt,
       },
     ];
+    onEvent?.({ type: 'progress', phase: 'prepare', message: '正在准备 AI 执行环境' });
     const kit = await buildChatToolKit({
       gateway: this.gateway,
       webTools: this.webTools,
@@ -126,6 +127,7 @@ export class MiniAppHostBridge {
       getPreviousSkillIds: () => this.previousSkillIds.get(appId) ?? [],
       setPreviousSkillIds: (ids) => this.previousSkillIds.set(appId, ids),
     }, messages, false, false);
+    onEvent?.({ type: 'progress', phase: 'prepare', message: '执行工具与技能已准备完成' });
     const helpKit = buildChatHelpToolKit({
       baseKit: kit,
       taskPlans: EMPTY_TOOL_KIT,
