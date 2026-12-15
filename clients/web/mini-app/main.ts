@@ -33,6 +33,11 @@ async function start(): Promise<void> {
       { installLLMProxy },
       { installTokenUsageRecorder },
       { resolveProxyUrl },
+      { createChatPageSkillRuntime },
+      { initializeChatPageOperatorRegistry },
+      { createBasicPrimitives },
+      { createHostWorkflowOperators },
+      { createWorkflowStorageOperators },
     ] = await Promise.all([
       import('../../../application/skill/kv/KvKit'),
       import('../../../application/mini-app/MiniAppStore'),
@@ -41,6 +46,11 @@ async function start(): Promise<void> {
       import('../../../infrastructure/llm/LLMProxyUrl'),
       import('../../../infrastructure/token/installTokenUsageRecorder'),
       import('../shared/resolveProxyUrl'),
+      import('../../../presentation/adapters/web/pages/assistant/chat-page/ChatPageSkillRuntimeInitializer'),
+      import('../../../presentation/adapters/web/pages/assistant/chat-page/ChatPageOperatorRegistryInitializer'),
+      import('../../../application/skill/primitives/BasicPrimitives'),
+      import('../../../application/plugin/HostWorkflowOperators'),
+      import('../../../application/plugin/WorkflowStorageOperators'),
     ]);
 
     installTokenUsageRecorder();
@@ -49,9 +59,27 @@ async function start(): Promise<void> {
     installLLMProxy(proxyResolution);
     const proxyUrl = await proxyResolution;
 
-    const { gateway, webTools } = initializeChatPageNetwork(undefined, proxyUrl);
+    const { gateway, webTools, captureDeps, capturePrimitives } = initializeChatPageNetwork(undefined, proxyUrl);
     const kv = getKvKit();
-    const page = new MiniAppPage(root, new MiniAppStore(kv.service), gateway, kv.service, webTools);
+    const skillRuntime = await createChatPageSkillRuntime({
+      kvKit: kv,
+      webTools,
+      capturePrimitives,
+      getOperatorNames: () => [],
+    });
+    const operatorRuntime = await initializeChatPageOperatorRegistry({
+      holder: { item: undefined },
+      primitives: [...createBasicPrimitives(webTools), ...capturePrimitives],
+      hostOperators: [
+        ...createHostWorkflowOperators(),
+        ...createWorkflowStorageOperators(kv.service),
+        ...kv.outputWorkflowOperators,
+      ],
+    });
+    const page = new MiniAppPage(
+      root, new MiniAppStore(kv.service), gateway, kv, webTools,
+      skillRuntime.skillDeps, operatorRuntime.registry, captureDeps,
+    );
     await page.init();
     root.dataset['startup'] = 'ready';
   } catch (error) {
