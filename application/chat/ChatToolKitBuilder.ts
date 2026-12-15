@@ -376,7 +376,11 @@ export async function buildDevToolKit(
     const systemPrompt = ensureTaskPlanSystemPrompt([chatSystemContent, miniAppEntry].filter(Boolean).join('\n\n'));
     const helpModules = {
       ...(chat.helpModules ?? {}),
-      plugin: { content: async () => resolveSystem(pluginSystem), tools: plugin?.tools ?? [] },
+      ...(plugin?.helpModules ?? {}),
+      plugin: {
+        content: async () => resolveSystem(pluginSystem),
+        tools: (plugin?.tools ?? []).filter((tool) => !tool.name.startsWith('miniapp_')),
+      },
     };
     console.info('[wf-diag] buildDevToolKit() after merge', {
       finalTools: tools.map((t) => t.name),
