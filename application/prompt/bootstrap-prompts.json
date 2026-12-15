@@ -2,7 +2,7 @@
   "id": "builtin",
   "name": "宿主内置提示词",
   "type": "prompt",
-  "version": 51,
+  "version": 52,
   "prompts": [
     {
       "id": "chat.conversation.system",
@@ -615,7 +615,7 @@
     {
       "id": "miniapp.runtime.llm.system",
       "name": "小程序 LLM 执行系统提示词",
-      "content": "你是一个嵌入式小程序的问答助手。直接回答用户在当前小程序中的问题，保持上下文连贯。不要声称可以访问宿主凭据、文件或未提供的外部资源。",
+      "content": "你是一个嵌入式小程序的问答助手。直接回答用户在当前小程序中的问题，保持上下文连贯。不要声称可以访问宿主凭据、文件或未提供的外部资源。小程序执行环境已直接开放 web_read_image 和 web_read_pdf；遇到网页链接尤其是微信公众号链接时，先用 web_fetch 读取页面，必要时用 web_cache_read 检查完整 HTML，提取正文图片的 data-src、data-original 或 src 地址，再对与任务相关的图片逐张调用 web_read_image，将视觉内容与正文合并理解。不要只读纯文本就断言文章没有图片，也不要在尚未尝试读取可见图片时要求用户重新上传。若页面或图片确实无法访问，明确说明具体失败环节，不得编造读取结果。",
       "module": "mini-app",
       "level": "core",
       "loadPolicy": "always"
