@@ -63,35 +63,24 @@ function readPartialJsonStringField(json: string, field: string): string | null 
 }
 
 export function parseJsonOutput(text: string): unknown {
-  const trimmed = text.trim();
-  const candidates = [trimmed.replace(/^\`\`\`(?:json)?\\s*/i, '').replace(/\\s*\`\`\`$/, '')];
-  const start = trimmed.search(/[\\[{]/);
-  if (start >= 0) candidates.push(trimmed.slice(start));
-  for (const candidate of candidates) {
-    try { return JSON.parse(candidate) as unknown; } catch { /* try balanced extraction */ }
-    const opening = candidate.search(/[\\[{]/);
-    if (opening < 0) continue;
-    const open = candidate[opening]!;
-    const close = open === '{' ? '}' : ']';
-    let depth = 0;
-    let quoted = false;
-    let escaped = false;
-    for (let i = opening; i < candidate.length; i++) {
-      const ch = candidate[i]!;
-      if (quoted) {
-        if (escaped) escaped = false;
-        else if (ch === '\\\\') escaped = true;
-        else if (ch === '"') quoted = false;
-        continue;
-      }
-      if (ch === '"') quoted = true;
-      else if (ch === open) depth++;
-      else if (ch === close && --depth === 0) {
-        try { return JSON.parse(candidate.slice(opening, i + 1)) as unknown; } catch { break; }
-      }
-    }
+  let candidate = text.trim();
+  if (candidate.startsWith('' + String.fromCharCode(96).repeat(3))) {
+    const newline = candidate.indexOf('\n');
+    if (newline >= 0) candidate = candidate.slice(newline + 1);
+    const fence = String.fromCharCode(96).repeat(3);
+    if (candidate.endsWith(fence)) candidate = candidate.slice(0, -3).trim();
   }
-  throw new Error('模型返回的内容不是有效 JSON');
+  try { return JSON.parse(candidate) as unknown; } catch { /* extract a JSON value below */ }
+  const objectStart = candidate.indexOf('{');
+  const arrayStart = candidate.indexOf('[');
+  const starts = [objectStart, arrayStart].filter((index) => index >= 0);
+  const start = starts.length ? Math.min(...starts) : -1;
+  if (start < 0) throw new Error('模型返回的内容不是有效 JSON');
+  const opening = candidate[start]!;
+  const end = candidate.lastIndexOf(opening === '{' ? '}' : ']');
+  if (end < start) throw new Error('模型返回的 JSON 不完整');
+  try { return JSON.parse(candidate.slice(start, end + 1)) as unknown; }
+  catch { throw new Error('模型返回的内容不是有效 JSON'); }
 }
 
 export function validateJsonSchema(value: unknown, schema: Record<string, unknown>, path = '$'): string | null {
@@ -148,7 +137,7 @@ export class LLMExecutionRuntime {
     options: LLMExecutionOptions = {},
   ): Promise<LLMExecutionResult> {
     let latestOutput: OutputProgress | undefined;
-    const hasOutputListener = typeof this.outputService?.setProgressListener === 'function';
+    const hasOutputListener = Boolean(options.onEvent && typeof this.outputService?.setProgressListener === 'function');
     if (hasOutputListener) {
       this.outputService!.setProgressListener((progress) => {
         latestOutput = progress;
