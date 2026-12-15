@@ -40,7 +40,7 @@ export interface ChatRoleConfig {
 
 /**
  * 角色表 —— 唯一的扩展点。
- * 顺序即选择器里的展示顺序；默认角色是 chat。
+ * 顺序即选择器里的展示顺序；默认角色是 dev。
  */
 export const CHAT_ROLES: readonly ChatRoleConfig[] = [
   {
@@ -76,8 +76,8 @@ export const CHAT_ROLES: readonly ChatRoleConfig[] = [
   },
 ] as const;
 
-/** 默认角色：闲聊 */
-export const DEFAULT_ROLE_ID: ChatRoleId = 'chat';
+/** 默认角色：开发 */
+export const DEFAULT_ROLE_ID: ChatRoleId = 'dev';
 
 /** localStorage key：记住用户上次选的角色（新建会话时沿用） */
 export const ROLE_STORAGE_KEY = 'chat:role';
@@ -92,6 +92,6 @@ export function getRole(id: ChatRoleId): ChatRoleConfig {
 /** 从任意字符串安全地解析角色 id；旧 plugin / skill-dev 合并映射到 dev */
 export function parseRoleId(raw: unknown): ChatRoleId | undefined {
   if (typeof raw !== 'string') return undefined;
-  if (raw === 'plugin' || raw === 'skill-dev') return 'dev';
+  if (raw === 'plugin' || raw === 'skill-dev' || raw === 'chat') return 'dev';
   return CHAT_ROLES.some((r) => r.id === raw) ? (raw as ChatRoleId) : undefined;
 }
