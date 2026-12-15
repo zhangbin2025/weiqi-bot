@@ -32,7 +32,7 @@ export type MiniAppRequest =
   | { id: string; type: 'storage.get'; key: string }
   | { id: string; type: 'storage.set'; key: string; value: unknown }
   | { id: string; type: 'network.fetch'; url: string; headers?: Record<string, string> }
-  | { id: string; type: 'navigation.open'; path: string; label?: string; query?: Record<string, string> };
+  | { id: string; type: 'navigation.open'; path: string; label?: string; query?: Record<string, string>; handoff?: unknown };
 
 export interface MiniAppNetworkResponse {
   url: string;
@@ -55,5 +55,5 @@ export interface MiniAppHostApi {
   get(key: string): Promise<unknown | null>;
   set(key: string, value: unknown): Promise<void>;
   fetch(url: string, headers?: Record<string, string>): Promise<MiniAppNetworkResponse>;
-  navigate(path: string, label?: string, query?: Record<string, string>): Promise<void>;
+  navigate(path: string, label?: string, query?: Record<string, string>, handoff?: unknown): Promise<void>;
 }
