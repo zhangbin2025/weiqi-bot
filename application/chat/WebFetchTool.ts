@@ -224,6 +224,75 @@ export function validateWebFetchUrl(raw: string): string {
 }
 
 /**
+ * 小程序直接消费的文本网络响应。传输仍复用 web_fetch 的代理、UA、URL 校验与 charset 解码。
+ */
+export interface WebTextResponse {
+  url: string;
+  status: number;
+  statusText: string;
+  contentType: string;
+  ok: boolean;
+  text: string;
+}
+
+/**
+ * 为小程序提供原始文本响应，不经过 LLM、不写入模型缓存，也不限制目标域名。
+ * 保留公开 URL 校验，避免借宿主代理访问环回或私网地址。
+ */
+export async function fetchWebText(
+  rawUrl: string,
+  deps: WebFetchToolDeps,
+  customHeaders: Record<string, string> = {},
+): Promise<WebTextResponse> {
+  const url = validateWebFetchUrl(rawUrl);
+  const headers: Record<string, string> = {};
+  for (const [name, value] of Object.entries(customHeaders)) {
+    const lower = name.toLowerCase();
+    if (!/^[!#$%&'*+.^_\x60|~0-9a-z-]+$/i.test(name)
+      || ['host', 'connection', 'content-length', 'transfer-encoding', 'upgrade', 'keep-alive', 'proxy-authorization', 'proxy-authenticate', 'te', 'trailer'].includes(lower)
+      || lower.startsWith('proxy-') || lower.startsWith('cf-') || lower.startsWith('x-target-header-')) {
+      throw new Error(`不允许转发请求头：${name}`);
+    }
+    if (typeof value !== 'string' || /[\\u0000-\\u0008\\u000A-\\u001F\\u007F]/.test(value)
+      || [...value].some((char) => char.charCodeAt(0) > 0xff)) {
+      throw new Error(`请求头 ${name} 的值无效`);
+    }
+    const prefix = LEGACY_PROXY_PREFIXED_HEADERS[lower];
+    if (prefix) headers[prefix] = value;
+    else if (LEGACY_PROXY_DIRECT_HEADERS.has(lower)) headers[name] = value;
+    else headers[`X-Target-Header-${name}`] = value;
+  }
+  const userAgent = resolveProxyUserAgent();
+  if (userAgent && !Object.keys(customHeaders).some((name) => name.toLowerCase() === 'user-agent')) {
+    headers['X-User-Agent'] = userAgent;
+  }
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), deps.timeoutMs);
+  try {
+    const response = await (deps.fetchImpl ?? globalThis.fetch)(
+      `${deps.proxyUrl}/?url=${encodeURIComponent(url)}`,
+      { method: 'GET', headers, signal: controller.signal, cache: 'no-store' },
+    );
+    const contentType = response.headers.get('content-type') ?? '';
+    if (/^(image|audio|video)\\//i.test(contentType)
+      || /^application\\/(pdf|octet-stream|zip|x-zip-compressed|gzip|x-tar|x-bzip2|wasm)/i.test(contentType)) {
+      throw new Error(`当前接口返回二进制内容（${contentType}），小程序网络接口暂只支持文本响应`);
+    }
+    return {
+      url, status: response.status, statusText: response.statusText,
+      contentType, ok: response.ok, text: await decodeResponseText(response, contentType),
+    };
+  } catch (error) {
+    if (error instanceof Error && error.name === 'AbortError') {
+      throw new Error(`网络请求超时（${deps.timeoutMs / 1000}s）`);
+    }
+    throw error;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
  * 执行 web_fetch。任何失败都不抛给 loop，而是变成一条「观察」回填，
  * 让模型自己决定重试、换 URL 还是直接说明无法访问。
  */
