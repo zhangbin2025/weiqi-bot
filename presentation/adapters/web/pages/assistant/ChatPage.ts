@@ -5,10 +5,9 @@
  * 独立页面 assistant/chat.html 的控制器：
  * 复用功能助手的渲染器、会话存储、凭据与共享 CSS，不引入旧意图/命令体系。
  *
- * 页面由「模型角色」驱动（见 ChatRole）：闲聊、技能开发，以及按需出现的「远程」。
- * 三个角色共用同一个标准 tool-calling loop；「远程」是闲聊超集，只叠加已启用 MCP 服务的工具，
- * 不加载技能开发专用工具集。
- * 角色只决定挂哪套工具与 system，不再按每句话猜意图，也没有两套循环。
+ * 页面默认进入「开发」角色（见 ChatRole），以开发小程序为默认目标；只有远程能力可用时才显示角色切换。
+ * 「开发」挂载插件、技能开发能力；「远程」叠加已启用 MCP 服务工具与本地资源只读能力。
+ * 两种角色共用同一个标准 tool-calling loop。
  *
  * 角色固化在会话数据里（ChatSessionData.role），历史会话列表显示角色标识，
  * 打开历史会话会恢复它自己的角色。**已有聊天记录的会话角色锁定，不能切换**
@@ -333,7 +332,7 @@ export class ChatPage {
         this.history.setMessageContextLinked(messageId, linked),
     });
 
-    // 插件系统作为「可选能力」装配：装上了也只在 plugin 角色下启用。
+    // 插件系统作为开发能力装配：默认开发角色直接使用，装配失败时保留其他开发能力。
     // 任何装配异常都不阻塞对话页：降级为纯聊天是设计内的兜底，不是错误吞掉。
     const plugins = await initializeChatPagePlugins(async () => {
       await this.promptController.reloadPromptPlugins();
