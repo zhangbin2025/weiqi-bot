@@ -91,8 +91,11 @@ export class MiniAppHostBridge {
       if (!request.output.schema || typeof request.output.schema !== 'object' || Array.isArray(request.output.schema)) {
         throw new Error('JSON Schema 必须是对象');
       }
-      try { schemaText = JSON.stringify(request.output.schema); }
-      catch { throw new Error('JSON Schema 必须是可序列化对象'); }
+      try {
+        const serializedSchema = JSON.stringify(request.output.schema);
+        if (typeof serializedSchema !== 'string') throw new Error('empty schema');
+        schemaText = serializedSchema;
+      } catch { throw new Error('JSON Schema 必须是可序列化对象'); }
       if (schemaText.length > 32_000) throw new Error('JSON Schema 过大');
     }
     let inputText = '';
