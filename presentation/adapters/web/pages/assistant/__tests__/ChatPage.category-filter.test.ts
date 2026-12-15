@@ -7,7 +7,7 @@
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import {
-  CATEGORY_ALL, EXTENSION_CATEGORIES, normalizeCategory, pluginCategory, skillCategory,
+  CATEGORY_ALL, normalizeCategory, pluginCategory, skillCategory, miniAppCategory,
 } from '../chat-page/ChatPageUtils';
 import { ChatPluginController } from '../chat-page/ChatPluginController';
 import { ChatSkillController } from '../chat-page/ChatSkillController';
@@ -133,16 +133,19 @@ describe('分类推导：来源清楚、可复算', () => {
     expect(skillCategory('mine.custom')).toBe('未分类');
   });
 
-  it('显式 category 优先；未知值回退到稳定字段推导', () => {
+  it('显式 category 开放透传；缺失或空值才回退到稳定字段推导', () => {
     expect(pluginCategory('ranking', '财经')).toBe('财经');
     expect(skillCategory('admin.example', '围棋')).toBe('围棋');
-    expect(pluginCategory('ranking', '火星')).toBe('排名');
-    expect(skillCategory('puzzle.tsumego', '火星')).toBe('围棋');
+    expect(pluginCategory('ranking', '火星')).toBe('火星');
+    expect(skillCategory('puzzle.tsumego', '教育')).toBe('教育');
+    expect(miniAppCategory('教育')).toBe('教育');
+    expect(miniAppCategory(' 自定义分类 ')).toBe('自定义分类');
+    expect(pluginCategory('ranking', '   ')).toBe('排名');
+    expect(skillCategory('puzzle.tsumego', '')).toBe('围棋');
     expect(normalizeCategory(' 围棋 ')).toBe('围棋');
-    expect(normalizeCategory('火星')).toBeUndefined();
+    expect(normalizeCategory('火星')).toBe('火星');
     expect(normalizeCategory(42)).toBeUndefined();
     expect(normalizeCategory(undefined)).toBeUndefined();
-    expect(EXTENSION_CATEGORIES).toContain('未分类');
   });
 });
 
