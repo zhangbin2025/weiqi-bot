@@ -96,6 +96,10 @@ export class MiniAppSandbox {
         case 'network.fetch':
           result = await this.hostApi.fetch(request.url, request.headers);
           break;
+        case 'navigation.open':
+          await this.hostApi.navigate(request.path, request.label, request.query);
+          result = true;
+          break;
         default:
           throw new Error('不支持的小程序 API');
       }
