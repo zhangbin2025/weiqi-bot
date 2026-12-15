@@ -174,6 +174,11 @@ export class LLMExecutionRuntime {
     try {
       const result = await runToolLoop({ ...deps, gateway: this.gateway }, loopRequest);
       if (options.output?.format !== 'json') return result;
+      const hasJsonFile = result.assistantAttachments.some((attachment) =>
+        attachment.kind === 'file'
+        && (attachment.mimeType.toLowerCase().includes('json') || attachment.label.toLowerCase().endsWith('.json')),
+      );
+      if (hasJsonFile) return result;
       emit(options.onEvent, { type: 'text.reset' });
       const data = await this.ensureJson(result.reply, request.messages, options.output, request.signal);
       return { ...result, data };
