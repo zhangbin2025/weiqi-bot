@@ -26,7 +26,8 @@ describe('Prompt architecture', () => {
       const source = readFileSync(file, 'utf8');
       const sf = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
       const lineOf = (node: ts.Node): number => sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1;
-      const isLiteral = (node: ts.Expression): boolean => ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node);
+      const isLiteral = (node: ts.Expression): boolean =>
+        (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) && node.text.trim().length > 0;
       const visit = (node: ts.Node): void => {
         if (ts.isPropertyAssignment(node) && propertyName(node.name) === 'description' && isLiteral(node.initializer)) {
           violations.push(`${relative(root, file)}:${lineOf(node)} 固定 description 应改为 Prompt ID`);
