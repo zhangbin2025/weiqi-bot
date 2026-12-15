@@ -44,10 +44,12 @@ async function start(): Promise<void> {
     ]);
 
     installTokenUsageRecorder();
-    // LLM 代理解析不阻塞小程序页面启动。
-    installLLMProxy(resolveProxyUrl());
+    // 小程序网络请求与 LLM 共用同一代理解析结果（纯 Web 覆盖值 / 原生本地代理）。
+    const proxyResolution = resolveProxyUrl();
+    installLLMProxy(proxyResolution);
+    const proxyUrl = await proxyResolution;
 
-    const { gateway, webTools } = initializeChatPageNetwork(undefined, undefined);
+    const { gateway, webTools } = initializeChatPageNetwork(undefined, proxyUrl);
     const kv = getKvKit();
     const page = new MiniAppPage(root, new MiniAppStore(kv.service), gateway, kv.service, webTools);
     await page.init();
