@@ -125,7 +125,12 @@ export class MiniAppHostBridge {
       const base = basePrompt === undefined
         ? ''
         : typeof basePrompt === 'function' ? await basePrompt() : basePrompt;
-      return [base || CONVERSATION_SYSTEM_PROMPT, getPromptText('miniapp.runtime.chat.system')].filter(Boolean).join('\n\n');
+      const jsonContract = request.output?.format === 'json'
+        ? '本次任务最终结果必须是严格 JSON，不得输出 Markdown 或解释。'
+          + (request.output.schema ? ' 必须满足 Schema：' + JSON.stringify(request.output.schema) : '')
+        : '';
+      return [base || CONVERSATION_SYSTEM_PROMPT, getPromptText('miniapp.runtime.chat.system'), jsonContract]
+        .filter(Boolean).join('\n\n');
     };
 
     const result = await this.runtime.execute({
