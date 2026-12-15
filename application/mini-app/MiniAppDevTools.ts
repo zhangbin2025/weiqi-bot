@@ -114,7 +114,12 @@ function outcome(observation: string, ok: boolean, detail: string): ToolOutcome 
 export function createMiniAppDevToolKit(store: MiniAppStore): ToolKit {
   return {
     tools,
-    systemPrompt: async () => getPromptText('miniapp.dev.system'),
+    helpModules: {
+      'mini-app': {
+        content: async () => getPromptText('miniapp.dev.system'),
+        tools,
+      },
+    },
     executors: {
       miniapp_save: async (argsJson) => {
         try {
