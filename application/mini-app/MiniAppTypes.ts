@@ -1,7 +1,32 @@
-export interface MiniAppChatMessage {
-  role: 'user' | 'assistant';
-  content: string;
+export interface MiniAppLLMRequest {
+  /** 本次 AI 任务的业务指令；上下文管理由宿主负责。 */
+  prompt: string;
+  /** 业务输入，可为对象、数组或文本。 */
+  input?: unknown;
+  /** 可选的结构化 JSON 输出约束。 */
+  output?: {
+    format: 'json';
+    schema?: Record<string, unknown>;
+  };
 }
+
+export interface MiniAppLLMFile {
+  name: string;
+  mimeType: string;
+  blob: Blob;
+  characters?: number;
+}
+
+export interface MiniAppLLMResult {
+  text: string;
+  data?: unknown;
+  files?: MiniAppLLMFile[];
+}
+
+export type MiniAppLLMEvent =
+  | { type: 'text'; text: string }
+  | { type: 'progress'; phase: string; message: string; toolName?: string; ok?: boolean }
+  | { type: 'output'; filename: string; characters: number; status: 'writing' | 'completed' };
 
 export interface MiniAppManifest {
   id: string;
@@ -28,7 +53,7 @@ export interface MiniAppBundle {
 }
 
 export type MiniAppRequest =
-  | { id: string; type: 'llm.chat'; messages: MiniAppChatMessage[] }
+  | { id: string; type: 'llm.execute'; request: MiniAppLLMRequest }
   | { id: string; type: 'storage.get'; key: string }
   | { id: string; type: 'storage.set'; key: string; value: unknown }
   | { id: string; type: 'network.fetch'; url: string; headers?: Record<string, string> }
@@ -51,7 +76,9 @@ export interface MiniAppResponse {
 }
 
 export interface MiniAppHostApi {
-  chat(messages: MiniAppChatMessage[]): Promise<string>;
+  llm: {
+    execute(request: MiniAppLLMRequest, onEvent?: (event: MiniAppLLMEvent) => void): Promise<MiniAppLLMResult>;
+  };
   get(key: string): Promise<unknown | null>;
   set(key: string, value: unknown): Promise<void>;
   fetch(url: string, headers?: Record<string, string>): Promise<MiniAppNetworkResponse>;
