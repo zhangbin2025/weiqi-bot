@@ -48,8 +48,9 @@ export class MiniAppHostBridge {
             { role: 'system', content: getPromptText('miniapp.runtime.chat.system') },
             ...normalizeMessages(messages),
           ],
-          // 小程序生成学习内容时可能需要较长结构化输出。
-          // 不再硬编码 1200 tokens / 45 秒，沿用用户在 /llm 中配置的预算与超时。
+          // 小程序常生成成批结构化内容，1200 tokens 会过早截断 JSON。
+          // 使用专用输出预算；仍低于网关支持的 16384 上限。
+          options: { maxTokens: 8192, timeoutMs: 120_000 },
         });
         if (result.truncated) {
           throw new Error(
