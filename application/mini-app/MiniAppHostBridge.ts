@@ -1,85 +1,201 @@
 import type { IModelGateway, ModelMessage } from '../model/IModelGateway';
-import type { KvService } from '../skill/kv/KvService';
-import { MiniAppStore } from './MiniAppStore';
+import type { KvKit } from '../skill/kv/KvKit';
+import type { WebFetchToolDeps } from '../chat/WebFetchTool';
+import type { SkillDeps } from '../chat/ChatUseCase';
+import type { BrowserCaptureDeps } from '../chat/BrowserCapture';
+import type { OperatorRegistry } from '../plugin/OperatorRegistry';
+import { buildChatToolKit } from '../chat/ChatToolKitBuilder';
+import { buildChatHelpToolKit } from '../chat/ChatHelpToolKitBuilder';
+import type { ToolKit } from '../chat/ToolLoop';
+import { isContextOverflowError } from '../chat/ConversationPrompt';
+import { LLMExecutionRuntime } from '../llm/LLMExecutionRuntime';
 import { getPromptText } from '../prompt/PromptManager';
-import type { MiniAppChatMessage, MiniAppHostApi } from './MiniAppTypes';
-import { fetchWebText, type WebFetchToolDeps } from '../chat/WebFetchTool';
+import { MiniAppStore } from './MiniAppStore';
+import type {
+  MiniAppHostApi, MiniAppLLMEvent, MiniAppLLMRequest, MiniAppLLMResult,
+} from './MiniAppTypes';
 
-const MAX_MESSAGES = 20;
-const MAX_MESSAGE_CHARS = 8_000;
-const MAX_TOTAL_CHARS = 24_000;
-function normalizeMessages(
-  messages: MiniAppChatMessage[],
-): ModelMessage[] {
-  if (!Array.isArray(messages) || messages.length > MAX_MESSAGES) {
-    throw new Error(`对话最多允许 ${MAX_MESSAGES} 条消息`);
-  }
-  const totalChars = messages.reduce((total, message) => total + (typeof message?.content === 'string' ? message.content.length : 0), 0);
-  if (totalChars > MAX_TOTAL_CHARS) throw new Error('小程序对话上下文过长，请开始新一轮问答');
-  return messages.map((message) => {
-    if (!message || !['user', 'assistant'].includes(message.role)) {
-      throw new Error('小程序消息角色不合法');
-    }
-    if (typeof message.content !== 'string' || message.content.length > MAX_MESSAGE_CHARS) {
-      throw new Error('小程序消息内容无效或过长');
-    }
-    return { role: message.role, content: message.content };
-  });
-}
+const EMPTY_TOOL_KIT: ToolKit = { tools: [], executors: {} };
+const MAX_PROMPT_CHARS = 20_000;
+const MAX_INPUT_BYTES = 1_000_000;
 
-/** 把小程序 API 请求代理到宿主 LLM、KV 与共享网络抓取服务，不向 iframe 暴露凭据。 */
+/** 小程序只提交业务任务；工具、上下文、输出与模型执行均由宿主统一管理。 */
 export class MiniAppHostBridge {
   private readonly store: MiniAppStore;
+  private readonly runtime: LLMExecutionRuntime;
+  private readonly previousSkillIds = new Map<string, string[]>();
 
   constructor(
     private readonly gateway: IModelGateway,
-    private readonly kv: KvService,
+    private readonly kv: KvKit,
     private readonly webTools: WebFetchToolDeps,
+    private readonly skills?: SkillDeps,
+    private readonly operatorRegistry?: OperatorRegistry,
+    private readonly captureDeps?: BrowserCaptureDeps,
   ) {
-    this.store = new MiniAppStore(kv);
+    this.store = new MiniAppStore(kv.service);
+    this.runtime = new LLMExecutionRuntime(gateway, kv.outputService);
   }
 
   async createHandoff(value: unknown): Promise<string> {
-    return this.kv.putMiniAppHandoff(value);
+    return this.kv.service.putMiniAppHandoff(value);
   }
 
   createApi(
     appId: string,
     navigate?: (path: string, label?: string, query?: Record<string, string>, handoff?: unknown) => Promise<void>,
   ): MiniAppHostApi {
+    const assertInstalled = async (): Promise<void> => {
+      if (!await this.store.get(appId)) throw new Error('小程序不存在');
+    };
     return {
-      chat: async (messages) => {
-        if (!await this.store.get(appId)) throw new Error('小程序不存在');
-        if (!this.gateway.isReady()) throw new Error('尚未配置 LLM');
-        const result = await this.gateway.execute({
-          task: 'chat.reply',
-          messages: [
-            { role: 'system', content: getPromptText('miniapp.runtime.chat.system') },
-            ...normalizeMessages(messages),
-          ],
-          // 小程序常生成成批结构化内容，1200 tokens 会过早截断 JSON。
-          // 使用专用输出预算；仍低于网关支持的 16384 上限。
-          options: { maxTokens: 8192, timeoutMs: 120_000 },
-        });
-        if (result.truncated) {
-          throw new Error(
-            'LLM 输出达到 token 上限，内容被截断。当前模型或服务端可能不支持 8192 输出 tokens，' +
-            '请减少小程序本批生成数量，或更换支持更长输出的模型后重试。',
-          );
-        }
-        return result.text;
+      llm: {
+        execute: async (request, onEvent) => {
+          await assertInstalled();
+          return this.executeLLM(appId, request, onEvent);
+        },
       },
-      get: (key) => this.store.getData(appId, key),
-      set: (key, value) => this.store.setData(appId, key, value),
+      get: async (key) => {
+        await assertInstalled();
+        return this.store.getData(appId, key);
+      },
+      set: async (key, value) => {
+        await assertInstalled();
+        await this.store.setData(appId, key, value);
+      },
       fetch: async (url, headers) => {
-        if (!await this.store.get(appId)) throw new Error('小程序不存在');
+        await assertInstalled();
         return fetchWebText(url, this.webTools, headers);
       },
       navigate: async (path, label, query, handoff) => {
-        if (!await this.store.get(appId)) throw new Error('小程序不存在');
+        await assertInstalled();
         if (!navigate) throw new Error('宿主未提供导航能力');
         await navigate(path, label, query, handoff);
       },
     };
   }
+
+  private async executeLLM(
+    appId: string,
+    request: MiniAppLLMRequest,
+    onEvent?: (event: MiniAppLLMEvent) => void,
+  ): Promise<MiniAppLLMResult> {
+    if (!this.gateway.isReady()) throw new Error('尚未配置 LLM');
+    if (!request || typeof request.prompt !== 'string' || !request.prompt.trim()
+      || request.prompt.length > MAX_PROMPT_CHARS) {
+      throw new Error('AI 任务指令无效或过长');
+    }
+    let inputText = '';
+    if (request.input !== undefined) {
+      try { inputText = JSON.stringify(request.input); }
+      catch { throw new Error('AI 任务输入必须是可序列化的数据'); }
+      if (new TextEncoder().encode(inputText).byteLength > MAX_INPUT_BYTES) {
+        throw new Error('AI 任务输入数据过大，请先通过小程序网络或存储接口整理数据');
+      }
+    }
+
+    const messages: ModelMessage[] = [
+      { role: 'system', content: getPromptText('miniapp.runtime.chat.system') },
+      {
+        role: 'user',
+        content: inputText
+          ? request.prompt + '\n\n【业务输入数据】\n' + inputText
+          : request.prompt,
+      },
+    ];
+    const kit = await buildChatToolKit({
+      gateway: this.gateway,
+      webTools: this.webTools,
+      skills: this.skills,
+      kvKit: this.kv,
+      operatorRegistry: this.operatorRegistry,
+      captureDeps: this.captureDeps,
+      getPreviousSkillIds: () => this.previousSkillIds.get(appId) ?? [],
+      setPreviousSkillIds: (ids) => this.previousSkillIds.set(appId, ids),
+    }, messages, false, false);
+    const helpKit = buildChatHelpToolKit({
+      baseKit: kit,
+      taskPlans: EMPTY_TOOL_KIT,
+      taskResources: EMPTY_TOOL_KIT,
+      sessionMemoryTools: undefined,
+      githubKit: undefined,
+    });
+    const basePrompt = helpKit.systemPrompt;
+    const systemPrompt = async (): Promise<string> => {
+      const base = basePrompt === undefined
+        ? ''
+        : typeof basePrompt === 'function' ? await basePrompt() : basePrompt;
+      return [base, getPromptText('miniapp.runtime.chat.system')].filter(Boolean).join('\n\n');
+    };
+
+    const result = await this.runtime.execute({
+      tools: helpKit.tools,
+      executors: helpKit.executors,
+      systemPrompt,
+      ...(helpKit.maxTurns !== undefined ? { maxTurns: helpKit.maxTurns } : {}),
+      rethrow: isContextOverflowError,
+      source: 'web',
+    }, {
+      messages,
+    }, {
+      ...(request.output ? { output: request.output } : {}),
+      ...(onEvent ? {
+        onEvent: (event) => this.forwardEvent(event, onEvent),
+      } : {}),
+    });
+
+    const files = result.assistantAttachments.flatMap((attachment) =>
+      attachment.kind === 'file'
+        ? [{
+          name: attachment.label,
+          mimeType: attachment.mimeType,
+          blob: attachment.blob,
+          ...(attachment.characters !== undefined ? { characters: attachment.characters } : {}),
+        }]
+        : [],
+    );
+    return {
+      text: result.reply,
+      ...(result.data !== undefined ? { data: result.data } : {}),
+      ...(files.length ? { files } : {}),
+    };
+  }
+
+  private forwardEvent(
+    event: Parameters<NonNullable<Parameters<MiniAppHostApi['llm']['execute']>[1]>>[0] extends never
+      ? never
+      : import('../llm/LLMExecutionRuntime').LLMExecutionEvent,
+    handler: (event: MiniAppLLMEvent) => void,
+  ): void {
+    if (event.type === 'text.delta') {
+      handler({ type: 'text', text: event.text });
+    } else if (event.type === 'trace') {
+      handler({
+        type: 'progress',
+        phase: event.step.phase,
+        message: event.step.detail,
+        ...(event.step.toolName ? { toolName: event.step.toolName } : {}),
+        ...(event.step.ok !== undefined ? { ok: event.step.ok } : {}),
+      });
+    } else if (event.type === 'tool.progress') {
+      handler({ type: 'progress', phase: 'running', message: '正在执行工具', toolName: event.name });
+    } else if (event.type === 'tool.result') {
+      handler({
+        type: 'progress',
+        phase: 'observe',
+        message: event.detail,
+        toolName: event.name,
+        ok: event.ok,
+      });
+    } else if (event.type === 'output.progress') {
+      handler({
+        type: 'output',
+        filename: event.progress.filename,
+        characters: event.progress.characters,
+        status: event.progress.status,
+      });
+    }
+  }
 }
+
+import { fetchWebText } from '../chat/WebFetchTool';
