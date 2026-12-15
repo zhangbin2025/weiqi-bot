@@ -213,15 +213,7 @@ export class MiniAppHostBridge {
         ...(event.step.ok !== undefined ? { ok: event.step.ok } : {}),
       });
     } else if (event.type === 'tool.progress') {
-      handler({ type: 'progress', phase: 'running', message: '正在执行工具', toolName: event.name });
-    } else if (event.type === 'tool.result') {
-      handler({
-        type: 'progress',
-        phase: 'observe',
-        message: event.detail,
-        toolName: event.name,
-        ok: event.ok,
-      });
+      handler({ type: 'progress', phase: 'tool_call', message: '模型正在准备工具调用', toolName: event.name });
     } else if (event.type === 'output.progress') {
       handler({
         type: 'output',
