@@ -1,5 +1,5 @@
 import {
-  CATEGORY_ALL, EXTENSION_CATEGORIES, normalizeCategory,
+  CATEGORY_ALL, normalizeCategory,
   type CategoryFilter, type ExtensionCategory,
 } from './ChatPageUtils';
 
@@ -42,8 +42,9 @@ export function buildCategoryBar(
   container.replaceChildren();
   const seen = new Set<ExtensionCategory>();
   const ordered: ExtensionCategory[] = [];
-  for (const category of EXTENSION_CATEGORIES) {
-    if (present.includes(category) && !seen.has(category)) {
+  for (const rawCategory of present) {
+    const category = normalizeCategory(rawCategory);
+    if (category !== undefined && !seen.has(category)) {
       seen.add(category);
       ordered.push(category);
     }
