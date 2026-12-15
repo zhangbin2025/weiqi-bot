@@ -3,6 +3,7 @@ import type { MiniAppStore } from '../../../../../application/mini-app/MiniAppSt
 import { MiniAppSandbox } from './MiniAppSandbox';
 import { MiniAppExecutionProgress } from './MiniAppExecutionProgress';
 import { HostResourceInputDialog } from '../../components/HostResourceInputDialog';
+import { WebDialog } from '../../components/Dialog';
 import type { IModelGateway } from '../../../../../application/model/IModelGateway';
 import type { KvKit } from '../../../../../application/skill/kv/KvKit';
 import type { SkillDeps } from '../../../../../application/chat/ChatUseCase';
@@ -15,6 +16,7 @@ export class MiniAppPage {
   private sandbox: MiniAppSandbox | null = null;
   private progress: MiniAppExecutionProgress | null = null;
   private resourceInput: HostResourceInputDialog | null = null;
+  private readonly dialog = new WebDialog();
 
   constructor(
     private readonly root: HTMLElement,
@@ -25,7 +27,21 @@ export class MiniAppPage {
     skills: SkillDeps,
     operatorRegistry: OperatorRegistry,
   ) {
-    this.bridge = new MiniAppHostBridge(gateway, kv, webTools, skills, operatorRegistry);
+    this.bridge = new MiniAppHostBridge(
+      gateway, kv, webTools, skills, operatorRegistry,
+      async (pageCount, limit) => {
+        const value = await this.dialog.show({
+          type: 'prompt',
+          title: '选择 PDF 转换页码',
+          content: `PDF 共 ${pageCount} 页，默认自动转换上限为 ${limit} 页。请输入要转换的页码范围（例如：1-20,25,30-${pageCount}）；取消则跳过该 PDF。`,
+          inputPlaceholder: `1-${limit}`,
+          inputDefaultValue: `1-${limit}`,
+          confirmText: '转换',
+          cancelText: '跳过',
+        });
+        return typeof value === 'string' ? value : null;
+      },
+    );
   }
 
   async init(): Promise<void> {
