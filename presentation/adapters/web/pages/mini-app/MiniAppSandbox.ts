@@ -98,7 +98,7 @@ export class MiniAppSandbox {
           result = await this.hostApi.fetch(request.url, request.headers);
           break;
         case 'navigation.open':
-          await this.hostApi.navigate(request.path, request.label, request.query);
+          await this.hostApi.navigate(request.path, request.label, request.query, request.handoff);
           result = true;
           break;
         default:
