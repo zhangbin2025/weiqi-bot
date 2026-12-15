@@ -32,7 +32,7 @@ function createStore(): { store: MiniAppStore; kv: KvService } {
 }
 
 function createKit(kv: KvService): KvKit {
-  return { service: kv, primitives: [], systemSuffix: '', outputService: { setProgressListener: vi.fn() }, outputWorkflowOperators: [] } as unknown as KvKit;
+  return { service: kv, primitives: [], systemSuffix: '', outputService: { setProgressListener: vi.fn(), subscribeProgress: vi.fn(() => () => {}) }, outputWorkflowOperators: [] } as unknown as KvKit;
 }
 
 const manifest = {
@@ -171,6 +171,7 @@ describe('MiniAppStore', () => {
     const gateway: IModelGateway = { isReady: () => true, execute };
     const bridge = new MiniAppHostBridge(gateway, createKit(kv), { proxyUrl: 'https://proxy.example', timeoutMs: 5000 });
     const api = bridge.createApi('go-qa');
+    const events: unknown[] = [];
     const result = await api.llm.execute({
       prompt: '什么是气？',
       output: {
@@ -182,8 +183,9 @@ describe('MiniAppStore', () => {
           additionalProperties: false,
         },
       },
-    });
+    }, (event) => events.push(event));
     expect(result.data).toEqual({ answer: '气是棋子相邻的空交叉点' });
+    expect(events.some((event) => (event as { type?: string }).type === 'progress')).toBe(true);
     await api.set('history', [{ role: 'user', content: '什么是气？' }]);
     expect(await api.get('history')).toEqual([{ role: 'user', content: '什么是气？' }]);
     expect(execute).toHaveBeenCalledTimes(2);
