@@ -166,6 +166,7 @@ describe('MiniAppStore', () => {
       }
       expect(request.messages[0]?.role).toBe('system');
       expect(request.messages[0]?.content).toContain('嵌入式小程序的问答助手');
+      request.onText?.('这不是 JSON');
       return { text: '这不是 JSON', truncated: false };
     });
     const gateway: IModelGateway = { isReady: () => true, execute };
@@ -186,6 +187,7 @@ describe('MiniAppStore', () => {
     }, (event) => events.push(event));
     expect(result.data).toEqual({ answer: '气是棋子相邻的空交叉点' });
     expect(events.some((event) => (event as { type?: string }).type === 'progress')).toBe(true);
+    expect(events.some((event) => (event as { type?: string }).type === 'text')).toBe(true);
     await api.set('history', [{ role: 'user', content: '什么是气？' }]);
     expect(await api.get('history')).toEqual([{ role: 'user', content: '什么是气？' }]);
     expect(execute).toHaveBeenCalledTimes(2);
