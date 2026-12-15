@@ -160,9 +160,13 @@ describe('MiniAppStore', () => {
     await store.save(manifest, '<p>Go</p>');
     const execute = vi.fn(async (request: ModelRequest) => {
       expect(request.task).toBe('chat.reply');
+      if (!request.tools?.length) {
+        expect(request.options?.jsonMode).toBe(true);
+        return { text: '{"answer":"气是棋子相邻的空交叉点"}', truncated: false };
+      }
       expect(request.messages[0]?.role).toBe('system');
       expect(request.messages[0]?.content).toContain('嵌入式小程序的问答助手');
-      return { text: '```json\\n{"answer":"气是棋子相邻的空交叉点"}\\n```', truncated: false };
+      return { text: '这不是 JSON', truncated: false };
     });
     const gateway: IModelGateway = { isReady: () => true, execute };
     const bridge = new MiniAppHostBridge(gateway, createKit(kv), { proxyUrl: 'https://proxy.example', timeoutMs: 5000 });
@@ -183,6 +187,6 @@ describe('MiniAppStore', () => {
     expect(result.data).toEqual({ answer: '气是棋子相邻的空交叉点' });
     await api.set('history', [{ role: 'user', content: '什么是气？' }]);
     expect(await api.get('history')).toEqual([{ role: 'user', content: '什么是气？' }]);
-    expect(execute).toHaveBeenCalledTimes(1);
+    expect(execute).toHaveBeenCalledTimes(2);
   });
 });
