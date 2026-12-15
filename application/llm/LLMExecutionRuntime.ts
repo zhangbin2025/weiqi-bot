@@ -109,9 +109,10 @@ export class LLMExecutionRuntime {
     request: ToolLoopRequest,
     options: LLMExecutionOptions = {},
   ): Promise<LLMExecutionResult> {
+    const outputTaskIds = new Set<string>();
     const unsubscribeOutput = options.onEvent
       ? this.outputService?.subscribeProgress((progress) => {
-        emit(options.onEvent, { type: 'output.progress', progress });
+        if (outputTaskIds.has(progress.taskId)) emit(options.onEvent, { type: 'output.progress', progress });
       })
       : undefined;
     const loopRequest: ToolLoopRequest = {
@@ -143,6 +144,20 @@ export class LLMExecutionRuntime {
       ...(request.onToolResult || options.onEvent ? {
         onToolResult: async (name, args, outcome) => {
           await request.onToolResult?.(name, args, outcome);
+          try {
+            const parsed = JSON.parse(args) as Record<string, unknown>;
+            for (const key of ['taskId', 'sourceTaskId']) {
+              const id = parsed[key];
+              if (typeof id === 'string') outputTaskIds.add(id);
+            }
+          } catch { /* malformed tool arguments are handled by ToolLoop */ }
+          if (name === 'output_create') {
+            const match = outcome.observation.match(/输出任务已创建：([a-zA-Z0-9_-]+)/);
+            if (match?.[1]) outputTaskIds.add(match[1]);
+          }
+          if (outcome.assistantAttachment?.kind === 'file' && outcome.assistantAttachment.outputTaskId) {
+            outputTaskIds.add(outcome.assistantAttachment.outputTaskId);
+          }
           emit(options.onEvent, { type: 'tool.result', name, ok: outcome.ok, detail: outcome.detail });
         },
       } : {}),
