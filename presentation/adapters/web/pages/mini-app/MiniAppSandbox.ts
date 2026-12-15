@@ -24,6 +24,7 @@ const BRIDGE_SCRIPT = [
   "    window.parent.postMessage({ channel: 'weiqi-mini-app:request', payload: { id, type, ...payload } }, '*');",
   '  });',
   '  window.miniapp = Object.freeze({',
+  "    input: Object.freeze({ request: () => sendRequest('input.request', {}) }),",
   "    llm: Object.freeze({ execute: (request, options = {}) => sendRequest('llm.execute', { request }, options.onEvent) }),",
   '    network: Object.freeze({ fetch: (url, headers) => sendRequest(\'network.fetch\', { url, headers }) }),',
   "    navigation: Object.freeze({ open: ({ path, label, query, handoff } = {}) => sendRequest('navigation.open', { path, label, query, handoff }) }),",
