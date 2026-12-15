@@ -1,4 +1,4 @@
-import type { MiniAppHostApi, MiniAppRequest, MiniAppResponse } from '../../../../../application/mini-app/MiniAppTypes';
+import type { MiniAppHostApi, MiniAppLLMEvent, MiniAppRequest, MiniAppResponse } from '../../../../../application/mini-app/MiniAppTypes';
 import { buildMiniAppDocument } from './MiniAppDocumentBuilder';
 
 const BRIDGE_SCRIPT = [
@@ -12,18 +12,18 @@ const BRIDGE_SCRIPT = [
   '    pending.delete(event.data.payload.id);',
   "    event.data.payload.ok ? item.resolve(event.data.payload.result) : item.reject(new Error(event.data.payload.error || '宿主调用失败'));",
   '  });',
-  '  const request = (type, payload) => new Promise((resolve, reject) => {',
+  '  const sendRequest = (type, payload, onEvent) => new Promise((resolve, reject) => {',
   '    const id = String(++sequence);',
-  '    pending.set(id, { resolve, reject });',
+  '    pending.set(id, { resolve, reject, onEvent });',
   "    window.parent.postMessage({ channel: 'weiqi-mini-app:request', payload: { id, type, ...payload } }, '*');",
   '  });',
   '  window.miniapp = Object.freeze({',
-  "    llm: Object.freeze({ chat: (messages) => request('llm.chat', { messages }) }),",
+  "    llm: Object.freeze({ execute: (request, options = {}) => sendRequest('llm.execute', { request }, options.onEvent) }),",
   '    network: Object.freeze({ fetch: (url, headers) => request(\'network.fetch\', { url, headers }) }),',
-  "    navigation: Object.freeze({ open: ({ path, label, query, handoff } = {}) => request('navigation.open', { path, label, query, handoff }) }),",
+  "    navigation: Object.freeze({ open: ({ path, label, query, handoff } = {}) => sendRequest('navigation.open', { path, label, query, handoff }) }),",
   '    storage: Object.freeze({',
-  "      get: (key) => request('storage.get', { key }),",
-  "      set: (key, value) => request('storage.set', { key, value }),",
+  "      get: (key) => sendRequest('storage.get', { key }),",
+  "      set: (key, value) => sendRequest('storage.set', { key, value }),",
   '    }),',
   '  });',
   '})();',
@@ -84,8 +84,8 @@ export class MiniAppSandbox {
     try {
       let result: unknown;
       switch (request.type) {
-        case 'llm.chat':
-          result = await this.hostApi.chat(request.messages);
+        case 'llm.execute':
+          result = await this.hostApi.llm.execute(request.request, (event) => this.respondEvent(request.id, event));
           break;
         case 'storage.get':
           result = await this.hostApi.get(request.key);
@@ -112,6 +112,13 @@ export class MiniAppSandbox {
         error: error instanceof Error ? error.message : String(error),
       });
     }
+  }
+
+  private respondEvent(id: string, event: MiniAppLLMEvent): void {
+    this.frame?.contentWindow?.postMessage({
+      channel: 'weiqi-mini-app:event',
+      payload: { id, event },
+    }, '*');
   }
 
   private respond(response: MiniAppResponse): void {
