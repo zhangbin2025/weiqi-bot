@@ -46,7 +46,21 @@ export class MiniAppPage {
       this.root.replaceChildren();
       const surface = this.element('section', 'mini-app-surface');
       this.root.append(surface);
-      this.sandbox = new MiniAppSandbox(this.bridge.createApi(id));
+      this.sandbox = new MiniAppSandbox(this.bridge.createApi(id, async (path, _label, query) => {
+        if (typeof path !== 'string' || path.length > 2_048 || !path.startsWith('/') || path.startsWith('//') || path.includes('..') || /[\\\\\\u0000-\\\\\\u001f]/.test(path)) {
+          throw new Error('导航路径不合法');
+        }
+        const target = new URL(path, window.location.origin);
+        if (target.origin !== window.location.origin) throw new Error('只允许打开宿主站内页面');
+        const params = new URLSearchParams();
+        if (query && typeof query === 'object' && !Array.isArray(query)) {
+          for (const [key, value] of Object.entries(query)) {
+            if (key.trim() && typeof value === 'string' && value.trim()) params.set(key.trim(), value.trim());
+          }
+        }
+        params.forEach((value, key) => target.searchParams.set(key, value));
+        window.location.assign(target.pathname + target.search + target.hash);
+      }));
       this.sandbox.mount(surface, bundle.files);
     } catch (error) {
       this.showNotice(this.errorText(error));
