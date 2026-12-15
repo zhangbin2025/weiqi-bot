@@ -108,7 +108,7 @@ export class MiniAppHostBridge {
     }
 
     const messages: ModelMessage[] = [
-      { role: 'system', content: getPromptText('miniapp.runtime.chat.system') },
+      { role: 'system', content: getPromptText('miniapp.runtime.llm.system') },
       {
         role: 'user',
         content: inputText
@@ -142,7 +142,7 @@ export class MiniAppHostBridge {
         ? '本次任务最终结果必须是严格 JSON，不得输出 Markdown 或解释。'
           + (schemaText ? ' 必须满足 Schema：' + schemaText : '')
         : '';
-      return [base || CONVERSATION_SYSTEM_PROMPT, getPromptText('miniapp.runtime.chat.system'), jsonContract]
+      return [base || CONVERSATION_SYSTEM_PROMPT, getPromptText('miniapp.runtime.llm.system'), jsonContract]
         .filter(Boolean).join('\n\n');
     };
 
