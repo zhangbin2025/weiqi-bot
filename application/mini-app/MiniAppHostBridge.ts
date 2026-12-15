@@ -190,7 +190,9 @@ export class MiniAppHostBridge {
     if (data === undefined && request.output?.format === 'json' && jsonFile?.kind === 'file'
       && jsonFile.blob.size <= 2 * 1024 * 1024) {
       data = await this.runtime.normalizeJsonOutput(await jsonFile.blob.text(), messages, request.output);
-      normalizedJsonBlob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json;charset=utf-8' });
+      const normalizedText = JSON.stringify(data, null, 2);
+      if (typeof normalizedText !== 'string') throw new Error('生成的 JSON 数据无法序列化');
+      normalizedJsonBlob = new Blob([normalizedText], { type: 'application/json;charset=utf-8' });
     }
 
     const files = result.assistantAttachments.flatMap((attachment) =>
