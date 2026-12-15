@@ -1,8 +1,23 @@
+export interface MiniAppResourceFile {
+  name: string;
+  type: string;
+  arrayBuffer(): Promise<ArrayBuffer>;
+}
+
+export interface MiniAppInputResult {
+  text: string;
+  files: MiniAppResourceFile[];
+  pdfMode: 'text' | 'images';
+}
+
 export interface MiniAppLLMRequest {
   /** 本次 AI 任务的业务指令；上下文管理由宿主负责。 */
   prompt: string;
   /** 业务输入，可为对象、数组或文本。 */
   input?: unknown;
+  /** 由宿主输入组件选取的文件；二进制读取和多模态转换仍在宿主完成。 */
+  files?: MiniAppResourceFile[];
+  pdfMode?: 'text' | 'images';
   /** 可选的结构化 JSON 输出约束。 */
   output?: {
     format: 'json';
@@ -53,6 +68,7 @@ export interface MiniAppBundle {
 }
 
 export type MiniAppRequest =
+  | { id: string; type: 'input.request' }
   | { id: string; type: 'llm.execute'; request: MiniAppLLMRequest }
   | { id: string; type: 'storage.get'; key: string }
   | { id: string; type: 'storage.set'; key: string; value: unknown }
@@ -76,6 +92,7 @@ export interface MiniAppResponse {
 }
 
 export interface MiniAppHostApi {
+  input: { request(): Promise<MiniAppInputResult | null> };
   llm: {
     execute(request: MiniAppLLMRequest, onEvent?: (event: MiniAppLLMEvent) => void): Promise<MiniAppLLMResult>;
   };
