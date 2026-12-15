@@ -129,7 +129,7 @@ export class MiniAppHostBridge {
     const scopedSkills: SkillDeps | undefined = this.skills
       ? {
         ...this.skills,
-        primitives: this.skills.primitives.filter((primitive) =>
+        primitives: [...this.skills.primitives.values()].filter((primitive) =>
           !primitive.name.startsWith('kv_') && !primitive.name.startsWith('auth_')
           && !primitive.name.startsWith('browser_capture'),
         ),
