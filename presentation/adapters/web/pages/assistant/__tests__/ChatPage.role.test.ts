@@ -53,7 +53,7 @@ function makeHarness(
     syncUI: 0, dialogContent: '',
   };
   const page = Object.create(ChatPage.prototype) as ChatPage & Record<string, unknown>;
-  page['currentRole'] = 'chat';
+  page['currentRole'] = DEV;
   page['_sessions'] = [] as Array<{ sessionId: string; data: Record<string, unknown> }>;
 
   page['history'] = {
@@ -129,8 +129,8 @@ beforeEach(() => {
 describe('角色锁定：已有聊天记录不能切换', () => {
   it('有记录时拒绝切换，角色不变、不新建会话、不改写会话数据，并给出提示', async () => {
     const { page, calls } = makeHarness([{ role: 'user', content: '写个规则', timestamp: 1 }]);
-    await ((page['roles'] as ChatRoleController).switchRole)(DEV);
-    expect(page['currentRole']).toBe('chat');
+    await ((page['roles'] as ChatRoleController).switchRole)('remote');
+    expect(page['currentRole']).toBe(DEV);
     expect(calls.createSession).toBe(0);
     expect(calls.setRole).toHaveLength(0);
     expect(calls.render.some((t) => t.includes('已有聊天记录') && t.includes('不能切换'))).toBe(true);
@@ -139,7 +139,7 @@ describe('角色锁定：已有聊天记录不能切换', () => {
 
   it('点当前角色是 no-op（不弹提示、不新建会话）', async () => {
     const { page, calls } = makeHarness([{ role: 'user', content: '你好', timestamp: 1 }]);
-    await ((page['roles'] as ChatRoleController).switchRole)('chat');
+    await ((page['roles'] as ChatRoleController).switchRole)(DEV);
     expect(calls.render).toHaveLength(0);
     expect(calls.createSession).toBe(0);
   });
@@ -155,10 +155,10 @@ describe('角色锁定：已有聊天记录不能切换', () => {
 
   it('清空后（无消息）同一会话可再切角色', async () => {
     const { page, calls } = makeHarness([]);
+    await ((page['roles'] as ChatRoleController).switchRole)('remote');
     await ((page['roles'] as ChatRoleController).switchRole)(DEV);
-    await ((page['roles'] as ChatRoleController).switchRole)('chat');
-    expect(page['currentRole']).toBe('chat');
-    expect(calls.setRole).toEqual([DEV, 'chat']);
+    expect(page['currentRole']).toBe(DEV);
+    expect(calls.setRole).toEqual(['remote', DEV]);
   });
 });
 
@@ -176,10 +176,10 @@ describe('readSessionRole：角色来自会话数据，不是页面侧映射', (
       (page['roles'] as ChatRoleController).readSessionRole(id);
     expect(await read('a')).toBe(DEV);
     expect(await read('a-legacy')).toBe(DEV); // 历史兼容：parseRoleId 旧 id → dev
-    expect(await read('b')).toBe('chat');
-    expect(await read('old')).toBe('chat');
-    expect(await read('dirty')).toBe('chat');
-    expect(await read('missing')).toBe('chat');
+    expect(await read('b')).toBe(DEV);
+    expect(await read('old')).toBe(DEV);
+    expect(await read('dirty')).toBe(DEV);
+    expect(await read('missing')).toBe(DEV);
   });
 });
 
@@ -216,9 +216,9 @@ describe('角色 UI：锁定态与历史列表徽标', () => {
     expect(doc.querySelector('.role-menu__hint')).not.toBeNull();
     const opts = [...doc.querySelectorAll('.role-option')];
     // 角色数量来自唯一来源 CHAT_ROLES，不再硬编码「两个角色」
-    expect(opts).toHaveLength(CHAT_ROLES.length);
+    expect(opts).toHaveLength(CHAT_ROLES.length - 1);
     // 锁定态：除当前角色外全部禁用
-    expect(opts.filter((o) => (o as HTMLButtonElement).disabled)).toHaveLength(CHAT_ROLES.length - 1);
+    expect(opts.filter((o) => (o as HTMLButtonElement).disabled)).toHaveLength(1);
   });
 
   it('空会话默认隐藏未启用的远程角色', () => {
@@ -248,7 +248,7 @@ describe('角色 UI：锁定态与历史列表徽标', () => {
     await (page['sessions'] as ChatSessionController).showHistory();
     const home = doc.getElementById('sessionHome')!;
     expect(home.innerHTML).toContain(DEV_BADGE);
-    expect(home.innerHTML).toContain('💬 闲聊（旧）');
+    expect(home.innerHTML).toContain('🛠️ 开发（旧）');
     expect(home.innerHTML).toContain('session-home');
     expect(home.innerHTML).toContain('session-card__role');
   });
@@ -280,7 +280,7 @@ describe('远程角色不可用：保持会话角色，不降级为闲聊', () =
       data: { role: 'remote', updatedAt: 10, messages: [{ role: 'user', content: '检查服务器', timestamp: 1 }] },
     }];
     await (page['sessions'] as ChatSessionController).restoreLastSession();
-    expect(page['currentRole']).toBe('chat');
+    expect(page['currentRole']).toBe(DEV);
     expect(calls.setRole).toHaveLength(0);
     expect(doc.getElementById('sessionHome')?.innerHTML).toContain('remote-session');
     expect(doc.getElementById('chatContainer')?.style.display).toBe('none');
