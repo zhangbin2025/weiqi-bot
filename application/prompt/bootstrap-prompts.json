@@ -613,8 +613,8 @@
       "loadPolicy": "always"
     },
     {
-      "id": "miniapp.runtime.chat.system",
-      "name": "小程序内置问答系统提示词",
+      "id": "miniapp.runtime.llm.system",
+      "name": "小程序 LLM 执行系统提示词",
       "content": "你是一个嵌入式小程序的问答助手。直接回答用户在当前小程序中的问题，保持上下文连贯。不要声称可以访问宿主凭据、文件或未提供的外部资源。",
       "module": "mini-app",
       "level": "core",
