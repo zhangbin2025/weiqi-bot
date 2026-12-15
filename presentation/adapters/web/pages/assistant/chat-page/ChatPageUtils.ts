@@ -4,23 +4,11 @@
  */
 
 /**
- * 扩展资源分类（面板筛选用）—— 纯展示逻辑，集中在独立工具模块：
- * 长驻 vite dev 对「新建 .ts」的 import 解析有缓存坑（TOOLS.md 2026-11-17），
- * 改已存在文件则能被 HMR 感知。取值与 weiqi-assets 的
- * scripts/validate.mjs KNOWN_CATEGORIES、两份 registry 的 category 标注三处同步。
- *
- * 标签来源（项目铁律：每个常数都要能说清出处，不拟合、不抄来路不明的值）：
- * 1. 资源清单显式 category —— 人工业务标注，唯一事实源；
- * 2. 缺省按现有稳定字段兜底推导：插件 pointId 是 PLUGIN_SPECS 的注册键，
- *    技能 id 第一段是发布方给资源分组的命名空间（stock.* / puzzle.* …），
- *    映射逐条写在下表里，可复算、可争议；
- * 3. 都推不出 → 「未分类」，绝不把未知资源硬塞进某个类。
+ * 扩展资源分类是开放字符串，由资源自身声明；宿主只负责展示和筛选。
+ * 未声明有效分类时才由各资源类型的规则推导，最终回退到「未分类」。
  * 纯展示：不参与安装 / 兼容 / 激活判定，也不进 LLM 提示词。
  */
-export const EXTENSION_CATEGORIES = [
-  '排名', '算子', '提示词', '围棋', '财经', '搜索', '生活', '开发', '未分类',
-] as const;
-export type ExtensionCategory = (typeof EXTENSION_CATEGORIES)[number];
+export type ExtensionCategory = string;
 
 /** 「全部」哨兵：不是分类，不会出现在资源上；默认筛选值 */
 export const LAST_SESSION_KEY = 'chat:lastSessionId';
@@ -43,13 +31,11 @@ const SKILL_NS_CATEGORY: Readonly<Record<string, ExtensionCategory>> = {
   admin: '开发',
 };
 
-/** 显式 category 归一：去空白、必须落在白名单，否则当没写（走兜底） */
+/** 显式 category 归一：去除首尾空白；任意非空字符串均为有效分类。 */
 export function normalizeCategory(raw: unknown): ExtensionCategory | undefined {
   if (typeof raw !== 'string') return undefined;
   const trimmed = raw.trim();
-  return (EXTENSION_CATEGORIES as readonly string[]).includes(trimmed)
-    ? trimmed as ExtensionCategory
-    : undefined;
+  return trimmed.length > 0 ? trimmed : undefined;
 }
 /** 插件：优先清单标注，缺省按 pointId 推导 */
 export function pluginCategory(pointId: string | undefined, explicit?: string): ExtensionCategory {
