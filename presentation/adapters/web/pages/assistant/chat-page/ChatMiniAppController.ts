@@ -221,8 +221,6 @@ export class ChatMiniAppController {
         // 安装写入已完成：用 store 返回的权威结果就地更新卡片，
         // 不再立刻重新请求在线目录，避免旧请求/缓存结果短暂覆盖为「有可用更新」。
         item.manifest = result.bundle.manifest;
-        item.files = result.bundle.files;
-        item.html = result.bundle.html;
         item.state = 'installed';
         delete item.reason;
         const body = document.getElementById('miniAppPanelBody');
