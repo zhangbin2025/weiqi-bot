@@ -3,6 +3,7 @@ import type { MiniAppStore } from '../../../../../application/mini-app/MiniAppSt
 import { MiniAppSandbox } from './MiniAppSandbox';
 import type { IModelGateway } from '../../../../../application/model/IModelGateway';
 import type { KvService } from '../../../../../application/skill/kv/KvService';
+import type { WebFetchToolDeps } from '../../../../../application/chat/WebFetchTool';
 
 /** 小程序运行页：只按资源 ID 启动应用，不承担列表、安装或资源管理。 */
 export class MiniAppPage {
@@ -14,8 +15,9 @@ export class MiniAppPage {
     private readonly store: MiniAppStore,
     gateway: IModelGateway,
     kv: KvService,
+    webTools: WebFetchToolDeps,
   ) {
-    this.bridge = new MiniAppHostBridge(gateway, kv);
+    this.bridge = new MiniAppHostBridge(gateway, kv, webTools);
   }
 
   async init(): Promise<void> {
