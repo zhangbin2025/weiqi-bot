@@ -2,7 +2,7 @@
   "id": "builtin",
   "name": "宿主内置提示词",
   "type": "prompt",
-  "version": 43,
+  "version": 44,
   "prompts": [
     {
       "id": "chat.conversation.system",
