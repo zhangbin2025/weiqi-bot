@@ -9,13 +9,13 @@ import {
 } from '../ChatRole';
 
 describe('CHAT_ROLES 角色表', () => {
-  it('默认角色是闲聊，且闲聊完全不接触插件系统', () => {
-    expect(DEFAULT_ROLE_ID).toBe('chat');
-    const chat = getRole('chat');
-    expect(chat.agent).toBe(false);
-    expect(chat.skillDev).toBe(false);
-    expect(chat.trace).toBe(false);
-    expect(chat.label).toBe('闲聊');
+  it('默认角色是开发，并启用插件与技能开发能力', () => {
+    expect(DEFAULT_ROLE_ID).toBe('dev');
+    const dev = getRole(DEFAULT_ROLE_ID);
+    expect(dev.agent).toBe(true);
+    expect(dev.skillDev).toBe(true);
+    expect(dev.trace).toBe(true);
+    expect(dev.label).toBe('开发');
   });
 
   it('「开发」角色同时启用插件工具集与技能开发工具集', () => {
@@ -61,7 +61,7 @@ describe('getRole / parseRoleId', () => {
   });
 
   it('parseRoleId 只接受当前合法 id，并把历史角色映射到 dev', () => {
-    expect(parseRoleId('chat')).toBe('chat');
+    expect(parseRoleId('chat')).toBe('dev');
     expect(parseRoleId('dev')).toBe('dev');
     expect(parseRoleId('remote')).toBe('remote');
     expect(parseRoleId('plugin')).toBe('dev');     // 历史：插件开发
