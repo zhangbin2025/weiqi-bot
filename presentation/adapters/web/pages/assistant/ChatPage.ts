@@ -91,7 +91,7 @@ import {
   LARGE_INPUT_TEXT_THRESHOLD, LAST_SESSION_KEY, detectPastedTableFormat,
 } from './chat-page/ChatPageUtils';
 export {
-  CATEGORY_ALL, EXTENSION_CATEGORIES, LARGE_INPUT_TEXT_THRESHOLD,
+  CATEGORY_ALL, LARGE_INPUT_TEXT_THRESHOLD,
   detectPastedTableFormat, normalizeCategory, pluginCategory, skillCategory,
 } from './chat-page/ChatPageUtils';
 export type { CategoryFilter, ExtensionCategory, PastedTableFormat } from './chat-page/ChatPageUtils';
