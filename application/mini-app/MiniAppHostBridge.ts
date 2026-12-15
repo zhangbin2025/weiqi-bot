@@ -108,14 +108,14 @@ export class MiniAppHostBridge {
       } catch { throw new Error('JSON Schema 必须是可序列化对象'); }
       if (schemaText.length > 32_000) throw new Error('JSON Schema 过大');
     }
-    const files = request.files ?? [];
-    if (!Array.isArray(files) || files.length > 20 || files.some((file) =>
+    const inputFiles = request.files ?? [];
+    if (!Array.isArray(inputFiles) || inputFiles.length > 20 || inputFiles.some((file) =>
       !file || typeof file.name !== 'string' || typeof file.type !== 'string'
       || typeof file.arrayBuffer !== 'function')) {
       throw new Error('附件列表无效');
     }
-    const prepared = files.length
-      ? await prepareLocalFiles(files, request.pdfMode === 'images' ? 'images' : 'text', this.selectPdfPages,
+    const prepared = inputFiles.length
+      ? await prepareLocalFiles(inputFiles, request.pdfMode === 'images' ? 'images' : 'text', this.selectPdfPages,
         (filename, completed, total) => onEvent?.({
           type: 'progress', phase: 'prepare', message: `正在转换 ${filename}：${completed}/${total} 页`,
         }))
