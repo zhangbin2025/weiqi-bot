@@ -35,33 +35,6 @@ function emit(handler: LLMExecutionOptions['onEvent'], event: LLMExecutionEvent)
   try { handler?.(event); } catch { /* presentation callbacks never interrupt execution */ }
 }
 
-function readPartialJsonStringField(json: string, field: string): string | null {
-  const keyAt = json.indexOf(`"${field}"`);
-  if (keyAt < 0) return null;
-  let i = keyAt + field.length + 2;
-  while (i < json.length && /\\s/.test(json[i]!)) i++;
-  if (json[i++] !== ':') return null;
-  while (i < json.length && /\\s/.test(json[i]!)) i++;
-  if (json[i++] !== '"') return null;
-  let value = '';
-  while (i < json.length) {
-    const ch = json[i++]!;
-    if (ch === '"') return value;
-    if (ch !== '\\\\') { value += ch; continue; }
-    if (i >= json.length) break;
-    const escaped = json[i++]!;
-    const simple: Record<string, string> = { '"': '"', '\\\\': '\\\\', '/': '/', b: '\\b', f: '\\f', n: '\\n', r: '\\r', t: '\\t' };
-    if (escaped in simple) value += simple[escaped]!;
-    else if (escaped === 'u') {
-      const hex = json.slice(i, i + 4);
-      if (!/^[0-9a-fA-F]{4}$/.test(hex)) break;
-      value += String.fromCharCode(parseInt(hex, 16));
-      i += 4;
-    } else break;
-  }
-  return null;
-}
-
 export function parseJsonOutput(text: string): unknown {
   let candidate = text.trim();
   if (candidate.startsWith('' + String.fromCharCode(96).repeat(3))) {
@@ -191,7 +164,7 @@ export class LLMExecutionRuntime {
     try {
       const result = await runToolLoop({ ...deps, gateway: this.gateway }, loopRequest);
       if (options.output?.format !== 'json') return result;
-      const data = await this.ensureJson(result.reply, request.messages, options.output, request.signal);
+      const data = await this.ensureJson(result.reply, options.output, request.signal);
       return { ...result, data };
     } finally {
       if (hasOutputListener) this.outputService!.setProgressListener(undefined);
@@ -200,7 +173,6 @@ export class LLMExecutionRuntime {
 
   private async ensureJson(
     reply: string,
-    originalMessages: ModelMessage[],
     output: LLMJsonOutput,
     signal?: AbortSignal,
   ): Promise<unknown> {
