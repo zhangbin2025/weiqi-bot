@@ -11,6 +11,7 @@ import {
 } from '../chat-page/ChatPageUtils';
 import { ChatPluginController } from '../chat-page/ChatPluginController';
 import { ChatSkillController } from '../chat-page/ChatSkillController';
+import { buildCategoryBar } from '../chat-page/ExtensionPanelUi';
 import {
   buildCatalogCard, type PluginPanelCardBuilderDeps,
 } from '../chat-page/PluginPanelCardBuilder';
@@ -146,6 +147,15 @@ describe('分类推导：来源清楚、可复算', () => {
     expect(normalizeCategory('火星')).toBe('火星');
     expect(normalizeCategory(42)).toBeUndefined();
     expect(normalizeCategory(undefined)).toBeUndefined();
+  });
+});
+
+describe('开放分类筛选栏', () => {
+  it('按当前资源动态展示任意分类并去重', () => {
+    const container = document.createElement('div');
+    buildCategoryBar(container, ['教育', '自定义分类', '教育'], CATEGORY_ALL, vi.fn(), createAction);
+    expect(Array.from(container.querySelectorAll('button')).map((button) => button.textContent))
+      .toEqual(['全部', '教育', '自定义分类']);
   });
 });
 
