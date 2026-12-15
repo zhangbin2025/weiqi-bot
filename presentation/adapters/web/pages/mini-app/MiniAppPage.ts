@@ -1,6 +1,7 @@
 import { MiniAppHostBridge } from '../../../../../application/mini-app/MiniAppHostBridge';
 import type { MiniAppStore } from '../../../../../application/mini-app/MiniAppStore';
 import { MiniAppSandbox } from './MiniAppSandbox';
+import { MiniAppExecutionProgress } from './MiniAppExecutionProgress';
 import type { IModelGateway } from '../../../../../application/model/IModelGateway';
 import type { KvKit } from '../../../../../application/skill/kv/KvKit';
 import type { SkillDeps } from '../../../../../application/chat/ChatUseCase';
@@ -11,6 +12,7 @@ import type { WebFetchToolDeps } from '../../../../../application/chat/WebFetchT
 export class MiniAppPage {
   private readonly bridge: MiniAppHostBridge;
   private sandbox: MiniAppSandbox | null = null;
+  private progress: MiniAppExecutionProgress | null = null;
 
   constructor(
     private readonly root: HTMLElement,
@@ -50,6 +52,7 @@ export class MiniAppPage {
       this.root.replaceChildren();
       const surface = this.element('section', 'mini-app-surface');
       this.root.append(surface);
+      this.progress = new MiniAppExecutionProgress();
       this.sandbox = new MiniAppSandbox(this.bridge.createApi(id, async (path, _label, query, handoff) => {
         if (typeof path !== 'string' || path.length > 2_048 || !path.startsWith('/') || path.startsWith('//') || path.includes('..') || path.includes('\\') || [...path].some(char => char.charCodeAt(0) < 32 || char.charCodeAt(0) === 127)) {
           throw new Error('导航路径不合法');
@@ -70,8 +73,12 @@ export class MiniAppPage {
           target.searchParams.set('draftKey', draftKey);
         }
         window.location.assign(target.pathname + target.search + target.hash);
-      }));
+      }),
+      (executionId) => this.progress?.begin(executionId),
+      (executionId, event) => this.progress?.handle(executionId, event),
+      (executionId, error) => this.progress?.finish(executionId, error));
       this.sandbox.mount(surface, bundle.files);
+      if (this.progress) surface.append(this.progress.element);
     } catch (error) {
       this.showNotice(this.errorText(error));
     }
@@ -86,6 +93,8 @@ export class MiniAppPage {
   private closeApp(): void {
     this.sandbox?.unmount();
     this.sandbox = null;
+    this.progress?.dispose();
+    this.progress = null;
   }
 
   private element<K extends keyof HTMLElementTagNameMap>(
