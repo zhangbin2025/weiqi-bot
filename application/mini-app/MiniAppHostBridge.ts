@@ -39,7 +39,10 @@ export class MiniAppHostBridge {
     this.store = new MiniAppStore(kv);
   }
 
-  createApi(appId: string): MiniAppHostApi {
+  createApi(
+    appId: string,
+    navigate?: (path: string, label?: string, query?: Record<string, string>) => Promise<void>,
+  ): MiniAppHostApi {
     return {
       chat: async (messages) => {
         if (!await this.store.get(appId)) throw new Error('小程序不存在');
@@ -67,6 +70,11 @@ export class MiniAppHostBridge {
       fetch: async (url, headers) => {
         if (!await this.store.get(appId)) throw new Error('小程序不存在');
         return fetchWebText(url, this.webTools, headers);
+      },
+      navigate: async (path, label, query) => {
+        if (!await this.store.get(appId)) throw new Error('小程序不存在');
+        if (!navigate) throw new Error('宿主未提供导航能力');
+        await navigate(path, label, query);
       },
     };
   }
