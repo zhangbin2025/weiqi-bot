@@ -8,7 +8,7 @@ import { buildChatToolKit } from '../chat/ChatToolKitBuilder';
 import { buildChatHelpToolKit } from '../chat/ChatHelpToolKitBuilder';
 import type { ToolKit } from '../chat/ToolLoop';
 import { CONVERSATION_SYSTEM_PROMPT, isContextOverflowError } from '../chat/ConversationPrompt';
-import { LLMExecutionRuntime, type LLMExecutionEvent } from '../llm/LLMExecutionRuntime';
+import { LLMExecutionRuntime, parseJsonOutput, validateJsonSchema, type LLMExecutionEvent } from '../llm/LLMExecutionRuntime';
 import { getPromptText } from '../prompt/PromptManager';
 import { MiniAppStore } from './MiniAppStore';
 import type {
@@ -167,6 +167,18 @@ export class MiniAppHostBridge {
       } : {}),
     });
 
+    let data = result.data;
+    const jsonFile = result.assistantAttachments.find((attachment) =>
+      attachment.kind === 'file'
+      && (attachment.mimeType.toLowerCase().includes('json') || attachment.label.toLowerCase().endsWith('.json')),
+    );
+    if (data === undefined && request.output?.format === 'json' && jsonFile?.kind === 'file'
+      && jsonFile.blob.size <= 2 * 1024 * 1024) {
+      data = parseJsonOutput(await jsonFile.blob.text());
+      const validation = request.output.schema ? validateJsonSchema(data, request.output.schema) : null;
+      if (validation) throw new Error('生成的 JSON 文件未通过结构校验：' + validation);
+    }
+
     const files = result.assistantAttachments.flatMap((attachment) =>
       attachment.kind === 'file'
         ? [{
@@ -179,7 +191,7 @@ export class MiniAppHostBridge {
     );
     return {
       text: result.reply,
-      ...(result.data !== undefined ? { data: result.data } : {}),
+      ...(data !== undefined ? { data } : {}),
       ...(files.length ? { files } : {}),
     };
   }
