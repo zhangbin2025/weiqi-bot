@@ -27,7 +27,7 @@ function normalizeMessages(
   });
 }
 
-/** 把小程序 API 请求代理到宿主现有 LLM 与 KV 服务，不向 iframe 暴露凭据。 */
+/** 把小程序 API 请求代理到宿主 LLM、KV 与共享网络抓取服务，不向 iframe 暴露凭据。 */
 export class MiniAppHostBridge {
   private readonly store: MiniAppStore;
 
