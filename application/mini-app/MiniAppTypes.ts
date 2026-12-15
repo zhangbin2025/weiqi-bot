@@ -24,7 +24,7 @@ export interface MiniAppLLMResult {
 }
 
 export type MiniAppLLMEvent =
-  | { type: 'text'; text: string }
+  | { type: 'text'; text: string; reset?: boolean }
   | { type: 'progress'; phase: string; message: string; toolName?: string; ok?: boolean }
   | { type: 'output'; filename: string; characters: number; status: 'writing' | 'completed' };
 
