@@ -86,7 +86,7 @@ export const ROLE_STORAGE_KEY = 'chat:role';
 export const ROLE_META_KEY = 'role';
 
 export function getRole(id: ChatRoleId): ChatRoleConfig {
-  return CHAT_ROLES.find((r) => r.id === id) ?? CHAT_ROLES[0]!;
+  return CHAT_ROLES.find((r) => r.id === id) ?? CHAT_ROLES.find((r) => r.id === DEFAULT_ROLE_ID)!;
 }
 
 /** 从任意字符串安全地解析角色 id；旧 plugin / skill-dev 合并映射到 dev */
