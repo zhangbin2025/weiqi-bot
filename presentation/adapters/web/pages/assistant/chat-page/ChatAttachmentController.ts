@@ -2,6 +2,7 @@
  * ChatPage 的附件输入、消息附件展示与下载。
  * 仅通过窄依赖访问页面附件队列和发送状态，不持有 ChatPage。
  */
+import type { LocalFileInput } from '../../../../../../application/chat/ChatUseCase';
 import { describeAttachment, type ChatAttachment } from '../../../../../../application/chat/ChatAttachment';
 import { isChatAttachmentRef, type ChatAttachmentEntry } from '../../../../../../application/chat/ChatAttachmentStore';
 import type { AssistantRenderer } from '../AssistantRenderer';
@@ -17,8 +18,6 @@ export interface ChatAttachmentControllerDeps {
 }
 
 export class ChatAttachmentController {
-  constructor(private readonly deps: ChatAttachmentControllerDeps) {}
-
   private readonly resourceInput: HostResourceInputController;
 
   constructor(private readonly deps: ChatAttachmentControllerDeps) {
