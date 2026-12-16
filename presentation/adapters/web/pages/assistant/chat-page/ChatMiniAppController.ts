@@ -222,7 +222,7 @@ export class ChatMiniAppController {
     spinner.className = 'plugin-panel__install-spinner';
     spinner.setAttribute('aria-hidden', 'true');
     const label = document.createElement('span');
-    label.textContent = actionLabel === 'update' ? '更新中…' : '安装中…';
+    label.textContent = actionLabel === '更新' ? '更新中…' : '安装中…';
     button.replaceChildren(spinner, label);
     try {
       const result = await catalog.install(item);
