@@ -12,7 +12,6 @@ import { getPromptText } from '../prompt/PromptManager';
 import { MiniAppStore } from './MiniAppStore';
 import { prepareLocalFiles } from '../chat/ChatInputPreparer';
 import { attachmentsToModelParts } from '../chat/ChatAttachment';
-import { WEB_READ_PDF_TOOL, WEB_READ_IMAGE_TOOL } from '../chat/WebResourceTools';
 import type { PdfPageSelection } from '../chat/PdfImageConverter';
 import type {
   MiniAppHostApi, MiniAppInputResult, MiniAppLLMEvent, MiniAppLLMRequest, MiniAppLLMResult,
@@ -177,13 +176,9 @@ export class MiniAppHostBridge {
       setPreviousSkillIds: (ids) => this.previousSkillIds.set(appId, ids),
     }, messages, false, false);
     onEvent?.({ type: 'progress', phase: 'prepare', message: '执行工具与技能已准备完成' });
-    // 小程序执行不要求模型先发现 files 帮助模块；直接开放宿主已装配的 PDF / 图片读取工具。
-    const mediaTools = [WEB_READ_PDF_TOOL, WEB_READ_IMAGE_TOOL].filter((tool) =>
-      Boolean(kit.executors[tool.name]) && !kit.tools.some((existing) => existing.name === tool.name),
-    );
-    const miniAppKit: ToolKit = { ...kit, tools: [...kit.tools, ...mediaTools] };
+    // 小程序通过 help(files) 按需发现 PDF / 图片读取工具，不默认暴露媒体工具。
     const helpKit = buildChatHelpToolKit({
-      baseKit: miniAppKit,
+      baseKit: kit,
       taskPlans: EMPTY_TOOL_KIT,
       taskResources: EMPTY_TOOL_KIT,
       sessionMemoryTools: undefined,
