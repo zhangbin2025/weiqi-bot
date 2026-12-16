@@ -185,7 +185,7 @@ export class HostMarkdownOutputDialog {
 
   private installStyles(): void {
     const style = document.createElement('style');
-    style.textContent = \`
+    style.textContent = `
       .host-markdown-output[hidden]{display:none}
       .host-markdown-output{position:fixed;z-index:2147483000;inset:0;display:flex;align-items:center;justify-content:center;padding:20px max(16px,env(safe-area-inset-right)) max(20px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));font-family:system-ui,-apple-system,sans-serif}
       .host-markdown-output__backdrop{position:absolute;inset:0;width:100%;height:100%;border:0;background:rgba(17,27,42,.48)}
@@ -209,7 +209,7 @@ export class HostMarkdownOutputDialog {
       .host-markdown-output__content table{width:100%;border-collapse:collapse;margin:.8em 0;font-size:.9em}
       .host-markdown-output__content th,.host-markdown-output__content td{padding:7px 9px;border:1px solid #e4e9f0;text-align:left;vertical-align:top}
       .host-markdown-output__content th{background:#f4f6fa;color:#344b6b}
-    \`;
+    `;
     this.root.append(style);
   }
 }
