@@ -200,7 +200,7 @@ export class ChatMiniAppController {
       : item.state === 'incompatible' ? '不兼容' : '不可用';
     const actions = document.createElement('div');
     actions.className = 'plugin-panel__actions';
-    const button = this.deps.createAction(actionLabel, () => { void this.install(item); },
+    const button = this.deps.createAction(actionLabel, () => { void this.install(item, button); },
       item.state === 'new' || item.state === 'update' ? 'plugin-panel__primary' : undefined);
     button.disabled = item.state !== 'new' && item.state !== 'update';
     actions.append(button);
@@ -211,9 +211,19 @@ export class ChatMiniAppController {
     return card;
   }
 
-  private async install(item: MiniAppCatalogItem): Promise<void> {
+  private async install(item: MiniAppCatalogItem, button: HTMLButtonElement): Promise<void> {
     const catalog = this.deps.getCatalog();
-    if (!catalog) return;
+    if (!catalog || button.disabled) return;
+    const actionLabel = item.state === 'update' ? '更新' : '安装';
+    this.ensureInstallSpinnerStyle();
+    button.disabled = true;
+    button.setAttribute('aria-busy', 'true');
+    const spinner = document.createElement('span');
+    spinner.className = 'plugin-panel__install-spinner';
+    spinner.setAttribute('aria-hidden', 'true');
+    const label = document.createElement('span');
+    label.textContent = '安装中…';
+    button.replaceChildren(spinner, label);
     try {
       const result = await catalog.install(item);
       this.notice = { text: result.message, error: !result.ok };
@@ -235,6 +245,24 @@ export class ChatMiniAppController {
       this.notice = { text: `安装小程序失败：${this.errorText(error)}`, error: true };
     }
     await this.refreshPanel();
+    } finally {
+      if (button.isConnected && button.getAttribute('aria-busy') === 'true') {
+        button.disabled = false;
+        button.removeAttribute('aria-busy');
+        button.textContent = actionLabel;
+      }
+    }
+  }
+
+  private ensureInstallSpinnerStyle(): void {
+    if (document.getElementById('mini-app-install-spinner-style')) return;
+    const style = document.createElement('style');
+    style.id = 'mini-app-install-spinner-style';
+    style.textContent = '@keyframes mini-app-install-spin{to{transform:rotate(360deg)}}'
+      + '.plugin-panel__install-spinner{display:inline-block;width:13px;height:13px;flex:none;'
+      + 'border:2px solid currentColor;border-right-color:transparent;border-radius:50%;'
+      + 'animation:mini-app-install-spin .7s linear infinite;vertical-align:-2px;margin-right:7px}';
+    document.head.append(style);
   }
 
   private async uninstall(
