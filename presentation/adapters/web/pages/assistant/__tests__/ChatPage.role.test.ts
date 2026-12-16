@@ -54,6 +54,7 @@ function makeHarness(
   };
   const page = Object.create(ChatPage.prototype) as ChatPage & Record<string, unknown>;
   page['currentRole'] = DEV;
+  page['remoteConfigured'] = false;
   page['_sessions'] = [] as Array<{ sessionId: string; data: Record<string, unknown> }>;
 
   page['history'] = {
@@ -84,6 +85,7 @@ function makeHarness(
     getCurrentRole: () => page['currentRole'] as ChatRoleId,
     setCurrentRole: (role) => { page['currentRole'] = role; },
     remoteAvailable: () => Boolean(page['remoteAvailable']),
+    remoteConfigured: () => Boolean(page['remoteConfigured']),
     toggleMenu: () => {},
     syncReadyState: () => {},
   });
@@ -208,6 +210,7 @@ describe('角色 UI：锁定态与历史列表徽标', () => {
     const { page, doc } = makeHarness([{ role: 'user', content: '启用', timestamp: 1 }], { realRoleUI: true });
     page['currentRole'] = DEV;
     page['remoteAvailable'] = true;
+    page['remoteConfigured'] = true;
     (page['roles'] as ChatRoleController).syncRoleUI();
 
     const btn = doc.getElementById('roleBtn')!;
@@ -222,12 +225,21 @@ describe('角色 UI：锁定态与历史列表徽标', () => {
     expect(opts.filter((o) => (o as HTMLButtonElement).disabled)).toHaveLength(1);
   });
 
-  it('空会话默认隐藏未启用的远程角色', () => {
+  it('空会话默认隐藏未配置的远程角色', () => {
     const { page, doc } = makeHarness([], { realRoleUI: true });
     (page['roles'] as ChatRoleController).syncRoleUI();
     expect(doc.querySelector<HTMLElement>('.role-picker')?.style.display).toBe('none');
     expect([...doc.querySelectorAll('.role-option')].map((o) => o.textContent)).toHaveLength(1);
     expect(doc.querySelector('.role-option')?.textContent).not.toContain('远程');
+  });
+
+  it('远程已配置但 MCP 握手尚未完成时，角色入口立即显示', () => {
+    const { page, doc } = makeHarness([], { realRoleUI: true });
+    page['remoteConfigured'] = true;
+    page['remoteAvailable'] = false;
+    (page['roles'] as ChatRoleController).syncRoleUI();
+    expect(doc.querySelector<HTMLElement>('.role-picker')?.style.display).toBe('');
+    expect([...doc.querySelectorAll('.role-option')].some((o) => o.textContent?.includes('远程'))).toBe(true);
   });
 
   it('空会话按钮是 ▾、无锁定提示、当前可用角色可选', () => {
