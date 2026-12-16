@@ -273,13 +273,48 @@ function createMainWindow() {
 
   mainWindow.webContents.setUserAgent('WeiqiApp/1.0');
 
+  // Renderer 顶层导航（包括小程序 navigation.open 的 location.assign）不会触发
+  // setWindowOpenHandler；必须在主进程拦截并交给系统浏览器，避免应用窗口被站外页面替换。
+  const appOrigin = new URL(`http://${AppConfig.localHost}:${AppConfig.localPort}`).origin;
+  const openExternalNavigation = (event: Electron.Event, url: string) => {
+    let target: URL;
+    try {
+      target = new URL(url);
+    } catch {
+      event.preventDefault();
+      return;
+    }
+    if (target.origin === appOrigin) return;
+    event.preventDefault();
+    if (target.protocol === 'http:' || target.protocol === 'https:') {
+      const { shell } = require('electron');
+      void shell.openExternal(target.href).catch((error: unknown) => {
+        console.error('[Main] Failed to open external URL:', error);
+      });
+    } else {
+      console.warn('[Main] Blocked unsupported external navigation:', target.protocol);
+    }
+  };
+
+  mainWindow.webContents.on('will-navigate', openExternalNavigation);
+  mainWindow.webContents.on('will-redirect', openExternalNavigation);
+
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
     if (url.startsWith(`http://${AppConfig.localHost}:${AppConfig.localPort}`)) {
       mainWindow?.loadURL(url);
       return { action: 'deny' };
     }
-    const { shell } = require('electron');
-    shell.openExternal(url);
+    try {
+      const target = new URL(url);
+      if (target.protocol === 'http:' || target.protocol === 'https:') {
+        const { shell } = require('electron');
+        void shell.openExternal(target.href).catch((error: unknown) => {
+          console.error('[Main] Failed to open external URL:', error);
+        });
+      }
+    } catch (error) {
+      console.warn('[Main] Blocked invalid external URL:', error);
+    }
     return { action: 'deny' };
   });
 
