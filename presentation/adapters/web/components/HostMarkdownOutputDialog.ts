@@ -79,7 +79,7 @@ export class HostMarkdownOutputDialog {
       .host-markdown-output[hidden]{display:none}
       .host-markdown-output{position:fixed;z-index:2147483000;inset:0;display:flex;align-items:center;justify-content:center;padding:20px max(16px,env(safe-area-inset-right)) max(20px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));font-family:system-ui,-apple-system,sans-serif}
       .host-markdown-output__backdrop{position:absolute;inset:0;width:100%;height:100%;border:0;background:rgba(17,27,42,.48)}
-      .host-markdown-output__panel{position:relative;display:flex;flex-direction:column;width:min(760px,100%);max-height:min(85vh,820px);max-height:min(85dvh,820px);min-height:0;padding:18px;border:1px solid #e4eaf2;border-radius:18px;background:#fff;color:inherit;box-shadow:0 18px 60px #0f1c3038}
+      .host-markdown-output__panel{position:relative;display:flex;flex-direction:column;width:min(520px,100%);max-height:min(85vh,820px);max-height:min(85dvh,820px);min-height:0;padding:18px;border:1px solid #e4eaf2;border-radius:18px;background:#fff;color:inherit;box-shadow:0 18px 60px #0f1c3038}
       .host-markdown-output__header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 14px}
       .host-markdown-output__heading{min-width:0}
       .host-markdown-output__heading strong{font-size:18px;color:#26364b}
