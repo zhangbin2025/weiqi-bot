@@ -9,16 +9,17 @@ import {
 } from '../ChatRole';
 
 describe('CHAT_ROLES 角色表', () => {
-  it('默认角色是开发，并启用插件与技能开发能力', () => {
+  it('默认角色是开发，并以小程序作为默认开发路径', () => {
     expect(DEFAULT_ROLE_ID).toBe('dev');
     const dev = getRole(DEFAULT_ROLE_ID);
     expect(dev.agent).toBe(true);
     expect(dev.skillDev).toBe(true);
     expect(dev.trace).toBe(true);
     expect(dev.label).toBe('开发');
+    expect(dev.description).toContain('默认开发小程序');
   });
 
-  it('「开发」角色同时启用插件工具集与技能开发工具集', () => {
+  it('「开发」角色提供插件和技能模块，但不改变小程序默认入口', () => {
     const dev = getRole('dev');
     expect(dev.agent).toBe(true);
     expect(dev.skillDev).toBe(true);
@@ -35,7 +36,7 @@ describe('CHAT_ROLES 角色表', () => {
     expect(remote.label).toBe('远程');
   });
 
-  it('角色表包含闲聊、技能开发和远程三个独立角色', () => {
+  it('角色表包含闲聊、开发和远程三个独立角色', () => {
     expect(CHAT_ROLES.map((r) => r.id)).toEqual(['chat', 'dev', 'remote']);
   });
 
