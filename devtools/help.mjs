@@ -17,9 +17,8 @@ const GROUPS = [
       'build':            '编译 TypeScript (tsc)',
       'build:watch':      '编译 TypeScript 并监听变更',
       'build:web':        '构建 Web 产物 (vite build + 资源拷贝)',
-      'build:app':        '构建 Android APK',
+      'build:app':        '构建 Android Debug APK（本地调试）',
       'build:desktop':    '准备并编译 Desktop（安装依赖、下载 KataGo，不生成安装包）',
-      
     },
   },
   {
@@ -76,6 +75,12 @@ const scripts = pkg.scripts || {};
 const maxLen = Math.max(...Object.keys(scripts).map(k => k.length));
 const pad = (s) => s.padEnd(maxLen + 2);
 
+console.log('');
+console.log('常用流程：');
+console.log('  Windows 测试包：npm run dist:desktop');
+console.log('  Windows 正式发布：npm run deploy:apps -- win');
+console.log('  Android 正式发布：npm run deploy:apps -- apk');
+console.log('  Windows + Android：npm run deploy:apps');
 console.log('');
 console.log(`📦 ${pkg.name} v${pkg.version}`);
 console.log('─'.repeat(52));
