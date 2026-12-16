@@ -27,9 +27,9 @@ export class ChatMiniAppController {
 
   constructor(private readonly deps: ChatMiniAppControllerDeps) {}
 
-  async showPanel(): Promise<void> {
+  async showPanel(tab: 'local' | 'online' = 'local'): Promise<void> {
     this.deps.closeMenu();
-    this.tab = 'local';
+    this.tab = tab;
     this.categoryFilter = CATEGORY_ALL;
     void this.deps.dialog.show({
       type: 'custom',
@@ -294,6 +294,7 @@ export class ChatMiniAppController {
     // 将返回意图写入当前 Chat 历史项；从独立运行页按浏览器返回时恢复管理弹层。
     const returnUrl = new URL(window.location.href);
     returnUrl.searchParams.set('panel', 'mini-apps');
+    returnUrl.searchParams.set('mini-app-tab', this.tab);
     window.history.replaceState(window.history.state, '', returnUrl.href);
     window.location.href = `../mini-app/index.html?id=${encodeURIComponent(id)}`;
   }
