@@ -76,12 +76,6 @@ const maxLen = Math.max(...Object.keys(scripts).map(k => k.length));
 const pad = (s) => s.padEnd(maxLen + 2);
 
 console.log('');
-console.log('常用流程：');
-console.log('  Windows 测试包：npm run dist:desktop');
-console.log('  Windows 正式发布：npm run deploy:apps -- win');
-console.log('  Android 正式发布：npm run deploy:apps -- apk');
-console.log('  Windows + Android：npm run deploy:apps');
-console.log('');
 console.log(`📦 ${pkg.name} v${pkg.version}`);
 console.log('─'.repeat(52));
 
@@ -105,4 +99,10 @@ if (extra.length > 0) {
   }
 }
 
+console.log('');
+console.log('常用流程：');
+console.log('  Windows 测试包：npm run dist:desktop');
+console.log('  Windows 正式发布：npm run deploy:apps -- win');
+console.log('  Android 正式发布：npm run deploy:apps -- apk');
+console.log('  Windows + Android：npm run deploy:apps');
 console.log('');
