@@ -3,6 +3,7 @@ import type { MiniAppStore } from '../../../../../application/mini-app/MiniAppSt
 import { MiniAppSandbox } from './MiniAppSandbox';
 import { MiniAppExecutionProgress } from './MiniAppExecutionProgress';
 import { HostResourceInputDialog } from '../../components/HostResourceInputDialog';
+import { HostMarkdownOutputDialog } from '../../components/HostMarkdownOutputDialog';
 import { WebDialog } from '../../components/Dialog';
 import type { IModelGateway } from '../../../../../application/model/IModelGateway';
 import type { KvKit } from '../../../../../application/skill/kv/KvKit';
@@ -16,6 +17,7 @@ export class MiniAppPage {
   private sandbox: MiniAppSandbox | null = null;
   private progress: MiniAppExecutionProgress | null = null;
   private resourceInput: HostResourceInputDialog | null = null;
+  private outputDialog: HostMarkdownOutputDialog | null = null;
   private readonly dialog = new WebDialog();
 
   constructor(
@@ -72,6 +74,7 @@ export class MiniAppPage {
       this.root.append(surface);
       this.progress = new MiniAppExecutionProgress();
       this.resourceInput = new HostResourceInputDialog(this.root);
+      this.outputDialog = new HostMarkdownOutputDialog(this.root);
       this.sandbox = new MiniAppSandbox(this.bridge.createApi(id, async (path, _label, query, handoff) => {
         if (typeof path !== 'string' || path.length > 2_048 || [...path].some(char => char.charCodeAt(0) < 32 || char.charCodeAt(0) === 127)) {
           throw new Error('导航路径不合法');
@@ -103,7 +106,9 @@ export class MiniAppPage {
           target.searchParams.set('draftKey', draftKey);
         }
         window.location.assign(target.pathname + target.search + target.hash);
-      }, () => this.resourceInput?.request() ?? Promise.resolve(null)),
+      }, () => this.resourceInput?.request() ?? Promise.resolve(null), async (request) => {
+        this.outputDialog?.show(request);
+      }),
       (executionId) => this.progress?.begin(executionId),
       (executionId, event) => this.progress?.handle(executionId, event),
       (executionId, error) => this.progress?.finish(executionId, error));
@@ -127,6 +132,8 @@ export class MiniAppPage {
     this.progress = null;
     this.resourceInput?.dispose();
     this.resourceInput = null;
+    this.outputDialog?.dispose();
+    this.outputDialog = null;
   }
 
   private element<K extends keyof HTMLElementTagNameMap>(
