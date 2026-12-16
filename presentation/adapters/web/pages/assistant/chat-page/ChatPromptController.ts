@@ -33,7 +33,7 @@ export class ChatPromptController {
       updatedAt: 0,
     } as PromptEntry)));
     try {
-      const assets = await this.assetSync.sync(promptManager);
+      const assets = await this.assetSync.sync(promptManager, true);
       for (const error of assets.errors) console.warn('[prompts] weiqi-assets：', error);
     } catch (error) {
       console.warn('[prompts] 同步在线提示词失败：', error);
