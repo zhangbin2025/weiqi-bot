@@ -4,8 +4,8 @@
  *
  * 用户显式选角色：角色确定后才挂对应的工具集与 system prompt。
  * - chat（默认）：挂网页/PDF/图片工具与命中技能的原语，纯对话，不接触插件/技能开发。
- * - dev「开发」：chat 超集 + 插件工具集 + 技能开发工具集。既能写插件算子，
- *   也能写技能配方（含引用算子的 workflow），并在同一会话里当场验收。
+ * - dev「开发」：默认进入小程序开发；技能、插件、工作流和网页查阅均由用户明确提出后，
+ *   再通过 help 模块按需开放，不在默认上下文加载在线资源或其它开发工具。
  *
  * 2026-11-24 合并：原 plugin（插件开发）与 skill-dev（技能开发）两个角色合并为
  * 「开发」——技能要引用插件算子，两条开发链本就该在同一会话里完成。历史会话里
@@ -28,9 +28,9 @@ export interface ChatRoleConfig {
   icon: string;
   /** 输入框 placeholder */
   placeholder: string;
-  /** 是否挂插件工具集（标准 tool-calling 的 tools + 动态 system） */
+  /** 是否提供插件开发 help 模块（工具只在 help(plugin) 后开放） */
   agent: boolean;
-  /** 是否挂技能开发工具集（skill_list / skill_write + 开发说明） */
+  /** 是否提供技能开发 help 模块（工具只在 help(skill) 后开放） */
   skillDev: boolean;
   /** 是否展示过程日志（各角色都按「真的执行过工具」懒建） */
   trace: boolean;
@@ -56,9 +56,9 @@ export const CHAT_ROLES: readonly ChatRoleConfig[] = [
   {
     id: 'dev',
     label: '开发',
-    description: '写插件算子 / 技能配方并当场验收，也能把资源发布到 weiqi-assets',
+    description: '默认开发小程序；也可按明确要求开发技能或插件',
     icon: '🛠️',
-    placeholder: '描述技能或插件需求，或直接说触发词验收…',
+    placeholder: '描述要开发的小程序，或明确说明要开发技能 / 插件…',
     agent: true,
     skillDev: true,
     trace: true,
