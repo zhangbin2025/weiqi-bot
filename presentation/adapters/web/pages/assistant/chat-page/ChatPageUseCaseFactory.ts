@@ -70,9 +70,10 @@ function mergeToolKits(base: ToolKit | undefined, extra: ToolKit): ToolKit {
   const executors = { ...base.executors };
   for (const tool of extra.tools) {
     if (!tools.some((item) => item.name === tool.name)) tools.push(tool);
-    if (!executors[tool.name] && extra.executors[tool.name]) {
-      executors[tool.name] = extra.executors[tool.name]!;
-    }
+  }
+  // help 模块工具不在 extra.tools 根列表中，但其 executor 必须随模块一起注册。
+  for (const [name, execute] of Object.entries(extra.executors)) {
+    if (!executors[name]) executors[name] = execute;
   }
   const resolvePrompt = async (value: ToolKit['systemPrompt']): Promise<string> =>
     value === undefined ? '' : typeof value === 'function' ? value() : value;
