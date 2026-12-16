@@ -142,6 +142,8 @@ describe('开发角色模块隔离', () => {
     expect(skills.loadSkills).not.toHaveBeenCalled();
     expect(skills.routeSkills).not.toHaveBeenCalled();
     expect(firstSystem(gw)).not.toContain('【技能开发能力】测试片段');
+    expect(firstSystem(gw)).not.toContain('任务相关操作先调用 help(module="task")');
+    expect(firstSystem(gw)).not.toContain('记忆由用户控制，不得自动读取');
   });
 
   it('只有显式 help(skill) 后才开放技能和工作流工具', async () => {
@@ -204,6 +206,8 @@ describe('开发角色模块隔离', () => {
     expect(second).not.toContain('plugin_write');
     expect(second).not.toContain('run_workflow');
     expect(second).not.toContain('web_fetch');
+    expect(firstSystem(gw)).not.toContain('任务相关操作先调用 help(module="task")');
+    expect(firstSystem(gw)).not.toContain('记忆由用户控制，不得自动读取');
     expect(skills.loadSkills).not.toHaveBeenCalled();
     expect(skills.routeSkills).not.toHaveBeenCalled();
   });
