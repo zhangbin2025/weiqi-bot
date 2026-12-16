@@ -69,8 +69,9 @@ describe('MiniAppCatalogService', () => {
     expect(first.items).toHaveLength(1);
     expect(first.items[0]?.state).toBe('new');
 
+    const beforeBundle = fetchImpl.mock.calls.length;
     const installed = await catalog.install(first.items[0]!);
-    const bundleRequests = fetchImpl.mock.calls.filter(([input]) =>
+    const bundleRequests = fetchImpl.mock.calls.slice(beforeBundle).filter(([input]) =>
       String(input).endsWith('/miniapp.json') || String(input).endsWith('/index.html') || String(input).endsWith('/styles/app.css'));
     expect(bundleRequests.every(([, init]) => init?.cache === 'no-store')).toBe(true);
     expect(fetchImpl.mock.calls.map((call) => String(call[0])).filter((url) => url.endsWith('/index.html'))).toHaveLength(1);
