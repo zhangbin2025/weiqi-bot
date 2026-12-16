@@ -315,7 +315,7 @@ export class ChatPage {
       this.remoteToolKitProvider = remoteToolKitProvider;
       this.githubToolKitProvider = githubToolKitProvider;
       // MCP 握手在后台完成；角色入口按本地配置立即显示，不阻塞会话列表初始化。
-      void this.remoteAvailability.refresh(false);
+      void this.remoteAvailability.refresh();
     });
     const { kvKit } = storage;
     const miniAppStore = new MiniAppStore(kvKit.service);
