@@ -91,8 +91,7 @@ export async function buildChatToolKit(
       }
       base = { ...base, executors };
     }
-    // 本地数据层：chat 超集，基础 web 工具之上恒定追加（同一套去重口径）。
-    // kv_* 是通用能力，不依赖技能命中；技能配方也可在 primitives 里引用同名原语。
+    // 普通 Chat 的本地数据层工具；开发角色不加载通用 KV，避免与小程序隔离存储混用。
     // 开发角色不预加载通用 KV 工具；小程序使用隔离的 miniapp.storage，技能模块再按需展开。
     const kv = devMode ? undefined : deps.kvKit;
     if (kv) {
@@ -166,9 +165,7 @@ export async function buildChatToolKit(
     deps.setPreviousSkillIds(active.map((skill) => skill.id));
     const dev = devMode ? deps.skills?.devKit : undefined;
 
-    // 闲聊且无命中：逐字返回基础 kit（零额外 token、无 system 覆盖）。
-    // 挂了 kv 就必须走拼装路径，让它的 system 说明进入本轮（ToolLoop 是替换制）。
-    // 例外：有带 workflow 的配方时即使散文路径没命中也要挂 run_workflow（活性由 workflow 字段判）。
+    // 普通 Chat 且无命中时返回基础 kit；开发角色继续构造 help 模块，但不把模块工具加入根工具表。
     const kvSuffix = kv?.systemSuffix ?? '';
     // 浏览器采集说明与工具 schema 一样，统一由 help(browser) 按需开放。
     const captureSystem = '';
@@ -357,7 +354,7 @@ export async function buildDevToolKit(
       chatTools: chat.tools.map((t) => t.name),
       chatHasRunWorkflow: chat.tools.some((t) => t.name === 'run_workflow'),
     });
-    if (!plugin) return chat; // 插件系统未装配：降级为 chat 超集
+    if (!plugin) return chat; // 插件系统未装配：仍保留最小开发入口与按需 help 模块
     const tools = [...chat.tools];
     const executors: Record<string, ToolExecutor> = { ...chat.executors };
     // 执行器可属于按需 help 模块；不要求它们出现在 kit.tools 根列表。
