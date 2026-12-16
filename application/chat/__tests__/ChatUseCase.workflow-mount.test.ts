@@ -1,7 +1,6 @@
 /**
- * 「开发」角色写完 workflow 技能后，run_workflow 必须恒定挂在工具清单里。
- * 回归用户 17:24 反馈：路由未命中（用户没说触发词）+ system 写着「可传 debug:true」
- * 但工具清单没有入口 → 模型无法自己验收刚 skill_write 出来的配方。
+ * 开发角色默认隔离技能能力；只有 help(skill) 后才开放 skill_write / run_workflow。
+ * 同时确保开发小程序时不加载在线技能目录、不执行技能路由。
  */
 
 import { describe, it, expect, vi } from 'vitest';
@@ -99,16 +98,18 @@ function make(
   recipes: readonly SkillRecipe[] = [WF_SKILL],
 ) {
   const skills = {
-    loadSkills: async () => recipes,
+    loadSkills: vi.fn(async () => [...recipes]),
     primitives: createSkillRegistry(createBasicPrimitives(webDeps)),
     devKit: devKit(),
-    // 关键：本轮路由**故意不命中**（用户没说触发词），模拟刚 skill_write 完的验收轮。
-    routeSkills: async () => [],
+    routeSkills: vi.fn(async () => []),
   };
-  return new ChatUseCase(
-    gw, history(), renderer(), undefined, () => roleId, webDeps, skills,
-    undefined, operatorRegistry(),
-  );
+  return {
+    useCase: new ChatUseCase(
+      gw, history(), renderer(), undefined, () => roleId, webDeps, skills,
+      undefined, operatorRegistry(),
+    ),
+    skills,
+  };
 }
 
 function firstTools(gw: ReturnType<typeof gateway>): string[] {
@@ -123,47 +124,43 @@ function firstSystem(gw: ReturnType<typeof gateway>): string {
   return req.messages[0]!.content;
 }
 
-describe('run_workflow 挂载（开发角色验收刚写的 workflow 技能）', () => {
-  it('dev 角色 + 路由未命中：run_workflow 仍挂载，skillId 指路 skill_list（不写死 enum）', async () => {
+describe('开发角色模块隔离', () => {
+  it('dev 角色默认不开放技能工具或工作流工具，也不加载技能目录/运行技能路由', async () => {
     const gw = gateway();
-    await make('dev', gw).send('帮我验收一下这个技能');
+    const { useCase, skills } = make('dev', gw);
+    await useCase.send('开发一个小程序');
+
     const names = firstTools(gw);
-    expect(names).toContain('run_workflow');
-    expect(names).not.toContain('skill_write');
     expect(names).toContain('help');
-    const wfTool = (gw.execute.mock.calls[0]![0] as {
-      tools?: Array<{ name: string; description: string; parameters: Record<string, unknown> }>;
-    }).tools!.find((t) => t.name === 'run_workflow');
-    expect(wfTool).toBeDefined();
-    const props = (wfTool!.parameters as { properties?: Record<string, unknown> }).properties ?? {};
-    expect(props['debug']).toBeDefined(); // dev 侧暴露调试开关
-    const skillId = props['skillId'] as { enum?: string[]; description?: string } | undefined;
-    // dev 同轮会 skill_write：装配期 enum 会冻结旧 id，故不写死，指路实时 skill_list
-    expect(skillId?.enum).toBeUndefined();
-    expect(skillId?.description).toContain('skill_list');
-    expect(wfTool!.description).toContain('user.demo.workflow');
+    expect(names).not.toContain('skill_list');
+    expect(names).not.toContain('skill_write');
+    expect(names).not.toContain('run_workflow');
+    expect(skills.loadSkills).not.toHaveBeenCalled();
+    expect(skills.routeSkills).not.toHaveBeenCalled();
     expect(firstSystem(gw)).not.toContain('【技能开发能力】测试片段');
   });
 
-  it('dev 角色 + 零本地配方（新建会话）：run_workflow 仍恒定挂载', async () => {
+  it('dev 角色即使本地没有技能，也不加载目录或开放工作流', async () => {
     const gw = gateway();
-    const h = make('dev', gw, []);
-    await h.send('写一个百度热搜技能');
+    const { useCase, skills } = make('dev', gw, []);
+    await useCase.send('开发一个小程序');
 
-    expect(firstTools(gw)).toContain('run_workflow');
+    expect(firstTools(gw)).not.toContain('run_workflow');
+    expect(skills.loadSkills).not.toHaveBeenCalled();
+    expect(skills.routeSkills).not.toHaveBeenCalled();
   });
 
   it('chat 角色 + 零本地配方：逐字不挂 run_workflow', async () => {
     const gw = gateway();
     const h = make('chat', gw, []);
-    await h.send('随便聊聊');
+    await h.useCase.send('随便聊聊');
 
     expect(firstTools(gw)).not.toContain('run_workflow');
   });
 
   it('chat 角色 + 路由未命中：逐字不挂 run_workflow（零额外 token）', async () => {
     const gw = gateway();
-    await make('chat', gw).send('你好');
+    await make('chat', gw).useCase.send('你好');
     expect(firstTools(gw)).not.toContain('run_workflow');
     expect(firstTools(gw)).not.toContain('skill_write');
   });
