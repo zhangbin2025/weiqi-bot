@@ -291,6 +291,10 @@ export class ChatMiniAppController {
   }
 
   private openApp(id: string): void {
+    // 将返回意图写入当前 Chat 历史项；从独立运行页按浏览器返回时恢复管理弹层。
+    const returnUrl = new URL(window.location.href);
+    returnUrl.searchParams.set('panel', 'mini-apps');
+    window.history.replaceState(window.history.state, '', returnUrl.href);
     window.location.href = `../mini-app/index.html?id=${encodeURIComponent(id)}`;
   }
 
