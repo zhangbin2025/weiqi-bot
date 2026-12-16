@@ -59,7 +59,9 @@ export class HostMarkdownOutputDialog {
     this.subtitle.textContent = request.subtitle?.trim() || '';
     this.content.replaceChildren();
     this.root.hidden = false;
-    await this.markdownRenderer.renderMarkdownContent(this.content, request.markdown, false);
+    // 兼容模型偶尔输出的全角星号强调标记（＊文字＊），统一转成标准 Markdown。
+    const markdown = request.markdown.replace(/＊([^＊\\n]+)＊/g, '**$1**');
+    await this.markdownRenderer.renderMarkdownContent(this.content, markdown, false);
     this.markdownRenderer.beautifyContent(this.content);
   }
 
@@ -84,7 +86,23 @@ export class HostMarkdownOutputDialog {
       .host-markdown-output__subtitle{margin:4px 0 0;color:#8995a4;font-size:11px}
       .host-markdown-output__close{flex:none;min-height:36px;padding:6px 12px;border:0;border-radius:9px;background:#f1f3f7;color:#526078;font-size:13px}
       .host-markdown-output__content{min-height:0;overflow:auto;overscroll-behavior:contain;overflow-wrap:anywhere;word-break:break-word}
-      .host-markdown-output__content>.markdown-content{max-width:100%}
+      .host-markdown-output__content>.markdown-content{max-width:100%;min-width:0;font-size:14px;line-height:1.65;color:#344054}
+      .host-markdown-output__content .markdown-content p{margin:.45em 0}
+      .host-markdown-output__content .markdown-content h1,.host-markdown-output__content .markdown-content h2,.host-markdown-output__content .markdown-content h3{margin:.9em 0 .4em;line-height:1.4;color:#26364b}
+      .host-markdown-output__content .markdown-content ul,.host-markdown-output__content .markdown-content ol{margin:.35em 0;padding-left:1.15em}
+      .host-markdown-output__content .markdown-content li{padding-left:0;margin:.18em 0;line-height:1.6}
+      .host-markdown-output__content .markdown-content li>ul,.host-markdown-output__content .markdown-content li>ol{margin:.12em 0;padding-left:.9em}
+      .host-markdown-output__content .markdown-content strong{font-weight:700;color:#26364b}
+      .host-markdown-output__content .markdown-content em{font-style:italic}
+      .host-markdown-output__content .markdown-content table{display:block;width:100%;max-width:100%;overflow-x:auto;border-collapse:collapse;border-spacing:0;margin:.7em 0;font-size:13px;-webkit-overflow-scrolling:touch}
+      .host-markdown-output__content .markdown-content thead{background:#f3f5f8}
+      .host-markdown-output__content .markdown-content th,.host-markdown-output__content .markdown-content td{padding:7px 9px;border:1px solid #d7dee8;text-align:left;vertical-align:top;white-space:normal}
+      .host-markdown-output__content .markdown-content th{font-weight:700;color:#344054;background:#f3f5f8}
+      .host-markdown-output__content .markdown-content blockquote{margin:.6em 0;padding:.15em .75em;border-left:3px solid #c5d2e5;color:#667085;background:#f7f9fc}
+      .host-markdown-output__content .markdown-content pre{max-width:100%;overflow:auto;padding:10px;border-radius:8px;background:#f3f5f8}
+      .host-markdown-output__content .markdown-content code{overflow-wrap:anywhere}
+      .host-markdown-output__content .markdown-content a{color:#356bb4;overflow-wrap:anywhere}
+      @media(max-width:480px){.host-markdown-output__panel{padding:14px}.host-markdown-output__content .markdown-content{font-size:14px}.host-markdown-output__content .markdown-content ul,.host-markdown-output__content .markdown-content ol{padding-left:1em}.host-markdown-output__content .markdown-content li>ul,.host-markdown-output__content .markdown-content li>ol{padding-left:.75em}}
     `;
     this.root.append(style);
   }
