@@ -63,7 +63,7 @@ export function createChatPageUseCase(deps: ChatPageUseCaseDeps): ChatUseCase {
   );
 }
 
-/** 把 Mini App 开发工具并入现有开发角色工具集，不复制或替换插件工具。 */
+/** 将小程序开发 help 模块与执行器并入开发角色；工具 schema 仍由 help(mini-app) 按需开放。 */
 function mergeToolKits(base: ToolKit | undefined, extra: ToolKit): ToolKit {
   if (!base) return extra;
   const tools = [...base.tools];
