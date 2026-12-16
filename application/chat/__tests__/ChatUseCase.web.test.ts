@@ -286,7 +286,10 @@ describe('ChatUseCase: chat 角色的网络智能体接线', () => {
     expect(h.manager.saveTaskPlan).toHaveBeenCalledOnce();
     expect(h.getTaskPlan()?.id).not.toBe(pendingPlan.id);
     expect(h.getTaskPlan()?.steps).toHaveLength(2);
-    const requests = (gw.execute as ReturnType<typeof vi.fn>).mock.calls.map((call) => call[0] as { messages: Array<{ role: string; content: string }> });
+    const requests = (gw.execute as ReturnType<typeof vi.fn>).mock.calls.map((call) => call[0] as {
+      tools: Array<{ name: string }>;
+      messages: Array<{ role: string; content: string }>;
+    });
     expect(requests[0]!.messages.some((message) => message.content.includes('当前会话附加了以下任务档案'))).toBe(true);
     expect(requests[0]!.tools.map((tool) => (tool as { name: string }).name)).toEqual(['help']);
     expect(requests[1]!.tools.map((tool) => (tool as { name: string }).name)).toContain(WEB_FETCH_TOOL_NAME);
