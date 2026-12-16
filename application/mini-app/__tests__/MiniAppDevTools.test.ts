@@ -31,12 +31,22 @@ describe('Mini App developer tools', () => {
       : miniAppHelp?.content ?? '';
     expect(miniAppHelp?.tools.map((tool) => tool.name)).toContain('miniapp_save');
     expect(miniAppHelp?.tools.map((tool) => tool.name)).toContain('miniapp_write_file');
-    expect(developerPrompt).toContain('不是交付给用户下载的普通网页');
-    expect(developerPrompt).toContain('miniapp_save');
+    expect(miniAppHelp?.tools.map((tool) => tool.name)).toContain('miniapp_help');
+    expect(miniAppHelp?.tools.map((tool) => tool.name)).not.toContain('skill_write');
+    expect(miniAppHelp?.tools.map((tool) => tool.name)).not.toContain('plugin_write');
+    expect(developerPrompt).toContain('不是交付下载的普通网页');
+    expect(developerPrompt).toContain('miniapp_help(topic)');
     expect(developerPrompt).toContain('window.miniapp.llm.execute');
-    expect(developerPrompt).toContain('严禁生成旧版 chat/chat()');
-    expect(developerPrompt).toContain('mobile-first');
-    expect(developerPrompt).toContain('320px');
+    expect(developerPrompt).toContain('禁止旧版 chat/chat()');
+    expect(developerPrompt).not.toContain('320px');
+
+    const llmHelp = await kit.executors['miniapp_help']!(JSON.stringify({ topic: 'llm' }));
+    expect(llmHelp.ok).toBe(true);
+    expect(llmHelp.observation).toContain('window.miniapp.llm.execute');
+    expect(llmHelp.observation).toContain('result.data');
+    const uiHelp = await kit.executors['miniapp_help']!(JSON.stringify({ topic: 'ui' }));
+    expect(uiHelp.observation).toContain('320px');
+    expect(uiHelp.observation).toContain('mobile-first');
     const saveTool = miniAppHelp?.tools.find((tool) => tool.name === 'miniapp_save');
     const manifestSchema = (saveTool?.parameters as { properties?: { manifest?: { properties?: Record<string, unknown> } } })
       .properties?.manifest?.properties;
