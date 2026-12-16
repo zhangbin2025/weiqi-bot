@@ -68,6 +68,10 @@ class ProxyHandler(
                 return
             }
 
+            val streamStartedAt = System.currentTimeMillis()
+            var firstChunkAt: Long? = null
+            var chunkCount = 0
+            var totalBytes = 0L
             try {
                 val dateFormat = SimpleDateFormat(
                     "EEE, dd MMM yyyy HH:mm:ss 'GMT'",
@@ -77,6 +81,9 @@ class ProxyHandler(
                     .append("HTTP/1.1 ").append(responseStatus.description).append("\r\n")
                     .append("Content-Type: ").append(responseContentType).append("\r\n")
                     .append("Date: ").append(dateFormat.format(Date())).append("\r\n")
+                    // 明确使用 HTTP/1.1 chunked framing，避免 GeckoView 将 close-delimited
+                    // 响应当作普通下载缓冲到连接结束后才交付给 ReadableStream。
+                    .append("Transfer-Encoding: chunked\r\n")
                     .append("Connection: close\r\n")
                     .append("Cache-Control: no-cache, no-transform\r\n")
                     .append("X-Accel-Buffering: no\r\n")
@@ -103,13 +110,35 @@ class ProxyHandler(
                         val count = inputStream.read(buffer)
                         if (count < 0) break
                         if (count == 0) continue
+                        if (firstChunkAt == null) {
+                            firstChunkAt = System.currentTimeMillis()
+                            Logger.i(TAG, "SSE first upstream chunk: ${firstChunkAt!! - streamStartedAt}ms")
+                        }
+                        chunkCount++
+                        totalBytes += count
+                        outputStream.write(Integer.toHexString(count).toByteArray(Charsets.US_ASCII))
+                        outputStream.write("\r\n".toByteArray(Charsets.US_ASCII))
                         outputStream.write(buffer, 0, count)
+                        outputStream.write("\r\n".toByteArray(Charsets.US_ASCII))
                         outputStream.flush()
                     }
                 }
-                Logger.d(TAG, "SSE proxy stream completed")
+                // HTTP chunked body 的结束标记；连接随后关闭，释放 GeckoView 的请求。
+                outputStream.write("0\r\n\r\n".toByteArray(Charsets.US_ASCII))
+                outputStream.flush()
+                Logger.i(
+                    TAG,
+                    "SSE proxy stream completed: chunks=$chunkCount bytes=$totalBytes " +
+                        "firstChunkMs=${firstChunkAt?.minus(streamStartedAt) ?: -1} " +
+                        "durationMs=${System.currentTimeMillis() - streamStartedAt}"
+                )
             } catch (e: Exception) {
-                Logger.e(TAG, "SSE proxy stream failed", e)
+                Logger.e(
+                    TAG,
+                    "SSE proxy stream failed: chunks=$chunkCount bytes=$totalBytes " +
+                        "durationMs=${System.currentTimeMillis() - streamStartedAt}",
+                    e
+                )
             }
         }
 
@@ -178,6 +207,14 @@ class ProxyHandler(
             }
 
             val requestBuilder = Request.Builder().url(targetUrl)
+            val isSseRequest = session.headers?.get("accept")
+                ?.contains("text/event-stream", ignoreCase = true) == true
+            if (isSseRequest) {
+                // SSE 不应经过 gzip：小 token 可能被压缩层合并缓存，直到较大数据块才释放。
+                requestBuilder.header("Accept", "text/event-stream")
+                requestBuilder.header("Accept-Encoding", "identity")
+                requestBuilder.header("Cache-Control", "no-cache")
+            }
             val userAgent = session.headers?.get("x-user-agent")
                 ?: session.headers?.get("user-agent")
             if (!userAgent.isNullOrEmpty()) {
