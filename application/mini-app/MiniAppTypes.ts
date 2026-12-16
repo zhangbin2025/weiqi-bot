@@ -4,6 +4,8 @@ export interface MiniAppResourceFile {
   arrayBuffer(): Promise<ArrayBuffer>;
 }
 
+export interface MiniAppOutputRequest { title?: string; subtitle?: string; markdown: string; }
+
 export interface MiniAppInputResult {
   text: string;
   files: MiniAppResourceFile[];
@@ -69,6 +71,7 @@ export interface MiniAppBundle {
 
 export type MiniAppRequest =
   | { id: string; type: 'input.request' }
+  | { id: string; type: 'output.show'; request: MiniAppOutputRequest }
   | { id: string; type: 'llm.execute'; request: MiniAppLLMRequest }
   | { id: string; type: 'storage.get'; key: string }
   | { id: string; type: 'storage.set'; key: string; value: unknown }
@@ -93,6 +96,7 @@ export interface MiniAppResponse {
 
 export interface MiniAppHostApi {
   input: { request(): Promise<MiniAppInputResult | null> };
+  output: { show(request: MiniAppOutputRequest): Promise<void> };
   llm: {
     execute(request: MiniAppLLMRequest, onEvent?: (event: MiniAppLLMEvent) => void): Promise<MiniAppLLMResult>;
   };
