@@ -273,12 +273,13 @@ describe('端到端：help(skill) → skill_write → run_workflow(debug:true)',
     await f.uc.send('写一个关键词列表技能并当场验收');
 
     const names = f.firstTools();
-    expect(names).toContain('run_workflow');
-    expect(names).not.toContain('skill_write');
+    expect(names).toEqual(['help']);
+    // help(skill) 返回后，下一轮才同时开放技能开发与 workflow 工具。
     const secondTools = ((gw.execute.mock.calls[1]![0] as ModelRequest).tools ?? []).map((t) => t.name);
     expect(secondTools).toContain('skill_write');
+    expect(secondTools).toContain('run_workflow');
     // dev 不再写死 skillId enum：同轮新写的技能不可能出现在装配期清单里
-    const wfTool = (gw.execute.mock.calls[0]![0] as ModelRequest)
+    const wfTool = (gw.execute.mock.calls[1]![0] as ModelRequest)
       .tools!.find((t) => t.name === 'run_workflow')!;
     const skillIdProp = (wfTool.parameters as { properties?: Record<string, unknown> })
       .properties?.['skillId'] as { enum?: string[]; description?: string };
