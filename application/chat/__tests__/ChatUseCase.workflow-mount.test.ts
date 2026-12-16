@@ -135,6 +135,8 @@ describe('开发角色模块隔离', () => {
     expect(names).not.toContain('skill_list');
     expect(names).not.toContain('skill_write');
     expect(names).not.toContain('run_workflow');
+    expect(names).not.toContain('web_fetch');
+    expect(names).not.toContain('web_cache_read');
     expect(skills.loadSkills).not.toHaveBeenCalled();
     expect(skills.routeSkills).not.toHaveBeenCalled();
     expect(firstSystem(gw)).not.toContain('【技能开发能力】测试片段');
@@ -163,6 +165,25 @@ describe('开发角色模块隔离', () => {
     expect(second).toContain('workflow_result_read');
     expect(skills.loadSkills).not.toHaveBeenCalled();
     expect(skills.routeSkills).not.toHaveBeenCalled();
+  });
+
+  it('只有显式 help(web) 后才开放网页查阅工具', async () => {
+    const gw = gateway();
+    gw.execute
+      .mockResolvedValueOnce({
+        text: '',
+        toolCalls: [{ id: 'help-web', name: 'help', arguments: JSON.stringify({ module: 'web' }) }],
+        truncated: false,
+      })
+      .mockResolvedValueOnce({ text: '网页资料已读取', truncated: false });
+    const { useCase } = make('dev', gw);
+    await useCase.send('请查看我提供的网页资料');
+
+    expect(firstTools(gw)).not.toContain('web_fetch');
+    const secondRequest = gw.execute.mock.calls[1]![0] as { tools?: Array<{ name: string }> };
+    const second = (secondRequest.tools ?? []).map((tool) => tool.name);
+    expect(second).toContain('web_fetch');
+    expect(second).toContain('web_cache_read');
   });
 
   it('dev 角色即使本地没有技能，也不加载目录或开放工作流', async () => {
