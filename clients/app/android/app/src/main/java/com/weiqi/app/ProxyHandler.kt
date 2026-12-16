@@ -11,6 +11,10 @@ import java.io.FilterOutputStream
 import java.io.InputStream
 import java.io.OutputStream
 import java.net.URLEncoder
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.TimeZone
 import java.util.concurrent.TimeUnit
 
 /**
@@ -28,58 +32,94 @@ class ProxyHandler(
      * 在 NanoHTTPD 发送完响应后自动关闭 OkHttp Response
      */
     private class ProxyResponse(
-        status: NanoHTTPD.Response.Status,
-        contentType: String,
-        inputStream: InputStream,
+        private val responseStatus: NanoHTTPD.Response.Status,
+        private val responseContentType: String,
+        private val inputStream: InputStream,
         contentLength: Long,
         private val okHttpResponse: okhttp3.Response
-    ) : NanoHTTPD.Response(status, contentType, inputStream, contentLength) {
+    ) : NanoHTTPD.Response(responseStatus, responseContentType, inputStream, contentLength) {
 
-        private val isEventStream = contentType.substringBefore(';').trim()
+        private val isEventStream = responseContentType.substringBefore(';').trim()
             .equals("text/event-stream", ignoreCase = true)
+        private val responseHeaders = linkedMapOf<String, String>()
+
+        init {
+            if (isEventStream) {
+                // SSE 使用 close-delimited HTTP body，避免 NanoHTTPD 的 chunked/gzip
+                // 编码路径影响增量交付。HTTPSession 会根据此头在响应后关闭连接。
+                addHeader("Connection", "close")
+                addHeader("Cache-Control", "no-cache, no-transform")
+                addHeader("X-Accel-Buffering", "no")
+            }
+        }
+
+        override fun addHeader(name: String, value: String) {
+            responseHeaders[name] = value
+            super.addHeader(name, value)
+        }
 
         /**
-         * NanoHTTPD 2.3.1 的 sendBody() 会把数据写入上层 BufferedOutputStream，
-         * 但只在整个响应结束时 flush。SSE 是长连接响应，导致所有增量都被缓冲到结束。
-         * 仅对 SSE 在每次 chunk 写入后刷新底层连接；普通代理响应保持原行为。
+         * SSE 不经过 NanoHTTPD 的 chunked/gzip 包装，直接将 OkHttp 上游数据块写入
+         * 本地 socket。HTTP/1.1 未指定 Content-Length/Transfer-Encoding 时以连接关闭
+         * 标记响应结束；每次读取到数据立即 flush，避免 GeckoView 收到整段响应后才更新。
          */
         override fun send(outputStream: OutputStream) {
-            if (isEventStream) {
-                super.send(FlushOnWriteOutputStream(outputStream))
-            } else {
+            if (!isEventStream) {
                 super.send(outputStream)
+                return
+            }
+
+            try {
+                val dateFormat = SimpleDateFormat(
+                    "EEE, dd MMM yyyy HH:mm:ss 'GMT'",
+                    Locale.US
+                ).apply { timeZone = TimeZone.getTimeZone("GMT") }
+                val headers = StringBuilder()
+                    .append("HTTP/1.1 ").append(responseStatus.description).append("\r\n")
+                    .append("Content-Type: ").append(responseContentType).append("\r\n")
+                    .append("Date: ").append(dateFormat.format(Date())).append("\r\n")
+                    .append("Connection: close\r\n")
+                    .append("Cache-Control: no-cache, no-transform\r\n")
+                    .append("X-Accel-Buffering: no\r\n")
+
+                responseHeaders.forEach { (name, value) ->
+                    if (!name.equals("content-type", ignoreCase = true)
+                        && !name.equals("content-length", ignoreCase = true)
+                        && !name.equals("transfer-encoding", ignoreCase = true)
+                        && !name.equals("connection", ignoreCase = true)
+                        && !name.equals("date", ignoreCase = true)
+                        && !name.equals("cache-control", ignoreCase = true)
+                        && !name.equals("x-accel-buffering", ignoreCase = true)
+                    ) {
+                        headers.append(name).append(": ").append(value).append("\r\n")
+                    }
+                }
+                headers.append("\r\n")
+                outputStream.write(headers.toString().toByteArray(Charsets.UTF_8))
+                outputStream.flush()
+
+                if (requestMethod != NanoHTTPD.Method.HEAD) {
+                    val buffer = ByteArray(8 * 1024)
+                    while (true) {
+                        val count = inputStream.read(buffer)
+                        if (count < 0) break
+                        if (count == 0) continue
+                        outputStream.write(buffer, 0, count)
+                        outputStream.flush()
+                    }
+                }
+                Logger.d(TAG, "SSE proxy stream completed")
+            } catch (e: Exception) {
+                Logger.e(TAG, "SSE proxy stream failed", e)
             }
         }
 
         override fun close() {
-            super.close()  // 关闭 InputStream
-            okHttpResponse.close()  // 关闭 OkHttp Response
+            super.close()
+            okHttpResponse.close()
             Logger.d(TAG, "ProxyResponse closed, OkHttp Response released")
         }
     }
-    
-    /** 将每个 SSE chunk 立即送入 socket，避免 NanoHTTPD 的缓冲输出延迟到响应结束。 */
-    private class FlushOnWriteOutputStream(output: OutputStream) : FilterOutputStream(output) {
-        override fun write(bytes: ByteArray, offset: Int, length: Int) {
-            out.write(bytes, offset, length)
-            out.flush()
-        }
-
-        override fun write(value: Int) {
-            out.write(value)
-            out.flush()
-        }
-    }
-
-    companion object {
-        private const val TAG = "ProxyHandler"
-        private const val DEFAULT_READ_TIMEOUT_MS = 60_000L
-        private const val MAX_READ_TIMEOUT_MS = 300_000L
-        private const val READ_TIMEOUT_HEADER = "x-proxy-timeout-ms"
-    }
-
-    /** 按需下载回调（用于显示进度） */
-    var onDemandCallback: AssetServer.OnDemandCallback? = null
 
     /**
      * 处理 /proxy 反向代理请求
