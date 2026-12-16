@@ -12,14 +12,14 @@ const pkg = JSON.parse(readFileSync(resolve(__dirname, '../package.json'), 'utf-
 
 const GROUPS = [
   {
-    title: '🔨 构建',
+    title: '🔨 构建（编译 / 准备产物）',
     items: {
       'build':            '编译 TypeScript (tsc)',
       'build:watch':      '编译 TypeScript 并监听变更',
       'build:web':        '构建 Web 产物 (vite build + 资源拷贝)',
       'build:app':        '构建 Android APK',
-      'build:desktop':    '构建 Desktop 原生产物 (Electron + KataGo)',
-      'build:cli':        '打包 CLI 单一可执行文件 (Node SEA, ~120MB)',
+      'build:desktop':    '准备并编译 Desktop（安装依赖、下载 KataGo，不生成安装包）',
+      
     },
   },
   {
@@ -47,10 +47,17 @@ const GROUPS = [
     },
   },
   {
-    title: '🚀 发布',
+    title: '📦 打包（生成可分发文件，不上传）',
     items: {
-      'dist:desktop':     '打包 Desktop 安装包 (Electron Builder)',
-      'deploy:apps':      '构建并上传 Windows/Android 安装包到 Cloudflare R2',
+      'dist:desktop':     '生成 Windows x64 ZIP 桌面包（先执行 build:desktop）',
+      'build:cli':        '生成 CLI 单文件可执行程序 (Node SEA, ~120MB)',
+    },
+  },
+  {
+    title: '🚀 发布（上传 / 部署）',
+    items: {
+      'deploy:apps':      '构建、校验并上传 Windows + Android 安装包（默认 all）',
+      'deploy:check':     '仅检查 Cloudflare R2 上传权限，不构建或发布',
       'deploy:login':     '登录 Cloudflare 账号 (Wrangler)',
       'deploy':           '部署下载服务 Worker 到 Cloudflare',
     },
