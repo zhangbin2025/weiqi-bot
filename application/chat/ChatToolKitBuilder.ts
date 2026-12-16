@@ -247,13 +247,13 @@ export async function buildChatToolKit(
     if (captureSystem) systemPrompt = `${systemPrompt}\n\n${captureSystem}`;
     const helpModules: NonNullable<ToolKit['helpModules']> = { ...(base.helpModules ?? {}) };
     if (devMode) {
-      helpModules.web = {
+      helpModules['web'] = {
         content: getPromptText('module.web.help'),
         tools: deferredWebTools,
       };
     }
     if (dev) {
-      helpModules.skill = {
+      helpModules['skill'] = {
         content: async () => {
           let content = dev.systemSuffix;
           // 算子清单是动态片段（插件启停会刷新），仅在 help(skill) 时求值。
