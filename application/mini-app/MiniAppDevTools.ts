@@ -112,14 +112,14 @@ const MINIAPP_HELP_TOPICS = {
 
 const MINIAPP_HELP_TOOL: ModelToolDefinition = {
   name: 'miniapp_help',
-  description: '按需读取小程序开发专题。只有当前需求确实涉及对应能力时才调用；不要为了了解接口而逐项读取。',
+  get description() { return getPromptText('tool.miniapp_help.description'); },
   parameters: {
     type: 'object',
     properties: {
       topic: {
         type: 'string',
         enum: Object.keys(MINIAPP_HELP_TOPICS),
-        description: 'llm=AI调用；input=宿主附件与文本输入；network=公开网络请求；storage=本地持久化；navigation=宿主站内导航；output=统一输出弹层；ui=沙箱与响应式界面；existing=读取和增量修改已有小程序。',
+        get description() { return getPromptText('tool.miniapp_help.topic'); },
       },
     },
     required: ['topic'],
