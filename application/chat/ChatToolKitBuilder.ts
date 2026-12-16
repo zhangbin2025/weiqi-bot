@@ -332,12 +332,10 @@ export async function buildRemoteToolKit(
   }
 
   /**
-   * 「开发」角色的合并工具集：chat 超集（web + kv + 命中技能原语 +
-   * skill_list/skill_write + 开发说明 + run_workflow）与插件工具集取并集。
-   * 去重按工具名、chat 侧优先（基础 web / 命中原语 / 开发工具先挂）。
-   * system 仍是插件工具集的**动态**清单函数（每轮读取实时工件），在其后
-   * 追加 chat 侧拼好的技能说明 / 开发说明 / kv 说明；maxTurns 沿用插件集
-   * （含 codegen 修复预算），source 仍标 plugin。不引入第二套循环。
+   * 「开发」角色保留基础 Chat 能力，但不加载技能目录、不运行技能路由，也不默认开放 KV、
+   * 技能、工作流、插件或小程序工具。小程序 / 技能 / 插件各自通过 help 模块按需开放；
+   * system 只追加轻量开发入口。插件工件清单仅在 help(plugin) 时动态读取。
+   * 所有模块仍共用同一个 ToolLoop；maxTurns 沿用插件集（含 codegen 修复预算）。
    */
 export async function buildDevToolKit(
   deps: ChatToolKitDeps,
@@ -369,13 +367,16 @@ export async function buildDevToolKit(
     const chatSystemContent = await resolveSystem(chatSystem);
     const miniAppEntry = getPromptText('miniapp.dev.entry');
     const systemPrompt = ensureTaskPlanSystemPrompt([chatSystemContent, miniAppEntry].filter(Boolean).join('\n\n'));
+    const hasPluginModule = pluginSystem !== undefined;
     const helpModules = {
       ...(chat.helpModules ?? {}),
       ...(plugin?.helpModules ?? {}),
-      plugin: {
-        content: async () => resolveSystem(pluginSystem),
-        tools: (plugin?.tools ?? []).filter((tool) => !tool.name.startsWith('miniapp_')),
-      },
+      ...(hasPluginModule ? {
+        plugin: {
+          content: async () => resolveSystem(pluginSystem),
+          tools: (plugin?.tools ?? []).filter((tool) => !tool.name.startsWith('miniapp_')),
+        },
+      } : {}),
     };
     console.info('[wf-diag] buildDevToolKit() after merge', {
       finalTools: tools.map((t) => t.name),
