@@ -15,6 +15,7 @@ import {
   SLASH_COMMAND_HINT, NOT_READY_HINT, AGENT_UNAVAILABLE_HINT,
 } from '../ChatUseCase';
 import { CONVERSATION_SYSTEM_PROMPT, CONTEXT_LIMITS } from '../ConversationPrompt';
+import { getPromptText } from '../../prompt/PromptManager';
 import { DEFAULT_PLUGIN_MAX_ATTEMPTS } from '../../plugin/PluginConfig';
 import type { ToolKit } from '../ToolLoop';
 import type { ChatRoleId } from '../ChatRole';
@@ -711,15 +712,13 @@ describe('ChatUseCase.send — 技能开发角色（闲聊超集）', () => {
     expect(req.messages[0]!.content).toBe(CONVERSATION_SYSTEM_PROMPT);
   });
 
-  it('技能开发角色：默认仅开放基础网页工具，媒体工具按 help(files) 展开', async () => {
+  it('开发角色：默认只开放 help，网页与技能工具按需展开', async () => {
     const gw = makeGateway();
     const { uc } = makeWithRole(gw, 'dev');
     await uc.send('帮我造个技能');
     const req = firstRequest(gw);
     const names = (req.tools ?? []).map((t) => t.name);
-    expect(names).toContain('web_fetch');
-    expect(names).toContain('web_cache_read');
-    expect(names).toContain('help');
+    expect(names).toEqual(['help']);
     expect(names).not.toContain('web_read_pdf');
     expect(names).not.toContain('web_read_image');
     expect(names).not.toContain('skill_list');
@@ -749,20 +748,22 @@ describe('ChatUseCase.send — 技能开发角色（闲聊超集）', () => {
     const { uc } = makeWithRole(gw, 'dev');
     await uc.send('帮我造个技能');
     const sys = firstRequest(gw).messages[0]!.content;
-    expect(sys.startsWith(CONVERSATION_SYSTEM_PROMPT)).toBe(true);
+    expect(sys.startsWith(getPromptText('chat.conversation.system'))).toBe(true);
     expect(sys).not.toContain('【技能开发能力】测试片段');
   });
 
-  it('技能开发角色命中配方时：原语 + 开发工具都挂上，system 三段齐全', async () => {
+  it('开发角色不自动加载技能目录或运行技能路由', async () => {
     const gw = makeGateway();
     const { uc } = makeWithRole(gw, 'dev');
     await uc.send('做3K官子题'); // 命中本地已安装的做题配方
     const req = firstRequest(gw);
     const names = (req.tools ?? []).map((t) => t.name);
-    expect(names).toContain('navigate_to'); // 命中配方引用的原语
-    expect(names).not.toContain('skill_write'); // 开发工具需 help(skill) 后开放
+    expect(names).toEqual(['help']);
+    expect(names).not.toContain('navigate_to');
+    expect(names).not.toContain('skill_write');
     const sys = req.messages[0]!.content;
-    expect(sys.startsWith(CONVERSATION_SYSTEM_PROMPT)).toBe(true);
+    expect(sys.startsWith(getPromptText('chat.conversation.system'))).toBe(true);
+    expect(sys).not.toContain('做题练习');
     expect(sys).not.toContain('【技能开发能力】测试片段');
   });
 });
