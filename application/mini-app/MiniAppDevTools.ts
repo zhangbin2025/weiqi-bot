@@ -99,6 +99,54 @@ const tools: ModelToolDefinition[] = [
   },
 ];
 
+const MINIAPP_HELP_TOPICS = {
+  llm: 'miniapp.dev.llm',
+  input: 'miniapp.dev.input',
+  network: 'miniapp.dev.network',
+  storage: 'miniapp.dev.storage',
+  navigation: 'miniapp.dev.navigation',
+  output: 'miniapp.dev.output',
+  ui: 'miniapp.dev.ui',
+  existing: 'miniapp.dev.existing',
+} as const;
+
+const MINIAPP_HELP_TOOL: ModelToolDefinition = {
+  name: 'miniapp_help',
+  description: '按需读取小程序开发专题。只有当前需求确实涉及对应能力时才调用；不要为了了解接口而逐项读取。',
+  parameters: {
+    type: 'object',
+    properties: {
+      topic: {
+        type: 'string',
+        enum: Object.keys(MINIAPP_HELP_TOPICS),
+        description: 'llm=AI调用；input=宿主附件与文本输入；network=公开网络请求；storage=本地持久化；navigation=宿主站内导航；output=统一输出弹层；ui=沙箱与响应式界面；existing=读取和增量修改已有小程序。',
+      },
+    },
+    required: ['topic'],
+    additionalProperties: false,
+  },
+};
+
+async function readMiniAppHelp(argsJson: string): Promise<ToolOutcome> {
+  let args: Record<string, unknown>;
+  try {
+    args = parseArgs(argsJson);
+  } catch (error) {
+    return outcome(error instanceof Error ? error.message : String(error), false, '小程序专题帮助参数错误');
+  }
+  const topic = args['topic'];
+  if (typeof topic !== 'string' || !Object.prototype.hasOwnProperty.call(MINIAPP_HELP_TOPICS, topic)) {
+    return outcome('专题必须是 llm、input、network、storage、navigation、output、ui 或 existing。', false, '未知小程序专题');
+  }
+  const promptId = MINIAPP_HELP_TOPICS[topic as keyof typeof MINIAPP_HELP_TOPICS];
+  return {
+    observation: `【小程序开发专题：${topic}】\\n${getPromptText(promptId)}`,
+    ok: true,
+    detail: `读取小程序开发专题 ${topic}`,
+    preparatory: true,
+  };
+}
+
 function parseArgs(argsJson: string): Record<string, unknown> {
   const value: unknown = JSON.parse(argsJson);
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
@@ -118,10 +166,11 @@ export function createMiniAppDevToolKit(store: MiniAppStore): ToolKit {
     helpModules: {
       'mini-app': {
         content: async () => getPromptText('miniapp.dev.system'),
-        tools,
+        tools: [...tools, MINIAPP_HELP_TOOL],
       },
     },
     executors: {
+      miniapp_help: readMiniAppHelp,
       miniapp_save: async (argsJson) => {
         try {
           const args = parseArgs(argsJson);
