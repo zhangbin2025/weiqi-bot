@@ -60,7 +60,7 @@ export class HostMarkdownOutputDialog {
     this.content.replaceChildren();
     this.root.hidden = false;
     // 兼容模型偶尔输出的全角星号强调标记（＊文字＊），统一转成标准 Markdown。
-    const markdown = request.markdown.replace(/＊([^＊\\n]+)＊/g, '**$1**');
+    const markdown = request.markdown.replace(/＊([^＊]+)＊/g, '**$1**');
     await this.markdownRenderer.renderMarkdownContent(this.content, markdown, false);
     this.markdownRenderer.beautifyContent(this.content);
   }
