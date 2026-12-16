@@ -64,8 +64,17 @@ export async function buildChatToolKit(
     signal?: AbortSignal,
   ): Promise<ToolKit> {
     let base = createWebToolKit(deps.webTools!);
-    // PDF / 图片工具不默认暴露；命中技能引用原语时会由技能工具装配重新开放。
-    base = { ...base, tools: base.tools.filter((tool) => !['web_read_pdf', 'web_read_image'].includes(tool.name)) };
+    // 开发角色默认不暴露网页抓取工具；用户明确要求查阅网页时通过 help(web) 开放。
+    const deferredWebTools = devMode
+      ? base.tools.filter((tool) => ['web_fetch', 'web_cache_read'].includes(tool.name))
+      : [];
+    // PDF / 图片工具也不默认暴露；文件专题或命中技能明确引用时再开放。
+    base = {
+      ...base,
+      tools: base.tools.filter((tool) =>
+        !['web_read_pdf', 'web_read_image'].includes(tool.name)
+        && !(devMode && ['web_fetch', 'web_cache_read'].includes(tool.name))),
+    };
     // 通用浏览器内容采集：仅在非纯 Web（宿主 sniffer 可用）时由装配层注入。
     // 与 kv 同一套「去重 + 拼 system」口径；纯 Web 完全不挂，模型看不到任何 browser_capture*。
     const capture = deps.captureDeps
@@ -199,7 +208,7 @@ export async function buildChatToolKit(
       willReturnBase: active.length === 0 && !dev && !kvSuffix && !captureSystem && workflowActive.length === 0,
       willMountWf: Boolean(deps.operatorRegistry) && workflowActive.length > 0,
     });
-    if (active.length === 0 && !dev && !kvSuffix && !captureSystem && workflowActive.length === 0) return base;
+    if (active.length === 0 && !dev && !kvSuffix && !captureSystem && workflowActive.length === 0 && !devMode) return base;
 
     const parts = deps.skills
       ? buildSkillToolParts(active, deps.skills.primitives)
@@ -254,9 +263,15 @@ export async function buildChatToolKit(
     // 完整 system 尾部，不冲掉闲聊 / 技能 / 技能开发说明。
     if (kvSuffix) systemPrompt = `${systemPrompt}\n\n${kvSuffix}`;
     if (captureSystem) systemPrompt = `${systemPrompt}\n\n${captureSystem}`;
-    return {
-      tools, executors, systemPrompt,
-      ...(dev ? { helpModules: { skill: {
+    const helpModules: NonNullable<ToolKit['helpModules']> = { ...(base.helpModules ?? {}) };
+    if (devMode) {
+      helpModules.web = {
+        content: getPromptText('module.web.help'),
+        tools: deferredWebTools,
+      };
+    }
+    if (dev) {
+      helpModules.skill = {
         content: async () => {
           let content = dev.systemSuffix;
           // 算子清单是动态片段（插件启停会刷新），仅在 help(skill) 时求值。
@@ -267,7 +282,11 @@ export async function buildChatToolKit(
           return content;
         },
         tools: [...dev.tools, ...skillWorkflowTools],
-      } } } : {}),
+      };
+    }
+    return {
+      tools, executors, systemPrompt,
+      ...(Object.keys(helpModules).length ? { helpModules } : {}),
     };
   }
 
