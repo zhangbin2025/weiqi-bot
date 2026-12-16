@@ -25,6 +25,7 @@ const BRIDGE_SCRIPT = [
   '  });',
   '  window.miniapp = Object.freeze({',
   "    input: Object.freeze({ request: () => sendRequest('input.request', {}) }),",
+  "    output: Object.freeze({ show: (request) => sendRequest('output.show', { request }) }),",
   "    llm: Object.freeze({ execute: (request, options = {}) => sendRequest('llm.execute', { request }, options.onEvent) }),",
   '    network: Object.freeze({ fetch: (url, headers) => sendRequest(\'network.fetch\', { url, headers }) }),',
   "    navigation: Object.freeze({ open: ({ path, label, query, handoff } = {}) => sendRequest('navigation.open', { path, label, query, handoff }) }),",
@@ -100,6 +101,10 @@ export class MiniAppSandbox {
       switch (request.type) {
         case 'input.request':
           result = await this.hostApi.input.request();
+          break;
+        case 'output.show':
+          await this.hostApi.output.show(request.request);
+          result = true;
           break;
         case 'llm.execute':
           result = await this.hostApi.llm.execute(request.request, (event) => {
