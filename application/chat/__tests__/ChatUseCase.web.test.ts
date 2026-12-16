@@ -273,6 +273,7 @@ describe('ChatUseCase: chat 角色的网络智能体接线', () => {
     });
     const h = history(pendingPlan);
     const gw = gateway([
+      { text: '', toolCalls: [{ id: 'help-web', name: 'help', arguments: '{"module":"web"}' }] },
       { text: '', toolCalls: [{ id: 'fetch', name: WEB_FETCH_TOOL_NAME, arguments: '{"url":"https://example.com/"}' }] },
       { text: '', toolCalls: [{ id: 'help-task', name: 'help', arguments: '{"module":"task"}' }] },
       { text: '', toolCalls: [{ id: 'save-plan', name: 'task_plan_save', arguments: JSON.stringify({
@@ -287,10 +288,12 @@ describe('ChatUseCase: chat 角色的网络智能体接线', () => {
     expect(h.getTaskPlan()?.steps).toHaveLength(2);
     const requests = (gw.execute as ReturnType<typeof vi.fn>).mock.calls.map((call) => call[0] as { messages: Array<{ role: string; content: string }> });
     expect(requests[0]!.messages.some((message) => message.content.includes('当前会话附加了以下任务档案'))).toBe(true);
-    expect(requests[1]!.tools.map((tool) => (tool as { name: string }).name)).not.toContain('task_plan_save');
-    expect(requests[2]!.tools.map((tool) => (tool as { name: string }).name)).toContain('task_plan_save');
-    expect(requests[3]!.messages.some((message) => message.role === 'tool' && message.content.includes('共 2 步'))).toBe(true);
-    expect(gw.execute.mock.invocationCallOrder[2]).toBeLessThan(h.manager.saveTaskPlan.mock.invocationCallOrder[0]!);
+    expect(requests[0]!.tools.map((tool) => (tool as { name: string }).name)).toEqual(['help']);
+    expect(requests[1]!.tools.map((tool) => (tool as { name: string }).name)).toContain(WEB_FETCH_TOOL_NAME);
+    expect(requests[2]!.tools.map((tool) => (tool as { name: string }).name)).not.toContain('task_plan_save');
+    expect(requests[3]!.tools.map((tool) => (tool as { name: string }).name)).toContain('task_plan_save');
+    expect(requests[4]!.messages.some((message) => message.role === 'tool' && message.content.includes('共 2 步'))).toBe(true);
+    expect(gw.execute.mock.invocationCallOrder[3]).toBeLessThan(h.manager.saveTaskPlan.mock.invocationCallOrder[0]!);
     expect(webTools.fetchImpl).toHaveBeenCalledTimes(1);
   });
 
