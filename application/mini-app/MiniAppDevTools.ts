@@ -18,6 +18,7 @@ const tools: ModelToolDefinition[] = [
             name: { type: 'string' },
             description: { type: 'string' },
             version: { type: 'string', get description() { return getToolPromptSurface('tool.miniapp_save', 'model').parameters['manifest.version']; } },
+            category: { type: 'string', get description() { return getToolPromptSurface('tool.miniapp_save', 'model').parameters['manifest.category']; } },
             entry: { type: 'string', enum: ['index.html'] },
           },
           required: ['id', 'name', 'description', 'version', 'entry'],
