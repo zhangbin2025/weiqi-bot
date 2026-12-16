@@ -11,6 +11,8 @@ export interface ChatRoleControllerDeps {
   getCurrentRole: () => ChatRoleId;
   setCurrentRole: (role: ChatRoleId) => void;
   remoteAvailable: () => boolean;
+  /** 仅检测远程配置，不等待 MCP 握手。 */
+  remoteConfigured?: () => boolean;
   toggleMenu: (force?: boolean) => void;
   syncReadyState: () => void;
   /** 列表页选择角色只设置新会话默认值，不修改上一次打开的历史会话。 */
@@ -19,6 +21,10 @@ export interface ChatRoleControllerDeps {
 
 export class ChatRoleController {
   constructor(private readonly deps: ChatRoleControllerDeps) {}
+
+  private remoteConfigured(): boolean {
+    return this.deps.remoteConfigured?.() ?? this.deps.remoteAvailable();
+  }
 
   getCurrentRole(): ChatRoleId {
     return this.deps.getCurrentRole();
@@ -93,7 +99,7 @@ export class ChatRoleController {
   syncRoleUI(): void {
     const role = getRole(this.deps.getCurrentRole());
     const picker = document.querySelector<HTMLElement>('.role-picker');
-    if (picker) picker.style.display = this.deps.remoteAvailable() || role.remote ? '' : 'none';
+    if (picker) picker.style.display = this.remoteConfigured() ? '' : 'none';
     const locked = this.isRoleLocked();
     const btn = document.getElementById('roleBtn');
     if (btn) {
@@ -118,7 +124,7 @@ export class ChatRoleController {
         hint.textContent = '本会话已有聊天记录，角色已固定。新建会话后可重新选择。';
         menu.append(hint);
       }
-      for (const item of CHAT_ROLES.filter((candidate) => candidate.id !== 'chat' && (candidate.id !== 'remote' || this.deps.remoteAvailable() || candidate.id === this.deps.getCurrentRole()))) {
+      for (const item of CHAT_ROLES.filter((candidate) => candidate.id !== 'chat' && (candidate.id !== 'remote' || this.remoteConfigured()))) {
         const row = document.createElement('button');
         row.type = 'button';
         const isCurrent = item.id === this.deps.getCurrentRole();
@@ -144,7 +150,7 @@ export class ChatRoleController {
     const menu = document.getElementById('roleMenu');
     if (!menu) return;
     const show = force ?? (menu.style.display !== 'block');
-    if (show && !this.deps.remoteAvailable() && !getRole(this.deps.getCurrentRole()).remote) return;
+    if (show && !this.remoteConfigured()) return;
     menu.style.display = show ? 'block' : 'none';
     // 切换角色菜单时顺手关掉右上角菜单，避免两层浮层叠着
     if (show) this.deps.toggleMenu(false);
