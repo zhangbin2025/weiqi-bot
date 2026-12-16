@@ -431,11 +431,10 @@ function findWorkflowSkill(
 
 /**
  * 构造 run_workflow 的 tools/executors。
- * chat（devMode=false）：`active` 里没有任何带 workflow 的配方时返回空集
- * （不挂工具 → 零额外 token），逐字沿用既有契约。
- * dev：恒定挂 run_workflow —— 开发说明已承诺「验收时调 run_workflow + debug:true」，
- * 若模型把流程误写成散文配方，工具也必须出现，好让它拿到结构化回执去修配方，
- * 而不是工具整个消失、只能回一句「工具清单里没有 run_workflow」。
+ * chat（devMode=false）：仅当本轮命中 workflow 配方时返回工具。
+ * dev：为技能开发模块准备完整的验收工具；schema 由 help(skill) 按需激活，
+ * 不进入开发角色默认工具清单。即使当前没有 workflow 配方，也保留结构化验收入口，
+ * 让刚写入的配方可以在同一轮后续调用中按准确 ID 读取并调试。
  */
 export function buildWorkflowToolParts(
   active: readonly SkillRecipe[],
