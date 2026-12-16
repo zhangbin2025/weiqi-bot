@@ -99,8 +99,8 @@ export interface SkillDeps {
   /** 宿主原语注册表：name → 声明 + 执行器 */
   primitives: ReadonlyMap<string, SkillPrimitive>;
   /**
-   * 可选：技能开发角色的增量工具集（skill_list / skill_write + 开发 system 片段）。
-   * 只有当前角色是 skill-dev 时才挂；闲聊角色完全不接触（零额外 token）。
+   * 可选：技能开发 help 模块（skill_list / skill_write + 开发 system 片段）。
+   * 开发角色默认不暴露这些工具；只有 help(skill) 后才激活对应 schema。
    */
   devKit?: SkillDevKit;
 }
