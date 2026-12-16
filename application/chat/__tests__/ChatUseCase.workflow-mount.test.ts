@@ -15,6 +15,7 @@ import { createBasicPrimitives } from '../../skill/primitives/BasicPrimitives';
 import type { SkillDevKit } from '../../skill/dev/SkillDevTools';
 import type { OperatorRegistry } from '../../plugin/OperatorRegistry';
 import type { OperatorSpec } from '@domain/plugin/types';
+import type { ToolKit } from '../ToolLoop';
 
 const WF_SKILL: SkillRecipe = {
   schemaVersion: 1,
@@ -96,6 +97,7 @@ function operatorRegistry(): OperatorRegistry {
 function make(
   roleId: ChatRoleId, gw: ReturnType<typeof gateway>,
   recipes: readonly SkillRecipe[] = [WF_SKILL],
+  pluginToolKit?: ToolKit,
 ) {
   const skills = {
     loadSkills: vi.fn(async () => [...recipes]),
@@ -105,7 +107,7 @@ function make(
   };
   return {
     useCase: new ChatUseCase(
-      gw, history(), renderer(), undefined, () => roleId, webDeps, skills,
+      gw, history(), renderer(), pluginToolKit, () => roleId, webDeps, skills,
       undefined, operatorRegistry(),
     ),
     skills,
@@ -163,6 +165,45 @@ describe('开发角色模块隔离', () => {
     expect(second).toContain('skill_write');
     expect(second).toContain('run_workflow');
     expect(second).toContain('workflow_result_read');
+    expect(skills.loadSkills).not.toHaveBeenCalled();
+    expect(skills.routeSkills).not.toHaveBeenCalled();
+  });
+
+  it('小程序工具只在 help(mini-app) 后开放，不夹带技能/插件/网页工具', async () => {
+    const gw = gateway();
+    const miniAppSave = { name: 'miniapp_save', description: 'save', parameters: { type: 'object' } };
+    const miniAppKit: ToolKit = {
+      tools: [],
+      executors: {
+        miniapp_save: async () => ({ observation: 'saved', ok: true, detail: 'saved' }),
+      },
+      helpModules: {
+        'mini-app': { content: '小程序开发规则', tools: [miniAppSave] },
+      },
+    };
+    gw.execute
+      .mockResolvedValueOnce({
+        text: '',
+        toolCalls: [{ id: 'help-miniapp', name: 'help', arguments: JSON.stringify({ module: 'mini-app' }) }],
+        truncated: false,
+      })
+      .mockResolvedValueOnce({ text: '小程序模块已打开', truncated: false });
+    const { useCase, skills } = make('dev', gw, [WF_SKILL], miniAppKit);
+    await useCase.send('开发一个小程序');
+
+    const first = firstTools(gw);
+    expect(first).not.toContain('miniapp_save');
+    expect(first).not.toContain('skill_write');
+    expect(first).not.toContain('plugin_write');
+    expect(first).not.toContain('run_workflow');
+    expect(first).not.toContain('web_fetch');
+    const secondRequest = gw.execute.mock.calls[1]![0] as { tools?: Array<{ name: string }> };
+    const second = (secondRequest.tools ?? []).map((tool) => tool.name);
+    expect(second).toContain('miniapp_save');
+    expect(second).not.toContain('skill_write');
+    expect(second).not.toContain('plugin_write');
+    expect(second).not.toContain('run_workflow');
+    expect(second).not.toContain('web_fetch');
     expect(skills.loadSkills).not.toHaveBeenCalled();
     expect(skills.routeSkills).not.toHaveBeenCalled();
   });
