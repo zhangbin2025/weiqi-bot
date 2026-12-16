@@ -197,7 +197,7 @@ export async function buildChatToolKit(
       workflowActive: workflowActive.map((s) => s.id),
       withWorkflow: workflowActive.filter((s) => s.workflow !== undefined).map((s) => s.id),
       willReturnBase: active.length === 0 && !dev && !kvSuffix && !captureSystem && workflowActive.length === 0,
-      willMountWf: Boolean(deps.operatorRegistry) && (Boolean(dev) || workflowActive.length > 0),
+      willMountWf: Boolean(deps.operatorRegistry) && workflowActive.length > 0,
     });
     if (active.length === 0 && !dev && !kvSuffix && !captureSystem && workflowActive.length === 0) return base;
 
@@ -356,9 +356,9 @@ export async function buildDevToolKit(
     if (!plugin) return chat; // 插件系统未装配：降级为 chat 超集
     const tools = [...chat.tools];
     const executors: Record<string, ToolExecutor> = { ...chat.executors };
-    for (const t of plugin?.tools ?? []) {
-      const exec = plugin?.executors[t.name];
-      if (exec && !executors[t.name]) executors[t.name] = exec;
+    // 执行器可属于按需 help 模块；不要求它们出现在 kit.tools 根列表。
+    for (const [name, execute] of Object.entries(plugin?.executors ?? {})) {
+      if (!executors[name]) executors[name] = execute;
     }
     const pluginSystem = plugin?.systemPrompt;
     const chatSystem = chat.systemPrompt;
