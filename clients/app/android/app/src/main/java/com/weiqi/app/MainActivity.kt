@@ -833,11 +833,23 @@ class MainActivity : AppCompatActivity(), GeckoViewDelegateCallbacks, GeckoView.
     }
 
     override fun openExternalUrl(url: String) {
-        try {
-            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
-            startActivity(intent)
-        } catch (e: Exception) {
-            Logger.e(TAG, "Failed to open external URL: $url", e)
+        val uri = Uri.parse(url)
+        val scheme = uri.scheme?.lowercase()
+        if ((scheme != "http" && scheme != "https") || uri.host.isNullOrBlank()) {
+            Logger.w(TAG, "Blocked invalid external URL")
+            return
+        }
+
+        // GeckoView 导航回调可能不在 Activity 生命周期入口；始终切回 UI 线程启动系统浏览器。
+        runOnUiThread {
+            try {
+                val intent = Intent(Intent.ACTION_VIEW, uri).addCategory(Intent.CATEGORY_BROWSABLE)
+                startActivity(intent)
+                Logger.i(TAG, "Opened external URL in system browser: ${uri.host}")
+            } catch (e: Exception) {
+                Logger.e(TAG, "Failed to open external URL: ${uri.host}", e)
+                uiHelper.showError("无法打开外部链接，请检查设备是否安装可用的浏览器")
+            }
         }
     }
 
