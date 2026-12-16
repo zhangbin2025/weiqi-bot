@@ -2,7 +2,7 @@
  * 桌面端代理放行判定单测
  */
 import { describe, it, expect } from 'vitest';
-import { shouldBypassProxy, isLocalServerRequest } from '../proxy-bypass';
+import { shouldBypassProxy, shouldBypassProxyRequest, isLocalServerRequest } from '../proxy-bypass';
 
 describe('shouldBypassProxy', () => {
   it('OpenAI 兼容 chat/completions 端点直连放行', () => {
@@ -10,7 +10,7 @@ describe('shouldBypassProxy', () => {
     expect(shouldBypassProxy('https://api.x.com/chat/completions')).toBe(true);
     expect(shouldBypassProxy('https://api.lkeap.cloud.tencent.com/coding/v3/chat/completions')).toBe(true);
     expect(shouldBypassProxy('https://api.x.com/v1/chat/completions/')).toBe(true);
-    expect(shouldBypassProxy('https://api.x.com/v1/chat/completions?foo=1')).toBe(true); // query 忽略
+    expect(shouldBypassProxy('https://api.x.com/v1/chat/completions?foo=1')).toBe(true);
   });
 
   it('本地资产服务器请求放行', () => {
@@ -24,7 +24,7 @@ describe('shouldBypassProxy', () => {
     expect(shouldBypassProxy('https://cdn.example.com/model.bin')).toBe(false);
   });
 
-  it('路径里带 chat/completions 但不是端点的不放行（避免误伤）', () => {
+  it('路径里带 chat/completions 但不是端点的不放行', () => {
     expect(shouldBypassProxy('https://api.x.com/v1/chat/completions/list')).toBe(false);
     expect(shouldBypassProxy('https://api.x.com/docs/chat-completions')).toBe(false);
   });
@@ -32,6 +32,22 @@ describe('shouldBypassProxy', () => {
   it('非法 URL 不放行、不抛错', () => {
     expect(shouldBypassProxy('not a url')).toBe(false);
     expect(shouldBypassProxy('')).toBe(false);
+  });
+});
+
+describe('shouldBypassProxyRequest', () => {
+  it('站外主框架导航保持原始 URL，不重定向到本地代理', () => {
+    expect(shouldBypassProxyRequest('https://www.baidu.com/s?wd=test', 'mainFrame')).toBe(true);
+    expect(shouldBypassProxyRequest('https://top.baidu.com/board', 'mainFrame')).toBe(true);
+  });
+
+  it('普通业务子资源仍按 URL 规则代理', () => {
+    expect(shouldBypassProxyRequest('https://api.weiqi.lol/games/123', 'xmlhttprequest')).toBe(false);
+    expect(shouldBypassProxyRequest('https://cdn.example.com/app.js', 'script')).toBe(false);
+  });
+
+  it('LLM 子资源请求继续直连', () => {
+    expect(shouldBypassProxyRequest('https://api.x.com/v1/chat/completions', 'xmlhttprequest')).toBe(true);
   });
 });
 
