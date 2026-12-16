@@ -5,6 +5,7 @@ import { MemoryKvDriver } from '../../skill/kv/KvDrivers';
 import type { KvDomainDescriptor } from '../../skill/kv/KvTypes';
 import { MiniAppStore } from '../MiniAppStore';
 import { createMiniAppDevToolKit } from '../MiniAppDevTools';
+import { getPromptText } from '../../prompt/PromptManager';
 
 function createStore(): MiniAppStore {
   const domains: KvDomainDescriptor[] = [
@@ -27,6 +28,10 @@ describe('Mini App developer tools', () => {
     const miniAppHelp = kit.helpModules?.['mini-app'];
     expect(miniAppHelp).toBeDefined();
     expect(kit.tools).toHaveLength(0);
+    const entryPrompt = getPromptText('miniapp.dev.entry');
+    expect(entryPrompt).toContain('help(module="mini-app")');
+    expect(entryPrompt).not.toContain('help(module="plugin")');
+    expect(entryPrompt).not.toContain('help(module="skill")');
     const developerPrompt = typeof miniAppHelp?.content === 'function'
       ? await miniAppHelp.content()
       : miniAppHelp?.content ?? '';
@@ -39,6 +44,7 @@ describe('Mini App developer tools', () => {
     expect(developerPrompt).toContain('miniapp_help(topic)');
     expect(developerPrompt).toContain('window.miniapp.llm.execute');
     expect(developerPrompt).toContain('禁止旧版 chat/chat()');
+    expect(developerPrompt).not.toContain('window.miniapp.llm.chat');
     expect(developerPrompt).not.toContain('320px');
 
     const llmHelp = await kit.executors['miniapp_help']!(JSON.stringify({ topic: 'llm' }));
