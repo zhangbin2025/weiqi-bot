@@ -83,8 +83,14 @@ export class MiniAppCatalogService {
     }
 
     // 用户明确点击安装/更新后，才下载 manifest 声明的完整工程文件。
-    const remote = await this.client.fetchMiniAppBundle(item.catalogEntry);
+    // 更新必须绕过 HTTP 缓存：列表显示的版本可能比浏览器缓存中的 manifest 更新。
+    const remote = await this.client.fetchMiniAppBundle(item.catalogEntry, true);
     const manifest = validateMiniAppManifest(remote.manifest);
+    if (manifest.id !== item.manifest.id || manifest.version !== item.manifest.version) {
+      throw new Error(
+        `下载的小程序版本与在线目录不一致（目录 ${item.manifest.version}，下载 ${manifest.version}），未覆盖本地版本；请刷新后重试。`,
+      );
+    }
     const category = item.category ?? manifest.category;
     const normalizedManifest = category ? { ...manifest, category } : manifest;
     if (local && local.manifest.version === normalizedManifest.version
