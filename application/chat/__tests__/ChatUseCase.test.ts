@@ -743,7 +743,7 @@ describe('ChatUseCase.send — 技能开发角色（闲聊超集）', () => {
     expect(requests[0]!.messages[0]!.content).not.toContain('【技能开发能力】测试片段');
   });
 
-  it('技能开发角色：system 拼接了闲聊 system + 开发片段（替换制，不丢闲聊上下文）', async () => {
+  it('开发角色 system 保留通用提示词，技能说明不预先注入', async () => {
     const gw = makeGateway();
     const { uc } = makeWithRole(gw, 'dev');
     await uc.send('帮我造个技能');
