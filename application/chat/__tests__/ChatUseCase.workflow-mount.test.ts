@@ -140,6 +140,31 @@ describe('开发角色模块隔离', () => {
     expect(firstSystem(gw)).not.toContain('【技能开发能力】测试片段');
   });
 
+  it('只有显式 help(skill) 后才开放技能和工作流工具', async () => {
+    const gw = gateway();
+    gw.execute
+      .mockResolvedValueOnce({
+        text: '',
+        toolCalls: [{ id: 'help-1', name: 'help', arguments: JSON.stringify({ module: 'skill' }) }],
+        truncated: false,
+      })
+      .mockResolvedValueOnce({ text: '技能模块已打开', truncated: false });
+    const { useCase, skills } = make('dev', gw);
+    await useCase.send('进入技能开发模块');
+
+    const first = firstTools(gw);
+    expect(first).not.toContain('skill_write');
+    expect(first).not.toContain('run_workflow');
+    const secondRequest = gw.execute.mock.calls[1]![0] as { tools?: Array<{ name: string }> };
+    const second = (secondRequest.tools ?? []).map((tool) => tool.name);
+    expect(second).toContain('skill_list');
+    expect(second).toContain('skill_write');
+    expect(second).toContain('run_workflow');
+    expect(second).toContain('workflow_result_read');
+    expect(skills.loadSkills).not.toHaveBeenCalled();
+    expect(skills.routeSkills).not.toHaveBeenCalled();
+  });
+
   it('dev 角色即使本地没有技能，也不加载目录或开放工作流', async () => {
     const gw = gateway();
     const { useCase, skills } = make('dev', gw, []);
