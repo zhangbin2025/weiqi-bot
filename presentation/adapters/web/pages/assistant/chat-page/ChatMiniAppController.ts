@@ -363,7 +363,10 @@ export class ChatMiniAppController {
     const notice = this.notice;
     this.notice = undefined;
     if (!notice) return;
+    // 操作提示只保留最新一条，避免连续安装/更新时在列表顶部不断堆积。
+    body.querySelectorAll('.plugin-panel__notice').forEach((item) => item.remove());
     const node = this.message(notice.text, notice.error);
+    node.classList.add('plugin-panel__notice');
     body.prepend(node);
   }
 
