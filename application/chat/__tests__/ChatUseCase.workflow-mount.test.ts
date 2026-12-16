@@ -133,7 +133,7 @@ describe('开发角色模块隔离', () => {
     await useCase.send('开发一个小程序');
 
     const names = firstTools(gw);
-    expect(names).toContain('help');
+    expect(names).toEqual(['help']);
     expect(names).not.toContain('skill_list');
     expect(names).not.toContain('skill_write');
     expect(names).not.toContain('run_workflow');
@@ -194,6 +194,7 @@ describe('开发角色模块隔离', () => {
     await useCase.send('开发一个小程序');
 
     const first = firstTools(gw);
+    expect(first).toEqual(['help']);
     expect(first).not.toContain('miniapp_save');
     expect(first).not.toContain('skill_write');
     expect(first).not.toContain('plugin_write');
