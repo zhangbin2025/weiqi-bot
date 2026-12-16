@@ -19,6 +19,12 @@ export class ChatPageRemoteMcpAvailability {
     return this.available;
   }
 
+  /** 同步读取配置状态，UI 不必等待远程 MCP 握手完成。 */
+  get isConfigured(): boolean {
+    const config = loadRemoteMcpConfig();
+    return config.enabled && Boolean(config.endpoint);
+  }
+
   async refresh(updateRoleUi = true): Promise<void> {
     const previous = this.available;
     this.available = false;
