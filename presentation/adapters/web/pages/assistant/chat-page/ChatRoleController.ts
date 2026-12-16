@@ -95,7 +95,7 @@ export class ChatRoleController {
     return this.currentSessionHasMessages();
   }
 
-  /** 仅远程能力可用时显示角色切换；普通开发模式不需要角色选择。 */
+  /** 仅配置远程服务时显示角色切换；连接握手不阻塞入口显示。 */
   syncRoleUI(): void {
     const role = getRole(this.deps.getCurrentRole());
     const picker = document.querySelector<HTMLElement>('.role-picker');
