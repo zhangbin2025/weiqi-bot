@@ -22,7 +22,7 @@ describe('MiniAppCatalogService', () => {
     let version = '1.0.0';
     let html = '<!doctype html><link rel="stylesheet" href="styles/app.css"><h1>围棋学习</h1>';
     let css = 'body { color: black; }';
-    const fetchImpl = vi.fn(async (input: RequestInfo | URL) => {
+    const fetchImpl = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
       if (url === registryUrl) {
         return new Response(JSON.stringify({
@@ -70,6 +70,9 @@ describe('MiniAppCatalogService', () => {
     expect(first.items[0]?.state).toBe('new');
 
     const installed = await catalog.install(first.items[0]!);
+    const bundleRequests = fetchImpl.mock.calls.filter(([input]) =>
+      String(input).endsWith('/miniapp.json') || String(input).endsWith('/index.html') || String(input).endsWith('/styles/app.css'));
+    expect(bundleRequests.every(([, init]) => init?.cache === 'no-store')).toBe(true);
     expect(fetchImpl.mock.calls.map((call) => String(call[0])).filter((url) => url.endsWith('/index.html'))).toHaveLength(1);
     expect(installed).toMatchObject({ ok: true, action: 'installed' });
     expect((await store.get('go-learning'))?.manifest.category).toBe('围棋');
@@ -126,4 +129,37 @@ describe('MiniAppCatalogService', () => {
     expect((await catalog.install(result.items[0]!)).ok).toBe(false);
     expect((await store.get('go-learning'))?.manifest.name).toBe('本地围棋学习');
   });
+  it('下载到的 manifest 版本落后于目录版本时拒绝覆盖本地', async () => {
+    const registryUrl = 'https://assets.example/registry.json';
+    const fetchImpl = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url === registryUrl) return new Response(JSON.stringify({
+        schemaVersion: 1, name: 'assets', description: 'assets',
+        baseUrl: 'https://assets.example/',
+        resources: [{ id: 'go-learning', type: 'miniapp', name: '围棋学习', summary: '更新', path: 'mini-apps/go-learning/miniapp.json' }],
+      }), { status: 200 });
+      if (url.endsWith('/miniapp.json')) return new Response(JSON.stringify({
+        id: 'go-learning', name: '围棋学习', description: '旧缓存',
+        type: 'miniapp', version: init?.cache === 'no-store' ? '1.0.5' : '1.0.6',
+        entry: 'index.html',
+      }), { status: 200 });
+      if (url.endsWith('/index.html')) return new Response('<h1>stale</h1>', { status: 200 });
+      return new Response('', { status: 404 });
+    }) as unknown as typeof fetch;
+    const store = createStore();
+    await store.save({
+      id: 'go-learning', name: '围棋学习', description: '本地版本',
+      version: '1.0.4', entry: 'index.html',
+    }, '<h1>local</h1>', { registryUrl, resourceId: 'go-learning' });
+    const catalog = new MiniAppCatalogService(store, {
+      client: new PluginCatalogClient({ fetchImpl }),
+      sources: { list: async () => [{ url: registryUrl, official: true }] } as unknown as PluginCatalogSources,
+    });
+    const item = (await catalog.browse()).items[0]!;
+    expect(item.state).toBe('update');
+    await expect(catalog.install(item)).rejects.toThrow('目录 1.0.6，下载 1.0.5');
+    expect((await store.get('go-learning'))?.manifest.version).toBe('1.0.4');
+    expect((await store.get('go-learning'))?.html).toBe('<h1>local</h1>');
+  });
+
 });
