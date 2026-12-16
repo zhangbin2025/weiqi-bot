@@ -10,6 +10,9 @@ export class HostMarkdownOutputDialog {
   private readonly title: HTMLElement;
   private readonly subtitle: HTMLElement;
   private readonly content: HTMLElement;
+  private readonly onKeydown = (event: KeyboardEvent): void => {
+    if (event.key === 'Escape' && !this.root.hidden) this.hide();
+  };
 
   constructor(host: HTMLElement) {
     this.root = document.createElement('div');
@@ -44,6 +47,7 @@ export class HostMarkdownOutputDialog {
     panel.append(header, this.content);
     this.root.append(backdrop, panel);
     host.append(this.root);
+    document.addEventListener('keydown', this.onKeydown);
     this.installStyles();
   }
 
@@ -58,6 +62,7 @@ export class HostMarkdownOutputDialog {
 
   dispose(): void {
     this.hide();
+    document.removeEventListener('keydown', this.onKeydown);
     this.root.remove();
   }
 
