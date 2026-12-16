@@ -34,7 +34,7 @@ describe('Mini App developer tools', () => {
     expect(developerPrompt).toContain('不是交付给用户下载的普通网页');
     expect(developerPrompt).toContain('miniapp_save');
     expect(developerPrompt).toContain('window.miniapp.llm.execute');
-    expect(developerPrompt).toContain('禁止使用旧版 chat');
+    expect(developerPrompt).toContain('严禁生成旧版 chat/chat()');
     expect(developerPrompt).toContain('mobile-first');
     expect(developerPrompt).toContain('320px');
     const saveTool = miniAppHelp?.tools.find((tool) => tool.name === 'miniapp_save');
