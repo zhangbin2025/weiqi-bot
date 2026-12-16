@@ -208,8 +208,8 @@ export async function buildChatToolKit(
       if (requestedResourceTools.has(tool.name)) appendTool(tool, executors[tool.name]);
     }
 
-    // 阶段二：有 operatorRegistry 时并列挂一个 run_workflow；dev 恒定挂，
-    // chat 仅在本轮有带 workflow 的配方时挂。
+    // chat 仅在本轮命中带 workflow 的配方时挂 run_workflow；
+    // dev 的 workflow 工具由 help(skill) 延迟开放。
     // 去重按 name、沿用既有顺序（appendTool 已保证同名不覆盖基础工具）。
     // 散文路径（buildSkillToolParts）原样保留，不删、不写兼容桥（B 决策）。
     if (deps.operatorRegistry && workflowActive.length > 0) {
