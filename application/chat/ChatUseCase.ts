@@ -8,9 +8,9 @@
  * 两个角色共用**同一个**标准 tool-calling agent loop（ToolLoop.ts）：
  * - chat 角色：挂网页 / PDF / 图片工具，system 用 CONVERSATION_SYSTEM_PROMPT，source='web'；
  *   命中技能时按配方引用的原语追加工具与技能说明。
- * - dev「开发」角色：chat 超集与插件工具集（列/查/写/试算/启停/删除/应用/回滚）
- *   取并集，外加技能开发工具集；system 以插件工具集的动态清单为主，
- *   再追加技能说明 / 技能开发说明 / 本地数据层说明，source='plugin'。
+ * - dev「开发」角色：保留通用对话基础能力，但不默认加载在线技能目录、不运行技能路由，
+ *   不默认开放网页查阅、KV、技能、工作流、插件或小程序工具；各模块通过 help 按需开放。
+ *   小程序开发是默认入口，技能与插件开发必须由用户明确提出，source='plugin'。
  *
  * 角色只决定「挂哪套 tools + 注入哪段 system + 过程块标题」，不再有两套循环、
  * 不再有自造 JSON 动作协议，也不再有「调试步骤白名单」。新增能力 = 往工具集登记，
@@ -291,8 +291,8 @@ export class ChatUseCase {
       : text;
 
     // 角色在发送这一刻确定，整条消息只走这一条路径。
-    // dev「开发」= chat 超集 ∪ 插件工具集：插件集是可选增量，不是说话前提；
-    // 装配失败由 buildDevToolKit 降级为 chat 超集，不在 send() 这里整轮拦死。
+    // dev「开发」是模块化开发角色：默认只提供轻量入口，模块工具由 help 按需开放；
+    // 插件系统未装配时仍保留可用的基础开发对话，不在 send() 这里整轮拦死。
     const role = getRole(this.roleProvider?.() ?? 'chat');
     const usePlugin = role.agent;
     const remoteMode = role.remote === true;
@@ -622,8 +622,8 @@ export class ChatUseCase {
     // 路由失败 / 无需技能时返回空激活，正常对话继续，零额外工具。
     // chat 角色：技能系统与本地数据层只要装了任一个，就走拼装路径。
     // 两者都没装才逐字返回基础 web kit（保持旧行为、零额外 token）。
-    // dev「开发」角色 = chat 超集 ∪ 插件工具集：两条开发链在同一会话里完成。
-    // 其余分支沿用旧行为（chat 走 chat 超集，精简装配走基础 web kit）。
+    // dev「开发」角色使用隔离装配：默认不加载技能目录或开放网页/技能/插件工具；
+    // 需要时由 help 模块逐层开放。chat 角色继续沿用原有技能路由与工具装配。
     let kit: ToolKit;
     if (usePlugin && devMode) {
       kit = await buildDevToolKit(this.getToolKitDeps(), messages, hasLocalAttachments, onTrace, turnSessionId, signal);
