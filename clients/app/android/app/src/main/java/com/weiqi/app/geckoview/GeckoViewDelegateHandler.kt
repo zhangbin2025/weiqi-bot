@@ -131,7 +131,7 @@ class GeckoViewDelegateHandler(
             }
 
             override fun onPageStop(session: GeckoSession, success: Boolean) {
-                val currentUrl = session.currentUri?.toString().orEmpty()
+                val currentUrl = com.weiqi.app.AppStateManager.currentUrl.orEmpty()
                 if (success && isAppOrigin(currentUrl)) {
                     callbacks.getUIHelper().hideLoading()
                     // 标记原生环境，让前端知道运行在 GeckoView 中
