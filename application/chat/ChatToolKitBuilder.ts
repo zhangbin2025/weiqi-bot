@@ -125,61 +125,45 @@ export async function buildChatToolKit(
         recipes = [];
       }
     }
-    // 附件导入是「预览 → 用户确认 → 写库」两阶段：确认那一轮没有新附件，
-    // 但历史里的图片 / PDF 附件仍随完整会话上下文重放。用它保持导入技能挂载；
-    // 上下文容量由模型端点判断，超限时提示新建会话。
-    const contextHasAttachment = hasNewParts || hasAttachmentPart(messages);
-    // LLM 技能路由：目录只用 id / name / summary；输入只取最近 20 条用户消息
-    // 作为路由信号（不影响下方发送给模型的完整会话历史）+ 宿主结构化上下文。失败 → 空激活，
-    // 不回落关键词、不重试、不打断对话。
-    const recentUserTexts = messages
-      .filter((m) => m.role === 'user')
-      .slice(-SKILL_ROUTE_RECENT_USER_MESSAGES)
-      .map((m) => (typeof m.content === 'string'
-        ? m.content
-        : m.content.filter((p) => p.type === 'text').map((p) => p.text).join('\n')));
-    // 路由器看不到文件二进制内容；把安全的文件名 / MIME 元数据一并提供，
-    // 否则它只知道「有附件」，无法判断用户说「导入赛事」时附带的是 PDF 还是图片。
-    const attachmentHints = messages.flatMap((message) => {
-      if (!Array.isArray(message.content)) return [];
-      return message.content.flatMap((part) => {
-        if (part.type !== 'file' && part.type !== 'image') return [];
-        const kind = part.type === 'file' ? '文件' : '图片';
-        const details = [part.label, part.mimeType].filter(Boolean).join(', ');
-        return [details ? `${kind}(${details})` : kind];
-      });
-    });
-    const routeInput = {
-      recentUserTexts,
-      hasAttachments: contextHasAttachment,
-      attachmentHints,
-      previousSkillIds: deps.getPreviousSkillIds(),
-    };
+    // 技能目录与路由只属于普通 Chat；开发角色完全跳过，不读取在线/本地技能清单。
+    const contextHasAttachment = !devMode && (hasNewParts || hasAttachmentPart(messages));
     let routedIds: string[] = [];
-    // 没有已启用配方就没有可路由的目录：空集短路，不发这次模型调用。
-    // 这不是「省一次调用维护词表」，而是没有候选集时的自然行为。
-    if (recipes.length > 0) {
+    if (!devMode && recipes.length > 0) {
+      const recentUserTexts = messages
+        .filter((m) => m.role === 'user')
+        .slice(-SKILL_ROUTE_RECENT_USER_MESSAGES)
+        .map((m) => (typeof m.content === 'string'
+          ? m.content
+          : m.content.filter((p) => p.type === 'text').map((p) => p.text).join('\n')));
+      const attachmentHints = messages.flatMap((message) => {
+        if (!Array.isArray(message.content)) return [];
+        return message.content.flatMap((part) => {
+          if (part.type !== 'file' && part.type !== 'image') return [];
+          const kind = part.type === 'file' ? '文件' : '图片';
+          const details = [part.label, part.mimeType].filter(Boolean).join(', ');
+          return [details ? `${kind}(${details})` : kind];
+        });
+      });
+      const routeInput = {
+        recentUserTexts,
+        hasAttachments: contextHasAttachment,
+        attachmentHints,
+        previousSkillIds: deps.getPreviousSkillIds(),
+      };
       try {
         routedIds = deps.skills?.routeSkills
           ? await deps.skills.routeSkills(recipes, routeInput, signal)
           : (await routeSkills(deps.gateway, recipes, routeInput, signal)).skillIds;
         if (signal?.aborted) throw new DOMException('当前响应已结束', 'AbortError');
-        // 默认路由的 reason 供未来可观测性使用，当前静默降级不消费。
       } catch (error) {
         if (signal?.aborted) throw error;
         routedIds = [];
       }
     }
-    // 激活前硬检查：只认路由 id + 原语全部存在（见 SkillSelector）。
-    const active = deps.skills
-      ? selectSkills(
-        routedIds, contextHasAttachment, recipes, deps.skills.primitives,
-      )
+    const active = !devMode && deps.skills
+      ? selectSkills(routedIds, contextHasAttachment, recipes, deps.skills.primitives)
       : [];
-    // 下一轮的承接语靠这个信号续上；本轮没激活就清空，避免技能粘连。
-    // 路由失败完全静默：不写模型上下文 / 会话历史 / 过程块，正常对话继续，
-    // 避免一次旁路调用失败打断用户。
-    deps.setPreviousSkillIds(active.map((s) => s.id));
+    deps.setPreviousSkillIds(active.map((skill) => skill.id));
     const dev = devMode ? deps.skills?.devKit : undefined;
 
     // 闲聊且无命中：逐字返回基础 kit（零额外 token、无 system 覆盖）。
