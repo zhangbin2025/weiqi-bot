@@ -229,7 +229,8 @@ export async function buildChatToolKit(
     }
 
     // 基础 system：闲聊 system + 本轮命中技能说明（active 为空时就是闲聊 system 本身）
-    let systemPrompt = buildSkillSystemPrompt(CONVERSATION_SYSTEM_PROMPT, active);
+    const conversationPrompt = devMode ? getPromptText('chat.conversation.system') : CONVERSATION_SYSTEM_PROMPT;
+    let systemPrompt = buildSkillSystemPrompt(conversationPrompt, active);
     let skillWorkflowTools: ModelToolDefinition[] = [];
     if (dev) {
       for (const [name, execute] of Object.entries(dev.executors)) {
@@ -369,7 +370,7 @@ export async function buildDevToolKit(
       value === undefined ? '' : (typeof value === 'function' ? await value() : value);
     const chatSystemContent = await resolveSystem(chatSystem);
     const miniAppEntry = getPromptText('miniapp.dev.entry');
-    const systemPrompt = ensureTaskPlanSystemPrompt([chatSystemContent, miniAppEntry].filter(Boolean).join('\n\n'));
+    const systemPrompt = [chatSystemContent, miniAppEntry].filter(Boolean).join('\n\n');
     const hasPluginModule = pluginSystem !== undefined;
     const helpModules = {
       ...(chat.helpModules ?? {}),
