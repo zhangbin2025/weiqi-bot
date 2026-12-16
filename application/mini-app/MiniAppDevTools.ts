@@ -162,7 +162,8 @@ function outcome(observation: string, ok: boolean, detail: string): ToolOutcome 
 /** 只在「开发」角色装配：模型可逐文件维护小程序，不触碰宿主其他数据。 */
 export function createMiniAppDevToolKit(store: MiniAppStore): ToolKit {
   return {
-    tools,
+    // 入口 kit 本身不向模型暴露任何小程序工具；只有 help(mini-app) 才开放模块工具。
+    tools: [],
     helpModules: {
       'mini-app': {
         content: async () => getPromptText('miniapp.dev.system'),
