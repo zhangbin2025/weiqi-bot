@@ -33,10 +33,16 @@ describe('Mini App developer tools', () => {
     expect(miniAppHelp?.tools.map((tool) => tool.name)).toContain('miniapp_write_file');
     expect(developerPrompt).toContain('不是交付给用户下载的普通网页');
     expect(developerPrompt).toContain('miniapp_save');
+    expect(developerPrompt).toContain('window.miniapp.llm.execute');
+    expect(developerPrompt).toContain('禁止使用旧版 chat');
     expect(developerPrompt).toContain('mobile-first');
     expect(developerPrompt).toContain('320px');
+    const saveTool = miniAppHelp?.tools.find((tool) => tool.name === 'miniapp_save');
+    const manifestSchema = (saveTool?.parameters as { properties?: { manifest?: { properties?: Record<string, unknown> } } })
+      .properties?.manifest?.properties;
+    expect(manifestSchema).toHaveProperty('category');
     const manifest = {
-      id: 'go-qa', name: '围棋知识问答', description: '沉浸式问答',
+      id: 'go-qa', name: '围棋知识问答', description: '沉浸式问答', category: '围棋',
       version: '1.0.0', entry: 'index.html',
     };
     const saved = await kit.executors['miniapp_save']!(JSON.stringify({
@@ -44,6 +50,7 @@ describe('Mini App developer tools', () => {
     }));
     expect(saved.ok).toBe(true);
     expect((await store.get('go-qa'))?.manifest.name).toBe('围棋知识问答');
+    expect((await store.get('go-qa'))?.manifest.category).toBe('围棋');
 
     const written = await kit.executors['miniapp_write_file']!(JSON.stringify({
       id: 'go-qa', path: 'scripts/app.js', content: 'console.log("ready")',
