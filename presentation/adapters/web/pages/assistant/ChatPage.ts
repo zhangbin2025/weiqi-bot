@@ -186,6 +186,7 @@ export class ChatPage {
       getCurrentRole: () => this.currentRole,
       setCurrentRole: (role) => { this.currentRole = role; },
       remoteAvailable: () => this.remoteAvailability.isAvailable,
+      remoteConfigured: () => this.remoteAvailability.isConfigured,
       toggleMenu: (force) => this.toggleMenu(force),
       syncReadyState: () => this.syncReadyState(),
       isSessionListView: () => document.getElementById('sessionHome')?.style.display !== 'none',
@@ -313,7 +314,8 @@ export class ChatPage {
       this.kvKit = kvKit;
       this.remoteToolKitProvider = remoteToolKitProvider;
       this.githubToolKitProvider = githubToolKitProvider;
-      await this.remoteAvailability.refresh(false);
+      // MCP 握手在后台完成；角色入口按本地配置立即显示，不阻塞会话列表初始化。
+      void this.remoteAvailability.refresh(false);
     });
     const { kvKit } = storage;
     const miniAppStore = new MiniAppStore(kvKit.service);
