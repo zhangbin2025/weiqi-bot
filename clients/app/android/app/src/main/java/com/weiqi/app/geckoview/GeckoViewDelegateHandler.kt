@@ -85,14 +85,17 @@ class GeckoViewDelegateHandler(
                     return GeckoResult.deny()
                 }
                 
-                // 站外链接用系统浏览器打开
-                if (uri.startsWith("http://") || uri.startsWith("https://")) {
-                    if (!uri.startsWith(callbacks.getServerUrl()) && !uri.startsWith("localhost:")) {
-                        try {
-                            callbacks.openExternalUrl(uri)
-                        } catch (e: Exception) {
-                            Logger.e(TAG, "Failed to open external URL: $uri", e)
-                        }
+                // 站外 HTTP(S) 导航交给 Android 系统浏览器。
+                // 用 origin 比较而不是字符串前缀，避免把相似主机名误判为本地页面。
+                val targetUri = android.net.Uri.parse(uri)
+                val scheme = targetUri.scheme?.lowercase()
+                if (scheme == "http" || scheme == "https") {
+                    val serverUri = android.net.Uri.parse(callbacks.getServerUrl())
+                    val isAppOrigin = scheme == serverUri.scheme?.lowercase()
+                        && targetUri.host.equals(serverUri.host, ignoreCase = true)
+                        && targetUri.port == serverUri.port
+                    if (!isAppOrigin) {
+                        callbacks.openExternalUrl(uri)
                         return GeckoResult.deny()
                     }
                 }
