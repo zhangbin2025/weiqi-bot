@@ -241,10 +241,10 @@ export class ChatMiniAppController {
         if (body) this.applyNotice(body);
         return;
       }
+      await this.refreshPanel();
     } catch (error) {
       this.notice = { text: `安装小程序失败：${this.errorText(error)}`, error: true };
-    }
-    await this.refreshPanel();
+      await this.refreshPanel();
     } finally {
       if (button.isConnected && button.getAttribute('aria-busy') === 'true') {
         button.disabled = false;
