@@ -140,7 +140,7 @@ async function readMiniAppHelp(argsJson: string): Promise<ToolOutcome> {
   }
   const promptId = MINIAPP_HELP_TOPICS[topic as keyof typeof MINIAPP_HELP_TOPICS];
   return {
-    observation: `【小程序开发专题：${topic}】\\n${getPromptText(promptId)}`,
+    observation: `【小程序开发专题：${topic}】\n${getPromptText(promptId)}`,
     ok: true,
     detail: `读取小程序开发专题 ${topic}`,
     preparatory: true,
