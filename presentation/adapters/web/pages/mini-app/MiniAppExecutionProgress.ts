@@ -64,6 +64,14 @@ export class MiniAppExecutionProgress {
     this.render();
   }
 
+  /** 在结果弹层打开前立即关闭执行弹层，避免两个宿主弹层重叠。 */
+  dismiss(): void {
+    this.clearTimer();
+    this.activeId = '';
+    this.element.style.display = 'none';
+    this.element.replaceChildren();
+  }
+
   finish(id: string, error?: string): void {
     if (id !== this.activeId) return;
     this.state = error ? 'failed' : 'completed';
