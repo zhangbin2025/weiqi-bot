@@ -84,7 +84,8 @@ export async function buildChatToolKit(
     }
     // 本地数据层：chat 超集，基础 web 工具之上恒定追加（同一套去重口径）。
     // kv_* 是通用能力，不依赖技能命中；技能配方也可在 primitives 里引用同名原语。
-    const kv = deps.kvKit;
+    // 开发角色不预加载通用 KV 工具；小程序使用隔离的 miniapp.storage，技能模块再按需展开。
+    const kv = devMode ? undefined : deps.kvKit;
     if (kv) {
       const tools = [...base.tools];
       const executors: Record<string, ToolExecutor> = { ...base.executors };
@@ -106,11 +107,14 @@ export async function buildChatToolKit(
       }
       base = { ...base, tools, executors };
     }
+    // 开发角色不加载在线/本地技能目录，也不运行技能路由。只有 help(skill) 后才进入技能开发。
     let recipes: readonly SkillRecipe[] = [];
-    try {
-      recipes = deps.skills ? await deps.skills.loadSkills() : [];
-    } catch {
-      recipes = [];
+    if (!devMode) {
+      try {
+        recipes = deps.skills ? await deps.skills.loadSkills() : [];
+      } catch {
+        recipes = [];
+      }
     }
     // 附件导入是「预览 → 用户确认 → 写库」两阶段：确认那一轮没有新附件，
     // 但历史里的图片 / PDF 附件仍随完整会话上下文重放。用它保持导入技能挂载；
@@ -187,19 +191,8 @@ export async function buildChatToolKit(
       routedIds, active: active.map((s) => s.id),
       hitWorkflow: hitWorkflow.map((s) => s.id),
     });
-    // 「开发」角色：验收刚 skill_write 出来的技能时，本轮路由还没命中
-    // （用户没说触发词），若只挂命中集合，模型工具清单里就没有 run_workflow 入口。
-    // recipes = loadSkills()（已只返回 enabled、且含刚保存的自建技能），dev 下
-    // 全部列出（**含散文配方**）：run_workflow 恒定挂，模型若把多步流程误写成散文
-    // 配方也能点名拿到「没有 workflow 声明」的结构化回执，而不是工具整个消失。
-    // 零配方时 workflowActive 为空，但 dev 仍恒定挂 run_workflow（见下方挂载条件）。
-    // chat 角色逐字沿用 hitWorkflow，零变化。不改路由、不改散文路径 active。
-    const workflowActive: readonly SkillRecipe[] = (dev && deps.operatorRegistry)
-      ? [
-        ...hitWorkflow,
-        ...recipes.filter((s) => !hitWorkflow.some((h) => h.id === s.id)),
-      ]
-      : hitWorkflow;
+    // run_workflow 不属于开发角色基础工具；仅在 help(skill) 后作为技能专题工具开放。
+    const workflowActive: readonly SkillRecipe[] = hitWorkflow;
     console.info('[wf-diag] buildChatToolKit() mount decision', {
       workflowActive: workflowActive.map((s) => s.id),
       withWorkflow: workflowActive.filter((s) => s.workflow !== undefined).map((s) => s.id),
@@ -229,16 +222,10 @@ export async function buildChatToolKit(
     // chat 仅在本轮有带 workflow 的配方时挂。
     // 去重按 name、沿用既有顺序（appendTool 已保证同名不覆盖基础工具）。
     // 散文路径（buildSkillToolParts）原样保留，不删、不写兼容桥（B 决策）。
-    if (deps.operatorRegistry && (dev || workflowActive.length > 0)) {
-      // dev「开发」恒定挂：新建会话零配方时也要给模型 run_workflow 入口，
-      // 否则第一轮写技能就看不到它，无法按要求 debug 验收。空 active 下
-      // executor 返回「未找到技能」结构化回执、tool 定义用兜底文案且不加 enum。
-      // chat 角色逐字沿用 workflowActive.length > 0（零额外 token）。
-      // dev 传宿主内部 hooks：每次 run_workflow 动态读库（含未验收停用候选），
-      // debug 全绿才由宿主翻转启用。chat 不传，逐字沿用装配期快照（零回归）。
+    if (deps.operatorRegistry && workflowActive.length > 0) {
+      // chat 只在本轮命中 workflow 技能时开放；开发角色的 workflow 工具在 help(skill) 后开放。
       const wf = buildWorkflowToolParts(
-        workflowActive, deps.operatorRegistry, onTrace, devMode,
-        dev?.workflowHooks,
+        workflowActive, deps.operatorRegistry, onTrace, false,
       );
       console.info('[wf-diag] buildChatToolKit() wf parts', {
         returnedTools: wf.tools.map((t) => t.name),
@@ -250,9 +237,17 @@ export async function buildChatToolKit(
 
     // 基础 system：闲聊 system + 本轮命中技能说明（active 为空时就是闲聊 system 本身）
     let systemPrompt = buildSkillSystemPrompt(CONVERSATION_SYSTEM_PROMPT, active);
+    let skillWorkflowTools: ModelToolDefinition[] = [];
     if (dev) {
       for (const [name, execute] of Object.entries(dev.executors)) {
         if (!executors[name]) executors[name] = execute;
+      }
+      if (deps.operatorRegistry) {
+        const workflow = buildWorkflowToolParts([], deps.operatorRegistry, onTrace, true, dev.workflowHooks);
+        skillWorkflowTools = workflow.tools;
+        for (const [name, execute] of Object.entries(workflow.executors)) {
+          if (!executors[name]) executors[name] = execute;
+        }
       }
     }
     // ToolLoop.systemPrompt 是替换制，因此域清单与边界说明必须追加到已拼好的
@@ -271,7 +266,7 @@ export async function buildChatToolKit(
           }
           return content;
         },
-        tools: dev.tools,
+        tools: [...dev.tools, ...skillWorkflowTools],
       } } } : {}),
     };
   }
