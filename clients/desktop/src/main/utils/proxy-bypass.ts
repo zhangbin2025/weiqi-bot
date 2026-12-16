@@ -17,7 +17,7 @@ const LOCAL_SERVER_ORIGINS = [
 function isChatCompletionsEndpoint(url: string): boolean {
   try {
     const pathname = new URL(url).pathname.toLowerCase();
-    return /\\/chat\\/completions\\/?$/.test(pathname);
+    return pathname.endsWith('/chat/completions') || pathname.endsWith('/chat/completions/');
   } catch {
     return false;
   }
