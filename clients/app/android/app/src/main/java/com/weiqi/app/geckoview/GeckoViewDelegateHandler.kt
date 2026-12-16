@@ -109,19 +109,36 @@ class GeckoViewDelegateHandler(
      * 设置进度代理
      */
     private fun setupProgressDelegate(session: GeckoSession) {
+        fun isAppOrigin(url: String): Boolean {
+            return try {
+                val target = android.net.Uri.parse(url)
+                val app = android.net.Uri.parse(callbacks.getServerUrl())
+                target.scheme.equals(app.scheme, ignoreCase = true)
+                    && target.host.equals(app.host, ignoreCase = true)
+                    && target.port == app.port
+            } catch (_: Exception) {
+                false
+            }
+        }
+
         session.progressDelegate = object : GeckoSession.ProgressDelegate {
             override fun onPageStart(session: GeckoSession, url: String) {
-                callbacks.getUIHelper().showLoading("加载中...")
+                // 外链会交给系统浏览器并 deny。GeckoView 仍可能触发进度事件，
+                // 但不会有对应的完成事件；不能因此用全屏 loading 遮住原小程序。
+                if (isAppOrigin(url)) {
+                    callbacks.getUIHelper().showLoading("加载中...")
+                }
             }
-            
+
             override fun onPageStop(session: GeckoSession, success: Boolean) {
-                if (success) {
+                val currentUrl = session.currentUri?.toString().orEmpty()
+                if (success && isAppOrigin(currentUrl)) {
                     callbacks.getUIHelper().hideLoading()
                     // 标记原生环境，让前端知道运行在 GeckoView 中
                     session.loadUri("javascript:window.__weiqi_native=true")
                     // 隐藏 GeckoView 粘贴浮动按钮（CSS 方式，pref API 在 GV 151 中不可用）
                     // 该按钮在输入框获焦且剪贴板有内容时自动弹出，影响体验
-                    session.loadUri("javascript:(function(){var s=document.createElement('style');s.textContent='[anonid=\"paste\"],.moz-paste-button,moz-input-paste{display:none!important}';document.head.appendChild(s);})()")
+                    session.loadUri("javascript:(function(){var s=document.createElement('style');s.textContent='[anonid=\\"paste\\"],.moz-paste-button,moz-input-paste{display:none!important}';document.head.appendChild(s);})()")
                     // 注入 console hook 脚本
                     ConsoleHook.inject { script ->
                         callbacks.getGeckoSession()?.loadUri(script)
@@ -130,7 +147,7 @@ class GeckoViewDelegateHandler(
             }
         }
     }
-    
+
     /**
      * 设置内容代理
      */
