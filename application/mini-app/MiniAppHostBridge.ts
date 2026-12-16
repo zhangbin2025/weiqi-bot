@@ -14,7 +14,7 @@ import { prepareLocalFiles } from '../chat/ChatInputPreparer';
 import { attachmentsToModelParts } from '../chat/ChatAttachment';
 import type { PdfPageSelection } from '../chat/PdfImageConverter';
 import type {
-  MiniAppHostApi, MiniAppInputResult, MiniAppLLMEvent, MiniAppLLMRequest, MiniAppLLMResult,
+  MiniAppHostApi, MiniAppInputResult, MiniAppOutputRequest, MiniAppLLMEvent, MiniAppLLMRequest, MiniAppLLMResult,
 } from './MiniAppTypes';
 
 const EMPTY_TOOL_KIT: ToolKit = { tools: [], executors: {} };
@@ -47,6 +47,7 @@ export class MiniAppHostBridge {
     appId: string,
     navigate?: (path: string, label?: string, query?: Record<string, string>, handoff?: unknown) => Promise<void>,
     requestInput?: () => Promise<MiniAppInputResult | null>,
+    requestOutput?: (request: MiniAppOutputRequest) => Promise<void>,
   ): MiniAppHostApi {
     const assertInstalled = async (): Promise<void> => {
       if (!await this.store.get(appId)) throw new Error('小程序不存在');
@@ -57,6 +58,16 @@ export class MiniAppHostBridge {
           await assertInstalled();
           if (!requestInput) throw new Error('宿主未提供资源输入能力');
           return requestInput();
+        },
+      },
+      output: {
+        show: async (request) => {
+          await assertInstalled();
+          if (!requestOutput) throw new Error('宿主未提供 Markdown 输出能力');
+          if (!request || typeof request.markdown !== 'string' || request.markdown.length > 200_000) {
+            throw new Error('Markdown 输出内容无效或过长');
+          }
+          await requestOutput(request);
         },
       },
       llm: {
