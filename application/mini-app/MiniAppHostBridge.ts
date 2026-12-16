@@ -64,7 +64,9 @@ export class MiniAppHostBridge {
         show: async (request) => {
           await assertInstalled();
           if (!requestOutput) throw new Error('宿主未提供 Markdown 输出能力');
-          if (!request || typeof request.markdown !== 'string' || request.markdown.length > 200_000) {
+          if (!request || typeof request.markdown !== 'string' || request.markdown.length > 200_000
+            || (request.title !== undefined && (typeof request.title !== 'string' || request.title.length > 200))
+            || (request.subtitle !== undefined && (typeof request.subtitle !== 'string' || request.subtitle.length > 500))) {
             throw new Error('Markdown 输出内容无效或过长');
           }
           await requestOutput(request);
