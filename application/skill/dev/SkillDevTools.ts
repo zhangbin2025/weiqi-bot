@@ -4,11 +4,10 @@ import { getToolPromptSurface } from '@application/prompt/ToolPromptBundles';
  * 「开发」角色的技能开发增量工具集
  * @module application/skill/dev/SkillDevTools
  *
- * 技能开发 = 闲聊的超集：基础 web 工具 + 本轮命中技能的原语（沿用）
- * 之外，再挂两个开发工具：
- * - skill_list：查看本地技能（自建 + 在线安装，含 id / 版本 / 来源 / 完整配方）
- * - skill_write：模型只提交纯声明字段，宿主补 id/version/schemaVersion、
- *   过 parseSkillRecipe 结构校验 + 原语注册表存在性校验，然后落本地库。
+ * 该工具集只由 help(skill) 按需开放，不属于开发角色的默认工具。
+ * skill_list 查看本地技能（自建 + 在线安装）；skill_write 只提交声明字段，
+ * 宿主负责补齐版本元数据、校验配方和原语引用并写入本地库。
+ * 网页查阅、插件开发和小程序开发各自独立，通过对应 help 模块显式开放。
  *
  * 边界：
  * - 模型只写声明，绝不生成可执行代码；
@@ -20,7 +19,7 @@ import { getToolPromptSurface } from '@application/prompt/ToolPromptBundles';
  *   更新 / 删除由用户在「🧠 技能」面板操作，模型不得改写；
  * - 修订 = 对同一 id 再 write 一次（整份配方，不是 diff）；
  * - 散文技能保存即时生效（纯声明零代码，不需要人工启用闸门）；
- * - 带 workflow 的配方保存后**未启用**，必须 dev 角色 run_workflow(debug:true)
+ * - 带 workflow 的配方保存后**未启用**，必须在 help(skill) 开放工具后调用 run_workflow(debug:true)
  *   整条 DAG 跑通才由宿主翻转启用（「调试通过才启用」）；修订会重置闸门。
  *
  * id 生成：新建时可由模型给一个合法的资源库兼容 id（如 `skill.example`）；不给时
