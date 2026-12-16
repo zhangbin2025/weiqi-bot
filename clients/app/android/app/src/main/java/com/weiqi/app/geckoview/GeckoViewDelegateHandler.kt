@@ -138,7 +138,7 @@ class GeckoViewDelegateHandler(
                     session.loadUri("javascript:window.__weiqi_native=true")
                     // 隐藏 GeckoView 粘贴浮动按钮（CSS 方式，pref API 在 GV 151 中不可用）
                     // 该按钮在输入框获焦且剪贴板有内容时自动弹出，影响体验
-                    session.loadUri("javascript:(function(){var s=document.createElement('style');s.textContent='[anonid=\\"paste\\"],.moz-paste-button,moz-input-paste{display:none!important}';document.head.appendChild(s);})()")
+                    session.loadUri("javascript:(function(){var s=document.createElement('style');s.textContent='[anonid=\"paste\"],.moz-paste-button,moz-input-paste{display:none!important}';document.head.appendChild(s);})()")
                     // 注入 console hook 脚本
                     ConsoleHook.inject { script ->
                         callbacks.getGeckoSession()?.loadUri(script)
