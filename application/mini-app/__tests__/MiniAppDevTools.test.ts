@@ -26,6 +26,7 @@ describe('Mini App developer tools', () => {
     const kit = createMiniAppDevToolKit(store);
     const miniAppHelp = kit.helpModules?.['mini-app'];
     expect(miniAppHelp).toBeDefined();
+    expect(kit.tools).toHaveLength(0);
     const developerPrompt = typeof miniAppHelp?.content === 'function'
       ? await miniAppHelp.content()
       : miniAppHelp?.content ?? '';
