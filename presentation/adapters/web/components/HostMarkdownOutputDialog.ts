@@ -11,7 +11,7 @@ export class HostMarkdownOutputDialog {
   private readonly root: HTMLDivElement;
   private readonly title: HTMLElement;
   private readonly subtitle: HTMLElement;
-  private readonly content: HTMLElement;
+  private readonly content: HTMLElement;\n  private readonly refresh: HTMLButtonElement;\n  private resolveAction: ((action: HostMarkdownOutputAction) => void) | null = null;
   private readonly markdownRenderer = new MessageContentRenderer(() => {});
   private readonly onKeydown = (event: KeyboardEvent): void => {
     if (event.key === 'Escape' && !this.root.hidden) this.hide();
@@ -84,7 +84,7 @@ export class HostMarkdownOutputDialog {
       .host-markdown-output__heading{min-width:0}
       .host-markdown-output__heading strong{font-size:18px;color:#26364b}
       .host-markdown-output__subtitle{margin:4px 0 0;color:#8995a4;font-size:11px}
-      .host-markdown-output__close{flex:none;min-height:36px;padding:6px 12px;border:0;border-radius:9px;background:#f1f3f7;color:#526078;font-size:13px}
+      .host-markdown-output__actions{display:flex;align-items:center;gap:8px;flex:none}\n      .host-markdown-output__refresh{width:36px;min-height:36px;padding:0;border:0;border-radius:9px;background:#edf2fc;color:#365fae;font-size:23px;line-height:1}\n      .host-markdown-output__refresh[hidden]{display:none}\n      .host-markdown-output__close{flex:none;min-height:36px;padding:6px 12px;border:0;border-radius:9px;background:#f1f3f7;color:#526078;font-size:13px}
       .host-markdown-output__content{min-height:0;overflow:auto;overscroll-behavior:contain;overflow-wrap:anywhere;word-break:break-word}
       .host-markdown-output__content>.markdown-content{max-width:100%;min-width:0;font-size:14px;line-height:1.65;color:#344054}
       .host-markdown-output__content .markdown-content p{margin:.45em 0}
