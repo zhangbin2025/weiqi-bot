@@ -96,7 +96,9 @@ export type MiniAppRequest =
   | { id: string; type: 'storage.get'; key: string }
   | { id: string; type: 'storage.set'; key: string; value: unknown }
   | { id: string; type: 'network.fetch'; url: string; headers?: Record<string, string> }
-  | { id: string; type: 'navigation.open'; path: string; label?: string; query?: Record<string, string>; handoff?: unknown };
+  | { id: string; type: 'navigation.open'; path: string; label?: string; query?: Record<string, string>; handoff?: unknown }
+  | { id: string; type: 'audio.record.start' | 'audio.record.stop' | 'audio.record.cancel' | 'audio.list' | 'audio.play' | 'audio.delete'; recordId?: string }
+  | { id: string; type: 'audio.pause' | 'audio.resume' | 'audio.stop' };
 
 export interface MiniAppNetworkResponse {
   url: string;
