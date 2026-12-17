@@ -281,7 +281,8 @@ function createMainWindow() {
   // Sandboxed mini-app iframes never receive direct media permissions.
   const mediaSession = mainWindow.webContents.session;
   mediaSession.setPermissionRequestHandler((webContents, permission, callback, details) => {
-    const requestingUrl = 'requestingUrl' in details ? details.requestingUrl : '';
+    const permissionDetails = details && typeof details === 'object' ? details : {};
+    const requestingUrl = 'requestingUrl' in permissionDetails ? permissionDetails.requestingUrl : '';
     let trustedOrigin = false;
     let requestingPath = '';
     try {
@@ -289,7 +290,7 @@ function createMainWindow() {
       trustedOrigin = requestUrl.origin === appOrigin;
       requestingPath = requestUrl.pathname;
     } catch { /* deny */ }
-    const mediaTypes = 'mediaTypes' in details ? details.mediaTypes : [];
+    const mediaTypes = 'mediaTypes' in permissionDetails ? permissionDetails.mediaTypes : [];
     const audioOnly = Array.isArray(mediaTypes) && mediaTypes.length > 0 && mediaTypes.every(type => type === 'audio');
     const videoOnly = Array.isArray(mediaTypes) && mediaTypes.length > 0 && mediaTypes.every(type => type === 'video');
     const allowed = webContents === mainWindow?.webContents
@@ -299,14 +300,15 @@ function createMainWindow() {
     callback(allowed);
   });
   mediaSession.setPermissionCheckHandler((webContents, permission, requestingOrigin, details) => {
-    const mediaType = 'mediaType' in details ? details.mediaType : '';
-    const requestingUrl = 'requestingUrl' in details ? details.requestingUrl : '';
+    const permissionDetails = details && typeof details === 'object' ? details : {};
+    const mediaType = 'mediaType' in permissionDetails ? permissionDetails.mediaType : '';
+    const requestingUrl = 'requestingUrl' in permissionDetails ? permissionDetails.requestingUrl : '';
     let miniAppHostPage = false;
     try { miniAppHostPage = new URL(requestingUrl || '').pathname === '/mini-app/index.html'; } catch { /* deny */ }
     return webContents === mainWindow?.webContents
       && permission === 'media'
       && requestingOrigin === appOrigin
-      && details.isMainFrame === true
+      && 'isMainFrame' in permissionDetails && permissionDetails.isMainFrame === true
       && (mediaType === 'video' || (mediaType === 'audio' && miniAppHostPage));
   });
   const openExternalNavigation = (event: Electron.Event, url: string) => {
