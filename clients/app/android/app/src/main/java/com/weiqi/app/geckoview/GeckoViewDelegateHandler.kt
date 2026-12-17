@@ -36,6 +36,7 @@ class GeckoViewDelegateHandler(
     companion object {
         private const val TAG = "GeckoViewDelegate"
         private const val CAMERA_PERMISSION_REQUEST_CODE = 2001
+        private const val AUDIO_PERMISSION_REQUEST_CODE = 2002
     }
     
     /**
@@ -241,11 +242,25 @@ class GeckoViewDelegateHandler(
     
     /** 摄像头权限回调，等系统权限对话框返回后调用 */
     private var pendingCameraCallback: GeckoSession.PermissionDelegate.Callback? = null
+    private var pendingAudioCallback: GeckoSession.PermissionDelegate.Callback? = null
 
     /**
      * 处理运行时权限请求结果（由 Activity 转发）
      */
     fun onRequestPermissionsResult(requestCode: Int, permissions: Array<String>, grantResults: IntArray) {
+        if (requestCode == AUDIO_PERMISSION_REQUEST_CODE) {
+            val granted = grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED
+            val cb = pendingAudioCallback
+            pendingAudioCallback = null
+            if (granted) {
+                Logger.d(TAG, "RECORD_AUDIO permission granted by user")
+                cb?.grant()
+            } else {
+                Logger.w(TAG, "RECORD_AUDIO permission denied by user")
+                cb?.reject()
+            }
+            return
+        }
         if (requestCode == CAMERA_PERMISSION_REQUEST_CODE) {
             val granted = grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED
             val cb = pendingCameraCallback
@@ -276,6 +291,20 @@ class GeckoViewDelegateHandler(
                 if (permissions?.contains("android.permission.READ_CLIPBOARD") == true) {
                     Logger.d(TAG, "Granting READ_CLIPBOARD permission")
                     callback.grant()
+                    return
+                }
+                // 麦克风权限：仅由宿主音频控制器请求，必须取得系统运行时授权。
+                if (permissions?.contains(Manifest.permission.RECORD_AUDIO) == true) {
+                    val activity = callbacks.getActivity()
+                    val granted = ContextCompat.checkSelfPermission(activity, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+                    if (granted) {
+                        Logger.d(TAG, "RECORD_AUDIO permission already granted")
+                        callback.grant()
+                    } else {
+                        Logger.d(TAG, "Requesting RECORD_AUDIO permission from system")
+                        pendingAudioCallback = callback
+                        ActivityCompat.requestPermissions(activity, arrayOf(Manifest.permission.RECORD_AUDIO), AUDIO_PERMISSION_REQUEST_CODE)
+                    }
                     return
                 }
                 // 摄像头权限：需要系统级运行时权限
@@ -321,8 +350,13 @@ class GeckoViewDelegateHandler(
                 audio: Array<GeckoSession.PermissionDelegate.MediaSource>?,
                 callback: GeckoSession.PermissionDelegate.MediaCallback
             ) {
+                // 小程序录音由宿主页面执行：仅授予音频源，不向沙箱 iframe 授予权限。
+                if (!audio.isNullOrEmpty() && video.isNullOrEmpty()) {
+                    val microphone = audio[0]
+                    Logger.d(TAG, "Granting microphone (audio) permission: " + microphone.name)
+                    callback.grant(null, microphone)
                 // 扫码功能需要摄像头：授予视频源，拒绝音频
-                if (video != null && video.isNotEmpty()) {
+                } else if (video != null && video.isNotEmpty() && audio.isNullOrEmpty()) {
                     // 优先选后置摄像头（name 包含 back/rear/environment）
                     val backCamera = video.firstOrNull { v ->
                         val name = (v.name ?: "").lowercase()
