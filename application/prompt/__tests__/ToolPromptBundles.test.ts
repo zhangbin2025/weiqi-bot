@@ -31,6 +31,7 @@ describe('稳定工具提示词包', () => {
       'tool.output_operator_finalize', 'tool.output_operator_markdown_to_html',
       'tool.miniapp_save', 'tool.miniapp_list', 'tool.miniapp_list_files', 'tool.miniapp_read_file',
       'tool.miniapp_write_file', 'tool.miniapp_delete_file', 'tool.miniapp_delete',
+      'tool.miniapp_debug_run', 'tool.miniapp_debug_read',
       'tool.local_plugin_list', 'tool.local_plugin_read', 'tool.local_skill_list', 'tool.local_skill_read',
       'tool.local_miniapp_list', 'tool.local_miniapp_list_files', 'tool.local_miniapp_read_file',
     ];
@@ -79,6 +80,8 @@ describe('稳定工具提示词包', () => {
     expect(getToolPromptSurface('tool.miniapp_delete_file', 'model').parameters.path).toContain('不能删除 index.html');
     expect(getToolPromptSurface('tool.miniapp_delete', 'model').parameters['id']).toContain('准确 ID');
     expect(getToolPromptSurface('tool.miniapp_delete', 'model').parameters['id']).toContain('无法通过本地列表恢复');
+    expect(getToolPromptSurface('tool.miniapp_debug_run', 'model').description).toContain('临时调试副本');
+    expect(getToolPromptSurface('tool.miniapp_debug_read', 'model').description).toContain('宿主 API');
   });
 
   it('第一批修复：图片格式、浏览器采集读取和工作流结果读取与执行能力一致', () => {
