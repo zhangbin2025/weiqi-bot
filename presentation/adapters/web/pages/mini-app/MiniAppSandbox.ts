@@ -1,15 +1,31 @@
-import type { MiniAppHostApi, MiniAppLLMEvent, MiniAppRequest, MiniAppResponse } from '../../../../../application/mini-app/MiniAppTypes';
+import type {
+  MiniAppDiagnosticEntry, MiniAppHostApi, MiniAppLLMEvent, MiniAppRequest, MiniAppResponse,
+} from '../../../../../application/mini-app/MiniAppTypes';
+import { createMiniAppDiagnostic } from '../../../../../application/mini-app/MiniAppDiagnostics';
 import { buildMiniAppDocument } from './MiniAppDocumentBuilder';
 
 const BRIDGE_SCRIPT = [
   '(() => {',
   '  let sequence = 0;',
   '  const pending = new Map();',
+  '  const report = (level, source, event, message) => {',
+  "    try { window.parent.postMessage({ channel: 'weiqi-mini-app:diagnostic', payload: { level, source, event, message: String(message || '').slice(0, 500) } }, '*'); } catch {}",
+  '  };',
+  "  const originalWarn = console.warn.bind(console);",
+  "  const originalError = console.error.bind(console);",
+  "  console.warn = (...args) => { report('warn', 'runtime', 'console.warn', args.map(value => typeof value === 'string' ? value : value instanceof Error ? value.message : '[非文本参数]').join(' ')); originalWarn(...args); };",
+  "  console.error = (...args) => { report('error', 'runtime', 'console.error', args.map(value => typeof value === 'string' ? value : value instanceof Error ? value.message : '[非文本参数]').join(' ')); originalError(...args); };",
+  "  window.addEventListener('error', (event) => {",
+  "    if (event.target && event.target !== window) { const target = event.target; report('error', 'resource', 'resource.error', target.tagName ? String(target.tagName).toLowerCase() + ' 资源加载失败' : '资源加载失败'); return; }",
+  "    report('error', 'runtime', 'window.error', event.message || '脚本运行异常');",
+  '  }, true);',
+  "  window.addEventListener('unhandledrejection', (event) => { const reason = event.reason; report('error', 'runtime', 'unhandledrejection', reason instanceof Error ? reason.message : typeof reason === 'string' ? reason : '未处理的 Promise 拒绝'); });",
+  "  window.addEventListener('securitypolicyviolation', (event) => report('error', 'csp', 'securitypolicyviolation', 'CSP 拦截：' + event.violatedDirective));",
   "  window.addEventListener('message', (event) => {",
-  "    if (event.source !== window.parent) return;",
+  '    if (event.source !== window.parent) return;',
   "    if (event.data?.channel === 'weiqi-mini-app:event') {",
   '      const item = pending.get(event.data.payload?.id);',
-  '      if (item && typeof item.onEvent === \'function\') { try { item.onEvent(event.data.payload.event); } catch {} }',
+  "      if (item && typeof item.onEvent === 'function') { try { item.onEvent(event.data.payload.event); } catch {} }",
   '      return;',
   '    }',
   "    if (event.data?.channel !== 'weiqi-mini-app:response') return;",
@@ -34,14 +50,15 @@ const BRIDGE_SCRIPT = [
   "      set: (key, value) => sendRequest('storage.set', { key, value }),",
   '    }),',
   '  });',
+  "  report('info', 'lifecycle', 'document.bridge-ready', '沙箱桥接已就绪');",
   '})();',
-].join('\n');
+].join('\\n');
 
 function withSandboxPolicy(html: string): string {
   const policy = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'">`;
   const bridge = '<scr' + 'ipt>' + BRIDGE_SCRIPT + '</scr' + 'ipt>';
-  const head = html.match(/<head\b[^>]*>/i);
-  if (head) return html.replace(head[0], head[0] + '\n' + policy + bridge);
+  const head = html.match(/<head\\b[^>]*>/i);
+  if (head) return html.replace(head[0], head[0] + '\\n' + policy + bridge);
   return '<!doctype html><html><head>' + policy + bridge + '</head><body>' + html + '</body></html>';
 }
 
@@ -50,9 +67,24 @@ export class MiniAppSandbox {
   private frame: HTMLIFrameElement | null = null;
   private readonly onMessage = (event: MessageEvent): void => {
     if (!this.frame?.contentWindow || event.source !== this.frame.contentWindow) return;
-    const data = event.data as { channel?: unknown; payload?: MiniAppRequest } | null;
+    const data = event.data as { channel?: unknown; payload?: MiniAppRequest | Record<string, unknown> } | null;
+    if (data?.channel === 'weiqi-mini-app:diagnostic' && data.payload && typeof data.payload === 'object') {
+      const payload = data.payload as Record<string, unknown>;
+      const level = payload['level'];
+      const source = payload['source'];
+      const eventName = payload['event'];
+      if ((level === 'info' || level === 'warn' || level === 'error')
+        && (source === 'lifecycle' || source === 'runtime' || source === 'resource' || source === 'csp')
+        && typeof eventName === 'string') {
+        this.onDiagnostic?.(createMiniAppDiagnostic({
+          level, source, event: eventName,
+          ...(typeof payload['message'] === 'string' ? { message: this.safeMessage(payload['message']) } : {}),
+        }));
+      }
+      return;
+    }
     if (data?.channel !== 'weiqi-mini-app:request' || !data.payload) return;
-    void this.handle(data.payload);
+    void this.handle(data.payload as MiniAppRequest);
   };
 
   constructor(
@@ -60,6 +92,7 @@ export class MiniAppSandbox {
     private readonly onLLMStart?: (id: string) => void,
     private readonly onLLMEvent?: (id: string, event: MiniAppLLMEvent) => void,
     private readonly onLLMFinish?: (id: string, error?: string) => void,
+    private readonly onDiagnostic?: (entry: MiniAppDiagnosticEntry) => void,
   ) {}
 
   mount(container: HTMLElement, source: string | Record<string, string>): void {
@@ -84,10 +117,12 @@ export class MiniAppSandbox {
     this.frame = frame;
     window.addEventListener('message', this.onMessage);
     container.replaceChildren(frame);
+    this.record('info', 'lifecycle', 'sandbox.mount', '小程序沙箱已挂载');
   }
 
   unmount(): void {
     window.removeEventListener('message', this.onMessage);
+    if (this.frame) this.record('info', 'lifecycle', 'sandbox.unmount', '小程序沙箱已卸载');
     this.frame?.remove();
     this.frame = null;
   }
@@ -96,6 +131,7 @@ export class MiniAppSandbox {
     if (!request || typeof request.id !== 'string' || request.id.length > 32) return;
     const isLLM = request.type === 'llm.execute';
     const showProgress = request.type !== 'llm.execute' || request.options?.showProgress !== false;
+    const startedAt = Date.now();
     if (isLLM && showProgress) this.onLLMStart?.(request.id);
     try {
       let result: unknown;
@@ -135,16 +171,41 @@ export class MiniAppSandbox {
         default:
           throw new Error('不支持的小程序 API');
       }
+      this.record('info', 'api', 'api.completed', '宿主 API 调用完成', {
+        api: request.type, durationMs: Date.now() - startedAt, ok: true,
+        ...(request.type === 'network.fetch' && result && typeof result === 'object'
+          && typeof (result as { status?: unknown }).status === 'number'
+          ? { status: (result as { status: number }).status } : {}),
+      });
       if (isLLM && showProgress) this.onLLMFinish?.(request.id);
       this.respond({ id: request.id, ok: true, result });
     } catch (error) {
-      if (isLLM && showProgress) this.onLLMFinish?.(request.id, error instanceof Error ? error.message : String(error));
-      this.respond({
-        id: request.id,
-        ok: false,
-        error: error instanceof Error ? error.message : String(error),
+      const message = error instanceof Error ? error.message : String(error);
+      this.record('error', 'api', 'api.failed', this.safeMessage(message), {
+        api: request.type, durationMs: Date.now() - startedAt, ok: false,
       });
+      if (isLLM && showProgress) this.onLLMFinish?.(request.id, message);
+      this.respond({ id: request.id, ok: false, error: message });
     }
+  }
+
+  private record(
+    level: MiniAppDiagnosticEntry['level'],
+    source: MiniAppDiagnosticEntry['source'],
+    event: string,
+    message: string,
+    details: Partial<Pick<MiniAppDiagnosticEntry, 'api' | 'durationMs' | 'ok' | 'status'>> = {},
+  ): void {
+    this.onDiagnostic?.(createMiniAppDiagnostic({
+      level, source, event, message: this.safeMessage(message), ...details,
+    }));
+  }
+
+  private safeMessage(message: string): string {
+    return message
+      .replace(/https?:\\/\\/[^\\s"'<>]+/gi, '[URL]')
+      .replace(/((?:token|authorization|api[_-]?key|password)\\s*[:=]\\s*)[^\\s,;]+/gi, '$1[REDACTED]')
+      .slice(0, 500);
   }
 
   private respondEvent(id: string, event: MiniAppLLMEvent): void {
