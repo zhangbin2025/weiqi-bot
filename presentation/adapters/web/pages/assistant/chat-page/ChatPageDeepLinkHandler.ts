@@ -4,7 +4,7 @@ export interface ChatPageDeepLinkDeps {
   renderer: AssistantRenderer;
   handleUrlTaskNavigation(rawUrl: string): Promise<void>;
   showPluginPanel(): Promise<void>;
-  showMiniAppPanel(tab: 'local' | 'online'): Promise<void>;
+  showMiniAppPanel(tab: 'local' | 'online', focusAppId?: string): Promise<void>;
 }
 
 /** 处理从其他页面转入对话页的 URL 任务与插件面板深链。 */
@@ -34,9 +34,11 @@ export function handleChatPageDeepLinks(deps: ChatPageDeepLinkDeps): void {
     // 返回小程序运行页时消费一次标记，避免后续刷新反复弹出管理面板。
     const next = new URL(window.location.href);
     const tab = next.searchParams.get('mini-app-tab') === 'online' ? 'online' : 'local';
+    const focusAppId = next.searchParams.get('mini-app-id') || undefined;
     next.searchParams.delete('panel');
     next.searchParams.delete('mini-app-tab');
+    next.searchParams.delete('mini-app-id');
     window.history.replaceState(window.history.state, '', next.href);
-    void deps.showMiniAppPanel(tab);
+    void deps.showMiniAppPanel(tab, focusAppId);
   }
 }
