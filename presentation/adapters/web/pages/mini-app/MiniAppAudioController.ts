@@ -1,4 +1,5 @@
 import type { MiniAppAudioApi, MiniAppAudioRecord } from '../../../../../application/mini-app/MiniAppTypes';
+import { downloadMiniAppAudio } from './MiniAppAudioDownload';
 
 interface StoredRecording extends MiniAppAudioRecord {
   appId: string;
@@ -126,6 +127,10 @@ export class MiniAppAudioController implements MiniAppAudioApi {
     const { blob: _blob, appId: _appId, ...record } = updated;
     return record;
   }
+  async download(id: string): Promise<void> {
+    await downloadMiniAppAudio(await this.database(), this.appId, id);
+  }
+
   async play(id: string): Promise<void> {
     const db = await this.database();
     const item = await this.request<StoredRecording | undefined>(db.transaction('recordings').objectStore('recordings').get(id));
