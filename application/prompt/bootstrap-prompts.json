@@ -767,7 +767,7 @@
     {
       "id": "miniapp.dev.llm",
       "name": "小程序 AI/LLM 调用专题",
-      "content": "需要 AI 能力时只调用 window.miniapp.llm.execute({prompt, input, files, pdfMode, output})，返回 Promise。\nprompt 描述模型任务，input 传业务数据；files 与 pdfMode 仅传宿主 input.request() 返回的值。禁止旧版 chat/chat()、window.miniapp.chat 或自行请求模型 API。\n普通文本读取 result.text，JSON 结果读取 result.data，生成文件读取 result.files；大体积 JSON 可能以 JSON 文件放在 result.files，可用 file.blob.text() 读取。\n要求结构化结果时传 output:{format:'json',schema}。宿主负责模型执行、工具调用、上下文管理、输出文件和 JSON 格式校验修复；小程序不得自行管理 token、ToolLoop 或 Output Service。\n宿主自动展示执行进度。只有业务确实需要根据执行事件动态更新页面时，才使用第二参数 {onEvent(event){...}} 订阅 text、progress、output 事件。",
+      "content": "需要 AI 能力时只调用 window.miniapp.llm.execute({prompt, input, files, pdfMode, output})，返回 Promise。\nprompt 描述模型任务，input 传业务数据；files 与 pdfMode 仅传宿主 input.request() 返回的值。禁止旧版 chat/chat()、window.miniapp.chat 或自行请求模型 API。\n普通文本读取 result.text，JSON 结果读取 result.data，生成文件读取 result.files；大体积 JSON 可能以 JSON 文件放在 result.files，可用 file.blob.text() 读取。\n要求结构化结果时传 output:{format:'json',schema}。宿主负责模型执行、工具调用、上下文管理、输出文件和 JSON 格式校验修复；小程序不得自行管理 token、ToolLoop 或 Output Service。\n宿主默认自动展示执行进度。第二参数可传配置对象：{showProgress:false} 可隐藏宿主执行进度弹层，适用于小程序已有自己的执行状态 UI；不传或设为 true 时保持宿主默认进度弹层。隐藏只影响宿主进度 UI，不影响模型执行、工具调用、结果返回或 output.show()。需要订阅模型事件时使用 {onEvent(event){...}}，也可与 showProgress 同时配置，例如 {showProgress:false,onEvent(event){...}}，事件类型为 text、progress、output。为兼容旧版小程序，第二参数仍可直接传 onEvent 函数。",
       "module": "mini-app",
       "level": "help",
       "loadPolicy": "on_demand"
