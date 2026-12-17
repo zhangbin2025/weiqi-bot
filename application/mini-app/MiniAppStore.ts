@@ -1,10 +1,20 @@
 import type { KvService } from '../skill/kv/KvService';
 import { validateMiniAppFiles, validateMiniAppManifest, validateMiniAppFilePath } from './MiniAppManifest';
-import type { MiniAppBundle, MiniAppCatalogRef, MiniAppManifest } from './MiniAppTypes';
+import type { MiniAppBundle, MiniAppCatalogRef, MiniAppDiagnosticEntry, MiniAppManifest } from './MiniAppTypes';
+import { appendMiniAppDiagnostics, MINI_APP_DEBUG_TTL_MS } from './MiniAppDiagnostics';
 
 const APP_DOMAIN = 'mini_apps';
 const APP_DATA_DOMAIN = 'mini_app_data';
 const KEY_RE = /^[A-Za-z0-9_.-]{1,78}$/;
+const DEBUG_SESSION_KEY = '__debug_session';
+
+export interface MiniAppDebugSession {
+  id: string;
+  sourceId: string;
+  createdAt: number;
+  expiresAt: number;
+  logs: MiniAppDiagnosticEntry[];
+}
 
 function appKey(id: string): string {
   return id;
@@ -72,8 +82,44 @@ export class MiniAppStore {
 
   async list(): Promise<MiniAppManifest[]> {
     const entries = await this.kv.listMeta(APP_DOMAIN);
-    const bundles = await Promise.all(entries.map((entry) => this.get(entry.key)));
+    const bundles = await Promise.all(entries.filter((entry) => !entry.key.startsWith('debug-')).map((entry) => this.get(entry.key)));
     return bundles.flatMap((bundle) => bundle ? [bundle.manifest] : []);
+  }
+
+  /** 创建独立临时副本用于调试，不改动正式小程序及其运行数据。 */
+  async createDebugSession(sourceId: string): Promise<MiniAppDebugSession> {
+    const source = await this.get(sourceId);
+    if (!source) throw new Error('小程序不存在，无法启动调试');
+    const id = `debug-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 9)}`;
+    const now = Date.now();
+    const manifest: MiniAppManifest = { ...source.manifest, id, name: `${source.manifest.name}（临时调试）` };
+    await this.save(manifest, source.files);
+    const session: MiniAppDebugSession = { id, sourceId, createdAt: now, expiresAt: now + MINI_APP_DEBUG_TTL_MS, logs: [] };
+    const result = await this.kv.put(APP_DATA_DOMAIN, dataKey(id, DEBUG_SESSION_KEY), session);
+    if (!result.ok) { await this.delete(id); throw new Error(result.reason ?? '创建临时调试会话失败'); }
+    return session;
+  }
+
+  async getDebugSession(id: string): Promise<MiniAppDebugSession | null> {
+    if (!id.startsWith('debug-')) return null;
+    const value = await this.kv.readRaw(APP_DATA_DOMAIN, dataKey(id, DEBUG_SESSION_KEY));
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+    const session = value as MiniAppDebugSession;
+    if (session.id !== id || !Number.isFinite(session.expiresAt)) return null;
+    if (session.expiresAt <= Date.now()) { await this.delete(id); return null; }
+    return session;
+  }
+
+  async appendDebugDiagnostics(id: string, entry: MiniAppDiagnosticEntry): Promise<void> {
+    const session = await this.getDebugSession(id);
+    if (!session) return;
+    session.logs = appendMiniAppDiagnostics(session.logs, entry);
+    const result = await this.kv.put(APP_DATA_DOMAIN, dataKey(id, DEBUG_SESSION_KEY), session);
+    if (!result.ok) throw new Error(result.reason ?? '保存小程序调试日志失败');
+  }
+
+  async readDebugDiagnostics(id: string): Promise<MiniAppDebugSession | null> {
+    return this.getDebugSession(id);
   }
 
   async listFiles(id: string): Promise<string[]> {
