@@ -124,7 +124,9 @@ export class MiniAppP2PSession {
       for (let offset = 0; offset < file.size; offset += chunkSize) {
         this.assertConnected();
         await this.waitForDrain();
+        this.assertConnected();
         const chunk = await file.slice(offset, Math.min(offset + chunkSize, file.size)).arrayBuffer();
+        this.assertConnected();
         this.peer!.sendRaw(chunk);
         transferred += chunk.byteLength;
         const now = Date.now();
