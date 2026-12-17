@@ -19,8 +19,9 @@ export class ChatTaskController {
   /** 任务是用户资源：历史记录长期保留，绑定只影响当前会话，不删除任务正文。 */
   async showTaskPanel(): Promise<void> {
     const panelSeq = ++this.taskPanelSeq;
-    const sessionId = this.deps.getHistory().getCurrentSession()?.sessionId ?? '__chat_pending_attachments__';
-    const hasActiveSession = this.deps.getHistory().getCurrentSession()?.sessionId !== undefined;
+    const activeSessionId = this.deps.getHistory().getCurrentSession()?.sessionId;
+    const sessionId = activeSessionId ?? '__chat_pending_attachments__';
+    const hasActiveSession = activeSessionId !== undefined;
 
     let plans: Awaited<ReturnType<ChatHistoryManager['getAllTaskPlans']>>;
     let boundIds: string[];
@@ -37,7 +38,7 @@ export class ChatTaskController {
     }
     // 面板读取期间可能切换了会话，或用户已打开更新的任务面板；旧结果不能覆盖新状态。
     if (panelSeq !== this.taskPanelSeq
-      || this.deps.getHistory().getCurrentSession()?.sessionId !== sessionId) return;
+      || this.deps.getHistory().getCurrentSession()?.sessionId !== activeSessionId) return;
     const byId = new Map(plans.map((plan) => [plan.id, plan]));
     const bound = boundIds.map((id) => byId.get(id)).filter((plan): plan is NonNullable<typeof plan> => Boolean(plan));
     const statusText: Record<string, string> = { pending: '未完成', running: '执行中', completed: '已完成', failed: '失败' };
