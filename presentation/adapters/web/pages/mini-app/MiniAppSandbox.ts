@@ -65,6 +65,7 @@ function withSandboxPolicy(html: string): string {
 /** 单 iframe、无同源权限、禁用 iframe 直连网络并通过宿主代理请求的小程序渲染器。 */
 export class MiniAppSandbox {
   private frame: HTMLIFrameElement | null = null;
+  private readyTimer: number | undefined;
   private readonly onMessage = (event: MessageEvent): void => {
     if (!this.frame?.contentWindow || event.source !== this.frame.contentWindow) return;
     const data = event.data as { channel?: unknown; payload?: MiniAppRequest | Record<string, unknown> } | null;
@@ -73,8 +74,12 @@ export class MiniAppSandbox {
       const level = payload['level'];
       const source = payload['source'];
       const eventName = payload['event'];
+      if (eventName === 'document.bridge-ready' && this.readyTimer !== undefined) {
+        window.clearTimeout(this.readyTimer);
+        this.readyTimer = undefined;
+      }
       if ((level === 'info' || level === 'warn' || level === 'error')
-        && (source === 'lifecycle' || source === 'runtime' || source === 'resource' || source === 'csp')
+        && (source === 'lifecycle' || source === 'runtime' || source === 'resource' || source === 'csp' || source === 'api')
         && typeof eventName === 'string') {
         this.onDiagnostic?.(createMiniAppDiagnostic({
           level, source, event: eventName,
@@ -118,10 +123,16 @@ export class MiniAppSandbox {
     window.addEventListener('message', this.onMessage);
     container.replaceChildren(frame);
     this.record('info', 'lifecycle', 'sandbox.mount', '小程序沙箱已挂载');
+    this.readyTimer = window.setTimeout(() => {
+      this.readyTimer = undefined;
+      this.record('error', 'lifecycle', 'document.ready-timeout', '小程序桥接未能在 8 秒内就绪');
+    }, 8000);
   }
 
   unmount(): void {
     window.removeEventListener('message', this.onMessage);
+    if (this.readyTimer !== undefined) window.clearTimeout(this.readyTimer);
+    this.readyTimer = undefined;
     if (this.frame) this.record('info', 'lifecycle', 'sandbox.unmount', '小程序沙箱已卸载');
     this.frame?.remove();
     this.frame = null;
