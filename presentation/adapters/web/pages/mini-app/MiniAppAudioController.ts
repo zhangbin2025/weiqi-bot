@@ -278,6 +278,11 @@ export class MiniAppAudioController implements MiniAppAudioApi {
     document.body.append(panel);
     this.player = audio;
     this.playerPanel = panel;
+    // Start playback as soon as the host player is mounted. If browser autoplay
+    // policy blocks it, keep the visible play button available as a fallback.
+    void audio.play().catch(() => {
+      toggle.setAttribute('aria-label', '自动播放受限，请点击播放');
+    });
   }
 
   async pause(): Promise<void> { this.player?.pause(); }
