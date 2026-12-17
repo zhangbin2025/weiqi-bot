@@ -173,6 +173,8 @@ export class MiniAppAudioController implements MiniAppAudioApi {
 
   private requestMicrophoneStream(): Promise<MediaStream> {
     return new Promise((resolve, reject) => {
+      let settled = false;
+      const timeout = window.setTimeout(() => finish(new Error('麦克风授权超时，请重新发起录音')), 90_000);
       const panel = document.createElement('section');
       panel.setAttribute('role', 'dialog');
       panel.setAttribute('aria-modal', 'true');
@@ -204,6 +206,9 @@ export class MiniAppAudioController implements MiniAppAudioApi {
       allow.textContent = '允许并开始录音';
       allow.style.cssText = 'padding:9px 14px;border:0;border-radius:9px;background:#416fb5;color:#fff;font-weight:600';
       const finish = (error?: Error) => {
+        if (settled) return;
+        settled = true;
+        window.clearTimeout(timeout);
         panel.remove();
         if (this.permissionPanel === panel) this.permissionPanel = null;
         this.rejectPermission = null;
@@ -213,11 +218,20 @@ export class MiniAppAudioController implements MiniAppAudioApi {
       allow.addEventListener('click', () => {
         panel.remove();
         if (this.permissionPanel === panel) this.permissionPanel = null;
-        this.rejectPermission = null;
+        // Keep the timeout/reject handler alive while the browser or OS permission prompt is open.
         // Call getUserMedia directly from this trusted host-page click handler.
         void navigator.mediaDevices.getUserMedia({
           audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
-        }).then(resolve, error => reject(error instanceof Error ? error : new Error('麦克风授权失败')));
+        }).then(stream => {
+          if (settled) {
+            stream.getTracks().forEach(track => track.stop());
+            return;
+          }
+          settled = true;
+          window.clearTimeout(timeout);
+          this.rejectPermission = null;
+          resolve(stream);
+        }, error => finish(error instanceof Error ? error : new Error('麦克风授权失败')));
       });
       actions.append(cancel, allow);
       card.append(title, detail, actions);
