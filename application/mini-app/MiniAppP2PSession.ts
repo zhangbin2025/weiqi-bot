@@ -298,7 +298,9 @@ export class MiniAppP2PSession {
       this.fail('收到无效或超限文件');
       return;
     }
-    this.incomingFile = { id, name: this.safeFileName(name), mimeType, size, chunks: [], received: 0 };
+    let safeName: string;
+    try { safeName = this.safeFileName(name); } catch { this.fail('收到无效文件名'); return; }
+    this.incomingFile = { id, name: safeName, mimeType, size, chunks: [], received: 0, lastProgressAt: 0 };
   }
 
   private finishIncomingFile(id: unknown): void {
