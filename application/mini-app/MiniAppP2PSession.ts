@@ -1,0 +1,343 @@
+import { PeerConnection } from '../../services/play/hh/PeerConnection';
+import { SignalingClient } from '../../services/play/hh/SignalingClient';
+import type { IIceServer } from '../config/schemas/PlayConfigSchema';
+
+export type MiniAppP2PRole = 'host' | 'guest';
+export type MiniAppP2PState = 'connecting' | 'signaling' | 'peer-connecting' | 'authenticating' | 'connected' | 'disconnected' | 'error';
+
+export interface MiniAppP2PFile {
+  id: string;
+  name: string;
+  mimeType: string;
+  size: number;
+  blob: Blob;
+}
+
+export interface MiniAppP2POptions {
+  role: MiniAppP2PRole;
+  roomId: string;
+  secret: string;
+  signalingUrl?: string;
+  iceServers?: IIceServer[];
+  maxFileSize?: number;
+}
+
+type SessionEvent =
+  | { type: 'state'; state: MiniAppP2PState; message?: string }
+  | { type: 'message'; text: string; receivedAt: number }
+  | { type: 'file'; file: MiniAppP2PFile }
+  | { type: 'file-progress'; id: string; direction: 'send' | 'receive'; transferred: number; total: number }
+  | { type: 'error'; message: string };
+
+type EventListener = (event: SessionEvent) => void;
+
+interface IncomingFile {
+  id: string;
+  name: string;
+  mimeType: string;
+  size: number;
+  chunks: ArrayBuffer[];
+  received: number;
+}
+
+/**
+ * 对等小程序会话。只复用信令与 PeerConnection 底层能力，
+ * 不依赖 TunnelServer/TunnelClient，也不改变远程协助或真人对弈协议。
+ */
+export class MiniAppP2PSession {
+  private readonly signaling: SignalingClient;
+  private peer: PeerConnection | null = null;
+  private readonly listeners = new Set<EventListener>();
+  private state: MiniAppP2PState = 'connecting';
+  private authenticated = false;
+  private disposed = false;
+  private authTimer: ReturnType<typeof setTimeout> | null = null;
+  private incomingFile: IncomingFile | null = null;
+  private readonly maxFileSize: number;
+
+  constructor(private readonly options: MiniAppP2POptions) {
+    if (!options.roomId.trim() || options.roomId.length > 64) throw new Error('房间号无效');
+    if (!options.secret || options.secret.length < 8 || options.secret.length > 128) throw new Error('连接密码长度必须为 8 到 128 个字符');
+    this.maxFileSize = options.maxFileSize ?? 50 * 1024 * 1024;
+    this.signaling = new SignalingClient({
+      url: options.signalingUrl ?? 'wss://api.weiqi.lol/ws/signal',
+      maxReconnectAttempts: 0,
+    });
+  }
+
+  get connectionState(): MiniAppP2PState {
+    return this.state;
+  }
+
+  on(listener: EventListener): () => void {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  }
+
+  async connect(): Promise<void> {
+    this.assertActive();
+    this.setState('connecting');
+    this.signaling.setCallbacks({
+      onConnect: () => {
+        this.setState('signaling');
+        if (this.options.role === 'host') this.signaling.send({ type: 'create' });
+      },
+      onDisconnect: () => {
+        if (!this.disposed) this.resetPeer('信令连接已断开');
+      },
+      onTurnCredentials: (credentials) => {
+        this.peer?.addIceServers([credentials]);
+      },
+      onError: (error) => this.emit({ type: 'error', message: error.message }),
+      onMessage: (message) => { void this.handleSignaling(message); },
+    });
+    await this.signaling.connect(this.options.roomId);
+  }
+
+  sendMessage(text: string): void {
+    this.assertConnected();
+    if (typeof text !== 'string' || !text.trim() || text.length > 10_000) throw new Error('消息不能为空且不能超过 10000 个字符');
+    this.sendControl({ type: 'message', text, sentAt: Date.now() });
+  }
+
+  async sendFile(file: Blob, name: string): Promise<void> {
+    this.assertConnected();
+    if (!(file instanceof Blob) || file.size <= 0 || file.size > this.maxFileSize) throw new Error('文件为空或超过 50 MB 限制');
+    const safeName = this.safeFileName(name);
+    const id = crypto.randomUUID();
+    const chunkSize = 16 * 1024;
+    this.sendControl({ type: 'file-start', id, name: safeName, mimeType: file.type || 'application/octet-stream', size: file.size });
+    let transferred = 0;
+    for (let offset = 0; offset < file.size; offset += chunkSize) {
+      this.assertConnected();
+      await this.waitForDrain();
+      const chunk = await file.slice(offset, Math.min(offset + chunkSize, file.size)).arrayBuffer();
+      this.peer!.sendRaw(chunk);
+      transferred += chunk.byteLength;
+      this.emit({ type: 'file-progress', id, direction: 'send', transferred, total: file.size });
+    }
+    this.sendControl({ type: 'file-end', id });
+  }
+
+  disconnect(): void {
+    if (this.disposed) return;
+    this.disposed = true;
+    if (this.authTimer) clearTimeout(this.authTimer);
+    this.authTimer = null;
+    this.peer?.close();
+    this.peer = null;
+    this.signaling.disconnect();
+    this.incomingFile = null;
+    this.authenticated = false;
+    this.setState('disconnected');
+    this.listeners.clear();
+  }
+
+  private async handleSignaling(message: { type: string; [key: string]: unknown }): Promise<void> {
+    if (this.disposed) return;
+    switch (message.type) {
+      case 'ready':
+        if (this.options.role === 'host') {
+          this.signaling.send({ type: 'room-info', name: 'miniapp-p2p', color: 'black', handicap: 0, timeLimit: 0 });
+        }
+        break;
+      case 'room-info':
+        if (this.options.role === 'guest') this.signaling.send({ type: 'join-confirm', name: 'miniapp-p2p' });
+        break;
+      case 'join-confirm':
+        if (this.options.role === 'host') await this.createOffer();
+        break;
+      case 'offer':
+        if (this.options.role === 'guest') await this.acceptOffer(message.data as RTCSessionDescriptionInit);
+        break;
+      case 'answer':
+        await this.peer?.handleAnswer(message.data as RTCSessionDescriptionInit);
+        break;
+      case 'ice':
+        await this.peer?.addIceCandidate(message.data as RTCIceCandidateInit);
+        break;
+      case 'disconnected':
+        this.resetPeer('对方已断开');
+        break;
+    }
+  }
+
+  private async createOffer(): Promise<void> {
+    this.closePeer();
+    this.peer = this.createPeer();
+    const offer = await this.peer.createOffer();
+    this.signaling.send({ type: 'offer', data: offer });
+  }
+
+  private async acceptOffer(offer: RTCSessionDescriptionInit): Promise<void> {
+    this.closePeer();
+    this.peer = this.createPeer();
+    const answer = await this.peer.handleOffer(offer);
+    this.signaling.send({ type: 'answer', data: answer });
+  }
+
+  private createPeer(): PeerConnection {
+    const servers = [...(this.options.iceServers ?? [{ urls: 'stun:stun.l.google.com:19302' }])];
+    const peer = new PeerConnection({ iceServers: servers, dataChannelLabel: 'miniapp-p2p' });
+    peer.setCallbacks({
+      onOpen: () => {
+        this.setState('authenticating');
+        if (this.options.role === 'guest') this.sendControl({ type: 'auth', secret: this.options.secret });
+        this.authTimer = setTimeout(() => {
+          if (!this.authenticated && !this.disposed) this.fail('连接认证超时');
+        }, 15_000);
+      },
+      onRawData: (data) => this.handleRawData(data),
+      onIceCandidate: (candidate) => { this.signaling.send({ type: 'ice', data: candidate }); },
+      onClose: () => { if (!this.disposed) this.resetPeer('P2P 数据通道已关闭'); },
+      onConnectionStateChange: (state) => {
+        if (state === 'failed' || state === 'closed') this.resetPeer('P2P 连接失败');
+      },
+      onError: (error) => this.fail(error.message),
+    });
+    return peer;
+  }
+
+  private handleRawData(data: string | ArrayBuffer | Blob): void {
+    if (typeof data !== 'string') {
+      void this.handleBinary(data);
+      return;
+    }
+    let message: Record<string, unknown>;
+    try {
+      const parsed: unknown = JSON.parse(data);
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return;
+      message = parsed as Record<string, unknown>;
+    } catch { return; }
+    if (message['type'] === 'auth') {
+      if (this.options.role !== 'host' || message['secret'] !== this.options.secret) {
+        this.sendControl({ type: 'auth-fail' });
+        this.fail('连接密码错误');
+        return;
+      }
+      this.authenticated = true;
+      if (this.authTimer) clearTimeout(this.authTimer);
+      this.sendControl({ type: 'auth-ok' });
+      this.setState('connected');
+      return;
+    }
+    if (message['type'] === 'auth-ok' && this.options.role === 'guest') {
+      this.authenticated = true;
+      if (this.authTimer) clearTimeout(this.authTimer);
+      this.setState('connected');
+      return;
+    }
+    if (message['type'] === 'auth-fail') {
+      this.fail('连接密码错误');
+      return;
+    }
+    if (!this.authenticated) return;
+    if (message['type'] === 'message' && typeof message['text'] === 'string') {
+      this.emit({ type: 'message', text: message['text'], receivedAt: Date.now() });
+    } else if (message['type'] === 'file-start') {
+      this.startIncomingFile(message);
+    } else if (message['type'] === 'file-end') {
+      this.finishIncomingFile(message['id']);
+    }
+  }
+
+  private async handleBinary(data: ArrayBuffer | Blob): Promise<void> {
+    const file = this.incomingFile;
+    if (!file || !this.authenticated) return;
+    const chunk = data instanceof Blob ? await data.arrayBuffer() : data;
+    file.chunks.push(chunk);
+    file.received += chunk.byteLength;
+    if (file.received > file.size) {
+      this.incomingFile = null;
+      this.fail('接收文件大小异常');
+      return;
+    }
+    this.emit({ type: 'file-progress', id: file.id, direction: 'receive', transferred: file.received, total: file.size });
+  }
+
+  private startIncomingFile(message: Record<string, unknown>): void {
+    const { id, name, mimeType, size } = message;
+    if (this.incomingFile || typeof id !== 'string' || typeof name !== 'string'
+      || typeof mimeType !== 'string' || typeof size !== 'number'
+      || !Number.isSafeInteger(size) || size <= 0 || size > this.maxFileSize) {
+      this.fail('收到无效或超限文件');
+      return;
+    }
+    this.incomingFile = { id, name: this.safeFileName(name), mimeType, size, chunks: [], received: 0 };
+  }
+
+  private finishIncomingFile(id: unknown): void {
+    const file = this.incomingFile;
+    if (!file || file.id !== id || file.received !== file.size) {
+      this.incomingFile = null;
+      this.fail('文件传输不完整');
+      return;
+    }
+    this.incomingFile = null;
+    this.emit({
+      type: 'file',
+      file: { id: file.id, name: file.name, mimeType: file.mimeType, size: file.size, blob: new Blob(file.chunks, { type: file.mimeType }) },
+    });
+  }
+
+  private async waitForDrain(): Promise<void> {
+    const peer = this.peer;
+    if (!peer || peer.bufferedAmount < 64 * 1024) return;
+    await new Promise<void>((resolve, reject) => {
+      const timeout = setTimeout(() => {
+        peer.clearBufferedAmountLow();
+        reject(new Error('文件发送流控等待超时'));
+      }, 15_000);
+      peer.onBufferedAmountLow(() => { clearTimeout(timeout); resolve(); }, 16 * 1024);
+    });
+  }
+
+  private sendControl(message: Record<string, unknown>): void {
+    this.peer?.sendRaw(JSON.stringify(message));
+  }
+
+  private assertConnected(): void {
+    this.assertActive();
+    if (!this.authenticated || !this.peer) throw new Error('P2P 尚未连接或认证');
+  }
+
+  private assertActive(): void {
+    if (this.disposed) throw new Error('P2P 会话已关闭');
+  }
+
+  private setState(state: MiniAppP2PState, message?: string): void {
+    this.state = state;
+    this.emit({ type: 'state', state, ...(message ? { message } : {}) });
+  }
+
+  private resetPeer(message: string): void {
+    this.closePeer();
+    this.authenticated = false;
+    if (!this.disposed) this.setState('disconnected', message);
+  }
+
+  private closePeer(): void {
+    this.peer?.close();
+    this.peer = null;
+    if (this.authTimer) clearTimeout(this.authTimer);
+    this.authTimer = null;
+    this.incomingFile = null;
+    this.authenticated = false;
+  }
+
+  private fail(message: string): void {
+    this.emit({ type: 'error', message });
+    this.setState('error', message);
+    this.closePeer();
+  }
+
+  private emit(event: SessionEvent): void {
+    for (const listener of this.listeners) listener(event);
+  }
+
+  private safeFileName(name: string): string {
+    const value = name.trim().replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_').slice(0, 120);
+    if (!value || value === '.' || value === '..') throw new Error('文件名无效');
+    return value;
+  }
+}
