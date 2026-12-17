@@ -66,7 +66,8 @@ export class MiniAppHostBridge {
           if (!requestOutput) throw new Error('宿主未提供 Markdown 输出能力');
           if (!request || typeof request.markdown !== 'string' || request.markdown.length > 200_000
             || (request.title !== undefined && (typeof request.title !== 'string' || request.title.length > 200))
-            || (request.subtitle !== undefined && (typeof request.subtitle !== 'string' || request.subtitle.length > 500))\n            || (request.refreshable !== undefined && typeof request.refreshable !== 'boolean')) {
+            || (request.subtitle !== undefined && (typeof request.subtitle !== 'string' || request.subtitle.length > 500))
+            || (request.refreshable !== undefined && typeof request.refreshable !== 'boolean')) {
             throw new Error('Markdown 输出内容无效或过长');
           }
           return await requestOutput(request);
@@ -150,7 +151,10 @@ export class MiniAppHostBridge {
     }
 
     const userText = inputText
-      ? request.prompt + '\n\n【业务输入数据】\n' + inputText
+      ? request.prompt + '
+
+【业务输入数据】
+' + inputText
       : request.prompt;
     const userParts = [
       { type: 'text' as const, text: userText },
@@ -210,7 +214,9 @@ export class MiniAppHostBridge {
           + (schemaText ? ' 必须满足 Schema：' + schemaText : '')
         : '';
       return [base || CONVERSATION_SYSTEM_PROMPT, getPromptText('miniapp.runtime.llm.system'), jsonContract]
-        .filter(Boolean).join('\n\n');
+        .filter(Boolean).join('
+
+');
     };
 
     const result = await this.runtime.execute({
