@@ -1,9 +1,8 @@
 /**
  * ChatPage 的提示词目录与用户提示词插件刷新。
  */
-import type { PromptManager, PromptEntry } from '../../../../../../application/prompt/PromptManager';
+import type { PromptManager } from '../../../../../../application/prompt/PromptManager';
 import { applyEnabledPromptPlugins } from '../../../../../../application/prompt/PromptPluginService';
-import { PromptAssetSyncService } from '../../../../../../services/prompt-catalog/PromptAssetSyncService';
 import { refreshConversationPrompts } from '../../../../../../application/chat/ConversationPrompt';
 import { refreshBrowserCapturePrompt } from '../../../../../../application/chat/BrowserCapture';
 import promptBootstrap from '../../../../../../application/prompt/bootstrap-prompts.json';
@@ -19,25 +18,18 @@ export interface ChatPromptControllerDeps {
 }
 
 export class ChatPromptController {
-  private readonly assetSync = new PromptAssetSyncService();
-
   constructor(private readonly deps: ChatPromptControllerDeps) {}
 
   async reloadPromptPlugins(): Promise<void> {
     const promptManager = this.deps.getPromptManager();
     if (!promptManager) return;
+    // 重新从宿主内置版本初始化；随后只允许用户主动启用的提示词插件覆盖。
     await promptManager.initialize(promptBootstrap.prompts.map((prompt) => ({
       ...prompt,
       source: `宿主内置 v${promptBootstrap.version}`,
       version: 1,
       updatedAt: 0,
-    } as PromptEntry)));
-    try {
-      const assets = await this.assetSync.sync(promptManager, true);
-      for (const error of assets.errors) console.warn('[prompts] weiqi-assets：', error);
-    } catch (error) {
-      console.warn('[prompts] 同步在线提示词失败：', error);
-    }
+    })));
     const plugin = this.deps.getPlugin();
     if (!plugin) {
       refreshConversationPrompts();
