@@ -121,7 +121,7 @@ export class MiniAppStore {
     const session = await this.getDebugSession(id);
     if (!session) return;
     session.logs = appendMiniAppDiagnostics(session.logs, entry);
-    const result = await this.kv.put(APP_DATA_DOMAIN, dataKey(id, DEBUG_SESSION_KEY), session);
+    const result = await this.kv.put(APP_DATA_DOMAIN, debugSessionKey(id), session);
     if (!result.ok) throw new Error(result.reason ?? '保存小程序调试日志失败');
   }
 
