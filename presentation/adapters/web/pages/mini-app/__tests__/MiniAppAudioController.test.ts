@@ -75,13 +75,10 @@ describe('MiniAppAudioController', () => {
     const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
       expect(this.download).toBe('会议记录.webm');
     });
-    try {
-      await appA.download(saved.id);
-      expect(createUrl).toHaveBeenCalledOnce();
-      expect(click).toHaveBeenCalledOnce();
-      await expect(appB.download(saved.id)).rejects.toThrow('录音不存在');
-    } finally {
-      // Restored in afterEach so playback can use the same Blob URL stub.
+    await appA.download(saved.id);
+    expect(createUrl).toHaveBeenCalledOnce();
+    expect(click).toHaveBeenCalledOnce();
+    await expect(appB.download(saved.id)).rejects.toThrow('录音不存在');
 
     const dbRequest = indexedDB.open('weiqi-miniapp-audio', 1);
     const db = await new Promise<IDBDatabase>((resolve, reject) => {
