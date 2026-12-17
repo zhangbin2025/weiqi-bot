@@ -3,6 +3,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MiniAppAudioController } from '../MiniAppAudioController';
 
 const originalMediaDevices = Object.getOwnPropertyDescriptor(navigator, 'mediaDevices');
+const originalCreateObjectURL = Object.getOwnPropertyDescriptor(URL, 'createObjectURL');
+const controllers: MiniAppAudioController[] = [];
 
 class FakeMediaRecorder extends EventTarget {
   state: RecordingState = 'inactive';
@@ -21,7 +23,10 @@ class FakeMediaRecorder extends EventTarget {
 
 describe('MiniAppAudioController', () => {
   afterEach(async () => {
+    controllers.splice(0).forEach(controller => controller.dispose());
     vi.restoreAllMocks();
+    if (originalCreateObjectURL) Object.defineProperty(URL, 'createObjectURL', originalCreateObjectURL);
+    else Reflect.deleteProperty(URL, 'createObjectURL');
     vi.unstubAllGlobals();
     if (originalMediaDevices) Object.defineProperty(navigator, 'mediaDevices', originalMediaDevices);
     else Reflect.deleteProperty(navigator, 'mediaDevices');
@@ -45,6 +50,7 @@ describe('MiniAppAudioController', () => {
 
     const appA = new MiniAppAudioController('voice-recorder');
     const appB = new MiniAppAudioController('another-app');
+    controllers.push(appA, appB);
     const starting = appA.record.start();
     expect(getUserMedia).not.toHaveBeenCalled();
     document.querySelector<HTMLElement>('[aria-label="麦克风权限确认"] button:last-child')?.click();
@@ -63,8 +69,7 @@ describe('MiniAppAudioController', () => {
     await expect(appA.rename(saved.id, '   ')).rejects.toThrow('不能为空');
     await expect(appB.rename(saved.id, '越权改名')).rejects.toThrow('录音不存在');
 
-    const createUrl = vi.fn(() => 'blob:recording-download');
-    const originalCreateUrl = Object.getOwnPropertyDescriptor(URL, 'createObjectURL');
+    const createUrl = vi.fn(() => 'blob:recording-test');
     Object.defineProperty(URL, 'createObjectURL', { configurable: true, value: createUrl });
     vi.spyOn(window, 'setTimeout').mockReturnValue(0);
     const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
@@ -76,9 +81,7 @@ describe('MiniAppAudioController', () => {
       expect(click).toHaveBeenCalledOnce();
       await expect(appB.download(saved.id)).rejects.toThrow('录音不存在');
     } finally {
-      if (originalCreateUrl) Object.defineProperty(URL, 'createObjectURL', originalCreateUrl);
-      else Reflect.deleteProperty(URL, 'createObjectURL');
-    }
+      // Restored in afterEach so playback can use the same Blob URL stub.
 
     const dbRequest = indexedDB.open('weiqi-miniapp-audio', 1);
     const db = await new Promise<IDBDatabase>((resolve, reject) => {
@@ -97,6 +100,7 @@ describe('MiniAppAudioController', () => {
       writeTx.oncomplete = () => resolve();
       writeTx.onerror = () => reject(writeTx.error);
     });
+    db.close();
     const playSpy = vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue(undefined);
     await appA.play(saved.id);
     expect(playSpy).toHaveBeenCalledOnce();
@@ -134,8 +138,13 @@ describe('MiniAppAudioController', () => {
     vi.stubGlobal('MediaRecorder', FakeMediaRecorder);
 
     const controller = new MiniAppAudioController('voice-recorder');
+    controllers.push(controller);
     const starting = controller.record.start();
-    document.querySelector<HTMLElement>('[aria-label="麦克风权限确认"] button:last-child')?.click();
+    const permissionPanel = document.querySelector<HTMLElement>('[aria-label="麦克风权限确认"]');
+    expect(permissionPanel).not.toBeNull();
+    const permissionButtons = permissionPanel!.querySelectorAll('button');
+    expect(permissionButtons).toHaveLength(2);
+    permissionButtons[1]!.click();
     await starting;
     await controller.record.cancel();
     expect(await controller.list()).toHaveLength(0);
