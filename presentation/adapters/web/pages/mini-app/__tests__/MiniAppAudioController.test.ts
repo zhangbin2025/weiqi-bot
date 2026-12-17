@@ -31,17 +31,20 @@ describe('MiniAppAudioController', () => {
   it('records, persists and lists recordings only for the owning mini-app', async () => {
     const track = { stop: vi.fn() };
     const stream = { getTracks: () => [track] } as unknown as MediaStream;
+    const getUserMedia = vi.fn(async () => stream);
     Object.defineProperty(navigator, 'mediaDevices', {
       configurable: true,
-      value: { getUserMedia: vi.fn(async () => stream) },
+      value: { getUserMedia },
     });
     vi.stubGlobal('MediaRecorder', FakeMediaRecorder);
 
     const appA = new MiniAppAudioController('voice-recorder');
     const appB = new MiniAppAudioController('another-app');
     const starting = appA.record.start();
+    expect(getUserMedia).not.toHaveBeenCalled();
     document.querySelector<HTMLElement>('[aria-label="麦克风权限确认"] button:last-child')?.click();
     await starting;
+    expect(getUserMedia).toHaveBeenCalledOnce();
     const saved = await appA.record.stop();
 
     expect(saved.mimeType).toBe('audio/webm');
