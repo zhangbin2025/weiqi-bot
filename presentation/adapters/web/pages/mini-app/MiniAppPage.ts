@@ -128,7 +128,8 @@ export class MiniAppPage {
         this.debugLogQueue = this.debugLogQueue.then(() => this.store.appendDebugDiagnostics(id, entry)).catch((error: unknown) => {
           console.warn('保存小程序调试诊断失败：', error);
         });
-      } : undefined,\n      (event) => this.sandbox?.emitP2PEvent(event));
+      } : undefined,
+      (event) => this.sandbox?.emitP2PEvent(event));
       this.sandbox.mount(surface, bundle.files);
       if (this.progress) surface.append(this.progress.element);
     } catch (error) {
