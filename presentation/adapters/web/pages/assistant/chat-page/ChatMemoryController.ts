@@ -138,10 +138,10 @@ export class ChatMemoryController {
 
   async showMemoryPanel(): Promise<void> {
     const panelSeq = ++this.memoryPanelSeq;
-    const sessionId = this.deps.getHistory().getCurrentSession()?.sessionId;
+    const sessionId = this.deps.getHistory().getCurrentSession()?.sessionId ?? '__chat_pending_attachments__';
     const memory = this.deps.getMemoryPlugin();
     const memoryBindings = this.deps.getMemoryBindings();
-    if (!sessionId || !memory || !memoryBindings) {
+    if (!memory || !memoryBindings) {
       await this.deps.dialog.show({ type: 'alert', title: '记忆不可用', content: '当前记忆服务尚未就绪。' });
       return;
     }
@@ -203,7 +203,7 @@ export class ChatMemoryController {
       </section>
       <div class="memory-total">已选择 <span id="memory-selected-count">0</span> 条 · <span id="memory-selected-chars">0</span> 字符</div>
     </div>`;
-    void this.deps.dialog.show({ type: 'custom', title: '会话记忆', content, buttons: [{ id: 'close', text: '关闭' }, { id: 'bind', text: '确认绑定' }] });
+    void this.deps.dialog.show({ type: 'custom', title: '会话记忆', content: this.deps.getHistory().getCurrentSession() ? content : content.replace('当前会话还没有绑定记忆','新会话尚未创建；确认绑定后将在开始新对话时自动关联'), buttons: [{ id: 'close', text: '关闭' }, { id: 'bind', text: '确认绑定' }] });
     document.querySelectorAll<HTMLButtonElement>('.memory-tab').forEach((tab) => tab.addEventListener('click', () => {
       const selectedTab = tab.dataset['memoryTab'];
       document.querySelectorAll<HTMLButtonElement>('.memory-tab').forEach((item) => {
