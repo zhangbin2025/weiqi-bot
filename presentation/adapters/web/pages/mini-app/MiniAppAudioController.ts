@@ -22,6 +22,7 @@ export class MiniAppAudioController implements MiniAppAudioApi {
   private playerUrl: string | null = null;
   private playerPanel: HTMLElement | null = null;
   private dbPromise: Promise<IDBDatabase> | null = null;
+  private db: IDBDatabase | null = null;
 
   constructor(private readonly appId: string) {}
 
@@ -147,6 +148,8 @@ export class MiniAppAudioController implements MiniAppAudioApi {
   dispose(): void {
     if (this.active) void this.record.cancel();
     this.closePlayer();
+    this.db?.close();
+    this.db = null;
     this.dbPromise = null;
   }
 
@@ -197,7 +200,10 @@ export class MiniAppAudioController implements MiniAppAudioApi {
             store.createIndex('appId', 'appId', { unique: false });
           }
         };
-        request.onsuccess = () => resolve(request.result);
+        request.onsuccess = () => {
+          this.db = request.result;
+          resolve(request.result);
+        };
         request.onerror = () => reject(request.error || new Error('录音历史数据库不可用'));
       }).catch(error => {
         this.dbPromise = null;
