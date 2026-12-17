@@ -350,10 +350,16 @@ class GeckoViewDelegateHandler(
                 audio: Array<GeckoSession.PermissionDelegate.MediaSource>?,
                 callback: GeckoSession.PermissionDelegate.MediaCallback
             ) {
-                // 小程序录音由宿主页面执行：仅授予音频源，不向沙箱 iframe 授予权限。
-                if (!audio.isNullOrEmpty() && video.isNullOrEmpty()) {
+                // 只允许小程序宿主运行页申请麦克风；沙箱 iframe 本身没有媒体权限。
+                val requestUri = android.net.Uri.parse(uri)
+                val appUri = android.net.Uri.parse(callbacks.getServerUrl())
+                val isMiniAppHostPage = requestUri.scheme.equals(appUri.scheme, ignoreCase = true)
+                    && requestUri.host.equals(appUri.host, ignoreCase = true)
+                    && requestUri.port == appUri.port
+                    && requestUri.path == "/mini-app/index.html"
+                if (isMiniAppHostPage && !audio.isNullOrEmpty() && video.isNullOrEmpty()) {
                     val microphone = audio[0]
-                    Logger.d(TAG, "Granting microphone (audio) permission: " + microphone.name)
+                    Logger.d(TAG, "Granting microphone (audio) permission to mini-app host page")
                     callback.grant(null, microphone)
                 // 扫码功能需要摄像头：授予视频源，拒绝音频
                 } else if (video != null && video.isNotEmpty() && audio.isNullOrEmpty()) {
