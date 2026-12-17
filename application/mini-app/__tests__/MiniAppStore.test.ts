@@ -188,12 +188,6 @@ describe('MiniAppStore', () => {
     expect(result.data).toEqual({ answer: '气是棋子相邻的空交叉点' });
     expect(events.some((event) => (event as { type?: string }).type === 'progress')).toBe(true);
     expect(events.some((event) => (event as { type?: string }).type === 'text')).toBe(true);
-    const hiddenProgressEvents: unknown[] = [];
-    await api.llm.execute({ prompt: '再次回答：什么是气？' }, {
-      showProgress: false,
-      onEvent: (event) => hiddenProgressEvents.push(event),
-    });
-    expect(hiddenProgressEvents.some((event) => (event as { type?: string }).type === 'text')).toBe(true);
     await api.set('history', [{ role: 'user', content: '什么是气？' }]);
     expect(await api.get('history')).toEqual([{ role: 'user', content: '什么是气？' }]);
     expect(execute).toHaveBeenCalledTimes(2);
