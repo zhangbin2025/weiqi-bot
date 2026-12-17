@@ -20,19 +20,18 @@ export class ChatTaskController {
   async showTaskPanel(): Promise<void> {
     const panelSeq = ++this.taskPanelSeq;
     const sessionId = this.deps.getHistory().getCurrentSession()?.sessionId;
-    if (!sessionId) {
-      await this.deps.dialog.show({ type: 'alert', title: '任务不可用', content: '请先创建或打开一个会话。' });
-      return;
-    }
+    // 会话列表中也允许浏览和管理全局任务；只有绑定/激活才依赖具体会话。
+
     let plans: Awaited<ReturnType<ChatHistoryManager['getAllTaskPlans']>>;
     let boundIds: string[];
     try {
       [plans, boundIds] = await Promise.all([
-        this.deps.getHistory().getAllTaskPlans(), this.deps.getHistory().getSessionTaskIds(sessionId),
+        this.deps.getHistory().getAllTaskPlans(),
+        sessionId ? this.deps.getHistory().getSessionTaskIds(sessionId) : Promise.resolve([]),
       ]);
     } catch (error) {
       if (panelSeq !== this.taskPanelSeq
-        || this.deps.getHistory().getCurrentSession()?.sessionId !== sessionId) return;
+        || (this.deps.getHistory().getCurrentSession()?.sessionId ?? undefined) !== sessionId) return;
       await this.deps.dialog.show({ type: 'alert', title: '任务读取失败', content: error instanceof Error ? error.message : '暂时无法读取任务。' });
       return;
     }
@@ -75,7 +74,7 @@ ${plan.steps.map((step, index) => `${index + 1}. [${step.status}] ${step.descrip
         <button type="button" class="memory-tab" data-task-tab="history" role="tab" aria-selected="false">历史（${plans.length}）</button>
       </div>
       <section class="memory-tab-panel is-active" data-task-panel="bound" role="tabpanel">
-        ${bound.length ? bound.map((plan) => renderEntry(plan, 'bound')).join('') : '<p class="memory-empty">当前会话还没有绑定任务</p>'}
+        ${sessionId ? (bound.length ? bound.map((plan) => renderEntry(plan, 'bound')).join('') : '<p class="memory-empty">当前会话还没有绑定任务</p>') : '<p class="memory-empty">当前处于会话列表。可以浏览和管理任务；开始新对话后即可绑定任务。</p>'}
       </section>
       <section class="memory-tab-panel" data-task-panel="history" role="tabpanel">
         <p class="memory-help">选择要关联到当前会话的任务。未完成任务最多关联一个，已完成任务可关联多个。</p>
@@ -106,6 +105,7 @@ ${plan.steps.map((step, index) => `${index + 1}. [${step.status}] ${step.descrip
     }));
     document.querySelectorAll<HTMLButtonElement>('.task-activate').forEach((button) => button.addEventListener('click', () => {
       const id = button.dataset['taskId']; if (!id) return;
+      if (!sessionId) return;
       void this.deps.getHistory().activateTask(id, sessionId).then(() => { this.deps.dialog.close(); return this.showTaskPanel(); });
     }));
     document.querySelectorAll<HTMLButtonElement>('.task-unbind').forEach((button) => button.addEventListener('click', () => {
@@ -128,7 +128,9 @@ ${plan.steps.map((step, index) => `${index + 1}. [${step.status}] ${step.descrip
       })();
     }));
     const bindButton = document.querySelector<HTMLButtonElement>('.web-dialog__btn[data-btn-id="bind"]');
+    if (!sessionId && bindButton) bindButton.disabled = true;
     bindButton?.addEventListener('click', () => {
+      if (!sessionId) return;
       const panel = document.querySelector<HTMLElement>('.task-panel');
       const ids = panel ? Array.from(panel.querySelectorAll<HTMLInputElement>('.task-select:checked')).map((input) => input.value) : [];
       void this.deps.getHistory().setSessionTaskBindings(sessionId, ids).then(() => {
