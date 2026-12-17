@@ -103,8 +103,10 @@ export class MiniAppP2PSession {
   }
 
   async sendFile(file: Blob, name: string): Promise<void> {
+    if (!(file instanceof Blob) || file.size <= 0 || file.size > this.maxFileSize) {
+      throw new Error('文件为空或超过 ' + Math.floor(this.maxFileSize / (1024 * 1024)) + ' MB 限制');
+    }
     this.assertConnected();
-    if (!(file instanceof Blob) || file.size <= 0 || file.size > this.maxFileSize) throw new Error('文件为空或超过 50 MB 限制');
     const safeName = this.safeFileName(name);
     const id = crypto.randomUUID();
     const chunkSize = 16 * 1024;
@@ -292,6 +294,7 @@ export class MiniAppP2PSession {
         reject(new Error('文件发送流控等待超时'));
       }, 15_000);
       peer.onBufferedAmountLow(() => { clearTimeout(timeout); resolve(); }, 16 * 1024);
+      if (peer.bufferedAmount < 16 * 1024) { peer.clearBufferedAmountLow(); clearTimeout(timeout); resolve(); }
     });
   }
 
