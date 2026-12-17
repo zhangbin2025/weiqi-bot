@@ -79,4 +79,45 @@ describe('MiniAppSandbox execution progress visibility', () => {
     sandbox.unmount();
     container.remove();
   });
+  it('收集沙箱运行时诊断和宿主 API 调用耗时', async () => {
+    const { api } = createHostApi();
+    const onDiagnostic = vi.fn();
+    const sandbox = new MiniAppSandbox(api, undefined, undefined, undefined, onDiagnostic);
+    const container = document.createElement('div');
+    document.body.append(container);
+    sandbox.mount(container, '<!doctype html><html><body></body></html>');
+    const frame = container.querySelector('iframe')!;
+
+    window.dispatchEvent(new MessageEvent('message', {
+      source: frame.contentWindow,
+      data: {
+        channel: 'weiqi-mini-app:diagnostic',
+        payload: {
+          level: 'error', source: 'runtime', event: 'unhandledrejection',
+          message: 'ReferenceError: missingValue is not defined',
+        },
+      },
+    }));
+    expect(onDiagnostic).toHaveBeenCalledWith(expect.objectContaining({
+      level: 'error', source: 'runtime', event: 'unhandledrejection',
+      message: 'ReferenceError: missingValue is not defined',
+    }));
+
+    window.dispatchEvent(new MessageEvent('message', {
+      source: frame.contentWindow,
+      data: {
+        channel: 'weiqi-mini-app:request',
+        payload: { id: 'storage-1', type: 'storage.get', key: 'settings' },
+      },
+    }));
+    await vi.waitFor(() => expect(onDiagnostic).toHaveBeenCalledWith(expect.objectContaining({
+      level: 'info', source: 'api', event: 'api.completed', api: 'storage.get', ok: true,
+    })));
+    expect(onDiagnostic.mock.calls.some(([entry]) =>
+      entry.source === 'api' && typeof entry.durationMs === 'number',
+    )).toBe(true);
+    sandbox.unmount();
+    container.remove();
+  });
+
 });
