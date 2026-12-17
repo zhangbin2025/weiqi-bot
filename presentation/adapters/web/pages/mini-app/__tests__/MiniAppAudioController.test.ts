@@ -18,9 +18,14 @@ class FakeMediaRecorder extends EventTarget {
 }
 
 describe('MiniAppAudioController', () => {
-  afterEach(() => {
+  afterEach(async () => {
     vi.unstubAllGlobals();
-    indexedDB.deleteDatabase('weiqi-miniapp-audio');
+    await new Promise<void>(resolve => {
+      const request = indexedDB.deleteDatabase('weiqi-miniapp-audio');
+      request.onsuccess = () => resolve();
+      request.onerror = () => resolve();
+      request.onblocked = () => resolve();
+    });
   });
 
   it('records, persists and lists recordings only for the owning mini-app', async () => {
@@ -34,7 +39,9 @@ describe('MiniAppAudioController', () => {
 
     const appA = new MiniAppAudioController('voice-recorder');
     const appB = new MiniAppAudioController('another-app');
-    await appA.record.start();
+    const starting = appA.record.start();
+    document.querySelector<HTMLElement>('[aria-label="麦克风权限确认"] button:last-child')?.click();
+    await starting;
     const saved = await appA.record.stop();
 
     expect(saved.mimeType).toBe('audio/webm');
@@ -58,7 +65,9 @@ describe('MiniAppAudioController', () => {
     vi.stubGlobal('MediaRecorder', FakeMediaRecorder);
 
     const controller = new MiniAppAudioController('voice-recorder');
-    await controller.record.start();
+    const starting = controller.record.start();
+    document.querySelector<HTMLElement>('[aria-label="麦克风权限确认"] button:last-child')?.click();
+    await starting;
     await controller.record.cancel();
     expect(await controller.list()).toHaveLength(0);
     controller.dispose();
