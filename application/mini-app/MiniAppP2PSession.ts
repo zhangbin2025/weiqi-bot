@@ -262,6 +262,7 @@ export class MiniAppP2PSession {
     }
     if (!this.authenticated) return;
     if (message['type'] === 'message' && typeof message['text'] === 'string') {
+      if (message['text'].length > 10_000) { this.fail('收到的消息超过长度限制'); return; }
       this.emit({ type: 'message', text: message['text'], receivedAt: Date.now() });
     } else if (message['type'] === 'file-start') {
       this.startIncomingFile(message);
@@ -276,6 +277,7 @@ export class MiniAppP2PSession {
     const file = this.incomingFile;
     if (!file || !this.authenticated) return;
     const chunk = data instanceof Blob ? await data.arrayBuffer() : data;
+    if (chunk.byteLength > 16 * 1024) { this.fail('收到的文件分片超过限制'); return; }
     file.chunks.push(chunk);
     file.received += chunk.byteLength;
     if (file.received > file.size) {
@@ -292,7 +294,7 @@ export class MiniAppP2PSession {
 
   private startIncomingFile(message: Record<string, unknown>): void {
     const { id, name, mimeType, size } = message;
-    if (this.incomingFile || typeof id !== 'string' || typeof name !== 'string'
+    if (this.incomingFile || typeof id !== 'string' || id.length > 64 || typeof name !== 'string'
       || typeof mimeType !== 'string' || mimeType.length > 128 || typeof size !== 'number'
       || !Number.isSafeInteger(size) || size <= 0 || size > this.maxFileSize) {
       this.fail('收到无效或超限文件');
