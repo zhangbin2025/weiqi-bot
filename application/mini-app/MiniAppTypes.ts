@@ -98,7 +98,13 @@ export type MiniAppRequest =
   | { id: string; type: 'network.fetch'; url: string; headers?: Record<string, string> }
   | { id: string; type: 'navigation.open'; path: string; label?: string; query?: Record<string, string>; handoff?: unknown }
   | { id: string; type: 'audio.record.start' | 'audio.record.stop' | 'audio.record.cancel' | 'audio.list' | 'audio.play' | 'audio.delete' | 'audio.rename' | 'audio.download'; recordId?: string; name?: string }
-  | { id: string; type: 'audio.pause' | 'audio.resume' | 'audio.stop' }\n  | { id: string; type: 'p2p.create' }\n  | { id: string; type: 'p2p.join'; roomId: string; secret: string }\n  | { id: string; type: 'p2p.message.send'; sessionId: string; text: string }\n  | { id: string; type: 'p2p.file.send'; sessionId: string; name: string; file: Blob }\n  | { id: string; type: 'p2p.file.download'; fileId: string }\n  | { id: string; type: 'p2p.disconnect'; sessionId: string };
+  | { id: string; type: 'audio.pause' | 'audio.resume' | 'audio.stop' }
+  | { id: string; type: 'p2p.create' }
+  | { id: string; type: 'p2p.join'; roomId: string; secret: string }
+  | { id: string; type: 'p2p.message.send'; sessionId: string; text: string }
+  | { id: string; type: 'p2p.file.send'; sessionId: string; name: string; file: Blob }
+  | { id: string; type: 'p2p.file.download'; fileId: string }
+  | { id: string; type: 'p2p.disconnect'; sessionId: string }
 
 export interface MiniAppNetworkResponse {
   url: string;
