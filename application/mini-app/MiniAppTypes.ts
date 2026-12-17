@@ -97,7 +97,7 @@ export type MiniAppRequest =
   | { id: string; type: 'storage.set'; key: string; value: unknown }
   | { id: string; type: 'network.fetch'; url: string; headers?: Record<string, string> }
   | { id: string; type: 'navigation.open'; path: string; label?: string; query?: Record<string, string>; handoff?: unknown }
-  | { id: string; type: 'audio.record.start' | 'audio.record.stop' | 'audio.record.cancel' | 'audio.list' | 'audio.play' | 'audio.delete' | 'audio.rename'; recordId?: string; name?: string }
+  | { id: string; type: 'audio.record.start' | 'audio.record.stop' | 'audio.record.cancel' | 'audio.list' | 'audio.play' | 'audio.delete' | 'audio.rename' | 'audio.download'; recordId?: string; name?: string }
   | { id: string; type: 'audio.pause' | 'audio.resume' | 'audio.stop' };
 
 export interface MiniAppNetworkResponse {
@@ -134,6 +134,7 @@ export interface MiniAppAudioApi {
   list(): Promise<MiniAppAudioRecord[]>;
   delete(id: string): Promise<void>;
   rename(id: string, name: string): Promise<MiniAppAudioRecord>;
+  download(id: string): Promise<void>;
   play(id: string): Promise<void>;
   pause(): Promise<void>;
   resume(): Promise<void>;
