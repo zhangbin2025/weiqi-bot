@@ -63,8 +63,10 @@ describe('MiniAppAudioController', () => {
     Object.defineProperty(player, 'currentTime', { configurable: true, writable: true, value: 15 });
     player.dispatchEvent(new Event('timeupdate'));
     const progress = document.querySelector<HTMLInputElement>('[aria-label="录音播放进度"]')!;
-    expect(progress.value).toBe('250');
-    expect(progress.parentElement?.querySelector('div')?.style.width).toBe('25%');
+    expect(progress.value).toBe('15');
+    expect(progress.max).toBe('60');
+    expect(document.querySelectorAll('[aria-label="录音播放"] input[type="range"]')).toHaveLength(1);
+    expect(player.controls).toBe(false);
     expect(document.querySelector('[aria-label="录音播放"]')?.textContent).toContain('0:15');
     expect(document.querySelector('[aria-label="录音播放"]')?.textContent).toContain('1:00');
 
