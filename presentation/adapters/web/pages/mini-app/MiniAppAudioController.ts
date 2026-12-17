@@ -305,23 +305,19 @@ export class MiniAppAudioController implements MiniAppAudioApi {
       toggle.setAttribute('aria-label', '自动播放受限，请点击播放');
     });
   }
-
   async pause(): Promise<void> { this.player?.pause(); }
-
   async resume(): Promise<void> {
     if (!this.player) throw new Error('请先从录音历史中打开播放器');
     try { await this.player.play(); } catch {
       throw new Error('浏览器要求用户手动操作，请在宿主播放器中点击播放按钮');
     }
   }
-
   async stop(): Promise<void> {
     if (this.player) {
       this.player.pause();
       this.player.currentTime = 0;
     }
   }
-
   dispose(): void {
     this.disposed = true;
     if (this.active) void this.record.cancel();
@@ -331,7 +327,6 @@ export class MiniAppAudioController implements MiniAppAudioApi {
     this.db = null;
     this.dbPromise = null;
   }
-
   private requestMicrophoneStream(): Promise<MediaStream> {
     return new Promise((resolve, reject) => {
       let settled = false;
