@@ -17,13 +17,12 @@ import { ChatRoleController } from '../chat-page/ChatRoleController';
 import { ChatSessionController } from '../chat-page/ChatSessionController';
 import { ChatConversationController } from '../chat-page/ChatConversationController';
 import { ChatPageRemoteMcpAvailability } from '../chat-page/ChatPageRemoteMcpAvailability';
-import { CHAT_ROLES, getRole, type ChatRoleId } from '@application/chat/ChatRole';
+import { CHAT_ROLES, type ChatRoleId } from '@application/chat/ChatRole';
 
 // 2026-11-24：plugin / skill-dev 合并为 dev「开发」。
 // 旧会话持久化的 'plugin' 由 parseRoleId 映射到 dev（历史兼容，单独有用例覆盖）；
 // 但传给 getRole / switchRole 的必须是当前合法 id，旧 id 会静默回落 chat。
 const DEV = 'dev';
-const DEV_BADGE = `${getRole(DEV).icon} ${getRole(DEV).label}`;
 
 interface Harness {
   page: ChatPage & Record<string, unknown>;
@@ -253,18 +252,19 @@ describe('角色 UI：锁定态与历史列表徽标', () => {
       .every((o) => !(o as HTMLButtonElement).disabled)).toBe(true);
   });
 
-  it('历史列表卡片显示角色徽标；老会话标「（旧）」', async () => {
-    const { page, calls, doc } = makeHarness([]);
+  it('会话列表只给远程角色显示徽标，默认开发和旧会话不显示', async () => {
+    const { page, doc } = makeHarness([]);
     page['_sessions'] = [
-      { sessionId: 'a', data: { role: DEV, updatedAt: 3, messages: [] } },
+      { sessionId: 'dev', data: { role: DEV, updatedAt: 4, messages: [] } },
+      { sessionId: 'remote', data: { role: 'remote', updatedAt: 3, messages: [] } },
       { sessionId: 'old', data: { updatedAt: 2, messages: [] } },
     ];
     await (page['sessions'] as ChatSessionController).showHistory();
     const home = doc.getElementById('sessionHome')!;
-    expect(home.innerHTML).toContain(DEV_BADGE);
-    expect(home.innerHTML).toContain('🛠️ 开发（旧）');
-    expect(home.innerHTML).toContain('session-home');
-    expect(home.innerHTML).toContain('session-card__role');
+    expect(home.querySelectorAll('.session-card__role')).toHaveLength(1);
+    expect(home.querySelector('.session-card[data-session-id="remote"]')?.textContent).toContain('🌐 远程');
+    expect(home.querySelector('.session-card[data-session-id="dev"]')?.textContent).not.toContain('开发');
+    expect(home.querySelector('.session-card[data-session-id="old"]')?.textContent).not.toContain('旧');
   });
 });
 
