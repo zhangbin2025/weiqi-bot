@@ -21,6 +21,7 @@ class FakeMediaRecorder extends EventTarget {
 
 describe('MiniAppAudioController', () => {
   afterEach(async () => {
+    vi.restoreAllMocks();
     vi.unstubAllGlobals();
     if (originalMediaDevices) Object.defineProperty(navigator, 'mediaDevices', originalMediaDevices);
     else Reflect.deleteProperty(navigator, 'mediaDevices');
