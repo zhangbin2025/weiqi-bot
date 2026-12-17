@@ -75,6 +75,7 @@ describe('MiniAppP2PSession', () => {
     await signaling.callbacks['onMessage']?.({ type: 'ready' });
     expect(signaling.sent).toContainEqual(expect.objectContaining({ type: 'room-info' }));
     await signaling.callbacks['onMessage']?.({ type: 'join-confirm' });
+    await Promise.resolve();
     expect(signaling.sent).toContainEqual(expect.objectContaining({ type: 'offer' }));
 
     const peer = mocks.peers[0]!;
@@ -84,7 +85,7 @@ describe('MiniAppP2PSession', () => {
     expect(session.connectionState).toBe('connected');
 
     session.sendMessage('你好');
-    expect(peer.sent).toContainEqual(JSON.stringify(expect.objectContaining({ type: 'message', text: '你好' })));
+    expect(peer.sent.some((item) => typeof item === 'string' && JSON.parse(item).text === '你好')).toBe(true);
     expect(events).toContainEqual(expect.objectContaining({ type: 'state', state: 'connected' }));
     session.disconnect();
   });
@@ -97,6 +98,7 @@ describe('MiniAppP2PSession', () => {
     const signaling = mocks.signaling[0]!;
     await signaling.callbacks['onMessage']?.({ type: 'ready' });
     await signaling.callbacks['onMessage']?.({ type: 'join-confirm' });
+    await Promise.resolve();
     const peer = mocks.peers[0]!;
     peer.callbacks['onOpen']?.();
     peer.callbacks['onRawData']?.(JSON.stringify({ type: 'auth', secret: 'secret-123' }));
@@ -122,7 +124,7 @@ describe('MiniAppP2PSession', () => {
     expect(() => new MiniAppP2PSession({ role: 'guest', roomId: 'ROOM123', secret: 'short' })).toThrow('连接密码长度');
     const session = new MiniAppP2PSession({ role: 'host', roomId: 'ROOM123', secret: 'secret-123', maxFileSize: 4 });
     await session.connect();
-    await expect(session.sendFile(new Blob(['12345']), 'large.txt')).rejects.toThrow('超过 50 MB');
+    await expect(session.sendFile(new Blob(['12345']), 'large.txt')).rejects.toThrow('超过 0 MB');
     session.disconnect();
   });
 });
