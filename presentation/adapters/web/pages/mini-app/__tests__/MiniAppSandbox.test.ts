@@ -42,6 +42,7 @@ describe('MiniAppSandbox execution progress visibility', () => {
     const onFinish = vi.fn();
     const sandbox = new MiniAppSandbox(api, onStart, onEvent, onFinish);
     const container = document.createElement('div');
+    document.body.append(container);
     sandbox.mount(container, '<!doctype html><html><body></body></html>');
     const frame = container.querySelector('iframe')!;
     await sendLLMRequest(frame);
@@ -53,6 +54,7 @@ describe('MiniAppSandbox execution progress visibility', () => {
       expect.objectContaining({ onEvent: expect.any(Function) }),
     );
     sandbox.unmount();
+    container.remove();
   });
 
   it('showProgress=false 隐藏宿主弹层，但保留模型事件订阅和执行', async () => {
