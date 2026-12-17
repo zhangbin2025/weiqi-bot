@@ -104,7 +104,7 @@ export type MiniAppRequest =
   | { id: string; type: 'p2p.message.send'; sessionId: string; text: string }
   | { id: string; type: 'p2p.file.send'; sessionId: string; name: string; file: Blob }
   | { id: string; type: 'p2p.file.download'; fileId: string }
-  | { id: string; type: 'p2p.disconnect'; sessionId: string }
+  | { id: string; type: 'p2p.disconnect'; sessionId: string };
 
 export interface MiniAppNetworkResponse {
   url: string;
