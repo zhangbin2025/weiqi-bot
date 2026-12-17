@@ -52,13 +52,13 @@ const BRIDGE_SCRIPT = [
   '  });',
   "  report('info', 'lifecycle', 'document.bridge-ready', '沙箱桥接已就绪');",
   '})();',
-].join('\\n');
+].join('\n');
 
 function withSandboxPolicy(html: string): string {
   const policy = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'">`;
   const bridge = '<scr' + 'ipt>' + BRIDGE_SCRIPT + '</scr' + 'ipt>';
-  const head = html.match(/<head\\b[^>]*>/i);
-  if (head) return html.replace(head[0], head[0] + '\\n' + policy + bridge);
+  const head = html.match(/<head\b[^>]*>/i);
+  if (head) return html.replace(head[0], head[0] + '\n' + policy + bridge);
   return '<!doctype html><html><head>' + policy + bridge + '</head><body>' + html + '</body></html>';
 }
 
@@ -203,8 +203,8 @@ export class MiniAppSandbox {
 
   private safeMessage(message: string): string {
     return message
-      .replace(/https?:\\/\\/[^\\s"'<>]+/gi, '[URL]')
-      .replace(/((?:token|authorization|api[_-]?key|password)\\s*[:=]\\s*)[^\\s,;]+/gi, '$1[REDACTED]')
+      .replace(/https?:\/\/[^\s"'<>]+/gi, '[URL]')
+      .replace(/((?:token|authorization|api[_-]?key|password)\s*[:=]\s*)[^\s,;]+/gi, '$1[REDACTED]')
       .slice(0, 500);
   }
 
