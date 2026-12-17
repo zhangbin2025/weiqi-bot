@@ -51,6 +51,7 @@ export class MiniAppP2PSession {
   private state: MiniAppP2PState = 'connecting';
   private authenticated = false;
   private disposed = false;
+  private closingPeer = false;
   private authTimer: ReturnType<typeof setTimeout> | null = null;
   private incomingFile: IncomingFile | null = null;
   private turnCredentials: { urls: string; username: string; credential: string } | null = null;
@@ -112,15 +113,20 @@ export class MiniAppP2PSession {
     const chunkSize = 16 * 1024;
     this.sendControl({ type: 'file-start', id, name: safeName, mimeType: file.type || 'application/octet-stream', size: file.size });
     let transferred = 0;
-    for (let offset = 0; offset < file.size; offset += chunkSize) {
-      this.assertConnected();
-      await this.waitForDrain();
-      const chunk = await file.slice(offset, Math.min(offset + chunkSize, file.size)).arrayBuffer();
-      this.peer!.sendRaw(chunk);
-      transferred += chunk.byteLength;
-      this.emit({ type: 'file-progress', id, direction: 'send', transferred, total: file.size });
+    try {
+      for (let offset = 0; offset < file.size; offset += chunkSize) {
+        this.assertConnected();
+        await this.waitForDrain();
+        const chunk = await file.slice(offset, Math.min(offset + chunkSize, file.size)).arrayBuffer();
+        this.peer!.sendRaw(chunk);
+        transferred += chunk.byteLength;
+        this.emit({ type: 'file-progress', id, direction: 'send', transferred, total: file.size });
+      }
+      this.sendControl({ type: 'file-end', id });
+    } catch (error) {
+      if (this.authenticated) this.sendControl({ type: 'file-cancel', id });
+      throw error;
     }
-    this.sendControl({ type: 'file-end', id });
   }
 
   disconnect(): void {
@@ -194,9 +200,9 @@ export class MiniAppP2PSession {
       },
       onRawData: (data) => this.handleRawData(data),
       onIceCandidate: (candidate) => { this.signaling.send({ type: 'ice', data: candidate }); },
-      onClose: () => { if (!this.disposed) this.resetPeer('P2P 数据通道已关闭'); },
+      onClose: () => { if (!this.disposed && !this.closingPeer) this.resetPeer('P2P 数据通道已关闭'); },
       onConnectionStateChange: (state) => {
-        if (state === 'failed' || state === 'closed') this.resetPeer('P2P 连接失败');
+        if (!this.disposed && !this.closingPeer && (state === 'failed' || state === 'closed')) this.resetPeer('P2P 连接失败');
       },
       onError: (error) => this.fail(error.message),
     });
@@ -243,6 +249,8 @@ export class MiniAppP2PSession {
       this.startIncomingFile(message);
     } else if (message['type'] === 'file-end') {
       this.finishIncomingFile(message['id']);
+    } else if (message['type'] === 'file-cancel') {
+      if (this.incomingFile?.id === message['id']) this.incomingFile = null;
     }
   }
 
@@ -325,7 +333,9 @@ export class MiniAppP2PSession {
   private closePeer(): void {
     const peer = this.peer;
     this.peer = null;
+    this.closingPeer = true;
     peer?.close();
+    this.closingPeer = false;
     if (this.authTimer) clearTimeout(this.authTimer);
     this.authTimer = null;
     this.incomingFile = null;
