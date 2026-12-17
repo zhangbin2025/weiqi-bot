@@ -291,7 +291,7 @@ export function createMiniAppDevToolKit(store: MiniAppStore): ToolKit {
           const session = await store.createDebugSession(id);
           const url = `/mini-app/index.html?id=${encodeURIComponent(session.id)}&debug=1`;
           return outcome(
-            `已创建 30 分钟有效的临时调试副本，正式小程序和正式运行数据不会被修改。请打开调试预览：${url}\n预览运行后，调用 miniapp_debug_read 并传入调试会话 ID：${session.id}，读取运行时异常和宿主 API 诊断。完成后可直接关闭预览；临时副本会在过期后自动清理。`,
+            `已创建 30 分钟有效的临时调试副本，正式小程序和正式运行数据不会被修改。请打开调试预览：[打开临时调试副本](${url})（${url}）\n预览运行后，调用 miniapp_debug_read 并传入调试会话 ID：${session.id}，读取运行时异常和宿主 API 诊断。完成后可直接关闭预览；临时副本会在过期后自动清理。`,
             true,
             `创建小程序临时调试会话 ${session.id}`,
           );
