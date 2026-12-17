@@ -149,7 +149,9 @@ export class MiniAppAudioController implements MiniAppAudioApi {
 
   async resume(): Promise<void> {
     if (!this.player) throw new Error('请先从录音历史中打开播放器');
-    try { await this.player.play(); } catch { /* Playback remains available through the host player controls. */ }
+    try { await this.player.play(); } catch {
+      throw new Error('浏览器要求用户手动操作，请在宿主播放器中点击播放按钮');
+    }
   }
 
   async stop(): Promise<void> {
