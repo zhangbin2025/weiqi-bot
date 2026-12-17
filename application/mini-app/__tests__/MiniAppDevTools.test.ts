@@ -38,6 +38,8 @@ describe('Mini App developer tools', () => {
     expect(miniAppHelp?.tools.map((tool) => tool.name)).toContain('miniapp_save');
     expect(miniAppHelp?.tools.map((tool) => tool.name)).toContain('miniapp_write_file');
     expect(miniAppHelp?.tools.map((tool) => tool.name)).toContain('miniapp_help');
+    expect(miniAppHelp?.tools.map((tool) => tool.name)).toContain('miniapp_debug_run');
+    expect(miniAppHelp?.tools.map((tool) => tool.name)).toContain('miniapp_debug_read');
     expect(miniAppHelp?.tools.map((tool) => tool.name)).not.toContain('skill_write');
     expect(miniAppHelp?.tools.map((tool) => tool.name)).not.toContain('plugin_write');
     expect(developerPrompt).toContain('不是交付下载的普通网页');
@@ -79,6 +81,22 @@ describe('Mini App developer tools', () => {
       id: 'go-qa', path: 'scripts/app.js',
     }));
     expect(read.observation).toContain('console.log("ready")');
+
+    const debugRun = await kit.executors['miniapp_debug_run']!(JSON.stringify({ id: 'go-qa' }));
+    expect(debugRun.ok).toBe(true);
+    expect(debugRun.observation).toContain('/mini-app/index.html?id=debug-');
+    const debugId = debugRun.observation.match(/调试会话 ID：([a-z0-9-]+)/)?.[1];
+    expect(debugId).toBeTruthy();
+    expect((await store.get(debugId!))?.manifest.name).toContain('临时调试');
+    expect((await store.list()).map((app) => app.id)).not.toContain(debugId);
+    await store.appendDebugDiagnostics(debugId!, {
+      timestamp: Date.now(), level: 'error', source: 'runtime',
+      event: 'window.error', message: 'ReferenceError: missingValue is not defined',
+    });
+    const debugRead = await kit.executors['miniapp_debug_read']!(JSON.stringify({ id: debugId }));
+    expect(debugRead.ok).toBe(true);
+    expect(debugRead.observation).toContain('ReferenceError: missingValue');
+    expect(debugRead.observation).toContain('错误：1');
 
     const listed = await kit.executors['miniapp_list']!('{}');
     expect(listed.ok).toBe(true);
