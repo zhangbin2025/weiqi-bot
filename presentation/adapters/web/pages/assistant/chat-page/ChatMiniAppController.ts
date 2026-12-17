@@ -24,12 +24,14 @@ export class ChatMiniAppController {
   private categoryFilter: CategoryFilter = CATEGORY_ALL;
   private sequence = 0;
   private notice: { text: string; error: boolean } | undefined;
+  private focusAppId: string | undefined;
 
   constructor(private readonly deps: ChatMiniAppControllerDeps) {}
 
-  async showPanel(tab: 'local' | 'online' = 'local'): Promise<void> {
+  async showPanel(tab: 'local' | 'online' = 'local', focusAppId?: string): Promise<void> {
     this.deps.closeMenu();
     this.tab = tab;
+    this.focusAppId = focusAppId;
     this.categoryFilter = CATEGORY_ALL;
     void this.deps.dialog.show({
       type: 'custom',
@@ -93,6 +95,7 @@ export class ChatMiniAppController {
         present.push(category);
         const card = this.card(app.name, app.description, `v${app.version} · ${app.id}`, category);
         card.dataset['category'] = category;
+        card.dataset['miniAppId'] = app.id;
         const actions = document.createElement('div');
         actions.className = 'plugin-panel__actions';
         const uninstallButton = this.deps.createAction('卸载', () => {
@@ -108,6 +111,7 @@ export class ChatMiniAppController {
       const bar = document.getElementById('miniAppPanelCategories');
       if (bar) this.renderCategoryBar(bar, present);
       applyCategoryFilter(body, this.categoryFilter);
+      this.focusReturnedApp(body);
     } catch (error) {
       body.append(createPanelMessage(`读取本地小程序失败：${this.errorText(error)}`));
     }
@@ -295,8 +299,37 @@ export class ChatMiniAppController {
     const returnUrl = new URL(window.location.href);
     returnUrl.searchParams.set('panel', 'mini-apps');
     returnUrl.searchParams.set('mini-app-tab', this.tab);
+    returnUrl.searchParams.set('mini-app-id', id);
     window.history.replaceState(window.history.state, '', returnUrl.href);
     window.location.href = `../mini-app/index.html?id=${encodeURIComponent(id)}`;
+  }
+
+  private focusReturnedApp(body: HTMLElement): void {
+    const id = this.focusAppId;
+    this.focusAppId = undefined;
+    if (!id) return;
+    const card = [...body.querySelectorAll<HTMLElement>('.plugin-panel__card')]
+      .find((item) => item.dataset['miniAppId'] === id);
+    if (!card) return;
+
+    this.ensureReturnFocusStyle();
+    card.classList.add('plugin-panel__card--return-focus');
+    card.tabIndex = -1;
+    card.focus({ preventScroll: true });
+    if (typeof card.scrollIntoView === 'function') {
+      card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+  }
+
+  private ensureReturnFocusStyle(): void {
+    if (document.getElementById('mini-app-return-focus-style')) return;
+    const style = document.createElement('style');
+    style.id = 'mini-app-return-focus-style';
+    style.textContent = '.plugin-panel__card--return-focus{outline:2px solid var(--accent-color,#4b83d1);'
+      + 'outline-offset:2px;animation:mini-app-return-focus 2.8s ease-out forwards}'
+      + '@keyframes mini-app-return-focus{0%,35%{background:rgba(75,131,209,.14)}'
+      + '100%{background:transparent;outline-color:transparent}}';
+    document.head.append(style);
   }
 
   private card(name: string, description: string, meta: string, category: ExtensionCategory): HTMLElement {
