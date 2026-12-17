@@ -24,7 +24,10 @@ const BRIDGE_SCRIPT = [
   "  window.addEventListener('securitypolicyviolation', (event) => report('error', 'csp', 'securitypolicyviolation', 'CSP 拦截：' + event.violatedDirective));",
   "  window.addEventListener('message', (event) => {",
   '    if (event.source !== window.parent) return;',
-  "    if (event.data?.channel === 'weiqi-mini-app:p2p-event') {\n      for (const listener of p2pListeners) { try { listener(event.data.payload); } catch {} }\n      return;\n    }\n    if (event.data?.channel === 'weiqi-mini-app:event') {",
+  "    if (event.data?.channel === 'weiqi-mini-app:p2p-event') {",
+  "      for (const listener of p2pListeners) { try { listener(event.data.payload); } catch {} }",
+  '      return;',
+  '    }',
   '      const item = pending.get(event.data.payload?.id);',
   "      if (item && typeof item.onEvent === 'function') { try { item.onEvent(event.data.payload.event); } catch {} }",
   '      return;',
@@ -42,7 +45,16 @@ const BRIDGE_SCRIPT = [
   '    pending.set(id, { resolve, reject, onEvent, timer });',
   "    window.parent.postMessage({ channel: 'weiqi-mini-app:request', payload: { id, type, ...payload } }, '*');",
   '  });',
-  '  window.miniapp = Object.freeze({\n    p2p: Object.freeze({\n      create: () => sendRequest('p2p.create', {}),\n      join: (roomId, secret) => sendRequest('p2p.join', { roomId, secret }),\n      sendMessage: (sessionId, text) => sendRequest('p2p.message.send', { sessionId, text }),\n      sendFile: (sessionId, file, name) => sendRequest('p2p.file.send', { sessionId, file, name: name || file.name || 'file' }),\n      download: (fileId) => sendRequest('p2p.file.download', { fileId }),\n      disconnect: (sessionId) => sendRequest('p2p.disconnect', { sessionId }),\n      onEvent: (listener) => { if (typeof listener !== 'function') throw new Error('事件监听器必须是函数'); p2pListeners.add(listener); return () => p2pListeners.delete(listener); },\n    }),',
+  '  window.miniapp = Object.freeze({',
+  '    p2p: Object.freeze({',
+  "      create: () => sendRequest('p2p.create', {}),",
+  "      join: (roomId, secret) => sendRequest('p2p.join', { roomId, secret }),",
+  "      sendMessage: (sessionId, text) => sendRequest('p2p.message.send', { sessionId, text }),",
+  "      sendFile: (sessionId, file, name) => sendRequest('p2p.file.send', { sessionId, file, name: name || file.name || 'file' }),",
+  "      download: (fileId) => sendRequest('p2p.file.download', { fileId }),",
+  "      disconnect: (sessionId) => sendRequest('p2p.disconnect', { sessionId }),",
+  "      onEvent: (listener) => { if (typeof listener !== 'function') throw new Error('事件监听器必须是函数'); p2pListeners.add(listener); return () => p2pListeners.delete(listener); },",
+  '    }),
   "    input: Object.freeze({ request: () => sendRequest('input.request', {}) }),",
   "    output: Object.freeze({ show: (request) => sendRequest('output.show', { request }) }),",
   '    audio: Object.freeze({',
@@ -116,6 +128,7 @@ export class MiniAppSandbox {
     private readonly onLLMEvent?: (id: string, event: MiniAppLLMEvent) => void,
     private readonly onLLMFinish?: (id: string, error?: string) => void,
     private readonly onDiagnostic?: (entry: MiniAppDiagnosticEntry) => void,
+    private readonly onP2PEvent?: (event: MiniAppP2PEvent) => void,
   ) {}
 
   mount(container: HTMLElement, source: string | Record<string, string>): void {
@@ -232,6 +245,28 @@ export class MiniAppSandbox {
           break;
         case 'audio.stop':
           await this.hostApi.audio.stop();
+          result = true;
+          break;
+        case 'p2p.create':
+          result = await this.hostApi.p2p.create();
+          break;
+        case 'p2p.join':
+          result = await this.hostApi.p2p.join(request.roomId, request.secret);
+          break;
+        case 'p2p.message.send':
+          await this.hostApi.p2p.sendMessage(request.sessionId, request.text);
+          result = true;
+          break;
+        case 'p2p.file.send':
+          await this.hostApi.p2p.sendFile(request.sessionId, request.file, request.name);
+          result = true;
+          break;
+        case 'p2p.file.download':
+          await this.hostApi.p2p.download(request.fileId);
+          result = true;
+          break;
+        case 'p2p.disconnect':
+          await this.hostApi.p2p.disconnect(request.sessionId);
           result = true;
           break;
         case 'network.fetch':
