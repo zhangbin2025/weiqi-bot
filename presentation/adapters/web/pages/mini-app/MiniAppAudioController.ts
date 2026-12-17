@@ -304,7 +304,7 @@ export class MiniAppAudioController implements MiniAppAudioApi {
       };
       request.onerror = () => reject(request.error || new Error('录音历史数据库不可用'));
     }).catch(error => {
-      if (this.dbPromise === opening) this.dbPromise = null;
+      this.dbPromise = null;
       throw error;
     });
 
