@@ -1,9 +1,13 @@
 package com.weiqi.app
 
 import android.app.Activity
+import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
 import com.weiqi.app.util.Logger
 import androidx.appcompat.app.AlertDialog
 import androidx.lifecycle.LifecycleCoroutineScope
@@ -444,28 +448,46 @@ class PromptHandler(
         }
     }
 
-    /** 从 Blob URL 下载 */
+    /** 从 Blob URL 下载；Android 10+ 写入公共 Download/weiqi，旧版退回应用下载目录。 */
     private fun downloadFromBlob(response: WebResponse, filename: String, downloadHint: (String) -> Unit, hideDownloadHint: () -> Unit) {
         lifecycleScope.launch {
             try {
                 downloadHint("下载中: $filename")
-                
-                val downloadsDir = File(activity.getExternalFilesDir(android.os.Environment.DIRECTORY_DOWNLOADS), "weiqi")
-                downloadsDir.mkdirs()
-                val destFile = File(downloadsDir, filename)
-                
-                withContext(Dispatchers.IO) {
-                    response.body?.use { input ->
-                        destFile.outputStream().use { output ->
-                            input.copyTo(output)
+                val mimeType = response.headers["Content-Type"] ?: guessMimeType(filename)
+                val destination = withContext(Dispatchers.IO) {
+                    val input = response.body ?: throw IllegalStateException("下载内容为空")
+                    input.use { stream ->
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                            val values = ContentValues().apply {
+                                put(MediaStore.MediaColumns.DISPLAY_NAME, filename)
+                                put(MediaStore.MediaColumns.MIME_TYPE, mimeType)
+                                put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/weiqi")
+                                put(MediaStore.MediaColumns.IS_PENDING, 1)
+                            }
+                            val uri = activity.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                                ?: throw IllegalStateException("无法创建下载文件")
+                            try {
+                                activity.contentResolver.openOutputStream(uri)?.use(stream::copyTo)
+                                    ?: throw IllegalStateException("无法写入下载文件")
+                                val completed = ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }
+                                activity.contentResolver.update(uri, completed, null, null)
+                                "下载/weiqi/$filename"
+                            } catch (error: Exception) {
+                                activity.contentResolver.delete(uri, null, null)
+                                throw error
+                            }
+                        } else {
+                            val downloadsDir = File(activity.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), "weiqi")
+                            downloadsDir.mkdirs()
+                            val destFile = File(downloadsDir, filename)
+                            destFile.outputStream().use(stream::copyTo)
+                            destFile.absolutePath
                         }
                     }
                 }
-                
-                Logger.i(TAG, "Blob download complete: ${destFile.absolutePath}")
+                Logger.i(TAG, "Blob download complete: $destination")
                 hideDownloadHint()
-                downloadHint("已保存: ${destFile.name}")
-                
+                downloadHint("已保存: $filename")
                 kotlinx.coroutines.delay(3000)
                 hideDownloadHint()
             } catch (e: Exception) {
