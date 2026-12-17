@@ -11,6 +11,15 @@ function createHostApi() {
     input: { request: vi.fn(async () => null) },
     output: { show: vi.fn(async () => {}) },
     llm: { execute },
+    p2p: {
+      create: vi.fn(async () => ({ sessionId: 'session-1', roomId: 'ROOM123', secret: 'secret-123' })),
+      join: vi.fn(async () => ({ sessionId: 'session-2' })),
+      sendMessage: vi.fn(async () => {}),
+      sendFile: vi.fn(async () => {}),
+      download: vi.fn(async () => {}),
+      disconnect: vi.fn(async () => {}),
+      onEvent: vi.fn(() => () => {}),
+    },
     audio: {
       record: {
         start: vi.fn(async () => ({ startedAt: 1 })),
@@ -94,6 +103,37 @@ describe('MiniAppSandbox execution progress visibility', () => {
     sandbox.unmount();
     container.remove();
   });
+  it('将 P2P 创建、消息、文件和断开请求路由到宿主', async () => {
+    const { api } = createHostApi();
+    const sandbox = new MiniAppSandbox(api);
+    const container = document.createElement('div');
+    document.body.append(container);
+    sandbox.mount(container, '<!doctype html><html><body></body></html>');
+    const frame = container.querySelector('iframe')!;
+    expect(frame.srcdoc).toContain("p2p: Object.freeze({");
+    expect(frame.srcdoc).toContain("sendFile: (sessionId, file, name) => sendRequest('p2p.file.send'");
+    const send = (payload: Record<string, unknown>) => window.dispatchEvent(new MessageEvent('message', {
+      source: frame.contentWindow,
+      data: { channel: 'weiqi-mini-app:request', payload },
+    }));
+
+    send({ id: 'p2p-create', type: 'p2p.create' });
+    await vi.waitFor(() => expect(api.p2p.create).toHaveBeenCalledOnce());
+    send({ id: 'p2p-join', type: 'p2p.join', roomId: 'ROOM123', secret: 'secret-123' });
+    await vi.waitFor(() => expect(api.p2p.join).toHaveBeenCalledWith('ROOM123', 'secret-123'));
+    send({ id: 'p2p-message', type: 'p2p.message.send', sessionId: 'session-1', text: '你好' });
+    await vi.waitFor(() => expect(api.p2p.sendMessage).toHaveBeenCalledWith('session-1', '你好'));
+    const file = new Blob(['hello'], { type: 'text/plain' });
+    send({ id: 'p2p-file', type: 'p2p.file.send', sessionId: 'session-1', name: 'hello.txt', file });
+    await vi.waitFor(() => expect(api.p2p.sendFile).toHaveBeenCalledWith('session-1', file, 'hello.txt'));
+    send({ id: 'p2p-download', type: 'p2p.file.download', fileId: 'file-1' });
+    await vi.waitFor(() => expect(api.p2p.download).toHaveBeenCalledWith('file-1'));
+    send({ id: 'p2p-disconnect', type: 'p2p.disconnect', sessionId: 'session-1' });
+    await vi.waitFor(() => expect(api.p2p.disconnect).toHaveBeenCalledWith('session-1'));
+    sandbox.unmount();
+    container.remove();
+  });
+
   it('收集沙箱运行时诊断和宿主 API 调用耗时', async () => {
     const { api } = createHostApi();
     const onDiagnostic = vi.fn();
