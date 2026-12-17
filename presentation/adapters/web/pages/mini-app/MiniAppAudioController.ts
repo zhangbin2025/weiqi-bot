@@ -169,7 +169,7 @@ export class MiniAppAudioController implements MiniAppAudioApi {
     const elapsed = document.createElement('span');
     const duration = document.createElement('span');
     elapsed.textContent = '0:00';
-    duration.textContent = formatTime(item.durationMs / 1000);
+    duration.textContent = Math.floor(item.durationMs / 60_000) + ':' + String(Math.floor(item.durationMs / 1000) % 60).padStart(2, '0');
     timeRow.append(elapsed, duration);
     timeline.append(track, timeRow);
     controls.append(toggle, timeline);
