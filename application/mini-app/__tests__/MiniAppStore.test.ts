@@ -192,4 +192,38 @@ describe('MiniAppStore', () => {
     expect(await api.get('history')).toEqual([{ role: 'user', content: '什么是气？' }]);
     expect(execute).toHaveBeenCalledTimes(2);
   });
+  it('宿主音频接口按小程序安装状态进行隔离调用', async () => {
+    const { store, kv } = createStore();
+    await store.save(manifest, '<p>Go</p>');
+    const audio = {
+      record: {
+        start: vi.fn(async () => ({ startedAt: 1 })),
+        stop: vi.fn(async () => ({ id: 'r1', name: 'test', mimeType: 'audio/webm', size: 12, durationMs: 1000, createdAt: 1 })),
+        cancel: vi.fn(async () => {}),
+      },
+      list: vi.fn(async () => []),
+      delete: vi.fn(async () => {}),
+      play: vi.fn(async () => {}),
+      pause: vi.fn(async () => {}),
+      resume: vi.fn(async () => {}),
+      stop: vi.fn(async () => {}),
+    };
+    const bridge = new MiniAppHostBridge(
+      { isReady: () => false, execute: vi.fn() },
+      createKit(kv),
+      { proxyUrl: 'https://proxy.example', timeoutMs: 5000 },
+    );
+    const api = bridge.createApi('go-qa', undefined, undefined, undefined, audio);
+    expect(await api.audio.record.start()).toEqual({ startedAt: 1 });
+    await api.audio.record.stop();
+    expect(await api.audio.list()).toEqual([]);
+    await api.audio.play('r1');
+    expect(audio.record.start).toHaveBeenCalledOnce();
+    expect(audio.record.stop).toHaveBeenCalledOnce();
+    expect(audio.play).toHaveBeenCalledWith('r1');
+
+    await store.delete('go-qa');
+    await expect(api.audio.list()).rejects.toThrow('小程序不存在');
+  });
+
 });
