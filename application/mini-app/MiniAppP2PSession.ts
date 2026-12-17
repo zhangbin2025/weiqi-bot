@@ -320,8 +320,9 @@ export class MiniAppP2PSession {
   }
 
   private closePeer(): void {
-    this.peer?.close();
+    const peer = this.peer;
     this.peer = null;
+    peer?.close();
     if (this.authTimer) clearTimeout(this.authTimer);
     this.authTimer = null;
     this.incomingFile = null;
