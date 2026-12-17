@@ -89,6 +89,9 @@ describe('Mini App developer tools', () => {
     expect(debugId).toBeTruthy();
     expect((await store.get(debugId!))?.manifest.name).toContain('临时调试');
     expect((await store.list()).map((app) => app.id)).not.toContain(debugId);
+    expect(await store.getData(debugId!, '__debug_session')).toBeNull();
+    await store.setData(debugId!, 'isolated', true);
+    expect(await store.getData('go-qa', 'isolated')).toBeNull();
     await store.appendDebugDiagnostics(debugId!, {
       timestamp: Date.now(), level: 'error', source: 'runtime',
       event: 'window.error', message: 'ReferenceError: missingValue is not defined',
