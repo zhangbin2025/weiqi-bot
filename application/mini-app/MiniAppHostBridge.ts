@@ -14,7 +14,7 @@ import { prepareLocalFiles } from '../chat/ChatInputPreparer';
 import { attachmentsToModelParts } from '../chat/ChatAttachment';
 import type { PdfPageSelection } from '../chat/PdfImageConverter';
 import type {
-  MiniAppHostApi, MiniAppInputResult, MiniAppOutputRequest, MiniAppOutputAction, MiniAppLLMEvent, MiniAppLLMOptions, MiniAppLLMRequest, MiniAppLLMResult,
+  MiniAppHostApi, MiniAppInputResult, MiniAppOutputRequest, MiniAppLLMEvent, MiniAppLLMOptions, MiniAppLLMRequest, MiniAppLLMResult,
 } from './MiniAppTypes';
 
 const EMPTY_TOOL_KIT: ToolKit = { tools: [], executors: {} };
@@ -47,7 +47,7 @@ export class MiniAppHostBridge {
     appId: string,
     navigate?: (path: string, label?: string, query?: Record<string, string>, handoff?: unknown) => Promise<void>,
     requestInput?: () => Promise<MiniAppInputResult | null>,
-    requestOutput?: (request: MiniAppOutputRequest) => Promise<void | MiniAppOutputAction>,
+    requestOutput?: (request: MiniAppOutputRequest) => Promise<void>,
   ): MiniAppHostApi {
     const assertInstalled = async (): Promise<void> => {
       if (!await this.store.get(appId)) throw new Error('小程序不存在');
@@ -66,11 +66,10 @@ export class MiniAppHostBridge {
           if (!requestOutput) throw new Error('宿主未提供 Markdown 输出能力');
           if (!request || typeof request.markdown !== 'string' || request.markdown.length > 200_000
             || (request.title !== undefined && (typeof request.title !== 'string' || request.title.length > 200))
-            || (request.subtitle !== undefined && (typeof request.subtitle !== 'string' || request.subtitle.length > 500))
-            || (request.refreshable !== undefined && typeof request.refreshable !== 'boolean')) {
+            || (request.subtitle !== undefined && (typeof request.subtitle !== 'string' || request.subtitle.length > 500))) {
             throw new Error('Markdown 输出内容无效或过长');
           }
-          return await requestOutput(request);
+          await requestOutput(request);
         },
       },
       llm: {
@@ -151,10 +150,7 @@ export class MiniAppHostBridge {
     }
 
     const userText = inputText
-      ? request.prompt + '
-
-【业务输入数据】
-' + inputText
+      ? request.prompt + '\n\n【业务输入数据】\n' + inputText
       : request.prompt;
     const userParts = [
       { type: 'text' as const, text: userText },
@@ -214,9 +210,7 @@ export class MiniAppHostBridge {
           + (schemaText ? ' 必须满足 Schema：' + schemaText : '')
         : '';
       return [base || CONVERSATION_SYSTEM_PROMPT, getPromptText('miniapp.runtime.llm.system'), jsonContract]
-        .filter(Boolean).join('
-
-');
+        .filter(Boolean).join('\n\n');
     };
 
     const result = await this.runtime.execute({
