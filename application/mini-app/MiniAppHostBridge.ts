@@ -81,6 +81,7 @@ export class MiniAppHostBridge {
         },
         list: async () => { await assertInstalled(); if (!audio) throw new Error('宿主未提供录音能力'); return audio.list(); },
         delete: async (id) => { await assertInstalled(); if (!audio) throw new Error('宿主未提供录音能力'); return audio.delete(id); },
+        rename: async (id, name) => { await assertInstalled(); if (!audio) throw new Error('宿主未提供录音能力'); return audio.rename(id, name); },
         play: async (id) => { await assertInstalled(); if (!audio) throw new Error('宿主未提供放音能力'); return audio.play(id); },
         pause: async () => { await assertInstalled(); if (!audio) throw new Error('宿主未提供放音能力'); return audio.pause(); },
         resume: async () => { await assertInstalled(); if (!audio) throw new Error('宿主未提供放音能力'); return audio.resume(); },
