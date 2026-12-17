@@ -111,6 +111,26 @@ export class MiniAppAudioController implements MiniAppAudioApi {
     if (this.player?.dataset['recordId'] === id) this.closePlayer();
   }
 
+  async rename(id: string, name: string): Promise<MiniAppAudioRecord> {
+    const normalized = typeof name === 'string' ? name.trim() : '';
+    if (!normalized || normalized.length > 100) throw new Error('录音名称不能为空且不能超过 100 个字符');
+    const db = await this.database();
+    const tx = db.transaction('recordings', 'readwrite');
+    const store = tx.objectStore('recordings');
+    const item = await this.request<StoredRecording | undefined>(store.get(id));
+    if (!item || item.appId !== this.appId) {
+      tx.abort();
+      throw new Error('录音不存在');
+    }
+    const updated: StoredRecording = { ...item, name: normalized };
+    store.put(updated);
+    await this.transactionDone(tx);
+    const heading = this.playerPanel?.querySelector<HTMLElement>('[data-role="player-title"]');
+    if (this.player?.dataset['recordId'] === id && heading) heading.textContent = normalized;
+    const { blob: _blob, appId: _appId, ...record } = updated;
+    return record;
+  }
+
   async play(id: string): Promise<void> {
     const db = await this.database();
     const item = await this.request<StoredRecording | undefined>(db.transaction('recordings').objectStore('recordings').get(id));
@@ -128,6 +148,7 @@ export class MiniAppAudioController implements MiniAppAudioApi {
     });
     const heading = document.createElement('div');
     heading.textContent = item.name;
+    heading.dataset['role'] = 'player-title';
     heading.style.cssText = 'font-weight:600;margin-bottom:10px';
     const audio = document.createElement('audio');
     audio.controls = false;
