@@ -98,7 +98,7 @@ export type MiniAppRequest =
   | { id: string; type: 'network.fetch'; url: string; headers?: Record<string, string> }
   | { id: string; type: 'navigation.open'; path: string; label?: string; query?: Record<string, string>; handoff?: unknown }
   | { id: string; type: 'audio.record.start' | 'audio.record.stop' | 'audio.record.cancel' | 'audio.list' | 'audio.play' | 'audio.delete' | 'audio.rename' | 'audio.download'; recordId?: string; name?: string }
-  | { id: string; type: 'audio.pause' | 'audio.resume' | 'audio.stop' };
+  | { id: string; type: 'audio.pause' | 'audio.resume' | 'audio.stop' }\n  | { id: string; type: 'p2p.create' }\n  | { id: string; type: 'p2p.join'; roomId: string; secret: string }\n  | { id: string; type: 'p2p.message.send'; sessionId: string; text: string }\n  | { id: string; type: 'p2p.file.send'; sessionId: string; name: string; file: Blob }\n  | { id: string; type: 'p2p.file.download'; fileId: string }\n  | { id: string; type: 'p2p.disconnect'; sessionId: string };
 
 export interface MiniAppNetworkResponse {
   url: string;
@@ -141,10 +141,29 @@ export interface MiniAppAudioApi {
   stop(): Promise<void>;
 }
 
+
+export type MiniAppP2PEvent =
+  | { type: 'state'; sessionId: string; state: string; message?: string }
+  | { type: 'message'; sessionId: string; text: string; receivedAt: number }
+  | { type: 'file'; sessionId: string; fileId: string; name: string; mimeType: string; size: number }
+  | { type: 'file-progress'; sessionId: string; id: string; direction: 'send' | 'receive'; transferred: number; total: number }
+  | { type: 'error'; sessionId: string; message: string };
+
+export interface MiniAppP2PApi {
+  create(): Promise<{ sessionId: string; roomId: string; secret: string }>;
+  join(roomId: string, secret: string): Promise<{ sessionId: string }>;
+  sendMessage(sessionId: string, text: string): Promise<void>;
+  sendFile(sessionId: string, file: Blob, name: string): Promise<void>;
+  download(fileId: string): Promise<void>;
+  disconnect(sessionId: string): Promise<void>;
+  onEvent(listener: (event: MiniAppP2PEvent) => void): () => void;
+}
+
 export interface MiniAppHostApi {
   input: { request(): Promise<MiniAppInputResult | null> };
   output: { show(request: MiniAppOutputRequest): Promise<void> };
   audio: MiniAppAudioApi;
+  p2p: MiniAppP2PApi;
   llm: {
     execute(request: MiniAppLLMRequest, options?: MiniAppLLMOptions | ((event: MiniAppLLMEvent) => void)): Promise<MiniAppLLMResult>;
   };
