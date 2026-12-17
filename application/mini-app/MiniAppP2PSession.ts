@@ -110,9 +110,9 @@ export class MiniAppP2PSession {
     }
     this.assertConnected();
     if (this.sendingFile) throw new Error('当前已有文件正在发送，请稍后再试');
-    this.sendingFile = true;
     const safeName = this.safeFileName(name);
     const id = crypto.randomUUID();
+    this.sendingFile = true;
     const chunkSize = 16 * 1024;
     this.sendControl({ type: 'file-start', id, name: safeName, mimeType: file.type || 'application/octet-stream', size: file.size });
     let transferred = 0;
