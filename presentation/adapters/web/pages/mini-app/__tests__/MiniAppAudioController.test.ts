@@ -2,6 +2,8 @@ import 'fake-indexeddb/auto';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MiniAppAudioController } from '../MiniAppAudioController';
 
+const originalMediaDevices = Object.getOwnPropertyDescriptor(navigator, 'mediaDevices');
+
 class FakeMediaRecorder extends EventTarget {
   state: RecordingState = 'inactive';
   mimeType = 'audio/webm';
@@ -20,6 +22,8 @@ class FakeMediaRecorder extends EventTarget {
 describe('MiniAppAudioController', () => {
   afterEach(async () => {
     vi.unstubAllGlobals();
+    if (originalMediaDevices) Object.defineProperty(navigator, 'mediaDevices', originalMediaDevices);
+    else Reflect.deleteProperty(navigator, 'mediaDevices');
     await new Promise<void>(resolve => {
       const request = indexedDB.deleteDatabase('weiqi-miniapp-audio');
       request.onsuccess = () => resolve();
