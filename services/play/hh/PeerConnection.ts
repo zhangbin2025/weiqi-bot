@@ -188,7 +188,8 @@ export class PeerConnection {
         const data = JSON.parse(e.data) as P2PMessage;
         this.callbacks.onData?.(data);
       } catch {
-        // 原始字符串可能属于新传输协议，不影响原有 JSON 消息回调。
+        // 仅启用原始数据通道的调用方可以处理非 JSON 字符串；旧调用方保留原错误行为。
+        if (!this.callbacks.onRawData) this.callbacks.onError?.(new Error('消息解析失败'));
       }
     };
   }
