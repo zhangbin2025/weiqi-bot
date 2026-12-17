@@ -14,7 +14,7 @@ import { prepareLocalFiles } from '../chat/ChatInputPreparer';
 import { attachmentsToModelParts } from '../chat/ChatAttachment';
 import type { PdfPageSelection } from '../chat/PdfImageConverter';
 import type {
-  MiniAppHostApi, MiniAppInputResult, MiniAppOutputRequest, MiniAppLLMEvent, MiniAppLLMOptions, MiniAppLLMRequest, MiniAppLLMResult,
+  MiniAppHostApi, MiniAppAudioApi, MiniAppInputResult, MiniAppOutputRequest, MiniAppLLMEvent, MiniAppLLMOptions, MiniAppLLMRequest, MiniAppLLMResult,
 } from './MiniAppTypes';
 
 const EMPTY_TOOL_KIT: ToolKit = { tools: [], executors: {} };
@@ -48,6 +48,7 @@ export class MiniAppHostBridge {
     navigate?: (path: string, label?: string, query?: Record<string, string>, handoff?: unknown) => Promise<void>,
     requestInput?: () => Promise<MiniAppInputResult | null>,
     requestOutput?: (request: MiniAppOutputRequest) => Promise<void>,
+    audio?: MiniAppAudioApi,
   ): MiniAppHostApi {
     const assertInstalled = async (): Promise<void> => {
       if (!await this.store.get(appId)) throw new Error('小程序不存在');
@@ -71,6 +72,19 @@ export class MiniAppHostBridge {
           }
           await requestOutput(request);
         },
+      },
+      audio: {
+        record: {
+          start: async () => { await assertInstalled(); if (!audio) throw new Error('宿主未提供录音能力'); return audio.record.start(); },
+          stop: async () => { await assertInstalled(); if (!audio) throw new Error('宿主未提供录音能力'); return audio.record.stop(); },
+          cancel: async () => { await assertInstalled(); if (!audio) throw new Error('宿主未提供录音能力'); return audio.record.cancel(); },
+        },
+        list: async () => { await assertInstalled(); if (!audio) throw new Error('宿主未提供录音能力'); return audio.list(); },
+        delete: async (id) => { await assertInstalled(); if (!audio) throw new Error('宿主未提供录音能力'); return audio.delete(id); },
+        play: async (id) => { await assertInstalled(); if (!audio) throw new Error('宿主未提供放音能力'); return audio.play(id); },
+        pause: async () => { await assertInstalled(); if (!audio) throw new Error('宿主未提供放音能力'); return audio.pause(); },
+        resume: async () => { await assertInstalled(); if (!audio) throw new Error('宿主未提供放音能力'); return audio.resume(); },
+        stop: async () => { await assertInstalled(); if (!audio) throw new Error('宿主未提供放音能力'); return audio.stop(); },
       },
       llm: {
         execute: async (request, options) => {
