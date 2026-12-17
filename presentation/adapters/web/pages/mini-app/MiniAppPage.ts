@@ -2,6 +2,7 @@ import { MiniAppHostBridge } from '../../../../../application/mini-app/MiniAppHo
 import type { MiniAppStore } from '../../../../../application/mini-app/MiniAppStore';
 import { MiniAppSandbox } from './MiniAppSandbox';
 import { MiniAppAudioController } from './MiniAppAudioController';
+import { MiniAppP2PController } from './MiniAppP2PController';
 import { MiniAppExecutionProgress } from './MiniAppExecutionProgress';
 import { HostResourceInputDialog } from '../../components/HostResourceInputDialog';
 import { HostMarkdownOutputDialog } from '../../components/HostMarkdownOutputDialog';
@@ -17,6 +18,7 @@ export class MiniAppPage {
   private readonly bridge: MiniAppHostBridge;
   private sandbox: MiniAppSandbox | null = null;
   private audio: MiniAppAudioController | null = null;
+  private p2p: MiniAppP2PController | null = null;
   private progress: MiniAppExecutionProgress | null = null;
   private resourceInput: HostResourceInputDialog | null = null;
   private outputDialog: HostMarkdownOutputDialog | null = null;
@@ -118,7 +120,7 @@ export class MiniAppPage {
       }, () => this.resourceInput?.request() ?? Promise.resolve(null), async (request) => {
         this.progress?.dismiss();
         await this.outputDialog?.show(request);
-      }, audio),
+      }, audio, p2p.createApi()),
       (executionId) => this.progress?.begin(executionId),
       (executionId, event) => this.progress?.handle(executionId, event),
       (executionId, error) => this.progress?.finish(executionId, error),
@@ -126,7 +128,7 @@ export class MiniAppPage {
         this.debugLogQueue = this.debugLogQueue.then(() => this.store.appendDebugDiagnostics(id, entry)).catch((error: unknown) => {
           console.warn('保存小程序调试诊断失败：', error);
         });
-      } : undefined);
+      } : undefined,\n      (event) => this.sandbox?.emitP2PEvent(event));
       this.sandbox.mount(surface, bundle.files);
       if (this.progress) surface.append(this.progress.element);
     } catch (error) {
