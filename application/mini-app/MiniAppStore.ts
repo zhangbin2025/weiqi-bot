@@ -99,7 +99,7 @@ export class MiniAppStore {
     if (!source) throw new Error('小程序不存在，无法启动调试');
     const id = `debug-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 9)}`;
     const now = Date.now();
-    const manifest: MiniAppManifest = { ...source.manifest, id, name: `${source.manifest.name}（临时调试）` };
+    const manifest: MiniAppManifest = { ...source.manifest, id, name: `${source.manifest.name.slice(0, 34)}（调试）` };
     await this.save(manifest, source.files);
     const session: MiniAppDebugSession = { id, sourceId, createdAt: now, expiresAt: now + MINI_APP_DEBUG_TTL_MS, logs: [] };
     const result = await this.kv.put(APP_DATA_DOMAIN, debugSessionKey(id), session);
