@@ -204,6 +204,7 @@ describe('MiniAppStore', () => {
       list: vi.fn(async () => []),
       delete: vi.fn(async () => {}),
       rename: vi.fn(async (_id: string, name: string) => ({ id: 'r1', name, mimeType: 'audio/webm', size: 12, durationMs: 1000, createdAt: 1 })),
+      download: vi.fn(async () => {}),
       play: vi.fn(async () => {}),
       pause: vi.fn(async () => {}),
       resume: vi.fn(async () => {}),
@@ -221,6 +222,8 @@ describe('MiniAppStore', () => {
     await api.audio.play('r1');
     await api.audio.rename('r1', '会议记录');
     expect(audio.rename).toHaveBeenCalledWith('r1', '会议记录');
+    await api.audio.download('r1');
+    expect(audio.download).toHaveBeenCalledWith('r1');
     expect(audio.record.start).toHaveBeenCalledOnce();
     expect(audio.record.stop).toHaveBeenCalledOnce();
     expect(audio.play).toHaveBeenCalledWith('r1');
