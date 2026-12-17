@@ -122,7 +122,9 @@ const tools: ModelToolDefinition[] = [
       additionalProperties: false,
     },
   },
-];\n\nconst MINIAPP_HELP_TOPICS = {
+];
+
+const MINIAPP_HELP_TOPICS = {
   llm: 'miniapp.dev.llm',
   input: 'miniapp.dev.input',
   network: 'miniapp.dev.network',
