@@ -184,11 +184,19 @@ export class MiniAppSandbox {
         default:
           throw new Error('不支持的小程序 API');
       }
-      this.record('info', 'api', 'api.completed', '宿主 API 调用完成', {
-        api: request.type, durationMs: Date.now() - startedAt, ok: true,
-        ...(request.type === 'network.fetch' && result && typeof result === 'object'
-          && typeof (result as { status?: unknown }).status === 'number'
-          ? { status: (result as { status: number }).status } : {}),
+      const networkResponse = request.type === 'network.fetch' && result && typeof result === 'object'
+        ? result as { status?: unknown; ok?: unknown }
+        : undefined;
+      const apiOk = typeof networkResponse?.ok === 'boolean' ? networkResponse.ok : true;
+      const message = request.type === 'storage.get'
+        ? `存储读取完成（${result === null ? '未命中' : '命中'}）`
+        : request.type === 'input.request'
+          ? (result === null ? '用户取消资源输入' : '资源输入完成')
+          : networkResponse ? (apiOk ? '网络请求完成' : '网络响应状态非成功')
+            : '宿主 API 调用完成';
+      this.record(apiOk ? 'info' : 'warn', 'api', 'api.completed', message, {
+        api: request.type, durationMs: Date.now() - startedAt, ok: apiOk,
+        ...(typeof networkResponse?.status === 'number' ? { status: networkResponse.status } : {}),
       });
       if (isLLM && showProgress) this.onLLMFinish?.(request.id);
       this.respond({ id: request.id, ok: true, result });
