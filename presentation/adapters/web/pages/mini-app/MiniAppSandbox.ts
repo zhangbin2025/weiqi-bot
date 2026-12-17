@@ -109,7 +109,9 @@ export class MiniAppSandbox {
           break;
         case 'llm.execute':
           result = await this.hostApi.llm.execute(request.request, {
-            showProgress: request.options?.showProgress,
+            ...(request.options?.showProgress !== undefined
+              ? { showProgress: request.options.showProgress }
+              : {}),
             onEvent: (event) => {
               this.respondEvent(request.id, event);
               if (showProgress) this.onLLMEvent?.(request.id, event);
