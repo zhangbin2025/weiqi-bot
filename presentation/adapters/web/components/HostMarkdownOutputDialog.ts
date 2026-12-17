@@ -17,8 +17,6 @@ export class HostMarkdownOutputDialog {
   private readonly content: HTMLElement;
   private readonly refresh: HTMLButtonElement;
   private resolveAction: ((action: HostMarkdownOutputAction) => void) | null = null;
-  private readonly refresh: HTMLButtonElement;
-  private resolveAction: ((action: HostMarkdownOutputAction) => void) | null = null;
   private readonly markdownRenderer = new MessageContentRenderer(() => {});
   private readonly onKeydown = (event: KeyboardEvent): void => {
     if (event.key === 'Escape' && !this.root.hidden) this.hide();
