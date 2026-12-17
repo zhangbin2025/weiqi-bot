@@ -95,7 +95,7 @@ export class MiniAppSandbox {
   private async handle(request: MiniAppRequest): Promise<void> {
     if (!request || typeof request.id !== 'string' || request.id.length > 32) return;
     const isLLM = request.type === 'llm.execute';
-    const showProgress = !isLLM || request.options?.showProgress !== false;
+    const showProgress = request.type !== 'llm.execute' || request.options?.showProgress !== false;
     if (isLLM && showProgress) this.onLLMStart?.(request.id);
     try {
       let result: unknown;
