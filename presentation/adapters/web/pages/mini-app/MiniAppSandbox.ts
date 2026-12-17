@@ -296,7 +296,12 @@ export class MiniAppSandbox {
     }, '*');
   }
 
-  emitP2PEvent(event: MiniAppP2PEvent): void {\n    this.frame?.contentWindow?.postMessage({ channel: 'weiqi-mini-app:p2p-event', payload: event }, '*');\n    this.onP2PEvent?.(event);\n  }\n\n  private respond(response: MiniAppResponse): void {
+  emitP2PEvent(event: MiniAppP2PEvent): void {
+    this.frame?.contentWindow?.postMessage({ channel: 'weiqi-mini-app:p2p-event', payload: event }, '*');
+    this.onP2PEvent?.(event);
+  }
+
+  private respond(response: MiniAppResponse): void {
     this.frame?.contentWindow?.postMessage({
       channel: 'weiqi-mini-app:response',
       payload: response,
