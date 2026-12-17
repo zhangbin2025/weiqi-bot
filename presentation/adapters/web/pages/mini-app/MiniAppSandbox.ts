@@ -1,5 +1,5 @@
 import type {
-  MiniAppDiagnosticEntry, MiniAppHostApi, MiniAppLLMEvent, MiniAppRequest, MiniAppResponse,
+  MiniAppDiagnosticEntry, MiniAppHostApi, MiniAppLLMEvent, MiniAppP2PEvent, MiniAppRequest, MiniAppResponse,
 } from '../../../../../application/mini-app/MiniAppTypes';
 import { createMiniAppDiagnostic } from '../../../../../application/mini-app/MiniAppDiagnostics';
 import { buildMiniAppDocument } from './MiniAppDocumentBuilder';
@@ -8,6 +8,7 @@ const BRIDGE_SCRIPT = [
   '(() => {',
   '  let sequence = 0;',
   '  const pending = new Map();',
+  '  const p2pListeners = new Set();',
   '  const report = (level, source, event, message) => {',
   "    try { window.parent.postMessage({ channel: 'weiqi-mini-app:diagnostic', payload: { level, source, event, message: String(message || '').slice(0, 500) } }, '*'); } catch {}",
   '  };',
@@ -23,7 +24,7 @@ const BRIDGE_SCRIPT = [
   "  window.addEventListener('securitypolicyviolation', (event) => report('error', 'csp', 'securitypolicyviolation', 'CSP 拦截：' + event.violatedDirective));",
   "  window.addEventListener('message', (event) => {",
   '    if (event.source !== window.parent) return;',
-  "    if (event.data?.channel === 'weiqi-mini-app:event') {",
+  "    if (event.data?.channel === 'weiqi-mini-app:p2p-event') {\n      for (const listener of p2pListeners) { try { listener(event.data.payload); } catch {} }\n      return;\n    }\n    if (event.data?.channel === 'weiqi-mini-app:event') {",
   '      const item = pending.get(event.data.payload?.id);',
   "      if (item && typeof item.onEvent === 'function') { try { item.onEvent(event.data.payload.event); } catch {} }",
   '      return;',
@@ -41,7 +42,7 @@ const BRIDGE_SCRIPT = [
   '    pending.set(id, { resolve, reject, onEvent, timer });',
   "    window.parent.postMessage({ channel: 'weiqi-mini-app:request', payload: { id, type, ...payload } }, '*');",
   '  });',
-  '  window.miniapp = Object.freeze({',
+  '  window.miniapp = Object.freeze({\n    p2p: Object.freeze({\n      create: () => sendRequest('p2p.create', {}),\n      join: (roomId, secret) => sendRequest('p2p.join', { roomId, secret }),\n      sendMessage: (sessionId, text) => sendRequest('p2p.message.send', { sessionId, text }),\n      sendFile: (sessionId, file, name) => sendRequest('p2p.file.send', { sessionId, file, name: name || file.name || 'file' }),\n      download: (fileId) => sendRequest('p2p.file.download', { fileId }),\n      disconnect: (sessionId) => sendRequest('p2p.disconnect', { sessionId }),\n      onEvent: (listener) => { if (typeof listener !== 'function') throw new Error('事件监听器必须是函数'); p2pListeners.add(listener); return () => p2pListeners.delete(listener); },\n    }),',
   "    input: Object.freeze({ request: () => sendRequest('input.request', {}) }),",
   "    output: Object.freeze({ show: (request) => sendRequest('output.show', { request }) }),",
   '    audio: Object.freeze({',
@@ -295,7 +296,7 @@ export class MiniAppSandbox {
     }, '*');
   }
 
-  private respond(response: MiniAppResponse): void {
+  emitP2PEvent(event: MiniAppP2PEvent): void {\n    this.frame?.contentWindow?.postMessage({ channel: 'weiqi-mini-app:p2p-event', payload: event }, '*');\n    this.onP2PEvent?.(event);\n  }\n\n  private respond(response: MiniAppResponse): void {
     this.frame?.contentWindow?.postMessage({
       channel: 'weiqi-mini-app:response',
       payload: response,
