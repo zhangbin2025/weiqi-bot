@@ -1,0 +1,235 @@
+import type { MiniAppAudioApi, MiniAppAudioRecord } from '../../../../../application/mini-app/MiniAppTypes';
+
+interface StoredRecording extends MiniAppAudioRecord {
+  appId: string;
+  blob: Blob;
+}
+
+interface ActiveRecording {
+  recorder: MediaRecorder;
+  stream: MediaStream;
+  chunks: Blob[];
+  startedAt: number;
+  cancelled: boolean;
+  stopped: Promise<MiniAppAudioRecord | null>;
+  finish: (record: MiniAppAudioRecord | null) => void;
+}
+
+/** Host-owned microphone capture, IndexedDB history and a host-controlled audio player. */
+export class MiniAppAudioController implements MiniAppAudioApi {
+  private active: ActiveRecording | null = null;
+  private player: HTMLAudioElement | null = null;
+  private playerUrl: string | null = null;
+  private playerPanel: HTMLElement | null = null;
+  private dbPromise: Promise<IDBDatabase> | null = null;
+
+  constructor(private readonly appId: string) {}
+
+  readonly record = {
+    start: async (): Promise<{ startedAt: number }> => {
+      if (this.active) throw new Error('当前已有录音正在进行');
+      if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
+        throw new Error('当前环境不支持录音');
+      }
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+      });
+      const mimeType = this.selectMimeType();
+      const recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
+      let finish!: (record: MiniAppAudioRecord | null) => void;
+      const stopped = new Promise<MiniAppAudioRecord | null>(resolve => { finish = resolve; });
+      const active: ActiveRecording = {
+        recorder, stream, chunks: [], startedAt: Date.now(), cancelled: false, stopped, finish,
+      };
+      this.active = active;
+      recorder.addEventListener('dataavailable', event => {
+        if (event.data.size) active.chunks.push(event.data);
+      });
+      recorder.addEventListener('stop', () => {
+        void this.finishRecording(active);
+      }, { once: true });
+      recorder.addEventListener('error', () => {
+        active.cancelled = true;
+        this.stopTracks(active);
+        active.finish(null);
+        if (this.active === active) this.active = null;
+      }, { once: true });
+      recorder.start(1000);
+      return { startedAt: active.startedAt };
+    },
+    stop: async (): Promise<MiniAppAudioRecord> => {
+      const active = this.active;
+      if (!active) throw new Error('当前没有正在进行的录音');
+      if (active.recorder.state !== 'inactive') active.recorder.stop();
+      const record = await active.stopped;
+      if (!record) throw new Error('录音未能保存');
+      return record;
+    },
+    cancel: async (): Promise<void> => {
+      const active = this.active;
+      if (!active) return;
+      active.cancelled = true;
+      if (active.recorder.state !== 'inactive') active.recorder.stop();
+      else {
+        this.stopTracks(active);
+        active.finish(null);
+      }
+      await active.stopped;
+    },
+  };
+
+  async list(): Promise<MiniAppAudioRecord[]> {
+    const db = await this.database();
+    const records = await this.request<StoredRecording[]>(db.transaction('recordings').objectStore('recordings')
+      .index('appId').getAll(this.appId));
+    return records.sort((a, b) => b.createdAt - a.createdAt).map(({ blob: _blob, appId: _appId, ...item }) => item);
+  }
+
+  async delete(id: string): Promise<void> {
+    const db = await this.database();
+    const tx = db.transaction('recordings', 'readwrite');
+    const store = tx.objectStore('recordings');
+    const item = await this.request<StoredRecording | undefined>(store.get(id));
+    if (item?.appId === this.appId) store.delete(id);
+    await this.transactionDone(tx);
+    if (this.player?.dataset['recordId'] === id) this.stop();
+  }
+
+  async play(id: string): Promise<void> {
+    const db = await this.database();
+    const item = await this.request<StoredRecording | undefined>(db.transaction('recordings').objectStore('recordings').get(id));
+    if (!item || item.appId !== this.appId) throw new Error('录音不存在');
+    this.closePlayer();
+    this.playerUrl = URL.createObjectURL(item.blob);
+    const panel = document.createElement('section');
+    panel.setAttribute('role', 'dialog');
+    panel.setAttribute('aria-label', '录音播放');
+    Object.assign(panel.style, {
+      position: 'fixed', zIndex: '2147483000', left: '12px', right: '12px', bottom: '12px',
+      maxWidth: '560px', margin: '0 auto', padding: '16px', borderRadius: '14px',
+      background: '#fff', color: '#263445', boxShadow: '0 8px 36px #0004',
+      font: '14px system-ui, sans-serif',
+    });
+    const heading = document.createElement('div');
+    heading.textContent = item.name;
+    heading.style.cssText = 'font-weight:600;margin-bottom:10px';
+    const audio = document.createElement('audio');
+    audio.controls = true;
+    audio.preload = 'metadata';
+    audio.src = this.playerUrl;
+    audio.dataset['recordId'] = id;
+    audio.style.width = '100%';
+    const close = document.createElement('button');
+    close.type = 'button';
+    close.textContent = '关闭播放器';
+    close.style.cssText = 'margin-top:10px;padding:8px 12px;border:0;border-radius:8px;background:#edf1f6';
+    close.addEventListener('click', () => this.closePlayer());
+    panel.append(heading, audio, close);
+    document.body.append(panel);
+    this.player = audio;
+    this.playerPanel = panel;
+  }
+
+  async pause(): Promise<void> { this.player?.pause(); }
+
+  async resume(): Promise<void> {
+    if (!this.player) throw new Error('请先从录音历史中打开播放器');
+    try { await this.player.play(); } catch { /* Playback remains available through the host player controls. */ }
+  }
+
+  async stop(): Promise<void> {
+    if (this.player) {
+      this.player.pause();
+      this.player.currentTime = 0;
+    }
+  }
+
+  dispose(): void {
+    if (this.active) void this.record.cancel();
+    this.closePlayer();
+    this.dbPromise = null;
+  }
+
+  private async finishRecording(active: ActiveRecording): Promise<void> {
+    this.stopTracks(active);
+    if (this.active === active) this.active = null;
+    if (active.cancelled) {
+      active.finish(null);
+      return;
+    }
+    try {
+      const mimeType = active.recorder.mimeType || 'audio/webm';
+      const blob = new Blob(active.chunks, { type: mimeType });
+      if (!blob.size) throw new Error('录音内容为空');
+      const createdAt = Date.now();
+      const record: MiniAppAudioRecord = {
+        id: this.appId + ':' + createdAt + ':' + Math.random().toString(36).slice(2, 8),
+        name: new Date(createdAt).toLocaleString(),
+        mimeType, size: blob.size, durationMs: createdAt - active.startedAt, createdAt,
+      };
+      const db = await this.database();
+      const tx = db.transaction('recordings', 'readwrite');
+      tx.objectStore('recordings').put({ ...record, appId: this.appId, blob } satisfies StoredRecording);
+      await this.transactionDone(tx);
+      active.finish(record);
+    } catch {
+      active.finish(null);
+    }
+  }
+
+  private stopTracks(active: ActiveRecording): void {
+    active.stream.getTracks().forEach(track => track.stop());
+  }
+
+  private selectMimeType(): string {
+    return ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4']
+      .find(type => MediaRecorder.isTypeSupported(type)) || '';
+  }
+
+  private database(): Promise<IDBDatabase> {
+    if (!this.dbPromise) {
+      this.dbPromise = new Promise((resolve, reject) => {
+        const request = indexedDB.open('weiqi-miniapp-audio', 1);
+        request.onupgradeneeded = () => {
+          const db = request.result;
+          if (!db.objectStoreNames.contains('recordings')) {
+            const store = db.createObjectStore('recordings', { keyPath: 'id' });
+            store.createIndex('appId', 'appId', { unique: false });
+          }
+        };
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error || new Error('录音历史数据库不可用'));
+      }).catch(error => {
+        this.dbPromise = null;
+        throw error;
+      });
+    }
+    return this.dbPromise;
+  }
+
+  private request<T>(request: IDBRequest<T>): Promise<T> {
+    return new Promise((resolve, reject) => {
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error || new Error('录音数据读取失败'));
+    });
+  }
+
+  private transactionDone(tx: IDBTransaction): Promise<void> {
+    return new Promise((resolve, reject) => {
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error || new Error('录音数据保存失败'));
+      tx.onabort = () => reject(tx.error || new Error('录音数据保存已取消'));
+    });
+  }
+
+  private closePlayer(): void {
+    this.player?.pause();
+    this.player?.removeAttribute('src');
+    this.player?.load();
+    this.playerPanel?.remove();
+    this.player = null;
+    this.playerPanel = null;
+    if (this.playerUrl) URL.revokeObjectURL(this.playerUrl);
+    this.playerUrl = null;
+  }
+}
