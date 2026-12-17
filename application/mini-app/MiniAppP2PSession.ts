@@ -54,6 +54,7 @@ export class MiniAppP2PSession {
   private closingPeer = false;
   private authTimer: ReturnType<typeof setTimeout> | null = null;
   private incomingFile: IncomingFile | null = null;
+  private sendingFile = false;
   private turnCredentials: { urls: string; username: string; credential: string } | null = null;
   private readonly maxFileSize: number;
 
@@ -108,6 +109,8 @@ export class MiniAppP2PSession {
       throw new Error('文件为空或超过 ' + Math.floor(this.maxFileSize / (1024 * 1024)) + ' MB 限制');
     }
     this.assertConnected();
+    if (this.sendingFile) throw new Error('当前已有文件正在发送，请稍后再试');
+    this.sendingFile = true;
     const safeName = this.safeFileName(name);
     const id = crypto.randomUUID();
     const chunkSize = 16 * 1024;
@@ -126,6 +129,8 @@ export class MiniAppP2PSession {
     } catch (error) {
       if (this.authenticated) this.sendControl({ type: 'file-cancel', id });
       throw error;
+    } finally {
+      this.sendingFile = false;
     }
   }
 
@@ -174,6 +179,7 @@ export class MiniAppP2PSession {
 
   private async createOffer(): Promise<void> {
     this.closePeer();
+    this.setState('peer-connecting');
     this.peer = this.createPeer();
     const offer = await this.peer.createOffer();
     this.signaling.send({ type: 'offer', data: offer });
@@ -181,13 +187,17 @@ export class MiniAppP2PSession {
 
   private async acceptOffer(offer: RTCSessionDescriptionInit): Promise<void> {
     this.closePeer();
+    this.setState('peer-connecting');
     this.peer = this.createPeer();
     const answer = await this.peer.handleOffer(offer);
     this.signaling.send({ type: 'answer', data: answer });
   }
 
   private createPeer(): PeerConnection {
-    const servers = [...(this.options.iceServers ?? [{ urls: 'stun:stun.l.google.com:19302' }])];
+    const servers = [...(this.options.iceServers ?? [
+      { urls: 'stun:stun.l.google.com:19302' },
+      { urls: 'stun:stun1.l.google.com:19302' },
+    ])];
     if (this.turnCredentials) servers.push(this.turnCredentials);
     const peer = new PeerConnection({ iceServers: servers, dataChannelLabel: 'miniapp-p2p' });
     peer.setCallbacks({
@@ -271,7 +281,7 @@ export class MiniAppP2PSession {
   private startIncomingFile(message: Record<string, unknown>): void {
     const { id, name, mimeType, size } = message;
     if (this.incomingFile || typeof id !== 'string' || typeof name !== 'string'
-      || typeof mimeType !== 'string' || typeof size !== 'number'
+      || typeof mimeType !== 'string' || mimeType.length > 128 || typeof size !== 'number'
       || !Number.isSafeInteger(size) || size <= 0 || size > this.maxFileSize) {
       this.fail('收到无效或超限文件');
       return;
