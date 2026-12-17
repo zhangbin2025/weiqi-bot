@@ -175,15 +175,15 @@ export class MiniAppP2PSession {
         if (this.options.role === 'host') await this.createOffer();
         break;
       case 'offer':
-        if (this.options.role === 'guest') await this.acceptOffer(message.data as RTCSessionDescriptionInit);
+        if (this.options.role === 'guest') await this.acceptOffer(message['data'] as RTCSessionDescriptionInit);
         break;
       case 'answer':
-        await this.peer?.handleAnswer(message.data as RTCSessionDescriptionInit);
+        await this.peer?.handleAnswer(message['data'] as RTCSessionDescriptionInit);
         this.remoteDescriptionReady = true;
         await this.flushIceCandidates();
         break;
       case 'ice': {
-        const candidate = message.data as RTCIceCandidateInit;
+        const candidate = message['data'] as RTCIceCandidateInit;
         if (!this.peer || !this.remoteDescriptionReady) this.pendingIceCandidates.push(candidate);
         else await this.peer.addIceCandidate(candidate);
         break;
