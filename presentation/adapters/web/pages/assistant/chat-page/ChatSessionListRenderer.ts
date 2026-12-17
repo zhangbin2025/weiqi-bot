@@ -1,7 +1,7 @@
 import type { ChatHistoryManager } from '../../../../../../application/assistant/ChatHistoryManager';
 import type { ChatSessionSummary } from '../../../../../../application/assistant/ChatSessionIndex';
 import { clampTitle } from '../../../../../../application/chat/SessionTitle';
-import { DEFAULT_ROLE_ID, getRole, parseRoleId } from '../../../../../../application/chat/ChatRole';
+import { parseRoleId } from '../../../../../../application/chat/ChatRole';
 
 export interface ChatSessionListRendererDeps {
   getHistory: () => ChatHistoryManager;
@@ -37,9 +37,10 @@ export class ChatSessionListRenderer {
     const time = this.deps.formatTime(session.updatedAt);
     const summary = this.deps.escapeHtml(clampTitle(session.title || '新对话'));
     const stored = parseRoleId(session.role);
-    const role = getRole(stored ?? DEFAULT_ROLE_ID);
-    const roleLabel = stored ? `${role.icon} ${role.label}` : `${role.icon} ${role.label}（旧）`;
-    const roleBadge = `<span class="session-card__role">${this.deps.escapeHtml(roleLabel)}</span>`;
+    // 默认开发角色是会话列表的常态，不额外展示标签；仅远程会话需要显式区分。
+    const roleBadge = stored === 'remote'
+      ? '<span class="session-card__role">🌐 远程</span>'
+      : '';
     return `<div class="session-card" data-session-id="${this.deps.escapeHtml(session.sessionId)}">
       <div class="session-card__body">
         <div class="session-card__time">${time}${roleBadge}</div>
