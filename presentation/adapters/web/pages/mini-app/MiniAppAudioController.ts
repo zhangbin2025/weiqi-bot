@@ -155,7 +155,7 @@ export class MiniAppAudioController implements MiniAppAudioApi {
     track.setAttribute('aria-valuemin', '0');
     track.setAttribute('aria-valuemax', '0');
     track.setAttribute('aria-valuenow', '0');
-    track.style.cssText = 'position:relative;height:22px;display:flex;align-items:center;cursor:pointer;touch-action:pan-y;outline:none';
+    track.style.cssText = 'position:relative;height:22px;display:flex;align-items:center;cursor:pointer;touch-action:pan-y;outline:none;transform:translateY(10px)';
     const rail = document.createElement('div');
     rail.style.cssText = 'position:absolute;left:0;right:0;height:5px;border-radius:99px;background:#e4eaf2;overflow:hidden';
     const fill = document.createElement('div');
@@ -272,7 +272,7 @@ export class MiniAppAudioController implements MiniAppAudioApi {
     const close = document.createElement('button');
     close.type = 'button';
     close.textContent = '关闭播放器';
-    close.style.cssText = 'margin-top:10px;padding:8px 12px;border:0;border-radius:8px;background:#edf1f6';
+    close.style.cssText = 'margin-top:10px;padding:8px 12px;border:0;border-radius:8px;background:#edf1f6;color:#334155;font:600 13px system-ui,sans-serif;cursor:pointer';
     close.addEventListener('click', () => this.closePlayer());
     panel.append(heading, audio, controls, close);
     document.body.append(panel);
