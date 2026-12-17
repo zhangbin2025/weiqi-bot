@@ -131,6 +131,7 @@ const MINIAPP_HELP_TOPICS = {
   storage: 'miniapp.dev.storage',
   navigation: 'miniapp.dev.navigation',
   output: 'miniapp.dev.output',
+  audio: 'miniapp.dev.audio',
   ui: 'miniapp.dev.ui',
   existing: 'miniapp.dev.existing',
 } as const;
