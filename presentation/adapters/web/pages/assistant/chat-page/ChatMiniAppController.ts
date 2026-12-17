@@ -309,7 +309,7 @@ export class ChatMiniAppController {
     const id = this.focusAppId;
     this.focusAppId = undefined;
     if (!id) return;
-    const card = [...body.querySelectorAll<HTMLElement>('.plugin-panel__card')]
+    const card = Array.from(body.querySelectorAll<HTMLElement>('.plugin-panel__card'))
       .find((item) => item.dataset['miniAppId'] === id);
     if (!card) return;
 
