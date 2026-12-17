@@ -29,7 +29,7 @@ const BRIDGE_SCRIPT = [
   '      return;',
   '    }',
   "    if (event.data?.channel === 'weiqi-mini-app:event') {",
-  '      const item = pending.get(event.data.payload?.id);'
+  '      const item = pending.get(event.data.payload?.id);',
   "      if (item && typeof item.onEvent === 'function') { try { item.onEvent(event.data.payload.event); } catch {} }",
   '      return;',
   '    }',
