@@ -17,7 +17,7 @@ const BRIDGE_SCRIPT = [
   "  console.error = (...args) => { report('error', 'runtime', 'console.error', args.map(value => typeof value === 'string' ? value : value instanceof Error ? value.message : '[非文本参数]').join(' ')); originalError(...args); };",
   "  window.addEventListener('error', (event) => {",
   "    if (event.target && event.target !== window) { const target = event.target; report('error', 'resource', 'resource.error', target.tagName ? String(target.tagName).toLowerCase() + ' 资源加载失败' : '资源加载失败'); return; }",
-  "    report('error', 'runtime', 'window.error', event.message || '脚本运行异常');",
+  "    report('error', 'runtime', 'window.error', (event.message || '脚本运行异常') + (event.lineno ? ' (' + event.filename + ':' + event.lineno + ':' + event.colno + ')' : ''));",
   '  }, true);',
   "  window.addEventListener('unhandledrejection', (event) => { const reason = event.reason; report('error', 'runtime', 'unhandledrejection', reason instanceof Error ? reason.message : typeof reason === 'string' ? reason : '未处理的 Promise 拒绝'); });",
   "  window.addEventListener('securitypolicyviolation', (event) => report('error', 'csp', 'securitypolicyviolation', 'CSP 拦截：' + event.violatedDirective));",
