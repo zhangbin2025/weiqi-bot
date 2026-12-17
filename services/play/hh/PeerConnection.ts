@@ -106,7 +106,15 @@ export class PeerConnection {
   /** 发送原始 DataChannel 数据，不经过 JSON 序列化。 */
   sendRaw(data: string | ArrayBuffer | Blob | ArrayBufferView): void {
     if (this.dataChannel?.readyState !== 'open') throw new Error('P2P 数据通道尚未打开');
-    if (typeof data === 'string' || data instanceof ArrayBuffer || data instanceof Blob) {
+    if (typeof data === 'string') {
+      this.dataChannel.send(data);
+      return;
+    }
+    if (data instanceof ArrayBuffer) {
+      this.dataChannel.send(data);
+      return;
+    }
+    if (data instanceof Blob) {
       this.dataChannel.send(data);
       return;
     }
