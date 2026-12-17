@@ -88,6 +88,9 @@ describe('MiniAppAudioController', () => {
     expect(player.controls).toBe(false);
     const playButton = document.querySelector<HTMLButtonElement>('[aria-label="播放录音"]');
     expect(playButton?.querySelector('svg')).not.toBeNull();
+    expect(progress.style.transform).toBe('translateY(10px)');
+    const closeButton = document.querySelector<HTMLButtonElement>('[aria-label="录音播放"] button:last-child');
+    expect(closeButton?.style.color).toBe('rgb(51, 65, 85)');
     expect(document.querySelector('[aria-label="录音播放"]')?.textContent).toContain('0:15');
     expect(document.querySelector('[aria-label="录音播放"]')?.textContent).toContain('1:00');
 
