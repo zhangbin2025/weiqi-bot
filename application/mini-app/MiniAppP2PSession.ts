@@ -38,6 +38,7 @@ interface IncomingFile {
   size: number;
   chunks: ArrayBuffer[];
   received: number;
+  lastProgressAt: number;
 }
 
 /**
@@ -115,6 +116,7 @@ export class MiniAppP2PSession {
     this.sendingFile = true;
     const chunkSize = 16 * 1024;
     let transferred = 0;
+    let lastProgressAt = 0;
     try {
       this.sendControl({ type: 'file-start', id, name: safeName, mimeType: file.type || 'application/octet-stream', size: file.size });
       for (let offset = 0; offset < file.size; offset += chunkSize) {
@@ -123,7 +125,11 @@ export class MiniAppP2PSession {
         const chunk = await file.slice(offset, Math.min(offset + chunkSize, file.size)).arrayBuffer();
         this.peer!.sendRaw(chunk);
         transferred += chunk.byteLength;
-        this.emit({ type: 'file-progress', id, direction: 'send', transferred, total: file.size });
+        const now = Date.now();
+        if (now - lastProgressAt >= 100 || transferred === file.size) {
+          lastProgressAt = now;
+          this.emit({ type: 'file-progress', id, direction: 'send', transferred, total: file.size });
+        }
       }
       this.sendControl({ type: 'file-end', id });
     } catch (error) {
@@ -277,7 +283,11 @@ export class MiniAppP2PSession {
       this.fail('接收文件大小异常');
       return;
     }
-    this.emit({ type: 'file-progress', id: file.id, direction: 'receive', transferred: file.received, total: file.size });
+    const now = Date.now();
+    if (now - file.lastProgressAt >= 100 || file.received === file.size) {
+      file.lastProgressAt = now;
+      this.emit({ type: 'file-progress', id: file.id, direction: 'receive', transferred: file.received, total: file.size });
+    }
   }
 
   private startIncomingFile(message: Record<string, unknown>): void {
@@ -313,7 +323,7 @@ export class MiniAppP2PSession {
         peer.clearBufferedAmountLow();
         reject(new Error('文件发送流控等待超时'));
       }, 15_000);
-      peer.onBufferedAmountLow(() => { clearTimeout(timeout); resolve(); }, 16 * 1024);
+      peer.onBufferedAmountLow(() => { peer.clearBufferedAmountLow(); clearTimeout(timeout); resolve(); }, 16 * 1024);
       if (peer.bufferedAmount < 16 * 1024) { peer.clearBufferedAmountLow(); clearTimeout(timeout); resolve(); }
     });
   }
