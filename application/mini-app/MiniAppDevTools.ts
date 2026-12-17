@@ -97,9 +97,32 @@ const tools: ModelToolDefinition[] = [
       additionalProperties: false,
     },
   },
-];
 
-const MINIAPP_HELP_TOPICS = {
+  {
+    name: 'miniapp_debug_run',
+    get description() { return getToolPromptSurface('tool.miniapp_debug_run', 'model').description; },
+    parameters: {
+      type: 'object',
+      properties: {
+        id: { type: 'string', get description() { return getToolPromptSurface('tool.miniapp_debug_run', 'model').parameters['id']; } },
+      },
+      required: ['id'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'miniapp_debug_read',
+    get description() { return getToolPromptSurface('tool.miniapp_debug_read', 'model').description; },
+    parameters: {
+      type: 'object',
+      properties: {
+        id: { type: 'string', get description() { return getToolPromptSurface('tool.miniapp_debug_read', 'model').parameters['id']; } },
+      },
+      required: ['id'],
+      additionalProperties: false,
+    },
+  },
+];\n\nconst MINIAPP_HELP_TOPICS = {
   llm: 'miniapp.dev.llm',
   input: 'miniapp.dev.input',
   network: 'miniapp.dev.network',
@@ -257,6 +280,52 @@ export function createMiniAppDevToolKit(store: MiniAppStore): ToolKit {
         } catch (error) {
           const message = error instanceof Error ? error.message : String(error);
           return outcome(`删除小程序文件失败：${message}`, false, '删除小程序文件失败');
+        }
+      },
+      miniapp_debug_run: async (argsJson) => {
+        try {
+          const id = parseArgs(argsJson)['id'];
+          if (typeof id !== 'string') throw new Error('缺少小程序 id');
+          const session = await store.createDebugSession(id);
+          const url = `/mini-app/index.html?id=${encodeURIComponent(session.id)}&debug=1`;
+          return outcome(
+            `已创建 30 分钟有效的临时调试副本，正式小程序和正式运行数据不会被修改。请打开调试预览：${url}\n预览运行后，调用 miniapp_debug_read 并传入调试会话 ID：${session.id}，读取运行时异常和宿主 API 诊断。完成后可直接关闭预览；临时副本会在过期后自动清理。`,
+            true,
+            `创建小程序临时调试会话 ${session.id}`,
+          );
+        } catch (error) {
+          const message = error instanceof Error ? error.message : String(error);
+          return outcome(`启动小程序调试失败：${message}`, false, '启动小程序调试失败');
+        }
+      },
+      miniapp_debug_read: async (argsJson) => {
+        try {
+          const id = parseArgs(argsJson)['id'];
+          if (typeof id !== 'string') throw new Error('缺少调试会话 ID');
+          const session = await store.readDebugDiagnostics(id);
+          if (!session) throw new Error('调试会话不存在或已过期，请重新调用 miniapp_debug_run');
+          const logs = session.logs;
+          const summary = logs.length
+            ? logs.map((entry) => {
+              const time = new Date(entry.timestamp).toISOString();
+              const details = [
+                entry.api ? `api=${entry.api}` : '',
+                entry.durationMs !== undefined ? `${entry.durationMs}ms` : '',
+                entry.status !== undefined ? `HTTP ${entry.status}` : '',
+                entry.ok !== undefined ? (entry.ok ? '成功' : '失败') : '',
+              ].filter(Boolean).join(' ');
+              return `[${time}] [${entry.level}] [${entry.source}/${entry.event}] ${details} ${entry.message ?? ''}`.trim();
+            }).join('\n')
+            : '尚无运行诊断记录。请先打开调试预览并等待页面加载；再执行一次出现问题的操作，然后重新读取报告。';
+          const errors = logs.filter((entry) => entry.level === 'error').length;
+          return outcome(
+            `调试会话 ${id}（源小程序：${session.sourceId}）\n诊断条目：${logs.length}；错误：${errors}\n\n${summary}`,
+            true,
+            `读取小程序调试报告 ${id}`,
+          );
+        } catch (error) {
+          const message = error instanceof Error ? error.message : String(error);
+          return outcome(`读取小程序调试报告失败：${message}`, false, '读取小程序调试报告失败');
         }
       },
       miniapp_delete: async (argsJson) => {
