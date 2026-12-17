@@ -254,6 +254,18 @@ export class ChatSessionController {
     const id = await this.deps.getHistory().createSession('新对话');
     if (selection !== this.sessionSelectionSequence) return;
     this.deps.getKvKit()?.service.setSessionScope(id);
+    // 将会话列表阶段预先选择的记忆与任务绑定迁移到新会话；不创建空会话，也不继承旧会话内容。
+    const pendingId = '__chat_pending_attachments__';
+    const pendingMemory = await this.deps.getMemoryBindings()?.list(pendingId) ?? [];
+    if (pendingMemory.length) {
+      await this.deps.getMemoryBindings()?.bind(id, pendingMemory);
+      await this.deps.getMemoryBindings()?.clearSession(pendingId);
+    }
+    const pendingTasks = await this.deps.getHistory().getSessionTaskIds(pendingId);
+    if (pendingTasks.length) {
+      await this.deps.getHistory().setSessionTaskBindings(id, pendingTasks);
+      await this.deps.getHistory().setSessionTaskBindings(pendingId, []);
+    }
     localStorage.setItem(LAST_SESSION_KEY, id);
     // 角色固化进会话数据：新建的会话沿用当前角色
     await this.deps.roles.writeSessionRole(this.deps.roles.getCurrentRole());
