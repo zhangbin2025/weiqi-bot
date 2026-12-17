@@ -75,4 +75,4 @@ describe('PeerConnection raw DataChannel support', () => {
     await peer.createOffer();
     expect(() => peer.sendRaw(new ArrayBuffer(1))).toThrow('P2P 数据通道尚未打开');
   });
-}
+});
