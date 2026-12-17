@@ -174,6 +174,41 @@ export class MiniAppSandbox {
           await this.hostApi.set(request.key, request.value);
           result = true;
           break;
+        case 'audio.record.start':
+          result = await this.hostApi.audio.record.start();
+          break;
+        case 'audio.record.stop':
+          result = await this.hostApi.audio.record.stop();
+          break;
+        case 'audio.record.cancel':
+          await this.hostApi.audio.record.cancel();
+          result = true;
+          break;
+        case 'audio.list':
+          result = await this.hostApi.audio.list();
+          break;
+        case 'audio.delete':
+          if (!request.recordId) throw new Error('录音 ID 无效');
+          await this.hostApi.audio.delete(request.recordId);
+          result = true;
+          break;
+        case 'audio.play':
+          if (!request.recordId) throw new Error('录音 ID 无效');
+          await this.hostApi.audio.play(request.recordId);
+          result = true;
+          break;
+        case 'audio.pause':
+          await this.hostApi.audio.pause();
+          result = true;
+          break;
+        case 'audio.resume':
+          await this.hostApi.audio.resume();
+          result = true;
+          break;
+        case 'audio.stop':
+          await this.hostApi.audio.stop();
+          result = true;
+          break;
         case 'network.fetch':
           result = await this.hostApi.fetch(request.url, request.headers);
           break;
