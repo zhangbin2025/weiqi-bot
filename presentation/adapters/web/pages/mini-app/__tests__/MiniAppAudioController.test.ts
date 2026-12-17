@@ -74,7 +74,9 @@ describe('MiniAppAudioController', () => {
       writeTx.oncomplete = () => resolve();
       writeTx.onerror = () => reject(writeTx.error);
     });
+    const playSpy = vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue(undefined);
     await appA.play(saved.id);
+    expect(playSpy).toHaveBeenCalledOnce();
     const player = document.querySelector<HTMLAudioElement>('[aria-label="录音播放"] audio')!;
     Object.defineProperty(player, 'currentTime', { configurable: true, writable: true, value: 15 });
     player.dispatchEvent(new Event('timeupdate'));
