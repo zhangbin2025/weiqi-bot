@@ -11,6 +11,8 @@
     
     <!-- 摄像头权限（扫码功能） -->
     <uses-permission android:name="android.permission.CAMERA" />
+    <!-- 麦克风权限（仅宿主音频控制器在用户操作后申请） -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
     
     <!-- 后台任务前台服务 -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
