@@ -132,6 +132,7 @@ const MINIAPP_HELP_TOPICS = {
   navigation: 'miniapp.dev.navigation',
   output: 'miniapp.dev.output',
   audio: 'miniapp.dev.audio',
+  p2p: 'miniapp.dev.p2p',
   ui: 'miniapp.dev.ui',
   existing: 'miniapp.dev.existing',
 } as const;
