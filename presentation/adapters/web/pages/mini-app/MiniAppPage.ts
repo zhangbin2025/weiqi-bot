@@ -86,6 +86,8 @@ export class MiniAppPage {
       this.outputDialog = new HostMarkdownOutputDialog(this.root);
       const audio = new MiniAppAudioController(id);
       this.audio = audio;
+      const p2p = new MiniAppP2PController();
+      this.p2p = p2p;
       this.sandbox = new MiniAppSandbox(this.bridge.createApi(id, async (path, _label, query, handoff) => {
         if (typeof path !== 'string' || path.length > 2_048 || [...path].some(char => char.charCodeAt(0) < 32 || char.charCodeAt(0) === 127)) {
           throw new Error('导航路径不合法');
@@ -148,6 +150,8 @@ export class MiniAppPage {
     this.sandbox = null;
     this.audio?.dispose();
     this.audio = null;
+    this.p2p?.dispose();
+    this.p2p = null;
     this.progress?.dispose();
     this.progress = null;
     this.resourceInput?.dispose();
