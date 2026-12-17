@@ -114,9 +114,6 @@ export class HostMarkdownOutputDialog {
       .host-markdown-output__actions{display:flex;align-items:center;gap:8px;flex:none}
       .host-markdown-output__refresh{width:36px;min-height:36px;padding:0;border:0;border-radius:9px;background:#edf2fc;color:#365fae;font-size:23px;line-height:1}
       .host-markdown-output__refresh[hidden]{display:none}
-      .host-markdown-output__actions{display:flex;align-items:center;gap:8px;flex:none}
-      .host-markdown-output__refresh{width:36px;min-height:36px;padding:0;border:0;border-radius:9px;background:#edf2fc;color:#365fae;font-size:23px;line-height:1}
-      .host-markdown-output__refresh[hidden]{display:none}
       .host-markdown-output__close{flex:none;min-height:36px;padding:6px 12px;border:0;border-radius:9px;background:#f1f3f7;color:#526078;font-size:13px}
       .host-markdown-output__content{min-height:0;overflow:auto;overscroll-behavior:contain;overflow-wrap:anywhere;word-break:break-word}
       .host-markdown-output__content>.markdown-content{max-width:100%;min-width:0;font-size:14px;line-height:1.65;color:#344054}
