@@ -57,6 +57,8 @@ export class MiniAppP2PSession {
   private incomingFile: IncomingFile | null = null;
   private sendingFile = false;
   private turnCredentials: { urls: string; username: string; credential: string } | null = null;
+  private remoteDescriptionReady = false;
+  private readonly pendingIceCandidates: RTCIceCandidateInit[] = [];
   private readonly maxFileSize: number;
 
   constructor(private readonly options: MiniAppP2POptions) {
@@ -175,10 +177,15 @@ export class MiniAppP2PSession {
         break;
       case 'answer':
         await this.peer?.handleAnswer(message.data as RTCSessionDescriptionInit);
+        this.remoteDescriptionReady = true;
+        await this.flushIceCandidates();
         break;
-      case 'ice':
-        await this.peer?.addIceCandidate(message.data as RTCIceCandidateInit);
+      case 'ice': {
+        const candidate = message.data as RTCIceCandidateInit;
+        if (!this.peer || !this.remoteDescriptionReady) this.pendingIceCandidates.push(candidate);
+        else await this.peer.addIceCandidate(candidate);
         break;
+      }
       case 'disconnected':
         this.resetPeer('对方已断开');
         break;
@@ -198,6 +205,8 @@ export class MiniAppP2PSession {
     this.setState('peer-connecting');
     this.peer = this.createPeer();
     const answer = await this.peer.handleOffer(offer);
+    this.remoteDescriptionReady = true;
+    await this.flushIceCandidates();
     this.signaling.send({ type: 'answer', data: answer });
   }
 
@@ -320,6 +329,14 @@ export class MiniAppP2PSession {
     });
   }
 
+  private async flushIceCandidates(): Promise<void> {
+    if (!this.peer || !this.remoteDescriptionReady) return;
+    while (this.pendingIceCandidates.length) {
+      const candidate = this.pendingIceCandidates.shift();
+      if (candidate) await this.peer.addIceCandidate(candidate);
+    }
+  }
+
   private async waitForDrain(): Promise<void> {
     const peer = this.peer;
     if (!peer || peer.bufferedAmount < 64 * 1024) return;
@@ -367,6 +384,8 @@ export class MiniAppP2PSession {
     this.authTimer = null;
     this.incomingFile = null;
     this.authenticated = false;
+    this.remoteDescriptionReady = false;
+    this.pendingIceCandidates.length = 0;
   }
 
   private fail(message: string): void {
