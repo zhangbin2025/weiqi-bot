@@ -76,6 +76,19 @@ export interface MiniAppBundle {
   catalogRef?: MiniAppCatalogRef;
 }
 
+/** 只包含不敏感的运行诊断元数据；禁止携带请求正文、响应正文、文件内容或凭据。 */
+export interface MiniAppDiagnosticEntry {
+  timestamp: number;
+  level: 'info' | 'warn' | 'error';
+  source: 'lifecycle' | 'runtime' | 'resource' | 'csp' | 'api';
+  event: string;
+  message?: string;
+  api?: string;
+  durationMs?: number;
+  ok?: boolean;
+  status?: number;
+}
+
 export type MiniAppRequest =
   | { id: string; type: 'input.request' }
   | { id: string; type: 'output.show'; request: MiniAppOutputRequest }
