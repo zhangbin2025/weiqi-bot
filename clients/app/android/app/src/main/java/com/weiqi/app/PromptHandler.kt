@@ -465,7 +465,7 @@ class PromptHandler(
                             val uri = activity.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
                                 ?: throw IllegalStateException("无法创建下载文件")
                             try {
-                                activity.contentResolver.openOutputStream(uri)?.use(stream::copyTo)
+                                activity.contentResolver.openOutputStream(uri)?.use { output -> stream.copyTo(output) }
                                     ?: throw IllegalStateException("无法写入下载文件")
                                 val completed = ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }
                                 activity.contentResolver.update(uri, completed, null, null)
@@ -478,7 +478,7 @@ class PromptHandler(
                             val downloadsDir = File(activity.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), "weiqi")
                             downloadsDir.mkdirs()
                             val destFile = File(downloadsDir, filename)
-                            destFile.outputStream().use(stream::copyTo)
+                            destFile.outputStream().use { output -> stream.copyTo(output) }
                             destFile.absolutePath
                         }
                     }
