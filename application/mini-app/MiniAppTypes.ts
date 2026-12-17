@@ -4,7 +4,7 @@ export interface MiniAppResourceFile {
   arrayBuffer(): Promise<ArrayBuffer>;
 }
 
-export interface MiniAppOutputRequest { title?: string; subtitle?: string; markdown: string; }
+export interface MiniAppOutputRequest { title?: string; subtitle?: string; markdown: string; refreshable?: boolean; }\n\nexport type MiniAppOutputAction = 'refresh' | 'close';
 
 export interface MiniAppInputResult {
   text: string;
@@ -103,7 +103,7 @@ export interface MiniAppResponse {
 
 export interface MiniAppHostApi {
   input: { request(): Promise<MiniAppInputResult | null> };
-  output: { show(request: MiniAppOutputRequest): Promise<void> };
+  output: { show(request: MiniAppOutputRequest): Promise<MiniAppOutputAction | void> };
   llm: {
     execute(request: MiniAppLLMRequest, options?: MiniAppLLMOptions | ((event: MiniAppLLMEvent) => void)): Promise<MiniAppLLMResult>;
   };
