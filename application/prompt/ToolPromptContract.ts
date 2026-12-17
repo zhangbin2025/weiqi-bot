@@ -80,6 +80,8 @@ export const TOOL_PROMPT_CONTRACTS: Readonly<Record<string, ToolPromptContract>>
   'tool.miniapp_write_file': { surfaces: ['model'], parameters: ['id', 'path', 'content'] },
   'tool.miniapp_delete_file': { surfaces: ['model'], parameters: ['id', 'path'] },
   'tool.miniapp_delete': { surfaces: ['model'], parameters: ['id'] },
+  'tool.miniapp_debug_run': { surfaces: ['model'], parameters: ['id'] },
+  'tool.miniapp_debug_read': { surfaces: ['model'], parameters: ['id'] },
   'tool.local_plugin_list': { surfaces: ['model'], parameters: [] },
   'tool.local_plugin_read': { surfaces: ['model'], parameters: ['id'], optionalParameters: ['offset', 'limit'] },
   'tool.local_skill_list': { surfaces: ['model'], parameters: [] },
