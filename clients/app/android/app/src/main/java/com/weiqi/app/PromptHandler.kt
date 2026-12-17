@@ -383,7 +383,6 @@ class PromptHandler(
         
         return fileName
     }
-
     /**
      * 处理文件下载
      */
@@ -399,7 +398,6 @@ class PromptHandler(
             downloadWithManager(response.uri, filename, mimeType, downloadHint)
         }
     }
-
     // ==================== 私有方法 ====================
 
     /** 过滤标题中的 URL 前缀 */
