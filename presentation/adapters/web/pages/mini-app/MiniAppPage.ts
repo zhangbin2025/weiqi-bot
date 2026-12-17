@@ -18,6 +18,7 @@ export class MiniAppPage {
   private progress: MiniAppExecutionProgress | null = null;
   private resourceInput: HostResourceInputDialog | null = null;
   private outputDialog: HostMarkdownOutputDialog | null = null;
+  private debugLogQueue: Promise<void> = Promise.resolve();
   private readonly dialog = new WebDialog();
 
   constructor(
@@ -118,7 +119,7 @@ export class MiniAppPage {
       (executionId, event) => this.progress?.handle(executionId, event),
       (executionId, error) => this.progress?.finish(executionId, error),
       debug ? (entry) => {
-        void this.store.appendDebugDiagnostics(id, entry).catch((error: unknown) => {
+        this.debugLogQueue = this.debugLogQueue.then(() => this.store.appendDebugDiagnostics(id, entry)).catch((error: unknown) => {
           console.warn('保存小程序调试诊断失败：', error);
         });
       } : undefined);
