@@ -65,7 +65,7 @@ export class MiniAppP2PSession {
     this.maxFileSize = options.maxFileSize ?? 50 * 1024 * 1024;
     this.signaling = new SignalingClient({
       url: options.signalingUrl ?? 'wss://api.weiqi.lol/ws/signal',
-      maxReconnectAttempts: 0,
+      maxReconnectAttempts: 5,
     });
   }
 
