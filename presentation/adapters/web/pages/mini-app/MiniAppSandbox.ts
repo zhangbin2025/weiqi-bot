@@ -26,7 +26,7 @@ const BRIDGE_SCRIPT = [
   '  window.miniapp = Object.freeze({',
   "    input: Object.freeze({ request: () => sendRequest('input.request', {}) }),",
   "    output: Object.freeze({ show: (request) => sendRequest('output.show', { request }) }),",
-  "    llm: Object.freeze({ execute: (request, options = {}) => sendRequest('llm.execute', { request }, options.onEvent) }),",
+  "    llm: Object.freeze({ execute: (request, options = {}) => { const settings = typeof options === 'function' ? { onEvent: options } : (options || {}); return sendRequest('llm.execute', { request, options: { showProgress: settings.showProgress } }, settings.onEvent); } }),",
   '    network: Object.freeze({ fetch: (url, headers) => sendRequest(\'network.fetch\', { url, headers }) }),',
   "    navigation: Object.freeze({ open: ({ path, label, query, handoff } = {}) => sendRequest('navigation.open', { path, label, query, handoff }) }),",
   '    storage: Object.freeze({',
@@ -95,7 +95,8 @@ export class MiniAppSandbox {
   private async handle(request: MiniAppRequest): Promise<void> {
     if (!request || typeof request.id !== 'string' || request.id.length > 32) return;
     const isLLM = request.type === 'llm.execute';
-    if (isLLM) this.onLLMStart?.(request.id);
+    const showProgress = !isLLM || request.options?.showProgress !== false;
+    if (isLLM && showProgress) this.onLLMStart?.(request.id);
     try {
       let result: unknown;
       switch (request.type) {
@@ -107,9 +108,12 @@ export class MiniAppSandbox {
           result = true;
           break;
         case 'llm.execute':
-          result = await this.hostApi.llm.execute(request.request, (event) => {
-            this.respondEvent(request.id, event);
-            this.onLLMEvent?.(request.id, event);
+          result = await this.hostApi.llm.execute(request.request, {
+            showProgress: request.options?.showProgress,
+            onEvent: (event) => {
+              this.respondEvent(request.id, event);
+              if (showProgress) this.onLLMEvent?.(request.id, event);
+            },
           });
           break;
         case 'storage.get':
@@ -129,10 +133,10 @@ export class MiniAppSandbox {
         default:
           throw new Error('不支持的小程序 API');
       }
-      if (isLLM) this.onLLMFinish?.(request.id);
+      if (isLLM && showProgress) this.onLLMFinish?.(request.id);
       this.respond({ id: request.id, ok: true, result });
     } catch (error) {
-      if (isLLM) this.onLLMFinish?.(request.id, error instanceof Error ? error.message : String(error));
+      if (isLLM && showProgress) this.onLLMFinish?.(request.id, error instanceof Error ? error.message : String(error));
       this.respond({
         id: request.id,
         ok: false,
