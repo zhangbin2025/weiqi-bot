@@ -53,6 +53,7 @@ const BRIDGE_SCRIPT = [
   "      list: () => sendRequest('audio.list', {}),",
   "      delete: (id) => sendRequest('audio.delete', { recordId: id }),",
   "      rename: (id, name) => sendRequest('audio.rename', { recordId: id, name }),",
+  "      download: (id) => sendRequest('audio.download', { recordId: id }),",
   "      play: (id) => sendRequest('audio.play', { recordId: id }),",
   "      pause: () => sendRequest('audio.pause', {}),",
   "      resume: () => sendRequest('audio.resume', {}),",
@@ -209,6 +210,11 @@ export class MiniAppSandbox {
         case 'audio.rename':
           if (!request.recordId || typeof request.name !== 'string') throw new Error('录音名称参数无效');
           result = await this.hostApi.audio.rename(request.recordId, request.name);
+          break;
+        case 'audio.download':
+          if (!request.recordId) throw new Error('录音 ID 无效');
+          await this.hostApi.audio.download(request.recordId);
+          result = true;
           break;
         case 'audio.play':
           if (!request.recordId) throw new Error('录音 ID 无效');
