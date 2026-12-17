@@ -439,7 +439,7 @@ export class ChatPage {
       renderer: this.renderer,
       handleUrlTaskNavigation: (url) => this.conversation.handleUrlTaskNavigation(url),
       showPluginPanel: () => this.plugins.showPanel(),
-      showMiniAppPanel: (tab) => this.miniApps.showPanel(tab),
+      showMiniAppPanel: (tab, focusAppId) => this.miniApps.showPanel(tab, focusAppId),
     });
   }
 
