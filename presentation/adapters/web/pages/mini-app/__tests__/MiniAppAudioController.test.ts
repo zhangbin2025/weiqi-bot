@@ -57,14 +57,32 @@ describe('MiniAppAudioController', () => {
     expect(await appA.list()).toHaveLength(1);
     expect(await appB.list()).toHaveLength(0);
 
+    const dbRequest = indexedDB.open('weiqi-miniapp-audio', 1);
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      dbRequest.onsuccess = () => resolve(dbRequest.result);
+      dbRequest.onerror = () => reject(dbRequest.error);
+    });
+    const readTx = db.transaction('recordings', 'readonly');
+    const stored = await new Promise<Record<string, unknown>>((resolve, reject) => {
+      const request = readTx.objectStore('recordings').get(saved.id);
+      request.onsuccess = () => resolve(request.result as Record<string, unknown>);
+      request.onerror = () => reject(request.error);
+    });
+    const writeTx = db.transaction('recordings', 'readwrite');
+    writeTx.objectStore('recordings').put({ ...stored, durationMs: 60_000 });
+    await new Promise<void>((resolve, reject) => {
+      writeTx.oncomplete = () => resolve();
+      writeTx.onerror = () => reject(writeTx.error);
+    });
     await appA.play(saved.id);
     const player = document.querySelector<HTMLAudioElement>('[aria-label="录音播放"] audio')!;
-    Object.defineProperty(player, 'duration', { configurable: true, value: 60 });
     Object.defineProperty(player, 'currentTime', { configurable: true, writable: true, value: 15 });
     player.dispatchEvent(new Event('timeupdate'));
     const progress = document.querySelector<HTMLElement>('[aria-label="录音播放进度"]')!;
     expect(progress.getAttribute('aria-valuenow')).toBe('15');
     expect(progress.getAttribute('aria-valuemax')).toBe('60');
+    expect(document.querySelector('[aria-label="录音播放"]')?.textContent).toContain('1:00');
+    expect(document.querySelector<HTMLButtonElement>('[aria-label="播放录音"]')?.style.padding).toBe('0px');
     expect(document.querySelectorAll('[aria-label="录音播放"] [role="slider"]')).toHaveLength(1);
     expect(document.querySelectorAll('[aria-label="录音播放"] input[type="range"]')).toHaveLength(0);
     expect(player.controls).toBe(false);
