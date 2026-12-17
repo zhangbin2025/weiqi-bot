@@ -82,7 +82,10 @@ export class MiniAppStore {
 
   async list(): Promise<MiniAppManifest[]> {
     const entries = await this.kv.listMeta(APP_DOMAIN);
-    const bundles = await Promise.all(entries.filter((entry) => !entry.key.startsWith('debug-')).map((entry) => this.get(entry.key)));
+    const bundles = await Promise.all(entries.map(async (entry) => {
+      if (await this.getDebugSession(entry.key)) return null;
+      return this.get(entry.key);
+    }));
     return bundles.flatMap((bundle) => bundle ? [bundle.manifest] : []);
   }
 
@@ -105,7 +108,7 @@ export class MiniAppStore {
     const value = await this.kv.readRaw(APP_DATA_DOMAIN, dataKey(id, DEBUG_SESSION_KEY));
     if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
     const session = value as MiniAppDebugSession;
-    if (session.id !== id || !Number.isFinite(session.expiresAt)) return null;
+    if (session.id !== id || !Number.isFinite(session.expiresAt) || !Array.isArray(session.logs)) return null;
     if (session.expiresAt <= Date.now()) { await this.delete(id); return null; }
     return session;
   }
