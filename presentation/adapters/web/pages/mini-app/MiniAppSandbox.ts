@@ -129,7 +129,6 @@ export class MiniAppSandbox {
     private readonly onLLMEvent?: (id: string, event: MiniAppLLMEvent) => void,
     private readonly onLLMFinish?: (id: string, error?: string) => void,
     private readonly onDiagnostic?: (entry: MiniAppDiagnosticEntry) => void,
-    private readonly onP2PEvent?: (event: MiniAppP2PEvent) => void,
   ) {}
 
   mount(container: HTMLElement, source: string | Record<string, string>): void {
@@ -334,7 +333,6 @@ export class MiniAppSandbox {
 
   emitP2PEvent(event: MiniAppP2PEvent): void {
     this.frame?.contentWindow?.postMessage({ channel: 'weiqi-mini-app:p2p-event', payload: event }, '*');
-    this.onP2PEvent?.(event);
   }
 
   private respond(response: MiniAppResponse): void {
