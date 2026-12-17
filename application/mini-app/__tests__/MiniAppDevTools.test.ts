@@ -61,6 +61,12 @@ describe('Mini App developer tools', () => {
     const uiHelp = await kit.executors['miniapp_help']!(JSON.stringify({ topic: 'ui' }));
     expect(uiHelp.observation).toContain('320px');
     expect(uiHelp.observation).toContain('mobile-first');
+    const audioHelp = await kit.executors['miniapp_help']!(JSON.stringify({ topic: 'audio' }));
+    expect(audioHelp.ok).toBe(true);
+    expect(audioHelp.observation).toContain('window.miniapp.audio.record.start()');
+    expect(audioHelp.observation).toContain('window.miniapp.audio.list()');
+    expect(audioHelp.observation).toContain('宿主播放器');
+    expect(audioHelp.observation).toContain('iframe sandbox');
     const saveTool = miniAppHelp?.tools.find((tool) => tool.name === 'miniapp_save');
     const manifestSchema = (saveTool?.parameters as { properties?: { manifest?: { properties?: Record<string, unknown> } } })
       .properties?.manifest?.properties;
