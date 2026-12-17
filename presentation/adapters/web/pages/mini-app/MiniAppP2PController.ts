@@ -73,7 +73,10 @@ export class MiniAppP2PController {
     if (this.disposed) return;
     if (event.type === 'file') {
       const fileId = crypto.randomUUID();
-      this.storeFile(fileId, event.file);
+      if (!this.storeFile(fileId, event.file)) {
+        this.emit({ type: 'error', sessionId, message: '接收文件暂存空间已满，请先下载或刷新页面' });
+        return;
+      }
       this.emit({
         type: 'file', sessionId, fileId,
         name: event.file.name, mimeType: event.file.mimeType, size: event.file.size,
@@ -83,13 +86,11 @@ export class MiniAppP2PController {
     this.emit({ ...event, sessionId } as MiniAppP2PEvent);
   }
 
-  private storeFile(fileId: string, file: MiniAppP2PFile): void {
-    if (this.fileBlobs.size >= MAX_STORED_FILES || this.storedBytes + file.size > MAX_STORED_BYTES) {
-      this.emit({ type: 'error', sessionId: '', message: '接收文件暂存空间已满，请先下载或刷新页面' });
-      return;
-    }
+  private storeFile(fileId: string, file: MiniAppP2PFile): boolean {
+    if (this.fileBlobs.size >= MAX_STORED_FILES || this.storedBytes + file.size > MAX_STORED_BYTES) return false;
     this.fileBlobs.set(fileId, { blob: file.blob, name: file.name });
     this.storedBytes += file.size;
+    return true;
   }
 
   private download(fileId: string): void {
