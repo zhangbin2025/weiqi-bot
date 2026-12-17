@@ -40,6 +40,13 @@ export interface MiniAppLLMResult {
   files?: MiniAppLLMFile[];
 }
 
+/** 控制宿主执行进度 UI；事件订阅与进度 UI 显示相互独立。 */
+export interface MiniAppLLMOptions {
+  /** 默认 true；设为 false 时仅隐藏宿主进度弹层，不影响执行。 */
+  showProgress?: boolean;
+  onEvent?: (event: MiniAppLLMEvent) => void;
+}
+
 export type MiniAppLLMEvent =
   | { type: 'text'; text: string; reset?: boolean }
   | { type: 'progress'; phase: string; message: string; toolName?: string; ok?: boolean }
@@ -72,7 +79,7 @@ export interface MiniAppBundle {
 export type MiniAppRequest =
   | { id: string; type: 'input.request' }
   | { id: string; type: 'output.show'; request: MiniAppOutputRequest }
-  | { id: string; type: 'llm.execute'; request: MiniAppLLMRequest }
+  | { id: string; type: 'llm.execute'; request: MiniAppLLMRequest; options?: Pick<MiniAppLLMOptions, 'showProgress'> }
   | { id: string; type: 'storage.get'; key: string }
   | { id: string; type: 'storage.set'; key: string; value: unknown }
   | { id: string; type: 'network.fetch'; url: string; headers?: Record<string, string> }
@@ -98,7 +105,7 @@ export interface MiniAppHostApi {
   input: { request(): Promise<MiniAppInputResult | null> };
   output: { show(request: MiniAppOutputRequest): Promise<void> };
   llm: {
-    execute(request: MiniAppLLMRequest, onEvent?: (event: MiniAppLLMEvent) => void): Promise<MiniAppLLMResult>;
+    execute(request: MiniAppLLMRequest, options?: MiniAppLLMOptions | ((event: MiniAppLLMEvent) => void)): Promise<MiniAppLLMResult>;
   };
   get(key: string): Promise<unknown | null>;
   set(key: string, value: unknown): Promise<void>;
