@@ -31,6 +31,8 @@ export interface IPeerConnectionCallbacks {
   onOpen?: () => void;
   onClose?: () => void;
   onData?: (data: P2PMessage) => void;
+  /** 原始 DataChannel 数据；仅供新增通用传输使用，不改变 JSON 消息回调。 */
+  onRawData?: (data: string | ArrayBuffer | Blob) => void;
   onConnectionStateChange?: (state: RTCPeerConnectionState) => void;
   onError?: (error: Error) => void;
   onIceCandidate?: (candidate: RTCIceCandidateInit) => void;
@@ -101,6 +103,12 @@ export class PeerConnection {
     }
   }
 
+  /** 发送原始 DataChannel 数据，不经过 JSON 序列化。 */
+  sendRaw(data: string | ArrayBuffer | Blob | ArrayBufferView): void {
+    if (this.dataChannel?.readyState !== 'open') throw new Error('P2P 数据通道尚未打开');
+    this.dataChannel.send(data);
+  }
+
   setCallbacks(callbacks: IPeerConnectionCallbacks): void {
     this.callbacks = { ...this.callbacks, ...callbacks };
   }
@@ -169,12 +177,18 @@ export class PeerConnection {
     this.dataChannel.onopen = () => this.callbacks.onOpen?.();
     this.dataChannel.onclose = () => this.callbacks.onClose?.();
     this.dataChannel.onerror = () => this.callbacks.onError?.(new Error('DataChannel 错误'));
+    this.dataChannel.binaryType = 'arraybuffer';
     this.dataChannel.onmessage = (e) => {
+      if (typeof e.data !== 'string') {
+        this.callbacks.onRawData?.(e.data as ArrayBuffer | Blob);
+        return;
+      }
+      this.callbacks.onRawData?.(e.data);
       try {
         const data = JSON.parse(e.data) as P2PMessage;
         this.callbacks.onData?.(data);
       } catch {
-        this.callbacks.onError?.(new Error('消息解析失败'));
+        // 原始字符串可能属于新传输协议，不影响原有 JSON 消息回调。
       }
     };
   }
