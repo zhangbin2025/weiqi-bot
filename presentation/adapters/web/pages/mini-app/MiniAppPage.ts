@@ -53,11 +53,15 @@ export class MiniAppPage {
       return;
     }
     this.root.textContent = '正在读取小程序数据……';
-    await this.openApp(id);
+    await this.openApp(id, new URLSearchParams(window.location.search).get('debug') === '1');
   }
 
-  private async openApp(id: string): Promise<void> {
+  private async openApp(id: string, debug = false): Promise<void> {
     try {
+      if (debug && !await this.store.getDebugSession(id)) {
+        this.showNotice('临时调试会话不存在或已过期，请重新运行 miniapp_debug_run。');
+        return;
+      }
       const bundle = await Promise.race([
         this.store.get(id),
         new Promise<never>((_, reject) => {
@@ -112,7 +116,12 @@ export class MiniAppPage {
       }),
       (executionId) => this.progress?.begin(executionId),
       (executionId, event) => this.progress?.handle(executionId, event),
-      (executionId, error) => this.progress?.finish(executionId, error));
+      (executionId, error) => this.progress?.finish(executionId, error),
+      debug ? (entry) => {
+        void this.store.appendDebugDiagnostics(id, entry).catch((error: unknown) => {
+          console.warn('保存小程序调试诊断失败：', error);
+        });
+      } : undefined);
       this.sandbox.mount(surface, bundle.files);
       if (this.progress) surface.append(this.progress.element);
     } catch (error) {
