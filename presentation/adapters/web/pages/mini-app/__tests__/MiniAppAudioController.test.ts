@@ -62,11 +62,15 @@ describe('MiniAppAudioController', () => {
     expect((await appA.list())[0]?.name).toBe('会议记录');
     await expect(appA.rename(saved.id, '   ')).rejects.toThrow('不能为空');
     await expect(appB.rename(saved.id, '越权改名')).rejects.toThrow('录音不存在');
-    const renamed = await appA.rename(saved.id, '  会议记录  ');
-    expect(renamed.name).toBe('会议记录');
-    expect((await appA.list())[0]?.name).toBe('会议记录');
-    await expect(appA.rename(saved.id, '   ')).rejects.toThrow('不能为空');
-    await expect(appB.rename(saved.id, '越权改名')).rejects.toThrow('录音不存在');
+
+    const createUrl = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:recording-download');
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+      expect(this.download).toBe('会议记录.webm');
+    });
+    await appA.download(saved.id);
+    expect(createUrl).toHaveBeenCalledOnce();
+    expect(click).toHaveBeenCalledOnce();
+    await expect(appB.download(saved.id)).rejects.toThrow('录音不存在');
 
     const dbRequest = indexedDB.open('weiqi-miniapp-audio', 1);
     const db = await new Promise<IDBDatabase>((resolve, reject) => {
