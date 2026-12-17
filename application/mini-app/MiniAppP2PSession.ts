@@ -210,19 +210,20 @@ export class MiniAppP2PSession {
     const peer = new PeerConnection({ iceServers: servers, dataChannelLabel: 'miniapp-p2p' });
     peer.setCallbacks({
       onOpen: () => {
+        if (this.disposed || this.peer !== peer) return;
         this.setState('authenticating');
         if (this.options.role === 'guest') this.sendControl({ type: 'auth', secret: this.options.secret });
         this.authTimer = setTimeout(() => {
           if (!this.authenticated && !this.disposed) this.fail('连接认证超时');
         }, 15_000);
       },
-      onRawData: (data) => this.handleRawData(data),
-      onIceCandidate: (candidate) => { this.signaling.send({ type: 'ice', data: candidate }); },
-      onClose: () => { if (!this.disposed && !this.closingPeer) this.resetPeer('P2P 数据通道已关闭'); },
+      onRawData: (data) => { if (!this.disposed && this.peer === peer) this.handleRawData(data); },
+      onIceCandidate: (candidate) => { if (!this.disposed && this.peer === peer) this.signaling.send({ type: 'ice', data: candidate }); },
+      onClose: () => { if (!this.disposed && !this.closingPeer && this.peer === peer) this.resetPeer('P2P 数据通道已关闭'); },
       onConnectionStateChange: (state) => {
-        if (!this.disposed && !this.closingPeer && (state === 'failed' || state === 'closed')) this.resetPeer('P2P 连接失败');
+        if (!this.disposed && !this.closingPeer && this.peer === peer && (state === 'failed' || state === 'closed')) this.resetPeer('P2P 连接失败');
       },
-      onError: (error) => this.fail(error.message),
+      onError: (error) => { if (!this.disposed && this.peer === peer) this.fail(error.message); },
     });
     return peer;
   }
