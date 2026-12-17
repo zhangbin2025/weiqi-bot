@@ -88,6 +88,8 @@ export class MiniAppPage {
       this.audio = audio;
       const p2p = new MiniAppP2PController();
       this.p2p = p2p;
+      const p2pApi = p2p.createApi();
+      p2pApi.onEvent((event) => this.sandbox?.emitP2PEvent(event));
       this.sandbox = new MiniAppSandbox(this.bridge.createApi(id, async (path, _label, query, handoff) => {
         if (typeof path !== 'string' || path.length > 2_048 || [...path].some(char => char.charCodeAt(0) < 32 || char.charCodeAt(0) === 127)) {
           throw new Error('导航路径不合法');
@@ -122,7 +124,7 @@ export class MiniAppPage {
       }, () => this.resourceInput?.request() ?? Promise.resolve(null), async (request) => {
         this.progress?.dismiss();
         await this.outputDialog?.show(request);
-      }, audio, p2p.createApi()),
+      }, audio, p2pApi),
       (executionId) => this.progress?.begin(executionId),
       (executionId, event) => this.progress?.handle(executionId, event),
       (executionId, error) => this.progress?.finish(executionId, error),
@@ -130,8 +132,7 @@ export class MiniAppPage {
         this.debugLogQueue = this.debugLogQueue.then(() => this.store.appendDebugDiagnostics(id, entry)).catch((error: unknown) => {
           console.warn('保存小程序调试诊断失败：', error);
         });
-      } : undefined,
-      (event) => this.sandbox?.emitP2PEvent(event));
+      } : undefined);
       this.sandbox.mount(surface, bundle.files);
       if (this.progress) surface.append(this.progress.element);
     } catch (error) {
