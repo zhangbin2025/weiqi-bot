@@ -1,6 +1,7 @@
 import { MiniAppHostBridge } from '../../../../../application/mini-app/MiniAppHostBridge';
 import type { MiniAppStore } from '../../../../../application/mini-app/MiniAppStore';
 import { MiniAppSandbox } from './MiniAppSandbox';
+import { MiniAppAudioController } from './MiniAppAudioController';
 import { MiniAppExecutionProgress } from './MiniAppExecutionProgress';
 import { HostResourceInputDialog } from '../../components/HostResourceInputDialog';
 import { HostMarkdownOutputDialog } from '../../components/HostMarkdownOutputDialog';
@@ -15,6 +16,7 @@ import { validateWebFetchUrl, type WebFetchToolDeps } from '../../../../../appli
 export class MiniAppPage {
   private readonly bridge: MiniAppHostBridge;
   private sandbox: MiniAppSandbox | null = null;
+  private audio: MiniAppAudioController | null = null;
   private progress: MiniAppExecutionProgress | null = null;
   private resourceInput: HostResourceInputDialog | null = null;
   private outputDialog: HostMarkdownOutputDialog | null = null;
@@ -80,6 +82,7 @@ export class MiniAppPage {
       this.progress = new MiniAppExecutionProgress();
       this.resourceInput = new HostResourceInputDialog(this.root);
       this.outputDialog = new HostMarkdownOutputDialog(this.root);
+      this.audio = new MiniAppAudioController(id);
       this.sandbox = new MiniAppSandbox(this.bridge.createApi(id, async (path, _label, query, handoff) => {
         if (typeof path !== 'string' || path.length > 2_048 || [...path].some(char => char.charCodeAt(0) < 32 || char.charCodeAt(0) === 127)) {
           throw new Error('导航路径不合法');
@@ -114,7 +117,7 @@ export class MiniAppPage {
       }, () => this.resourceInput?.request() ?? Promise.resolve(null), async (request) => {
         this.progress?.dismiss();
         await this.outputDialog?.show(request);
-      }),
+      }, this.audio),
       (executionId) => this.progress?.begin(executionId),
       (executionId, event) => this.progress?.handle(executionId, event),
       (executionId, error) => this.progress?.finish(executionId, error),
@@ -139,6 +142,8 @@ export class MiniAppPage {
   private closeApp(): void {
     this.sandbox?.unmount();
     this.sandbox = null;
+    this.audio?.dispose();
+    this.audio = null;
     this.progress?.dispose();
     this.progress = null;
     this.resourceInput?.dispose();
