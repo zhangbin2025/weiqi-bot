@@ -167,44 +167,6 @@ export class PluginCatalogClient {
     return { manifest, codeUrl };
   }
 
-  /** 读取 weiqi-assets 的纯 JSON 提示词包；正文只覆盖宿主预先登记的 Prompt ID。 */
-  async fetchPromptBundle(
-    item: ParsedRegistryResource,
-    noStore = false,
-  ): Promise<{ id: string; name: string; version: number; prompts: Array<{ id: string; name: string; content: string }> }> {
-    if (item.resource.type !== 'prompt') {
-      throw new PluginCatalogContractError('资源类型不是 prompt');
-    }
-    const text = await this.getText(item.manifestUrl, noStore);
-    const parsed: unknown = parseCatalogJson(text, 'prompt.json');
-    if (!isRecord(parsed)) throw new PluginCatalogContractError('prompt.json 不是对象');
-    if (parsed['type'] !== 'prompt') throw new PluginCatalogContractError('prompt.json.type 必须是 prompt');
-    const id = requireString(parsed, 'id');
-    if (item.resource.id !== undefined && id !== item.resource.id) {
-      throw new PluginCatalogContractError('prompt.json.id 与 registry 条目不一致');
-    }
-    const name = requireString(parsed, 'name');
-    const version = requireInteger(parsed, 'version');
-    const rawPrompts = parsed['prompts'];
-    if (!Array.isArray(rawPrompts) || rawPrompts.length === 0) {
-      throw new PluginCatalogContractError('prompt.json.prompts 必须是非空数组');
-    }
-    const seen = new Set<string>();
-    const prompts = rawPrompts.map((raw, index) => {
-      if (!isRecord(raw)) throw new PluginCatalogContractError(`prompts[${index}] 必须是对象`);
-      const promptId = requireString(raw, 'id');
-      const promptName = requireString(raw, 'name');
-      const content = requireString(raw, 'content');
-      if (!/^[a-z0-9][a-z0-9._-]*$/.test(promptId)) {
-        throw new PluginCatalogContractError(`prompts[${index}].id 格式不合法`);
-      }
-      if (seen.has(promptId)) throw new PluginCatalogContractError(`Prompt ID 重复：${promptId}`);
-      seen.add(promptId);
-      return { id: promptId, name: promptName, content };
-    });
-    return { id, name, version, prompts };
-  }
-
   /** 只读取在线小程序 manifest 元数据；列表浏览不下载任何工程文件。 */
   async fetchMiniAppManifest(
     item: ParsedRegistryResource,
