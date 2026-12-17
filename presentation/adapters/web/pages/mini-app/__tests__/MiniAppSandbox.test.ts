@@ -64,6 +64,7 @@ describe('MiniAppSandbox execution progress visibility', () => {
     const onFinish = vi.fn();
     const sandbox = new MiniAppSandbox(api, onStart, onEvent, onFinish);
     const container = document.createElement('div');
+    document.body.append(container);
     sandbox.mount(container, '<!doctype html><html><body></body></html>');
     const frame = container.querySelector('iframe')!;
     await sendLLMRequest(frame, false);
