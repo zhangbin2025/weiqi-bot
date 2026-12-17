@@ -20,6 +20,7 @@ function createHostApi() {
       list: vi.fn(async () => []),
       delete: vi.fn(async () => {}),
       rename: vi.fn(async () => ({ id: 'record-1', name: '会议记录', mimeType: 'audio/webm', size: 10, durationMs: 1000, createdAt: 1 })),
+      download: vi.fn(async () => {}),
       play: vi.fn(async () => {}),
       pause: vi.fn(async () => {}),
       resume: vi.fn(async () => {}),
@@ -145,7 +146,7 @@ describe('MiniAppSandbox execution progress visibility', () => {
     expect(frame.srcdoc).toContain("start: () => sendRequest('audio.record.start', {})");
     expect(frame.srcdoc).toContain("list: () => sendRequest('audio.list', {})");
     expect(frame.srcdoc).toContain("rename: (id, name) => sendRequest('audio.rename', { recordId: id, name })");
-    expect(frame.srcdoc).toContain("rename: (id, name) => sendRequest('audio.rename', { recordId: id, name })");
+    expect(frame.srcdoc).toContain("download: (id) => sendRequest('audio.download', { recordId: id })");
     expect(frame.srcdoc).toContain("play: (id) => sendRequest('audio.play', { recordId: id })");
     const send = (payload: Record<string, unknown>) => window.dispatchEvent(new MessageEvent('message', {
       source: frame.contentWindow,
@@ -158,8 +159,8 @@ describe('MiniAppSandbox execution progress visibility', () => {
     await vi.waitFor(() => expect(api.audio.list).toHaveBeenCalledTimes(1));
     send({ id: 'audio-rename', type: 'audio.rename', recordId: 'record-1', name: '会议记录' });
     await vi.waitFor(() => expect(api.audio.rename).toHaveBeenCalledWith('record-1', '会议记录'));
-    send({ id: 'audio-rename', type: 'audio.rename', recordId: 'record-1', name: '会议记录' });
-    await vi.waitFor(() => expect(api.audio.rename).toHaveBeenCalledWith('record-1', '会议记录'));
+    send({ id: 'audio-download', type: 'audio.download', recordId: 'record-1' });
+    await vi.waitFor(() => expect(api.audio.download).toHaveBeenCalledWith('record-1'));
     send({ id: 'audio-play', type: 'audio.play', recordId: 'record-1' });
     await vi.waitFor(() => expect(api.audio.play).toHaveBeenCalledWith('record-1'));
     sandbox.unmount();
