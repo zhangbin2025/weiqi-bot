@@ -46,6 +46,8 @@ describe('Mini App developer tools', () => {
     expect(developerPrompt).toContain('miniapp_help(topic)');
     expect(developerPrompt).toContain('window.miniapp.llm.execute');
     expect(developerPrompt).toContain('禁止旧版 chat/chat()');
+    expect(developerPrompt).toContain('不会自动继承小程序上一次调用的对话历史');
+    expect(developerPrompt).toContain('miniapp_debug_run(id)');
     expect(developerPrompt).not.toContain('window.miniapp.llm.chat');
     expect(developerPrompt).not.toContain('320px');
 
@@ -53,6 +55,9 @@ describe('Mini App developer tools', () => {
     expect(llmHelp.ok).toBe(true);
     expect(llmHelp.observation).toContain('window.miniapp.llm.execute');
     expect(llmHelp.observation).toContain('result.data');
+    expect(llmHelp.observation).toContain("{format:'json',schema?}");
+    expect(llmHelp.observation).toContain("不要传 {format:'text'}");
+    expect(llmHelp.observation).toContain('不会自动携带此前调用的对话历史');
     const uiHelp = await kit.executors['miniapp_help']!(JSON.stringify({ topic: 'ui' }));
     expect(uiHelp.observation).toContain('320px');
     expect(uiHelp.observation).toContain('mobile-first');
