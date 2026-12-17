@@ -1,6 +1,6 @@
 import { PeerConnection } from '../../services/play/hh/PeerConnection';
 import { SignalingClient } from '../../services/play/hh/SignalingClient';
-import type { IIceServer } from '../config/schemas/PlayConfigSchema';
+import type { IIceServer } from '../../infrastructure/config/schemas/PlayConfigSchema';
 
 export type MiniAppP2PRole = 'host' | 'guest';
 export type MiniAppP2PState = 'connecting' | 'signaling' | 'peer-connecting' | 'authenticating' | 'connected' | 'disconnected' | 'error';
