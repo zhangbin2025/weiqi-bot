@@ -420,7 +420,7 @@ export class MiniAppAudioController implements MiniAppAudioApi {
       const createdAt = Date.now();
       const record: MiniAppAudioRecord = {
         id: this.appId + ':' + createdAt + ':' + Math.random().toString(36).slice(2, 8),
-        name: new Date(createdAt).toLocaleString(),
+        name: crypto.randomUUID(),
         mimeType, size: blob.size, durationMs: createdAt - active.startedAt, createdAt,
       };
       const db = await this.database();
