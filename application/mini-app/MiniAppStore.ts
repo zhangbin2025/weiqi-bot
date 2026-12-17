@@ -6,7 +6,11 @@ import { appendMiniAppDiagnostics, MINI_APP_DEBUG_TTL_MS } from './MiniAppDiagno
 const APP_DOMAIN = 'mini_apps';
 const APP_DATA_DOMAIN = 'mini_app_data';
 const KEY_RE = /^[A-Za-z0-9_.-]{1,78}$/;
-const DEBUG_SESSION_KEY = '__debug_session';
+const DEBUG_SESSION_PREFIX = '__mini_app_debug_session.';
+
+function debugSessionKey(id: string): string {
+  return `${DEBUG_SESSION_PREFIX}${id}`;
+}
 
 export interface MiniAppDebugSession {
   id: string;
@@ -98,14 +102,14 @@ export class MiniAppStore {
     const manifest: MiniAppManifest = { ...source.manifest, id, name: `${source.manifest.name}（临时调试）` };
     await this.save(manifest, source.files);
     const session: MiniAppDebugSession = { id, sourceId, createdAt: now, expiresAt: now + MINI_APP_DEBUG_TTL_MS, logs: [] };
-    const result = await this.kv.put(APP_DATA_DOMAIN, dataKey(id, DEBUG_SESSION_KEY), session);
+    const result = await this.kv.put(APP_DATA_DOMAIN, debugSessionKey(id), session);
     if (!result.ok) { await this.delete(id); throw new Error(result.reason ?? '创建临时调试会话失败'); }
     return session;
   }
 
   async getDebugSession(id: string): Promise<MiniAppDebugSession | null> {
     if (!id.startsWith('debug-')) return null;
-    const value = await this.kv.readRaw(APP_DATA_DOMAIN, dataKey(id, DEBUG_SESSION_KEY));
+    const value = await this.kv.readRaw(APP_DATA_DOMAIN, debugSessionKey(id));
     if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
     const session = value as MiniAppDebugSession;
     if (session.id !== id || !Number.isFinite(session.expiresAt) || !Array.isArray(session.logs)) return null;
@@ -181,6 +185,7 @@ export class MiniAppStore {
     if (!/^[a-z][a-z0-9-]{1,47}$/.test(id)) throw new Error('小程序 id 不合法');
     // 主体删除是卸载的完成条件；运行数据清理放到后台，不能阻塞管理界面。
     await this.kv.remove(APP_DOMAIN, appKey(id));
+    await this.kv.remove(APP_DATA_DOMAIN, debugSessionKey(id));
     void this.cleanupData(id).catch((error: unknown) => {
       console.warn(`清理小程序运行数据失败（${id}）：`, error);
     });
