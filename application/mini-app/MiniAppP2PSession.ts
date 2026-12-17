@@ -22,14 +22,14 @@ export interface MiniAppP2POptions {
   maxFileSize?: number;
 }
 
-type SessionEvent =
+export type MiniAppP2PSessionEvent =
   | { type: 'state'; state: MiniAppP2PState; message?: string }
   | { type: 'message'; text: string; receivedAt: number }
   | { type: 'file'; file: MiniAppP2PFile }
   | { type: 'file-progress'; id: string; direction: 'send' | 'receive'; transferred: number; total: number }
   | { type: 'error'; message: string };
 
-type EventListener = (event: SessionEvent) => void;
+type EventListener = (event: MiniAppP2PSessionEvent) => void;
 
 interface IncomingFile {
   id: string;
@@ -335,7 +335,7 @@ export class MiniAppP2PSession {
     this.closePeer();
   }
 
-  private emit(event: SessionEvent): void {
+  private emit(event: MiniAppP2PSessionEvent): void {
     for (const listener of this.listeners) listener(event);
   }
 
