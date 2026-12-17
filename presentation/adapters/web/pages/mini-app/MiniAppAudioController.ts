@@ -287,27 +287,29 @@ export class MiniAppAudioController implements MiniAppAudioApi {
   }
 
   private database(): Promise<IDBDatabase> {
-    if (!this.dbPromise) {
-      this.dbPromise = new Promise((resolve, reject) => {
-        const request = indexedDB.open('weiqi-miniapp-audio', 1);
-        request.onupgradeneeded = () => {
-          const db = request.result;
-          if (!db.objectStoreNames.contains('recordings')) {
-            const store = db.createObjectStore('recordings', { keyPath: 'id' });
-            store.createIndex('appId', 'appId', { unique: false });
-          }
-        };
-        request.onsuccess = () => {
-          this.db = request.result;
-          resolve(request.result);
-        };
-        request.onerror = () => reject(request.error || new Error('录音历史数据库不可用'));
-      }).catch(error => {
-        this.dbPromise = null;
-        throw error;
-      });
-    }
-    return this.dbPromise;
+    if (this.dbPromise) return this.dbPromise;
+
+    const opening: Promise<IDBDatabase> = new Promise<IDBDatabase>((resolve, reject) => {
+      const request = indexedDB.open('weiqi-miniapp-audio', 1);
+      request.onupgradeneeded = () => {
+        const db = request.result;
+        if (!db.objectStoreNames.contains('recordings')) {
+          const store = db.createObjectStore('recordings', { keyPath: 'id' });
+          store.createIndex('appId', 'appId', { unique: false });
+        }
+      };
+      request.onsuccess = () => {
+        this.db = request.result;
+        resolve(request.result);
+      };
+      request.onerror = () => reject(request.error || new Error('录音历史数据库不可用'));
+    }).catch(error => {
+      if (this.dbPromise === opening) this.dbPromise = null;
+      throw error;
+    });
+
+    this.dbPromise = opening;
+    return opening;
   }
 
   private request<T>(request: IDBRequest<T>): Promise<T> {
