@@ -155,6 +155,38 @@ describe('MiniAppStore', () => {
     );
   });
 
+  it('宿主 P2P API 只向已安装的小程序开放会话能力', async () => {
+    const { store, kv } = createStore();
+    await store.save(manifest, '<p>Go</p>');
+    const p2p = {
+      create: vi.fn(async () => ({ sessionId: 's1', roomId: 'ROOM123', secret: 'secret-123' })),
+      join: vi.fn(async () => ({ sessionId: 's2' })),
+      sendMessage: vi.fn(async () => {}),
+      sendFile: vi.fn(async () => {}),
+      download: vi.fn(async () => {}),
+      disconnect: vi.fn(async () => {}),
+      onEvent: vi.fn(() => () => {}),
+    };
+    const bridge = new MiniAppHostBridge(
+      { isReady: () => false, execute: vi.fn() },
+      createKit(kv),
+      { proxyUrl: 'https://proxy.example', timeoutMs: 5000 },
+    );
+    const api = bridge.createApi('go-qa', undefined, undefined, undefined, undefined, p2p);
+    expect(await api.p2p.create()).toEqual({ sessionId: 's1', roomId: 'ROOM123', secret: 'secret-123' });
+    expect(await api.p2p.join('ROOM123', 'secret-123')).toEqual({ sessionId: 's2' });
+    await api.p2p.sendMessage('s1', 'hello');
+    await api.p2p.sendFile('s1', new Blob(['hello']), 'hello.txt');
+    await api.p2p.download('file-1');
+    await api.p2p.disconnect('s1');
+    expect(p2p.sendMessage).toHaveBeenCalledWith('s1', 'hello');
+    expect(p2p.sendFile).toHaveBeenCalledWith('s1', expect.any(Blob), 'hello.txt');
+    expect(p2p.download).toHaveBeenCalledWith('file-1');
+    expect(p2p.disconnect).toHaveBeenCalledWith('s1');
+    await store.delete('go-qa');
+    await expect(api.p2p.create()).rejects.toThrow('小程序不存在');
+  });
+
   it('宿主 LLM 桥复用 IModelGateway，且不把凭据暴露给调用方', async () => {
     const { store, kv } = createStore();
     await store.save(manifest, '<p>Go</p>');
