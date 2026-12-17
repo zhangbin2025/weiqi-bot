@@ -145,6 +145,7 @@ describe('MiniAppSandbox execution progress visibility', () => {
     expect(frame.srcdoc).toContain("start: () => sendRequest('audio.record.start', {})");
     expect(frame.srcdoc).toContain("list: () => sendRequest('audio.list', {})");
     expect(frame.srcdoc).toContain("rename: (id, name) => sendRequest('audio.rename', { recordId: id, name })");
+    expect(frame.srcdoc).toContain("rename: (id, name) => sendRequest('audio.rename', { recordId: id, name })");
     expect(frame.srcdoc).toContain("play: (id) => sendRequest('audio.play', { recordId: id })");
     const send = (payload: Record<string, unknown>) => window.dispatchEvent(new MessageEvent('message', {
       source: frame.contentWindow,
@@ -155,6 +156,8 @@ describe('MiniAppSandbox execution progress visibility', () => {
     await vi.waitFor(() => expect(api.audio.record.start).toHaveBeenCalledTimes(1));
     send({ id: 'audio-list', type: 'audio.list' });
     await vi.waitFor(() => expect(api.audio.list).toHaveBeenCalledTimes(1));
+    send({ id: 'audio-rename', type: 'audio.rename', recordId: 'record-1', name: '会议记录' });
+    await vi.waitFor(() => expect(api.audio.rename).toHaveBeenCalledWith('record-1', '会议记录'));
     send({ id: 'audio-rename', type: 'audio.rename', recordId: 'record-1', name: '会议记录' });
     await vi.waitFor(() => expect(api.audio.rename).toHaveBeenCalledWith('record-1', '会议记录'));
     send({ id: 'audio-play', type: 'audio.play', recordId: 'record-1' });
