@@ -1,4 +1,4 @@
-import { MiniAppP2PSession, type MiniAppP2PEvent as SessionEvent, type MiniAppP2PFile } from '../../../../../application/mini-app/MiniAppP2PSession';
+import { MiniAppP2PSession, type MiniAppP2PSessionEvent as SessionEvent, type MiniAppP2PFile } from '../../../../../application/mini-app/MiniAppP2PSession';
 import type { MiniAppP2PApi, MiniAppP2PEvent } from '../../../../../application/mini-app/MiniAppTypes';
 
 const MAX_STORED_FILES = 20;
