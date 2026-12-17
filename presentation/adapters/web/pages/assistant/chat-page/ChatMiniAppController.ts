@@ -163,6 +163,7 @@ export class ChatMiniAppController {
       const bar = document.getElementById('miniAppPanelCategories');
       if (bar) this.renderCategoryBar(bar, present);
       applyCategoryFilter(body, this.categoryFilter);
+      this.focusReturnedApp(body);
     } catch (error) {
       if (!this.isCurrent(sequence, body)) return;
       body.replaceChildren(createPanelMessage(`读取在线小程序失败：${this.errorText(error)}`));
