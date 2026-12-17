@@ -62,11 +62,14 @@ describe('MiniAppAudioController', () => {
     Object.defineProperty(player, 'duration', { configurable: true, value: 60 });
     Object.defineProperty(player, 'currentTime', { configurable: true, writable: true, value: 15 });
     player.dispatchEvent(new Event('timeupdate'));
-    const progress = document.querySelector<HTMLInputElement>('[aria-label="录音播放进度"]')!;
-    expect(progress.value).toBe('15');
-    expect(progress.max).toBe('60');
-    expect(document.querySelectorAll('[aria-label="录音播放"] input[type="range"]')).toHaveLength(1);
+    const progress = document.querySelector<HTMLElement>('[aria-label="录音播放进度"]')!;
+    expect(progress.getAttribute('aria-valuenow')).toBe('15');
+    expect(progress.getAttribute('aria-valuemax')).toBe('60');
+    expect(document.querySelectorAll('[aria-label="录音播放"] [role="slider"]')).toHaveLength(1);
+    expect(document.querySelectorAll('[aria-label="录音播放"] input[type="range"]')).toHaveLength(0);
     expect(player.controls).toBe(false);
+    const playButton = document.querySelector<HTMLButtonElement>('[aria-label="播放录音"]');
+    expect(playButton?.querySelector('svg')).not.toBeNull();
     expect(document.querySelector('[aria-label="录音播放"]')?.textContent).toContain('0:15');
     expect(document.querySelector('[aria-label="录音播放"]')?.textContent).toContain('1:00');
 
