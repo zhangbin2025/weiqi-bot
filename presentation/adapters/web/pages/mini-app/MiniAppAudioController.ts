@@ -174,7 +174,7 @@ export class MiniAppAudioController implements MiniAppAudioApi {
   private requestMicrophoneStream(): Promise<MediaStream> {
     return new Promise((resolve, reject) => {
       let settled = false;
-      const timeout = window.setTimeout(() => finish(new Error('麦克风授权超时，请重新发起录音')), 90_000);
+      let timeout: number | undefined;
       const panel = document.createElement('section');
       panel.setAttribute('role', 'dialog');
       panel.setAttribute('aria-modal', 'true');
@@ -208,12 +208,13 @@ export class MiniAppAudioController implements MiniAppAudioApi {
       const finish = (error?: Error) => {
         if (settled) return;
         settled = true;
-        window.clearTimeout(timeout);
+        if (timeout !== undefined) window.clearTimeout(timeout);
         panel.remove();
         if (this.permissionPanel === panel) this.permissionPanel = null;
         this.rejectPermission = null;
         if (error) reject(error);
       };
+      timeout = window.setTimeout(() => finish(new Error('麦克风授权超时，请重新发起录音')), 90_000);
       cancel.addEventListener('click', () => finish(new Error('用户取消了录音请求')));
       allow.addEventListener('click', () => {
         panel.remove();
