@@ -136,33 +136,42 @@ export class MiniAppAudioController implements MiniAppAudioApi {
     audio.dataset['recordId'] = id;
     audio.style.display = 'none';
 
-    // Use one visible, native range input for both display and seeking.
-    // The audio element itself stays hidden so Web/GeckoView cannot add a second timeline.
+    // Draw the timeline ourselves: native range controls differ significantly across Web and GeckoView.
     const controls = document.createElement('div');
-    controls.style.cssText = 'display:grid;grid-template-columns:44px minmax(0,1fr);align-items:center;gap:12px;margin-top:12px';
+    controls.style.cssText = 'display:grid;grid-template-columns:42px minmax(0,1fr);align-items:center;gap:12px;margin-top:14px';
     const toggle = document.createElement('button');
     toggle.type = 'button';
-    toggle.textContent = '播放';
     toggle.setAttribute('aria-label', '播放录音');
-    toggle.style.cssText = 'width:44px;height:44px;border:0;border-radius:50%;background:#075fd1;color:#fff;font-size:14px;font-weight:700;cursor:pointer';
+    toggle.style.cssText = 'display:grid;place-items:center;width:42px;height:42px;border:0;border-radius:50%;background:#1769e0;color:#fff;cursor:pointer;box-shadow:0 2px 8px #1769e044';
+    const playIcon = '<svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true"><path fill="currentColor" d="M8 5.8c0-.8.9-1.3 1.6-.9l9.1 5.4a1 1 0 0 1 0 1.7l-9.1 5.4c-.7.4-1.6-.1-1.6-.9z"/></svg>';
+    const pauseIcon = '<svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true"><path fill="currentColor" d="M7 5.5A1.5 1.5 0 0 1 8.5 4h1A1.5 1.5 0 0 1 11 5.5v13A1.5 1.5 0 0 1 9.5 20h-1A1.5 1.5 0 0 1 7 18.5zm6 0A1.5 1.5 0 0 1 14.5 4h1A1.5 1.5 0 0 1 17 5.5v13a1.5 1.5 0 0 1-1.5 1.5h-1a1.5 1.5 0 0 1-1.5-1.5z"/></svg>';
+    toggle.innerHTML = playIcon;
     const timeline = document.createElement('div');
-    timeline.style.cssText = 'min-width:0;display:grid;gap:6px';
-    const progress = document.createElement('input');
-    progress.type = 'range';
-    progress.min = '0';
-    progress.max = '0';
-    progress.step = '0.1';
-    progress.value = '0';
-    progress.setAttribute('aria-label', '录音播放进度');
-    progress.style.cssText = 'display:block;width:100%;height:28px;margin:0;accent-color:#075fd1;cursor:pointer;touch-action:pan-y';
+    timeline.style.cssText = 'min-width:0;display:grid;gap:9px;padding:4px 0';
+    const track = document.createElement('div');
+    track.setAttribute('role', 'slider');
+    track.setAttribute('tabindex', '0');
+    track.setAttribute('aria-label', '录音播放进度');
+    track.setAttribute('aria-valuemin', '0');
+    track.setAttribute('aria-valuemax', '0');
+    track.setAttribute('aria-valuenow', '0');
+    track.style.cssText = 'position:relative;height:22px;display:flex;align-items:center;cursor:pointer;touch-action:pan-y;outline:none';
+    const rail = document.createElement('div');
+    rail.style.cssText = 'position:absolute;left:0;right:0;height:5px;border-radius:99px;background:#e4eaf2;overflow:hidden';
+    const fill = document.createElement('div');
+    fill.style.cssText = 'width:0;height:100%;border-radius:99px;background:linear-gradient(90deg,#2878ed,#54a2ff)';
+    rail.append(fill);
+    const thumb = document.createElement('div');
+    thumb.style.cssText = 'position:absolute;left:0;top:50%;width:13px;height:13px;border:2px solid #fff;border-radius:50%;background:#1769e0;box-shadow:0 1px 5px #16365a55;transform:translate(-50%,-50%);pointer-events:none';
+    track.append(rail, thumb);
     const timeRow = document.createElement('div');
-    timeRow.style.cssText = 'display:flex;justify-content:space-between;gap:8px;color:#263445;font:600 12px ui-monospace,monospace;font-variant-numeric:tabular-nums';
+    timeRow.style.cssText = 'display:flex;justify-content:space-between;gap:8px;color:#78869a;font:500 11px ui-monospace,monospace;font-variant-numeric:tabular-nums';
     const elapsed = document.createElement('span');
     const duration = document.createElement('span');
     elapsed.textContent = '0:00';
     duration.textContent = '--:--';
     timeRow.append(elapsed, duration);
-    timeline.append(progress, timeRow);
+    timeline.append(track, timeRow);
     controls.append(toggle, timeline);
 
     const formatTime = (seconds: number): string => {
@@ -170,34 +179,68 @@ export class MiniAppAudioController implements MiniAppAudioApi {
       const value = Math.floor(seconds);
       return Math.floor(value / 60) + ':' + String(value % 60).padStart(2, '0');
     };
+    let dragging = false;
+    const durationSeconds = () => Number.isFinite(audio.duration) && audio.duration > 0 ? audio.duration : 0;
     const updateProgress = () => {
-      const total = audio.duration;
+      const total = durationSeconds();
       const current = Number.isFinite(audio.currentTime) ? Math.max(0, audio.currentTime) : 0;
-      if (Number.isFinite(total) && total > 0) {
-        progress.max = String(total);
-        progress.value = String(Math.min(current, total));
+      const ratio = total > 0 ? Math.max(0, Math.min(1, current / total)) : 0;
+      if (!dragging) {
+        fill.style.width = (ratio * 100) + '%';
+        thumb.style.left = (ratio * 100) + '%';
       }
+      track.setAttribute('aria-valuemax', String(total));
+      track.setAttribute('aria-valuenow', String(current));
       elapsed.textContent = formatTime(current);
       duration.textContent = formatTime(total);
-      toggle.textContent = audio.paused ? '播放' : '暂停';
+      toggle.innerHTML = audio.paused ? playIcon : pauseIcon;
       toggle.setAttribute('aria-label', audio.paused ? '播放录音' : '暂停录音');
     };
-    const seek = () => {
-      const target = Number(progress.value);
-      if (Number.isFinite(target) && Number.isFinite(audio.duration) && audio.duration > 0) {
-        audio.currentTime = Math.max(0, Math.min(target, audio.duration));
-        updateProgress();
-      }
+    const seekAt = (clientX: number) => {
+      const total = durationSeconds();
+      if (!total) return;
+      const bounds = track.getBoundingClientRect();
+      if (!bounds.width) return;
+      const ratio = Math.max(0, Math.min(1, (clientX - bounds.left) / bounds.width));
+      const target = ratio * total;
+      audio.currentTime = target;
+      fill.style.width = (ratio * 100) + '%';
+      thumb.style.left = (ratio * 100) + '%';
+      elapsed.textContent = formatTime(target);
+      track.setAttribute('aria-valuenow', String(target));
     };
-    progress.addEventListener('change', seek);
-    progress.addEventListener('keydown', event => {
-      if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
-        window.setTimeout(seek, 0);
+    track.addEventListener('pointerdown', event => {
+      if (!durationSeconds()) return;
+      dragging = true;
+      track.setPointerCapture(event.pointerId);
+      seekAt(event.clientX);
+    });
+    track.addEventListener('pointermove', event => {
+      if (dragging) seekAt(event.clientX);
+    });
+    const finishSeeking = (event: PointerEvent) => {
+      if (!dragging) return;
+      seekAt(event.clientX);
+      dragging = false;
+      updateProgress();
+    };
+    track.addEventListener('pointerup', finishSeeking);
+    track.addEventListener('pointercancel', () => { dragging = false; updateProgress(); });
+    track.addEventListener('keydown', event => {
+      const total = durationSeconds();
+      if (!total) return;
+      const step = event.shiftKey ? 10 : 5;
+      if (event.key === 'ArrowLeft' || event.key === 'ArrowRight' || event.key === 'Home' || event.key === 'End') {
+        event.preventDefault();
+        const target = event.key === 'Home' ? 0 : event.key === 'End' ? total
+          : audio.currentTime + (event.key === 'ArrowRight' ? step : -step);
+        audio.currentTime = Math.max(0, Math.min(total, target));
+        updateProgress();
       }
     });
     toggle.addEventListener('click', () => {
       if (audio.paused) void audio.play().catch(() => {
-        toggle.textContent = '点击重试';
+        toggle.setAttribute('aria-label', '播放失败，请重试');
       });
       else audio.pause();
     });
@@ -207,7 +250,7 @@ export class MiniAppAudioController implements MiniAppAudioApi {
     audio.addEventListener('seeked', updateProgress);
     audio.addEventListener('play', () => {
       if (this.playerProgressTimer !== null) window.clearInterval(this.playerProgressTimer);
-      this.playerProgressTimer = window.setInterval(updateProgress, 200);
+      this.playerProgressTimer = window.setInterval(updateProgress, 100);
       updateProgress();
     });
     audio.addEventListener('pause', () => {
