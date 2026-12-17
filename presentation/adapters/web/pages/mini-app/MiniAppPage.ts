@@ -108,7 +108,7 @@ export class MiniAppPage {
         window.location.assign(target.pathname + target.search + target.hash);
       }, () => this.resourceInput?.request() ?? Promise.resolve(null), async (request) => {
         this.progress?.dismiss();
-        return await this.outputDialog?.show(request);
+        await this.outputDialog?.show(request);
       }),
       (executionId) => this.progress?.begin(executionId),
       (executionId, event) => this.progress?.handle(executionId, event),
