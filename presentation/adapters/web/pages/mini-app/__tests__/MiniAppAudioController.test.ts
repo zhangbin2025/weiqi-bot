@@ -57,6 +57,11 @@ describe('MiniAppAudioController', () => {
     expect(track.stop).toHaveBeenCalledOnce();
     expect(await appA.list()).toHaveLength(1);
     expect(await appB.list()).toHaveLength(0);
+    const renamed = await appA.rename(saved.id, '  会议记录  ');
+    expect(renamed.name).toBe('会议记录');
+    expect((await appA.list())[0]?.name).toBe('会议记录');
+    await expect(appA.rename(saved.id, '   ')).rejects.toThrow('不能为空');
+    await expect(appB.rename(saved.id, '越权改名')).rejects.toThrow('录音不存在');
 
     const dbRequest = indexedDB.open('weiqi-miniapp-audio', 1);
     const db = await new Promise<IDBDatabase>((resolve, reject) => {
