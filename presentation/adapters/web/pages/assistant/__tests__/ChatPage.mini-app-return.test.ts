@@ -7,7 +7,7 @@ beforeEach(() => {
 
 describe('ChatPage mini-app return deep link', () => {
   it('restores the mini-app management panel and consumes the one-time marker', () => {
-    window.history.replaceState({ preserved: true }, '', '/assistant/chat.html?panel=mini-apps&mini-app-tab=online');
+    window.history.replaceState({ preserved: true }, '', '/assistant/chat.html?panel=mini-apps&mini-app-tab=online&mini-app-id=go-learning');
     const showMiniAppPanel = vi.fn().mockResolvedValue(undefined);
 
     handleChatPageDeepLinks({
@@ -17,7 +17,7 @@ describe('ChatPage mini-app return deep link', () => {
       showMiniAppPanel,
     });
 
-    expect(showMiniAppPanel).toHaveBeenCalledWith('online');
+    expect(showMiniAppPanel).toHaveBeenCalledWith('online', 'go-learning');
     expect(showMiniAppPanel).toHaveBeenCalledOnce();
     expect(window.location.search).toBe('');
     expect(window.history.state).toEqual({ preserved: true });
