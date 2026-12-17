@@ -104,8 +104,7 @@ export class MiniAppSandbox {
           result = await this.hostApi.input.request();
           break;
         case 'output.show':
-          await this.hostApi.output.show(request.request);
-          result = true;
+          result = await this.hostApi.output.show(request.request);
           break;
         case 'llm.execute':
           result = await this.hostApi.llm.execute(request.request, {
