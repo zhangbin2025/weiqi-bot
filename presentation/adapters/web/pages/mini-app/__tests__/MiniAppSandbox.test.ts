@@ -76,5 +76,6 @@ describe('MiniAppSandbox execution progress visibility', () => {
     expect(onEvent).not.toHaveBeenCalled();
     expect(onFinish).not.toHaveBeenCalled();
     sandbox.unmount();
+    container.remove();
   });
 });
