@@ -25,7 +25,10 @@ function createRtcMocks() {
     setLocalDescription: vi.fn(async () => {}),
     close: vi.fn(),
   };
-  vi.stubGlobal('RTCPeerConnection', vi.fn(() => connection));
+  // RTCPeerConnection is invoked with new; an arrow-function mock is not constructible.
+  vi.stubGlobal('RTCPeerConnection', vi.fn(function RTCPeerConnectionMock() {
+    return connection;
+  }));
   return { channel, connection };
 }
 
@@ -72,4 +75,4 @@ describe('PeerConnection raw DataChannel support', () => {
     await peer.createOffer();
     expect(() => peer.sendRaw(new ArrayBuffer(1))).toThrow('P2P 数据通道尚未打开');
   });
-});
+}
