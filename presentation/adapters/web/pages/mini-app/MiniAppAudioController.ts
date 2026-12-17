@@ -21,6 +21,8 @@ export class MiniAppAudioController implements MiniAppAudioApi {
   private player: HTMLAudioElement | null = null;
   private playerUrl: string | null = null;
   private playerPanel: HTMLElement | null = null;
+  private permissionPanel: HTMLElement | null = null;
+  private rejectPermission: ((error: Error) => void) | null = null;
   private dbPromise: Promise<IDBDatabase> | null = null;
   private db: IDBDatabase | null = null;
 
@@ -32,9 +34,7 @@ export class MiniAppAudioController implements MiniAppAudioApi {
       if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
         throw new Error('当前环境不支持录音');
       }
-      const stream = await navigator.mediaDevices.getUserMedia({
-        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
-      });
+      const stream = await this.requestMicrophoneStream();
       const mimeType = this.selectMimeType();
       const recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
       let finish!: (record: MiniAppAudioRecord | null) => void;
@@ -148,9 +148,74 @@ export class MiniAppAudioController implements MiniAppAudioApi {
   dispose(): void {
     if (this.active) void this.record.cancel();
     this.closePlayer();
+    this.closePermissionPanel(new Error('小程序已关闭，录音请求已取消'));
     this.db?.close();
     this.db = null;
     this.dbPromise = null;
+  }
+
+  private requestMicrophoneStream(): Promise<MediaStream> {
+    return new Promise((resolve, reject) => {
+      const panel = document.createElement('section');
+      panel.setAttribute('role', 'dialog');
+      panel.setAttribute('aria-modal', 'true');
+      panel.setAttribute('aria-label', '麦克风权限确认');
+      Object.assign(panel.style, {
+        position: 'fixed', zIndex: '2147483001', inset: '0', display: 'flex',
+        alignItems: 'center', justifyContent: 'center', padding: '20px',
+        background: '#0006', font: '14px system-ui, sans-serif',
+      });
+      const card = document.createElement('div');
+      Object.assign(card.style, {
+        width: '100%', maxWidth: '360px', padding: '20px', borderRadius: '16px',
+        background: '#fff', color: '#263445', boxShadow: '0 8px 36px #0004',
+      });
+      const title = document.createElement('h2');
+      title.textContent = '允许使用麦克风？';
+      title.style.cssText = 'margin:0 0 10px;font-size:18px';
+      const detail = document.createElement('p');
+      detail.textContent = '此小程序请求开始录音。录音仅保存在本机，不会自动上传。';
+      detail.style.cssText = 'margin:0 0 18px;line-height:1.6;color:#687789';
+      const actions = document.createElement('div');
+      actions.style.cssText = 'display:flex;justify-content:flex-end;gap:8px';
+      const cancel = document.createElement('button');
+      cancel.type = 'button';
+      cancel.textContent = '取消';
+      cancel.style.cssText = 'padding:9px 14px;border:0;border-radius:9px;background:#edf1f6;color:#526174';
+      const allow = document.createElement('button');
+      allow.type = 'button';
+      allow.textContent = '允许并开始录音';
+      allow.style.cssText = 'padding:9px 14px;border:0;border-radius:9px;background:#416fb5;color:#fff;font-weight:600';
+      const finish = (error?: Error) => {
+        panel.remove();
+        if (this.permissionPanel === panel) this.permissionPanel = null;
+        this.rejectPermission = null;
+        if (error) reject(error);
+      };
+      cancel.addEventListener('click', () => finish(new Error('用户取消了录音请求')));
+      allow.addEventListener('click', () => {
+        panel.remove();
+        if (this.permissionPanel === panel) this.permissionPanel = null;
+        this.rejectPermission = null;
+        // Call getUserMedia directly from this trusted host-page click handler.
+        void navigator.mediaDevices.getUserMedia({
+          audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+        }).then(resolve, error => reject(error instanceof Error ? error : new Error('麦克风授权失败')));
+      });
+      actions.append(cancel, allow);
+      card.append(title, detail, actions);
+      panel.append(card);
+      document.body.append(panel);
+      this.permissionPanel = panel;
+      this.rejectPermission = error => finish(error);
+    });
+  }
+
+  private closePermissionPanel(error: Error): void {
+    this.rejectPermission?.(error);
+    this.rejectPermission = null;
+    this.permissionPanel?.remove();
+    this.permissionPanel = null;
   }
 
   private async finishRecording(active: ActiveRecording): Promise<void> {
