@@ -276,6 +276,31 @@ function createMainWindow() {
   // Renderer 顶层导航（包括小程序 navigation.open 的 location.assign）不会触发
   // setWindowOpenHandler；必须在主进程拦截并交给系统浏览器，避免应用窗口被站外页面替换。
   const appOrigin = new URL(`http://${AppConfig.localHost}:${AppConfig.localPort}`).origin;
+
+  // Only the trusted top-level app document may request camera/microphone access.
+  // Sandboxed mini-app iframes never receive direct media permissions.
+  const mediaSession = mainWindow.webContents.session;
+  mediaSession.setPermissionRequestHandler((webContents, permission, callback, details) => {
+    const requestingUrl = 'requestingUrl' in details ? details.requestingUrl : '';
+    let trustedOrigin = false;
+    try { trustedOrigin = new URL(requestingUrl || '').origin === appOrigin; } catch { /* deny */ }
+    const mediaTypes = 'mediaTypes' in details ? details.mediaTypes : [];
+    const allowed = webContents === mainWindow?.webContents
+      && permission === 'media'
+      && trustedOrigin
+      && Array.isArray(mediaTypes)
+      && mediaTypes.length > 0
+      && mediaTypes.every(type => type === 'audio' || type === 'video');
+    callback(allowed);
+  });
+  mediaSession.setPermissionCheckHandler((webContents, permission, requestingOrigin, details) => {
+    const mediaType = 'mediaType' in details ? details.mediaType : '';
+    return webContents === mainWindow?.webContents
+      && permission === 'media'
+      && requestingOrigin === appOrigin
+      && details.isMainFrame === true
+      && (mediaType === 'audio' || mediaType === 'video');
+  });
   const openExternalNavigation = (event: Electron.Event, url: string) => {
     let target: URL;
     try {
