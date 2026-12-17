@@ -114,6 +114,29 @@ export interface MiniAppResponse {
   error?: string;
 }
 
+export interface MiniAppAudioRecord {
+  id: string;
+  name: string;
+  mimeType: string;
+  size: number;
+  durationMs: number;
+  createdAt: number;
+}
+
+export interface MiniAppAudioApi {
+  record: {
+    start(): Promise<{ startedAt: number }>;
+    stop(): Promise<MiniAppAudioRecord>;
+    cancel(): Promise<void>;
+  };
+  list(): Promise<MiniAppAudioRecord[]>;
+  delete(id: string): Promise<void>;
+  play(id: string): Promise<void>;
+  pause(): Promise<void>;
+  resume(): Promise<void>;
+  stop(): Promise<void>;
+}
+
 export interface MiniAppHostApi {
   input: { request(): Promise<MiniAppInputResult | null> };
   output: { show(request: MiniAppOutputRequest): Promise<void> };
