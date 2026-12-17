@@ -142,6 +142,7 @@ export interface MiniAppAudioApi {
 export interface MiniAppHostApi {
   input: { request(): Promise<MiniAppInputResult | null> };
   output: { show(request: MiniAppOutputRequest): Promise<void> };
+  audio: MiniAppAudioApi;
   llm: {
     execute(request: MiniAppLLMRequest, options?: MiniAppLLMOptions | ((event: MiniAppLLMEvent) => void)): Promise<MiniAppLLMResult>;
   };
