@@ -51,7 +51,7 @@ const BRIDGE_SCRIPT = [
   "        cancel: () => sendRequest('audio.record.cancel', {}),",
   '      }),',
   "      list: () => sendRequest('audio.list', {}),",
-  "      delete: (id) => sendRequest('audio.delete', { recordId: id }),
+  "      delete: (id) => sendRequest('audio.delete', { recordId: id }),",
   "      rename: (id, name) => sendRequest('audio.rename', { recordId: id, name }),",
   "      play: (id) => sendRequest('audio.play', { recordId: id }),",
   "      pause: () => sendRequest('audio.pause', {}),",
