@@ -28,7 +28,8 @@ const BRIDGE_SCRIPT = [
   "      for (const listener of p2pListeners) { try { listener(event.data.payload); } catch {} }",
   '      return;',
   '    }',
-  '      const item = pending.get(event.data.payload?.id);',
+  "    if (event.data?.channel === 'weiqi-mini-app:event') {",
+  '      const item = pending.get(event.data.payload?.id);'
   "      if (item && typeof item.onEvent === 'function') { try { item.onEvent(event.data.payload.event); } catch {} }",
   '      return;',
   '    }',
@@ -54,7 +55,7 @@ const BRIDGE_SCRIPT = [
   "      download: (fileId) => sendRequest('p2p.file.download', { fileId }),",
   "      disconnect: (sessionId) => sendRequest('p2p.disconnect', { sessionId }),",
   "      onEvent: (listener) => { if (typeof listener !== 'function') throw new Error('事件监听器必须是函数'); p2pListeners.add(listener); return () => p2pListeners.delete(listener); },",
-  '    }),
+  '    }),',
   "    input: Object.freeze({ request: () => sendRequest('input.request', {}) }),",
   "    output: Object.freeze({ show: (request) => sendRequest('output.show', { request }) }),",
   '    audio: Object.freeze({',
