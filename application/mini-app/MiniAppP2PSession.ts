@@ -53,6 +53,7 @@ export class MiniAppP2PSession {
   private disposed = false;
   private authTimer: ReturnType<typeof setTimeout> | null = null;
   private incomingFile: IncomingFile | null = null;
+  private turnCredentials: { urls: string; username: string; credential: string } | null = null;
   private readonly maxFileSize: number;
 
   constructor(private readonly options: MiniAppP2POptions) {
@@ -86,6 +87,7 @@ export class MiniAppP2PSession {
         if (!this.disposed) this.resetPeer('信令连接已断开');
       },
       onTurnCredentials: (credentials) => {
+        this.turnCredentials = credentials;
         this.peer?.addIceServers([credentials]);
       },
       onError: (error) => this.emit({ type: 'error', message: error.message }),
@@ -178,6 +180,7 @@ export class MiniAppP2PSession {
 
   private createPeer(): PeerConnection {
     const servers = [...(this.options.iceServers ?? [{ urls: 'stun:stun.l.google.com:19302' }])];
+    if (this.turnCredentials) servers.push(this.turnCredentials);
     const peer = new PeerConnection({ iceServers: servers, dataChannelLabel: 'miniapp-p2p' });
     peer.setCallbacks({
       onOpen: () => {
