@@ -19,15 +19,15 @@ export class ChatTaskController {
   /** 任务是用户资源：历史记录长期保留，绑定只影响当前会话，不删除任务正文。 */
   async showTaskPanel(): Promise<void> {
     const panelSeq = ++this.taskPanelSeq;
-    const sessionId = this.deps.getHistory().getCurrentSession()?.sessionId;
-    // 会话列表中也允许浏览和管理全局任务；只有绑定/激活才依赖具体会话。
+    const sessionId = this.deps.getHistory().getCurrentSession()?.sessionId ?? '__chat_pending_attachments__';
+    const hasActiveSession = this.deps.getHistory().getCurrentSession()?.sessionId !== undefined;
 
     let plans: Awaited<ReturnType<ChatHistoryManager['getAllTaskPlans']>>;
     let boundIds: string[];
     try {
       [plans, boundIds] = await Promise.all([
         this.deps.getHistory().getAllTaskPlans(),
-        sessionId ? this.deps.getHistory().getSessionTaskIds(sessionId) : Promise.resolve([]),
+        this.deps.getHistory().getSessionTaskIds(sessionId),
       ]);
     } catch (error) {
       if (panelSeq !== this.taskPanelSeq
@@ -74,7 +74,7 @@ ${plan.steps.map((step, index) => `${index + 1}. [${step.status}] ${step.descrip
         <button type="button" class="memory-tab" data-task-tab="history" role="tab" aria-selected="false">历史（${plans.length}）</button>
       </div>
       <section class="memory-tab-panel is-active" data-task-panel="bound" role="tabpanel">
-        ${sessionId ? (bound.length ? bound.map((plan) => renderEntry(plan, 'bound')).join('') : '<p class="memory-empty">当前会话还没有绑定任务</p>') : '<p class="memory-empty">当前处于会话列表。可以浏览和管理任务；开始新对话后即可绑定任务。</p>'}
+        ${bound.length ? bound.map((plan) => renderEntry(plan, 'bound')).join('') : (hasActiveSession ? '<p class="memory-empty">当前会话还没有绑定任务</p>' : '<p class="memory-empty">勾选历史任务并保存绑定后，将在开始新对话时自动关联。</p>')}
       </section>
       <section class="memory-tab-panel" data-task-panel="history" role="tabpanel">
         <p class="memory-help">选择要关联到当前会话的任务。未完成任务最多关联一个，已完成任务可关联多个。</p>
@@ -105,7 +105,7 @@ ${plan.steps.map((step, index) => `${index + 1}. [${step.status}] ${step.descrip
     }));
     document.querySelectorAll<HTMLButtonElement>('.task-activate').forEach((button) => button.addEventListener('click', () => {
       const id = button.dataset['taskId']; if (!id) return;
-      if (!sessionId) return;
+      if (!hasActiveSession) return;
       void this.deps.getHistory().activateTask(id, sessionId).then(() => { this.deps.dialog.close(); return this.showTaskPanel(); });
     }));
     document.querySelectorAll<HTMLButtonElement>('.task-unbind').forEach((button) => button.addEventListener('click', () => {
@@ -128,7 +128,6 @@ ${plan.steps.map((step, index) => `${index + 1}. [${step.status}] ${step.descrip
       })();
     }));
     const bindButton = document.querySelector<HTMLButtonElement>('.web-dialog__btn[data-btn-id="bind"]');
-    if (!sessionId && bindButton) bindButton.disabled = true;
     bindButton?.addEventListener('click', () => {
       if (!sessionId) return;
       const panel = document.querySelector<HTMLElement>('.task-panel');
