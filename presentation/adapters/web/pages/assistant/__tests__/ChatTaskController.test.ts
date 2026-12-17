@@ -32,4 +32,24 @@ describe('ChatTaskController 异步面板生命周期', () => {
 
     expect(show).not.toHaveBeenCalled();
   });
+  it('会话列表中仍可打开任务库，并将选择暂存到待创建会话', async () => {
+    const history = {
+      getCurrentSession: () => undefined,
+      getAllTaskPlans: vi.fn(async () => []),
+      getSessionTaskIds: vi.fn(async () => []),
+    };
+    const show = vi.fn(async () => false);
+    const controller = new ChatTaskController({
+      getHistory: () => history as unknown as ChatHistoryManager,
+      dialog: { show } as unknown as WebDialog,
+      escapeHtml: (value) => value,
+      abortCurrentResponse: vi.fn(),
+    });
+
+    await controller.showTaskPanel();
+
+    expect(history.getSessionTaskIds).toHaveBeenCalledWith('__chat_pending_attachments__');
+    expect(show).toHaveBeenCalledWith(expect.objectContaining({ type: 'custom', title: '会话任务' }));
+    expect(show).not.toHaveBeenCalledWith(expect.objectContaining({ title: '任务不可用' }));
+  });
 });
