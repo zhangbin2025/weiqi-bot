@@ -1,0 +1,66 @@
+import 'fake-indexeddb/auto';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { MiniAppAudioController } from '../MiniAppAudioController';
+
+class FakeMediaRecorder extends EventTarget {
+  state: RecordingState = 'inactive';
+  mimeType = 'audio/webm';
+  static isTypeSupported(): boolean { return true; }
+  constructor(_stream: MediaStream, _options?: MediaRecorderOptions) { super(); }
+  start(): void { this.state = 'recording'; }
+  stop(): void {
+    this.state = 'inactive';
+    const data = new Event('dataavailable');
+    Object.defineProperty(data, 'data', { value: new Blob(['sample-audio'], { type: this.mimeType }) });
+    this.dispatchEvent(data);
+    this.dispatchEvent(new Event('stop'));
+  }
+}
+
+describe('MiniAppAudioController', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    indexedDB.deleteDatabase('weiqi-miniapp-audio');
+  });
+
+  it('records, persists and lists recordings only for the owning mini-app', async () => {
+    const track = { stop: vi.fn() };
+    const stream = { getTracks: () => [track] } as unknown as MediaStream;
+    Object.defineProperty(navigator, 'mediaDevices', {
+      configurable: true,
+      value: { getUserMedia: vi.fn(async () => stream) },
+    });
+    vi.stubGlobal('MediaRecorder', FakeMediaRecorder);
+
+    const appA = new MiniAppAudioController('voice-recorder');
+    const appB = new MiniAppAudioController('another-app');
+    await appA.record.start();
+    const saved = await appA.record.stop();
+
+    expect(saved.mimeType).toBe('audio/webm');
+    expect(saved.size).toBeGreaterThan(0);
+    expect(track.stop).toHaveBeenCalledOnce();
+    expect(await appA.list()).toHaveLength(1);
+    expect(await appB.list()).toHaveLength(0);
+
+    await appA.delete(saved.id);
+    expect(await appA.list()).toHaveLength(0);
+    appA.dispose();
+    appB.dispose();
+  });
+
+  it('cancels a recording without adding it to history', async () => {
+    const stream = { getTracks: () => [{ stop: vi.fn() }] } as unknown as MediaStream;
+    Object.defineProperty(navigator, 'mediaDevices', {
+      configurable: true,
+      value: { getUserMedia: vi.fn(async () => stream) },
+    });
+    vi.stubGlobal('MediaRecorder', FakeMediaRecorder);
+
+    const controller = new MiniAppAudioController('voice-recorder');
+    await controller.record.start();
+    await controller.record.cancel();
+    expect(await controller.list()).toHaveLength(0);
+    controller.dispose();
+  });
+});
