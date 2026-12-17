@@ -14,7 +14,7 @@ import { prepareLocalFiles } from '../chat/ChatInputPreparer';
 import { attachmentsToModelParts } from '../chat/ChatAttachment';
 import type { PdfPageSelection } from '../chat/PdfImageConverter';
 import type {
-  MiniAppHostApi, MiniAppInputResult, MiniAppOutputRequest, MiniAppLLMEvent, MiniAppLLMRequest, MiniAppLLMResult,
+  MiniAppHostApi, MiniAppInputResult, MiniAppOutputRequest, MiniAppLLMEvent, MiniAppLLMOptions, MiniAppLLMRequest, MiniAppLLMResult,
 } from './MiniAppTypes';
 
 const EMPTY_TOOL_KIT: ToolKit = { tools: [], executors: {} };
@@ -73,9 +73,12 @@ export class MiniAppHostBridge {
         },
       },
       llm: {
-        execute: async (request, onEvent) => {
+        execute: async (request, options) => {
           await assertInstalled();
-          return this.executeLLM(appId, request, onEvent);
+          const settings: MiniAppLLMOptions = typeof options === 'function'
+            ? { onEvent: options }
+            : options ?? {};
+          return this.executeLLM(appId, request, settings.onEvent);
         },
       },
       get: async (key) => {
