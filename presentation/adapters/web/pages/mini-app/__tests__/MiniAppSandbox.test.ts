@@ -11,6 +11,19 @@ function createHostApi() {
     input: { request: vi.fn(async () => null) },
     output: { show: vi.fn(async () => {}) },
     llm: { execute },
+    audio: {
+      record: {
+        start: vi.fn(async () => ({ startedAt: 1 })),
+        stop: vi.fn(async () => ({ id: 'record-1', name: 'test', mimeType: 'audio/webm', size: 10, durationMs: 1000, createdAt: 1 })),
+        cancel: vi.fn(async () => {}),
+      },
+      list: vi.fn(async () => []),
+      delete: vi.fn(async () => {}),
+      play: vi.fn(async () => {}),
+      pause: vi.fn(async () => {}),
+      resume: vi.fn(async () => {}),
+      stop: vi.fn(async () => {}),
+    },
     get: vi.fn(async () => null),
     set: vi.fn(async () => {}),
     fetch: vi.fn(async () => ({ url: '', status: 200, statusText: 'OK', contentType: 'text/plain', ok: true, text: '' })),
@@ -116,6 +129,28 @@ describe('MiniAppSandbox execution progress visibility', () => {
     expect(onDiagnostic.mock.calls.some(([entry]) =>
       entry.source === 'api' && typeof entry.durationMs === 'number',
     )).toBe(true);
+    sandbox.unmount();
+    container.remove();
+  });
+
+  it('将录音和历史请求路由到宿主音频控制器', async () => {
+    const { api } = createHostApi();
+    const sandbox = new MiniAppSandbox(api);
+    const container = document.createElement('div');
+    document.body.append(container);
+    sandbox.mount(container, '<!doctype html><html><body></body></html>');
+    const frame = container.querySelector('iframe')!;
+    const send = (payload: Record<string, unknown>) => window.dispatchEvent(new MessageEvent('message', {
+      source: frame.contentWindow,
+      data: { channel: 'weiqi-mini-app:request', payload },
+    }));
+
+    send({ id: 'audio-start', type: 'audio.record.start' });
+    await vi.waitFor(() => expect(api.audio.record.start).toHaveBeenCalledTimes(1));
+    send({ id: 'audio-list', type: 'audio.list' });
+    await vi.waitFor(() => expect(api.audio.list).toHaveBeenCalledTimes(1));
+    send({ id: 'audio-play', type: 'audio.play', recordId: 'record-1' });
+    await vi.waitFor(() => expect(api.audio.play).toHaveBeenCalledWith('record-1'));
     sandbox.unmount();
     container.remove();
   });
