@@ -645,6 +645,22 @@
       "content": "{\n  \"contractVersion\": 1,\n  \"model\": {\n    \"description\": \"删除指定小程序及其独立运行数据；只有用户明确要求删除时才调用。\",\n    \"parameters\": {\n      \"id\": \"要删除的小程序 ID；使用 miniapp_list 返回的准确 ID。删除后无法通过本地列表恢复。\"\n    }\n  }\n}"
     },
     {
+      "id": "tool.miniapp_debug_run",
+      "name": "工具提示词包：miniapp_debug_run",
+      "module": "mini-app",
+      "level": "tool",
+      "loadPolicy": "always",
+      "content": "{\"contractVersion\":1,\"model\":{\"description\":\"为已保存的小程序创建独立的临时调试副本并返回预览地址。不会修改正式版本或正式运行数据；副本 30 分钟后过期。打开预览并复现问题后，使用 miniapp_debug_read 读取诊断。\",\"parameters\":{\"id\":\"miniapp_list 返回的准确小程序 ID。\"}}}"
+    },
+    {
+      "id": "tool.miniapp_debug_read",
+      "name": "工具提示词包：miniapp_debug_read",
+      "module": "mini-app",
+      "level": "tool",
+      "loadPolicy": "always",
+      "content": "{\"contractVersion\":1,\"model\":{\"description\":\"读取 miniapp_debug_run 创建的临时调试会话诊断。包含 iframe 运行异常、未处理 Promise、console.warn/error、资源/CSP 错误、宿主 API 成功/失败与耗时。只含脱敏元数据，不含业务请求/响应正文或凭据。\",\"parameters\":{\"id\":\"miniapp_debug_run 返回的临时调试会话 ID。\"}}}"
+    },
+    {
       "id": "tool.miniapp_list_files",
       "name": "工具提示词包：miniapp_list_files",
       "module": "mini-app",
