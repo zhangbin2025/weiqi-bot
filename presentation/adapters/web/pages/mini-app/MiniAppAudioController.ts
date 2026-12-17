@@ -131,7 +131,7 @@ export class MiniAppAudioController implements MiniAppAudioApi {
     heading.style.cssText = 'font-weight:600;margin-bottom:10px';
     const audio = document.createElement('audio');
     audio.controls = false;
-    audio.preload = 'metadata';
+    audio.preload = 'auto';
     audio.src = this.playerUrl;
     audio.dataset['recordId'] = id;
     audio.style.display = 'none';
@@ -142,9 +142,9 @@ export class MiniAppAudioController implements MiniAppAudioApi {
     const toggle = document.createElement('button');
     toggle.type = 'button';
     toggle.setAttribute('aria-label', '播放录音');
-    toggle.style.cssText = 'display:grid;place-items:center;width:42px;height:42px;border:0;border-radius:50%;background:#1769e0;color:#fff;cursor:pointer;box-shadow:0 2px 8px #1769e044';
-    const playIcon = '<svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true"><path fill="currentColor" d="M8 5.8c0-.8.9-1.3 1.6-.9l9.1 5.4a1 1 0 0 1 0 1.7l-9.1 5.4c-.7.4-1.6-.1-1.6-.9z"/></svg>';
-    const pauseIcon = '<svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true"><path fill="currentColor" d="M7 5.5A1.5 1.5 0 0 1 8.5 4h1A1.5 1.5 0 0 1 11 5.5v13A1.5 1.5 0 0 1 9.5 20h-1A1.5 1.5 0 0 1 7 18.5zm6 0A1.5 1.5 0 0 1 14.5 4h1A1.5 1.5 0 0 1 17 5.5v13a1.5 1.5 0 0 1-1.5 1.5h-1a1.5 1.5 0 0 1-1.5-1.5z"/></svg>';
+    toggle.style.cssText = 'display:grid;place-items:center;box-sizing:border-box;width:42px;height:42px;padding:0;line-height:0;border:0;border-radius:50%;background:#1769e0;color:#fff;cursor:pointer;box-shadow:0 2px 8px #1769e044';
+    const playIcon = '<svg viewBox="0 0 24 24" width="19" height="19" style="display:block;transform:translateX(-1px)" aria-hidden="true"><path fill="currentColor" d="M8 5.8c0-.8.9-1.3 1.6-.9l9.1 5.4a1 1 0 0 1 0 1.7l-9.1 5.4c-.7.4-1.6-.1-1.6-.9z"/></svg>';
+    const pauseIcon = '<svg viewBox="0 0 24 24" width="19" height="19" style="display:block" aria-hidden="true"><path fill="currentColor" d="M7 5.5A1.5 1.5 0 0 1 8.5 4h1A1.5 1.5 0 0 1 11 5.5v13A1.5 1.5 0 0 1 9.5 20h-1A1.5 1.5 0 0 1 7 18.5zm6 0A1.5 1.5 0 0 1 14.5 4h1A1.5 1.5 0 0 1 17 5.5v13a1.5 1.5 0 0 1-1.5 1.5h-1a1.5 1.5 0 0 1-1.5-1.5z"/></svg>';
     toggle.innerHTML = playIcon;
     const timeline = document.createElement('div');
     timeline.style.cssText = 'min-width:0;display:grid;gap:9px;padding:4px 0';
@@ -169,7 +169,7 @@ export class MiniAppAudioController implements MiniAppAudioApi {
     const elapsed = document.createElement('span');
     const duration = document.createElement('span');
     elapsed.textContent = '0:00';
-    duration.textContent = '--:--';
+    duration.textContent = formatTime(item.durationMs / 1000);
     timeRow.append(elapsed, duration);
     timeline.append(track, timeRow);
     controls.append(toggle, timeline);
@@ -180,7 +180,11 @@ export class MiniAppAudioController implements MiniAppAudioApi {
       return Math.floor(value / 60) + ':' + String(value % 60).padStart(2, '0');
     };
     let dragging = false;
-    const durationSeconds = () => Number.isFinite(audio.duration) && audio.duration > 0 ? audio.duration : 0;
+    // MediaRecorder WebM blobs may not expose duration until late in playback because
+    // their duration metadata is missing. The capture duration is known and persisted.
+    const recordedDuration = Math.max(0, item.durationMs / 1000);
+    const durationSeconds = () => Number.isFinite(audio.duration) && audio.duration > 0
+      ? audio.duration : recordedDuration;
     const updateProgress = () => {
       const total = durationSeconds();
       const current = Number.isFinite(audio.currentTime) ? Math.max(0, audio.currentTime) : 0;
