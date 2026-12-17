@@ -18,6 +18,8 @@ interface ActiveRecording {
 /** Host-owned microphone capture, IndexedDB history and a host-controlled audio player. */
 export class MiniAppAudioController implements MiniAppAudioApi {
   private active: ActiveRecording | null = null;
+  private starting = false;
+  private disposed = false;
   private player: HTMLAudioElement | null = null;
   private playerUrl: string | null = null;
   private playerPanel: HTMLElement | null = null;
@@ -30,33 +32,45 @@ export class MiniAppAudioController implements MiniAppAudioApi {
 
   readonly record = {
     start: async (): Promise<{ startedAt: number }> => {
-      if (this.active) throw new Error('当前已有录音正在进行');
+      if (this.disposed) throw new Error('小程序已关闭');
+      if (this.active || this.starting) throw new Error('当前已有录音或录音授权请求正在进行');
       if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
         throw new Error('当前环境不支持录音');
       }
-      const stream = await this.requestMicrophoneStream();
-      const mimeType = this.selectMimeType();
-      const recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
-      let finish!: (record: MiniAppAudioRecord | null) => void;
-      const stopped = new Promise<MiniAppAudioRecord | null>(resolve => { finish = resolve; });
-      const active: ActiveRecording = {
-        recorder, stream, chunks: [], startedAt: Date.now(), cancelled: false, stopped, finish,
-      };
-      this.active = active;
-      recorder.addEventListener('dataavailable', event => {
-        if (event.data.size) active.chunks.push(event.data);
-      });
-      recorder.addEventListener('stop', () => {
-        void this.finishRecording(active);
-      }, { once: true });
-      recorder.addEventListener('error', () => {
-        active.cancelled = true;
-        this.stopTracks(active);
-        active.finish(null);
-        if (this.active === active) this.active = null;
-      }, { once: true });
-      recorder.start(1000);
-      return { startedAt: active.startedAt };
+      this.starting = true;
+      let stream: MediaStream | null = null;
+      try {
+        stream = await this.requestMicrophoneStream();
+        if (this.disposed) throw new Error('小程序已关闭，录音请求已取消');
+        const mimeType = this.selectMimeType();
+        const recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
+        let finish!: (record: MiniAppAudioRecord | null) => void;
+        const stopped = new Promise<MiniAppAudioRecord | null>(resolve => { finish = resolve; });
+        const active: ActiveRecording = {
+          recorder, stream, chunks: [], startedAt: Date.now(), cancelled: false, stopped, finish,
+        };
+        this.active = active;
+        recorder.addEventListener('dataavailable', event => {
+          if (event.data.size) active.chunks.push(event.data);
+        });
+        recorder.addEventListener('stop', () => {
+          void this.finishRecording(active);
+        }, { once: true });
+        recorder.addEventListener('error', () => {
+          active.cancelled = true;
+          this.stopTracks(active);
+          active.finish(null);
+          if (this.active === active) this.active = null;
+        }, { once: true });
+        recorder.start(1000);
+        return { startedAt: active.startedAt };
+      } catch (error) {
+        stream?.getTracks().forEach(track => track.stop());
+        if (this.active?.stream === stream) this.active = null;
+        throw error;
+      } finally {
+        this.starting = false;
+      }
     },
     stop: async (): Promise<MiniAppAudioRecord> => {
       const active = this.active;
@@ -146,6 +160,7 @@ export class MiniAppAudioController implements MiniAppAudioApi {
   }
 
   dispose(): void {
+    this.disposed = true;
     if (this.active) void this.record.cancel();
     this.closePlayer();
     this.closePermissionPanel(new Error('小程序已关闭，录音请求已取消'));
