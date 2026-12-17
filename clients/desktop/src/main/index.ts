@@ -283,23 +283,31 @@ function createMainWindow() {
   mediaSession.setPermissionRequestHandler((webContents, permission, callback, details) => {
     const requestingUrl = 'requestingUrl' in details ? details.requestingUrl : '';
     let trustedOrigin = false;
-    try { trustedOrigin = new URL(requestingUrl || '').origin === appOrigin; } catch { /* deny */ }
+    let requestingPath = '';
+    try {
+      const requestUrl = new URL(requestingUrl || '');
+      trustedOrigin = requestUrl.origin === appOrigin;
+      requestingPath = requestUrl.pathname;
+    } catch { /* deny */ }
     const mediaTypes = 'mediaTypes' in details ? details.mediaTypes : [];
+    const audioOnly = Array.isArray(mediaTypes) && mediaTypes.length > 0 && mediaTypes.every(type => type === 'audio');
+    const videoOnly = Array.isArray(mediaTypes) && mediaTypes.length > 0 && mediaTypes.every(type => type === 'video');
     const allowed = webContents === mainWindow?.webContents
       && permission === 'media'
       && trustedOrigin
-      && Array.isArray(mediaTypes)
-      && mediaTypes.length > 0
-      && mediaTypes.every(type => type === 'audio' || type === 'video');
+      && ((audioOnly && requestingPath === '/mini-app/index.html') || videoOnly);
     callback(allowed);
   });
   mediaSession.setPermissionCheckHandler((webContents, permission, requestingOrigin, details) => {
     const mediaType = 'mediaType' in details ? details.mediaType : '';
+    const requestingUrl = 'requestingUrl' in details ? details.requestingUrl : '';
+    let miniAppHostPage = false;
+    try { miniAppHostPage = new URL(requestingUrl || '').pathname === '/mini-app/index.html'; } catch { /* deny */ }
     return webContents === mainWindow?.webContents
       && permission === 'media'
       && requestingOrigin === appOrigin
       && details.isMainFrame === true
-      && (mediaType === 'audio' || mediaType === 'video');
+      && (mediaType === 'video' || (mediaType === 'audio' && miniAppHostPage));
   });
   const openExternalNavigation = (event: Electron.Event, url: string) => {
     let target: URL;
