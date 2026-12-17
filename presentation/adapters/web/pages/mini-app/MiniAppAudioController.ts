@@ -107,7 +107,7 @@ export class MiniAppAudioController implements MiniAppAudioApi {
     const item = await this.request<StoredRecording | undefined>(store.get(id));
     if (item?.appId === this.appId) store.delete(id);
     await this.transactionDone(tx);
-    if (this.player?.dataset['recordId'] === id) this.stop();
+    if (this.player?.dataset['recordId'] === id) this.closePlayer();
   }
 
   async play(id: string): Promise<void> {
