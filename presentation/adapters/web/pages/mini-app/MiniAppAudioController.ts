@@ -23,6 +23,7 @@ export class MiniAppAudioController implements MiniAppAudioApi {
   private player: HTMLAudioElement | null = null;
   private playerUrl: string | null = null;
   private playerPanel: HTMLElement | null = null;
+  private playerProgressTimer: number | null = null;
   private permissionPanel: HTMLElement | null = null;
   private rejectPermission: ((error: Error) => void) | null = null;
   private dbPromise: Promise<IDBDatabase> | null = null;
@@ -134,12 +135,82 @@ export class MiniAppAudioController implements MiniAppAudioApi {
     audio.src = this.playerUrl;
     audio.dataset['recordId'] = id;
     audio.style.width = '100%';
+
+    // GeckoView may render native audio controls without a visible timeline.
+    // Keep an explicit host-owned seek bar so progress is consistent on Web and Android.
+    const progressRow = document.createElement('div');
+    progressRow.style.cssText = 'display:grid;grid-template-columns:42px minmax(0,1fr) 42px;align-items:center;gap:10px;margin-top:12px';
+    const elapsed = document.createElement('span');
+    const duration = document.createElement('span');
+    elapsed.textContent = '0:00';
+    duration.textContent = '--:--';
+    elapsed.style.cssText = 'font:600 12px ui-monospace,monospace;color:#263445;font-variant-numeric:tabular-nums';
+    duration.style.cssText = 'font:600 12px ui-monospace,monospace;color:#263445;text-align:right;font-variant-numeric:tabular-nums';
+    const progressTrack = document.createElement('div');
+    progressTrack.style.cssText = 'position:relative;height:12px;border-radius:999px;background:#d5deea;box-shadow:inset 0 0 0 1px #aab8ca;overflow:visible';
+    const progressFill = document.createElement('div');
+    progressFill.style.cssText = 'position:absolute;left:0;top:2px;height:8px;width:0;border-radius:999px;background:#075fd1;pointer-events:none';
+    const progressThumb = document.createElement('div');
+    progressThumb.style.cssText = 'position:absolute;left:0;top:50%;width:16px;height:16px;border:2px solid #fff;border-radius:50%;background:#075fd1;box-shadow:0 0 0 1px #075fd1,0 1px 4px #0005;transform:translate(-50%,-50%);pointer-events:none';
+    const progress = document.createElement('input');
+    progress.type = 'range';
+    progress.min = '0';
+    progress.max = '1000';
+    progress.step = '1';
+    progress.value = '0';
+    progress.setAttribute('aria-label', '录音播放进度');
+    progress.style.cssText = 'position:absolute;inset:-8px 0;width:100%;height:28px;margin:0;opacity:0;cursor:pointer;touch-action:pan-y';
+    progressTrack.append(progressFill, progressThumb, progress);
+    progressRow.append(elapsed, progressTrack, duration);
+
+    const formatTime = (seconds: number): string => {
+      if (!Number.isFinite(seconds) || seconds < 0) return '--:--';
+      const value = Math.floor(seconds);
+      return Math.floor(value / 60) + ':' + String(value % 60).padStart(2, '0');
+    };
+    const updateProgress = () => {
+      const total = audio.duration;
+      const current = Number.isFinite(audio.currentTime) ? Math.max(0, audio.currentTime) : 0;
+      const ratio = Number.isFinite(total) && total > 0 ? Math.min(1, current / total) : 0;
+      const position = String(Math.round(ratio * 1000));
+      progress.value = position;
+      progressFill.style.width = (ratio * 100) + '%';
+      progressThumb.style.left = (ratio * 100) + '%';
+      elapsed.textContent = formatTime(current);
+      duration.textContent = formatTime(total);
+    };
+    progress.addEventListener('input', () => {
+      if (Number.isFinite(audio.duration) && audio.duration > 0) {
+        audio.currentTime = (Number(progress.value) / 1000) * audio.duration;
+        updateProgress();
+      }
+    });
+    audio.addEventListener('loadedmetadata', updateProgress);
+    audio.addEventListener('durationchange', updateProgress);
+    audio.addEventListener('timeupdate', updateProgress);
+    audio.addEventListener('seeked', updateProgress);
+    audio.addEventListener('play', () => {
+      if (this.playerProgressTimer !== null) window.clearInterval(this.playerProgressTimer);
+      this.playerProgressTimer = window.setInterval(updateProgress, 200);
+    });
+    audio.addEventListener('pause', () => {
+      if (this.playerProgressTimer !== null) window.clearInterval(this.playerProgressTimer);
+      this.playerProgressTimer = null;
+      updateProgress();
+    });
+    audio.addEventListener('ended', () => {
+      if (this.playerProgressTimer !== null) window.clearInterval(this.playerProgressTimer);
+      this.playerProgressTimer = null;
+      updateProgress();
+    });
+    updateProgress();
+
     const close = document.createElement('button');
     close.type = 'button';
     close.textContent = '关闭播放器';
     close.style.cssText = 'margin-top:10px;padding:8px 12px;border:0;border-radius:8px;background:#edf1f6';
     close.addEventListener('click', () => this.closePlayer());
-    panel.append(heading, audio, close);
+    panel.append(heading, audio, progressRow, close);
     document.body.append(panel);
     this.player = audio;
     this.playerPanel = panel;
@@ -328,6 +399,8 @@ export class MiniAppAudioController implements MiniAppAudioApi {
   }
 
   private closePlayer(): void {
+    if (this.playerProgressTimer !== null) window.clearInterval(this.playerProgressTimer);
+    this.playerProgressTimer = null;
     this.player?.pause();
     this.player?.removeAttribute('src');
     this.player?.load();
