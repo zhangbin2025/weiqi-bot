@@ -397,7 +397,7 @@ export class MiniAppP2PSession {
   }
 
   private emit(event: MiniAppP2PSessionEvent): void {
-    for (const listener of this.listeners) listener(event);
+    for (const listener of this.listeners) { try { listener(event); } catch { /* 事件订阅者不能中断 P2P 传输 */ } }
   }
 
   private safeFileName(name: string): string {
