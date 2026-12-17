@@ -114,9 +114,9 @@ export class MiniAppP2PSession {
     const id = crypto.randomUUID();
     this.sendingFile = true;
     const chunkSize = 16 * 1024;
-    this.sendControl({ type: 'file-start', id, name: safeName, mimeType: file.type || 'application/octet-stream', size: file.size });
     let transferred = 0;
     try {
+      this.sendControl({ type: 'file-start', id, name: safeName, mimeType: file.type || 'application/octet-stream', size: file.size });
       for (let offset = 0; offset < file.size; offset += chunkSize) {
         this.assertConnected();
         await this.waitForDrain();
@@ -127,7 +127,9 @@ export class MiniAppP2PSession {
       }
       this.sendControl({ type: 'file-end', id });
     } catch (error) {
-      if (this.authenticated) this.sendControl({ type: 'file-cancel', id });
+      if (this.authenticated) {
+        try { this.sendControl({ type: 'file-cancel', id }); } catch { /* 连接已断开时无法再通知接收端 */ }
+      }
       throw error;
     } finally {
       this.sendingFile = false;
