@@ -4,7 +4,9 @@ export interface MiniAppResourceFile {
   arrayBuffer(): Promise<ArrayBuffer>;
 }
 
-export interface MiniAppOutputRequest { title?: string; subtitle?: string; markdown: string; refreshable?: boolean; }\n\nexport type MiniAppOutputAction = 'refresh' | 'close';
+export interface MiniAppOutputRequest { title?: string; subtitle?: string; markdown: string; refreshable?: boolean; }
+
+export type MiniAppOutputAction = 'refresh' | 'close';
 
 export interface MiniAppInputResult {
   text: string;
