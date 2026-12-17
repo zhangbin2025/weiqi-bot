@@ -140,6 +140,10 @@ describe('MiniAppSandbox execution progress visibility', () => {
     document.body.append(container);
     sandbox.mount(container, '<!doctype html><html><body></body></html>');
     const frame = container.querySelector('iframe')!;
+    expect(frame.srcdoc).toContain("audio: Object.freeze({");
+    expect(frame.srcdoc).toContain("start: () => sendRequest('audio.record.start', {})");
+    expect(frame.srcdoc).toContain("list: () => sendRequest('audio.list', {})");
+    expect(frame.srcdoc).toContain("play: (id) => sendRequest('audio.play', { recordId: id })");
     const send = (payload: Record<string, unknown>) => window.dispatchEvent(new MessageEvent('message', {
       source: frame.contentWindow,
       data: { channel: 'weiqi-mini-app:request', payload },
