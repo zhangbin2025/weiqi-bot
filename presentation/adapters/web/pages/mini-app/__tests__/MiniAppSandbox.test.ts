@@ -1,0 +1,78 @@
+import { describe, expect, it, vi } from 'vitest';
+import { MiniAppSandbox } from '../MiniAppSandbox';
+import type { MiniAppHostApi, MiniAppLLMOptions, MiniAppLLMRequest } from '../../../../../../application/mini-app/MiniAppTypes';
+
+function createHostApi() {
+  const execute = vi.fn(async (_request: MiniAppLLMRequest, options?: MiniAppLLMOptions) => {
+    options?.onEvent?.({ type: 'text', text: '模型输出' });
+    return { text: '执行完成' };
+  });
+  const api = {
+    input: { request: vi.fn(async () => null) },
+    output: { show: vi.fn(async () => {}) },
+    llm: { execute },
+    get: vi.fn(async () => null),
+    set: vi.fn(async () => {}),
+    fetch: vi.fn(async () => ({ url: '', status: 200, statusText: 'OK', contentType: 'text/plain', ok: true, text: '' })),
+    navigate: vi.fn(async () => {}),
+  } as unknown as MiniAppHostApi;
+  return { api, execute };
+}
+
+async function sendLLMRequest(frame: HTMLIFrameElement, showProgress?: boolean): Promise<void> {
+  window.dispatchEvent(new MessageEvent('message', {
+    source: frame.contentWindow,
+    data: {
+      channel: 'weiqi-mini-app:request',
+      payload: {
+        id: 'execution-1',
+        type: 'llm.execute',
+        request: { prompt: '请回答' },
+        ...(showProgress !== undefined ? { options: { showProgress } } : {}),
+      },
+    },
+  }));
+}
+
+describe('MiniAppSandbox execution progress visibility', () => {
+  it('默认展示宿主执行进度', async () => {
+    const { api, execute } = createHostApi();
+    const onStart = vi.fn();
+    const onEvent = vi.fn();
+    const onFinish = vi.fn();
+    const sandbox = new MiniAppSandbox(api, onStart, onEvent, onFinish);
+    const container = document.createElement('div');
+    sandbox.mount(container, '<!doctype html><html><body></body></html>');
+    const frame = container.querySelector('iframe')!;
+    await sendLLMRequest(frame);
+    await vi.waitFor(() => expect(onFinish).toHaveBeenCalledWith('execution-1'));
+    expect(onStart).toHaveBeenCalledWith('execution-1');
+    expect(onEvent).toHaveBeenCalledWith('execution-1', { type: 'text', text: '模型输出' });
+    expect(execute).toHaveBeenCalledWith(
+      { prompt: '请回答' },
+      expect.objectContaining({ onEvent: expect.any(Function) }),
+    );
+    sandbox.unmount();
+  });
+
+  it('showProgress=false 隐藏宿主弹层，但保留模型事件订阅和执行', async () => {
+    const { api, execute } = createHostApi();
+    const onStart = vi.fn();
+    const onEvent = vi.fn();
+    const onFinish = vi.fn();
+    const sandbox = new MiniAppSandbox(api, onStart, onEvent, onFinish);
+    const container = document.createElement('div');
+    sandbox.mount(container, '<!doctype html><html><body></body></html>');
+    const frame = container.querySelector('iframe')!;
+    await sendLLMRequest(frame, false);
+    await vi.waitFor(() => expect(execute).toHaveBeenCalledTimes(1));
+    expect(execute).toHaveBeenCalledWith(
+      { prompt: '请回答' },
+      expect.objectContaining({ showProgress: false, onEvent: expect.any(Function) }),
+    );
+    expect(onStart).not.toHaveBeenCalled();
+    expect(onEvent).not.toHaveBeenCalled();
+    expect(onFinish).not.toHaveBeenCalled();
+    sandbox.unmount();
+  });
+});
