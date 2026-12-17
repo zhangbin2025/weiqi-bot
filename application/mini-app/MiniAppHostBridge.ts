@@ -14,7 +14,7 @@ import { prepareLocalFiles } from '../chat/ChatInputPreparer';
 import { attachmentsToModelParts } from '../chat/ChatAttachment';
 import type { PdfPageSelection } from '../chat/PdfImageConverter';
 import type {
-  MiniAppHostApi, MiniAppAudioApi, MiniAppInputResult, MiniAppOutputRequest, MiniAppLLMEvent, MiniAppLLMOptions, MiniAppLLMRequest, MiniAppLLMResult,
+  MiniAppHostApi, MiniAppAudioApi, MiniAppP2PApi, MiniAppInputResult, MiniAppOutputRequest, MiniAppLLMEvent, MiniAppLLMOptions, MiniAppLLMRequest, MiniAppLLMResult,
 } from './MiniAppTypes';
 
 const EMPTY_TOOL_KIT: ToolKit = { tools: [], executors: {} };
@@ -49,6 +49,7 @@ export class MiniAppHostBridge {
     requestInput?: () => Promise<MiniAppInputResult | null>,
     requestOutput?: (request: MiniAppOutputRequest) => Promise<void>,
     audio?: MiniAppAudioApi,
+    p2p?: MiniAppP2PApi,
   ): MiniAppHostApi {
     const assertInstalled = async (): Promise<void> => {
       if (!await this.store.get(appId)) throw new Error('小程序不存在');
@@ -72,6 +73,15 @@ export class MiniAppHostBridge {
           }
           await requestOutput(request);
         },
+      },
+      p2p: {
+        create: async () => { await assertInstalled(); if (!p2p) throw new Error('宿主未提供 P2P 能力'); return p2p.create(); },
+        join: async (roomId, secret) => { await assertInstalled(); if (!p2p) throw new Error('宿主未提供 P2P 能力'); return p2p.join(roomId, secret); },
+        sendMessage: async (sessionId, text) => { await assertInstalled(); if (!p2p) throw new Error('宿主未提供 P2P 能力'); return p2p.sendMessage(sessionId, text); },
+        sendFile: async (sessionId, file, name) => { await assertInstalled(); if (!p2p) throw new Error('宿主未提供 P2P 能力'); return p2p.sendFile(sessionId, file, name); },
+        download: async (fileId) => { await assertInstalled(); if (!p2p) throw new Error('宿主未提供 P2P 能力'); return p2p.download(fileId); },
+        disconnect: async (sessionId) => { await assertInstalled(); if (!p2p) throw new Error('宿主未提供 P2P 能力'); return p2p.disconnect(sessionId); },
+        onEvent: (listener) => p2p?.onEvent(listener) ?? (() => {}),
       },
       audio: {
         record: {
