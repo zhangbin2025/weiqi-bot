@@ -47,6 +47,7 @@ const BRIDGE_SCRIPT = [
   "    window.parent.postMessage({ channel: 'weiqi-mini-app:request', payload: { id, type, ...payload } }, '*');",
   '  });',
   '  window.miniapp = Object.freeze({',
+  "    clipboard: Object.freeze({ writeText: (text) => sendRequest('clipboard.write', { text }) }),",
   '    p2p: Object.freeze({',
   "      create: (roomId) => sendRequest('p2p.create', { roomId }),",
   "      join: (roomId, secret) => sendRequest('p2p.join', { roomId, secret }),",
@@ -181,6 +182,10 @@ export class MiniAppSandbox {
         case 'input.request':
           result = await this.hostApi.input.request();
           break;
+        case 'clipboard.write':
+          if (typeof request.text !== 'string' || !request.text || request.text.length > 1000) throw new Error('复制内容无效');
+          result = await this.copyText(request.text);
+          break;
         case 'output.show':
           await this.hostApi.output.show(request.request);
           result = true;
@@ -303,6 +308,29 @@ export class MiniAppSandbox {
       if (isLLM && showProgress) this.onLLMFinish?.(request.id, message);
       this.respond({ id: request.id, ok: false, error: message });
     }
+  }
+
+  private async copyText(text: string): Promise<boolean> {
+    const textarea = document.createElement('textarea');
+    textarea.value = text;
+    textarea.setAttribute('readonly', '');
+    textarea.style.position = 'fixed';
+    textarea.style.opacity = '0';
+    textarea.style.pointerEvents = 'none';
+    document.body.append(textarea);
+    textarea.select();
+    let copied = false;
+    try {
+      copied = document.execCommand('copy');
+    } finally {
+      textarea.remove();
+    }
+    if (copied) return true;
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+    throw new Error('当前环境不支持复制，请手动复制房间号');
   }
 
   private record(
