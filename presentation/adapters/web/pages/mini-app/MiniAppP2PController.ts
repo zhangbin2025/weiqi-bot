@@ -14,14 +14,16 @@ export class MiniAppP2PController {
 
   createApi(): MiniAppP2PApi {
     return {
-      create: async () => {
+      create: async (requestedRoomId) => {
         const sessionId = crypto.randomUUID();
-        const roomId = 'P2P' + crypto.randomUUID().replace(/-/g, '').slice(0, 10).toUpperCase();
-        const secret = crypto.randomUUID().replace(/-/g, '').slice(0, 20);
+        const roomId = requestedRoomId ?? Array.from(crypto.getRandomValues(new Uint8Array(4)), value => 'abcdefghijklmnopqrstuvwxyz0123456789'[value % 36]).join('');
+        if (!/^[a-z0-9]{4}$/.test(roomId)) throw new Error('房间号必须是 4 位数字或小写英文字母');
+        const secret = roomId;
         await this.openSession(sessionId, 'host', roomId, secret);
         return { sessionId, roomId, secret };
       },
       join: async (roomId, secret) => {
+        if (!/^[a-z0-9]{4}$/.test(roomId) || secret !== roomId) throw new Error('房间号无效');
         const sessionId = crypto.randomUUID();
         await this.openSession(sessionId, 'guest', roomId, secret);
         return { sessionId };
