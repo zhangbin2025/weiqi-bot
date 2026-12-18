@@ -69,7 +69,7 @@ describe('Mini App developer tools', () => {
     expect(audioHelp.observation).toContain('iframe sandbox');
     const p2pHelp = await kit.executors['miniapp_help']!(JSON.stringify({ topic: 'p2p' }));
     expect(p2pHelp.ok).toBe(true);
-    expect(p2pHelp.observation).toContain('window.miniapp.p2p.create()');
+    expect(p2pHelp.observation).toContain('window.miniapp.p2p.create(roomId)');
     expect(p2pHelp.observation).toContain('sendFile(sessionId, file, name)');
     expect(p2pHelp.observation).toContain('50 MB');
     expect(p2pHelp.observation).toContain('双方都可以主动发送消息和文件');
