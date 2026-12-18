@@ -48,7 +48,7 @@ const BRIDGE_SCRIPT = [
   '  });',
   '  window.miniapp = Object.freeze({',
   '    p2p: Object.freeze({',
-  "      create: () => sendRequest('p2p.create', {}),",
+  "      create: (roomId) => sendRequest('p2p.create', { roomId }),",
   "      join: (roomId, secret) => sendRequest('p2p.join', { roomId, secret }),",
   "      sendMessage: (sessionId, text) => sendRequest('p2p.message.send', { sessionId, text }),",
   "      sendFile: (sessionId, file, name) => sendRequest('p2p.file.send', { sessionId, file, name: name || file.name || 'file' }),",
@@ -248,7 +248,7 @@ export class MiniAppSandbox {
           result = true;
           break;
         case 'p2p.create':
-          result = await this.hostApi.p2p.create();
+          result = await this.hostApi.p2p.create(request.roomId);
           break;
         case 'p2p.join':
           result = await this.hostApi.p2p.join(request.roomId, request.secret);
