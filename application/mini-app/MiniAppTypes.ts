@@ -100,6 +100,9 @@ export type MiniAppRequest =
   | { id: string; type: 'navigation.open'; path: string; label?: string; query?: Record<string, string>; handoff?: unknown }
   | { id: string; type: 'audio.record.start' | 'audio.record.stop' | 'audio.record.cancel' | 'audio.list' | 'audio.play' | 'audio.delete' | 'audio.rename' | 'audio.download'; recordId?: string; name?: string }
   | { id: string; type: 'audio.pause' | 'audio.resume' | 'audio.stop' }
+  | { id: string; type: 'p2p.room-state.get'; roomId: string }
+  | { id: string; type: 'p2p.room-state.put'; roomId: string; expectedVersion: number; data: Record<string, unknown> }
+  | { id: string; type: 'p2p.room-state.delete'; roomId: string; expectedVersion: number }
   | { id: string; type: 'p2p.create'; roomId?: string }
   | { id: string; type: 'p2p.join'; roomId: string; secret: string }
   | { id: string; type: 'p2p.message.send'; sessionId: string; text: string }
@@ -156,7 +159,18 @@ export type MiniAppP2PEvent =
   | { type: 'file-progress'; sessionId: string; id: string; direction: 'send' | 'receive'; transferred: number; total: number }
   | { type: 'error'; sessionId: string; message: string };
 
+export interface MiniAppRoomState {
+  roomId: string;
+  version: number;
+  data: Record<string, unknown> | null;
+  deleted: boolean;
+  updatedAt: string | null;
+}
+
 export interface MiniAppP2PApi {
+  getRoomState(roomId: string): Promise<MiniAppRoomState>;
+  putRoomState(roomId: string, expectedVersion: number, data: Record<string, unknown>): Promise<MiniAppRoomState>;
+  deleteRoomState(roomId: string, expectedVersion: number): Promise<{ roomId: string; version: number; deleted: true }>;
   create(roomId?: string): Promise<{ sessionId: string; roomId: string; secret: string }>;
   join(roomId: string, secret: string): Promise<{ sessionId: string }>;
   sendMessage(sessionId: string, text: string): Promise<void>;
