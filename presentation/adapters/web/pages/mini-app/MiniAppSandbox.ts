@@ -318,11 +318,13 @@ export class MiniAppSandbox {
     textarea.style.opacity = '0';
     textarea.style.pointerEvents = 'none';
     document.body.append(textarea);
+    textarea.focus();
     textarea.select();
     let copied = false;
     try {
       copied = document.execCommand('copy');
-    } finally {
+    } catch { /* 使用 Clipboard API 作为后备 */ }
+    finally {
       textarea.remove();
     }
     if (copied) return true;
