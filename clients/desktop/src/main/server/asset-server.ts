@@ -14,7 +14,7 @@ import * as https from 'https';
 import * as path from 'path';
 import * as fs from 'fs';
 import * as url from 'url';
-import { app, net } from 'electron';
+import { app } from 'electron';
 import { randomUUID } from 'crypto';
 import { AppConfig } from '../config';
 import { VersionManager } from '../version-manager';
@@ -441,7 +441,7 @@ export class AssetServer {
       let loadedBytes = 0;
       let totalBytes = 0;
 
-      client.get(url, { headers: { 'Accept-Encoding': 'identity' } }, (response: http.IncomingMessage) => {
+      client.get(url, { headers: { 'Accept-Encoding': 'identity' } }, (response) => {
         if (response.statusCode === 301 || response.statusCode === 302 || response.statusCode === 307 || response.statusCode === 308) {
           const location = response.headers.location;
           if (location) {
@@ -490,7 +490,7 @@ export class AssetServer {
           }
           resolve();
         });
-      }).on('error', (err: Error) => {
+      }).on('error', (err) => {
         file.close();
         try { fs.unlinkSync(tempFile); } catch {}
         reject(err);
@@ -596,30 +596,29 @@ export class AssetServer {
         if (value) headers[h] = value as string;
       }
 
-            // 与 Android / 线上 Worker 对齐：还原 WebFetchTool 的通用请求头传输前缀。
-      // 不把 Host、连接控制或代理控制字段交给上游；跨 host 重定向不转发凭据。
-      const targetHeaderPrefix = 'x-target-header-';
-      const forbiddenTargetHeaders = new Set([
-        'host', 'connection', 'content-length', 'transfer-encoding', 'upgrade',
-        'keep-alive', 'proxy-authorization', 'proxy-authenticate', 'te', 'trailer',
-      ]);
-      for (const [headerName, rawValue] of Object.entries(req.headers)) {
-        if (!headerName.startsWith(targetHeaderPrefix) || !rawValue) continue;
-        const targetName = headerName.slice(targetHeaderPrefix.length);
-        if (!/^[!#$%&'*+.^_`|~0-9a-z-]+$/i.test(targetName)) continue;
-        if (forbiddenTargetHeaders.has(targetName)
-          || targetName.startsWith('proxy-') || targetName.startsWith('cf-')
-          || targetName.startsWith('x-target-header-')) continue;
-        if (!sameOrigin && credentialHeaders.has(targetName)) continue;
-        headers[targetName] = Array.isArray(rawValue) ? rawValue.join(', ') : rawValue;
-      }
-
       if (sameOrigin && upstreamCookies) {
         headers['Cookie'] = headers['Cookie']
           ? `${headers['Cookie']}; ${upstreamCookies}`
           : upstreamCookies;
       }
       return headers;
+    };
+
+    /** 把最终响应（含最终 status / content-type / 正文 / X-Set-Cookie）回给前端。 */
+    const relayFinal = (proxyRes: http.IncomingMessage): void => {
+      const headers: Record<string, string> = {
+        'Content-Type': proxyRes.headers['content-type'] || 'application/json',
+        'Access-Control-Allow-Origin': '*',
+        'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+        'Access-Control-Allow-Headers': '*',
+        'Access-Control-Expose-Headers': 'X-Set-Cookie',
+      };
+
+      const setCookies = proxyRes.headers['set-cookie'];
+      if (setCookies) headers['X-Set-Cookie'] = setCookies.join('; ');
+
+      res.writeHead(proxyRes.statusCode || 200, headers);
+      proxyRes.pipe(res);
     };
 
     const visit = (currentUrl: URL, redirects: number): void => {
@@ -632,117 +631,64 @@ export class AssetServer {
         return;
       }
 
-      // Electron net.request 使用 Chromium 网络栈，自动读取 Windows 系统代理、
-      // PAC/WPAD 与代理认证；Node http(s).request 不会自动读取这些系统代理设置。
-      const request = net.request({
-        url: currentUrl.toString(),
-        method: req.method || 'GET',
+      const client = currentUrl.protocol === 'https:' ? https : http;
+      const options: https.RequestOptions = {
+        hostname: currentUrl.hostname,
+        port: currentUrl.port || (currentUrl.protocol === 'https:' ? 443 : 80),
+        path: currentUrl.pathname + currentUrl.search,
+        method: req.method,
         headers: buildForwardHeaders(currentUrl),
-        redirect: 'manual',
-        useSessionCookies: true,
-      });
-      let redirected = false;
+      };
 
-      request.on('redirect', (statusCode, _method, redirectUrl, responseHeaders) => {
-        redirected = true;
-        if (redirects >= PROXY_MAX_REDIRECT_HOPS) {
-          fail(502, 'proxy_too_many_redirects', `exceeded ${PROXY_MAX_REDIRECT_HOPS} redirect hops`);
-          return;
-        }
-        let nextUrl: URL;
-        try {
-          nextUrl = new URL(redirectUrl, currentUrl);
-        } catch {
-          fail(502, 'proxy_invalid_redirect_location', redirectUrl);
-          return;
-        }
-        if (nextUrl.protocol !== 'http:' && nextUrl.protocol !== 'https:') {
-          fail(400, 'proxy_unsupported_protocol', nextUrl.protocol);
-          return;
-        }
-        const setCookies = responseHeaders['set-cookie'] || [];
-        if (setCookies.length > 0) {
-          const pairs = setCookies.map((cookie) => cookie.split(';')[0]);
-          upstreamCookies = upstreamCookies
-            ? `${upstreamCookies}; ${pairs.join('; ')}`
-            : pairs.join('; ');
-        }
-        console.log(`[AssetServer] Proxy redirect ${statusCode}: ${currentUrl.toString()} -> ${nextUrl.toString()}`);
-        // 不调用 followRedirect：按新 URL 重建请求头，跨 host 时由
-        // buildForwardHeaders 精确剔除凭据，避免把签名/会话头带到第三方域名。
-        visit(nextUrl, redirects + 1);
-      });
-
-      request.on('response', (proxyRes) => {
-        const status = proxyRes.statusCode || 200;
-        if ([301, 302, 303, 307, 308].includes(status)) {
-          const rawLocation = proxyRes.headers.location;
-          const location = Array.isArray(rawLocation) ? rawLocation[0] : rawLocation;
-          // Electron 的 IncomingMessage 不是 Node Readable；监听 data 消费重定向响应体。
-          proxyRes.on('data', () => undefined);
+      const proxyReq = client.request(options, (proxyRes) => {
+        const status = proxyRes.statusCode || 0;
+        // RFC 7231 / RFC 7538 定义的重定向状态码；304 等不在此列。
+        if (status === 301 || status === 302 || status === 303 || status === 307 || status === 308) {
+          // 中间跳的正文不往前端发；收干净以便连接复用。
+          proxyRes.resume();
+          const location = proxyRes.headers.location;
           if (!location) {
             fail(502, 'proxy_redirect_missing_location', `HTTP ${status} without Location`);
-          } else if (!redirected) {
-            // 兜底：没有触发 redirect 事件的 Electron 版本仍明确处理重定向。
-            let nextUrl: URL;
-            try {
-              nextUrl = new URL(location, currentUrl);
-            } catch {
-              fail(502, 'proxy_invalid_redirect_location', location);
-              return;
-            }
-            visit(nextUrl, redirects + 1);
+            return;
           }
+          let nextUrl: URL;
+          try {
+            // 相对 Location 基于当前 URL 补全（也接受绝对 URL）。
+            nextUrl = new URL(location, currentUrl);
+          } catch {
+            fail(502, 'proxy_invalid_redirect_location', location);
+            return;
+          }
+          const setCookies = proxyRes.headers['set-cookie'];
+          if (setCookies) {
+            const pairs = setCookies.map((c) => c.split(';')[0]);
+            upstreamCookies = upstreamCookies
+              ? `${upstreamCookies}; ${pairs.join('; ')}`
+              : pairs.join('; ');
+          }
+          console.log(`[AssetServer] Proxy redirect ${status}: ${currentUrl.toString()} -> ${nextUrl.toString()}`);
+          visit(nextUrl, redirects + 1);
           return;
         }
 
-        const rawContentType = proxyRes.headers['content-type'];
-        const contentType = Array.isArray(rawContentType) ? rawContentType[0] : rawContentType;
-        const responseHeaders: Record<string, string> = {
-          'Content-Type': contentType || 'application/json',
-          'Access-Control-Allow-Origin': '*',
-          'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-          'Access-Control-Allow-Headers': '*',
-          'Access-Control-Expose-Headers': 'X-Set-Cookie',
-        };
-        const rawSetCookies = proxyRes.headers['set-cookie'];
-        const setCookies = rawSetCookies
-          ? (Array.isArray(rawSetCookies) ? rawSetCookies : [rawSetCookies])
-          : [];
-        if (setCookies.length > 0) {
-          responseHeaders['X-Set-Cookie'] = setCookies.join('; ');
-        }
-        res.writeHead(status, responseHeaders);
-        // Electron IncomingMessage 只提供事件接口，不具备 Node stream 的 pipe/resume。
-        proxyRes.on('data', (chunk: Buffer | string) => {
-          if (!res.destroyed) res.write(chunk);
-        });
-        proxyRes.on('end', () => {
-          if (!res.destroyed) res.end();
-        });
-        proxyRes.on('error', (error: Error) => {
-          console.error('[AssetServer] Proxy response error:', error);
-          if (!res.headersSent) fail(502, 'proxy_response_failed');
-          else if (!res.destroyed) res.end();
-        });
+        relayFinal(proxyRes);
       });
 
-      request.on('error', (err) => {
-        if (redirected) return;
-        console.error('[AssetServer] Proxy error:', err);
+      proxyReq.on('error', (err) => {
+        console.error(`[AssetServer] Proxy error:`, err);
         fail(500, 'proxy_failed');
       });
 
-      for (const chunk of bodyChunks) request.write(chunk);
-      request.end();
+      for (const chunk of bodyChunks) proxyReq.write(chunk);
+      proxyReq.end();
     };
 
     if (req.method === 'POST' || req.method === 'PUT') {
       req.on('data', (chunk: Buffer) => bodyChunks.push(chunk));
-      req.on('end', () => { void visit(initialUrl, 0); });
+      req.on('end', () => visit(initialUrl, 0));
       req.on('error', () => fail(500, 'proxy_failed'));
     } else {
-      void visit(initialUrl, 0);
+      visit(initialUrl, 0);
     }
   }
 
@@ -932,7 +878,7 @@ export class AssetServer {
       const tempFile = `${destFile}.${process.pid}.${randomUUID()}.downloading`;
       const file = fs.createWriteStream(tempFile);
 
-      client.get(zipUrl, { headers: { 'Accept-Encoding': 'identity' } }, (response: http.IncomingMessage) => {
+      client.get(zipUrl, { headers: { 'Accept-Encoding': 'identity' } }, (response) => {
         // 处理重定向
         if (response.statusCode === 301 || response.statusCode === 302 || response.statusCode === 307 || response.statusCode === 308) {
           const location = response.headers.location;
@@ -988,7 +934,7 @@ export class AssetServer {
             reject(err);
           }
         });
-      }).on('error', (err: Error) => {
+      }).on('error', (err) => {
         file.close();
         try { fs.unlinkSync(tempFile); } catch {}
         reject(err);
