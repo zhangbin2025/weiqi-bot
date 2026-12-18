@@ -51,6 +51,7 @@ export class MiniAppStore {
       files,
       createdAt: previous?.createdAt ?? now,
       updatedAt: now,
+      ...(previous?.lastUsedAt ? { lastUsedAt: previous.lastUsedAt } : {}),
       ...(catalogRef ? { catalogRef } : previous?.catalogRef ? { catalogRef: previous.catalogRef } : {}),
     };
     const result = await this.kv.put(APP_DOMAIN, appKey(manifest.id), stored);
@@ -73,6 +74,7 @@ export class MiniAppStore {
         files,
         createdAt: Number(bundle.createdAt) || 0,
         updatedAt: Number(bundle.updatedAt) || 0,
+        ...(Number.isFinite(bundle.lastUsedAt) ? { lastUsedAt: Number(bundle.lastUsedAt) } : {}),
         ...(bundle.catalogRef
           && typeof bundle.catalogRef.registryUrl === 'string'
           && typeof bundle.catalogRef.resourceId === 'string'
@@ -90,7 +92,26 @@ export class MiniAppStore {
       if (await this.getDebugSession(entry.key)) return null;
       return this.get(entry.key);
     }));
-    return bundles.flatMap((bundle) => bundle ? [bundle.manifest] : []);
+    return bundles
+      .flatMap((bundle) => bundle ? [bundle] : [])
+      .sort((a, b) => (b.lastUsedAt ?? 0) - (a.lastUsedAt ?? 0) || b.createdAt - a.createdAt)
+      .map((bundle) => bundle.manifest);
+  }
+
+  /** 记录宿主启动时间；不修改内容更新时间，避免运行行为污染资源版本信息。 */
+  async markUsed(id: string): Promise<void> {
+    const bundle = await this.get(id);
+    if (!bundle) throw new Error('小程序不存在');
+    const lastUsedAt = Math.max(Date.now(), (bundle.lastUsedAt ?? 0) + 1);
+    const result = await this.kv.put(APP_DOMAIN, appKey(id), {
+      manifest: bundle.manifest,
+      files: bundle.files,
+      createdAt: bundle.createdAt,
+      updatedAt: bundle.updatedAt,
+      lastUsedAt,
+      ...(bundle.catalogRef ? { catalogRef: bundle.catalogRef } : {}),
+    });
+    if (!result.ok) throw new Error(result.reason ?? '记录小程序使用时间失败');
   }
 
   /** 创建独立临时副本用于调试，不改动正式小程序及其运行数据。 */
@@ -155,6 +176,7 @@ export class MiniAppStore {
       files,
       createdAt: bundle.createdAt,
       updatedAt: Date.now(),
+      ...(bundle.lastUsedAt ? { lastUsedAt: bundle.lastUsedAt } : {}),
       ...(bundle.catalogRef ? { catalogRef: bundle.catalogRef } : {}),
     };
     const result = await this.kv.put(APP_DOMAIN, appKey(id), updated);
