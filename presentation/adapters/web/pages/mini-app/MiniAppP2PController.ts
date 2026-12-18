@@ -23,7 +23,6 @@ export class MiniAppP2PController {
         return { sessionId, roomId, secret };
       },
       join: async (roomId, secret) => {
-        if (!/^[a-z0-9]{4}$/.test(roomId) || secret !== roomId) throw new Error('房间号无效');
         const sessionId = crypto.randomUUID();
         await this.openSession(sessionId, 'guest', roomId, secret);
         return { sessionId };
