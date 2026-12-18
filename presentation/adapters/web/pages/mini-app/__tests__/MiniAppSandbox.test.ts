@@ -207,4 +207,28 @@ describe('MiniAppSandbox execution progress visibility', () => {
     container.remove();
   });
 
+  it('通过宿主剪贴板桥接复制文本', async () => {
+    const { api } = createHostApi();
+    const execCommand = vi.fn(() => true);
+    Object.defineProperty(document, 'execCommand', { configurable: true, value: execCommand });
+    const sandbox = new MiniAppSandbox(api);
+    const container = document.createElement('div');
+    document.body.append(container);
+    sandbox.mount(container, '<!doctype html><html><body></body></html>');
+    const frame = container.querySelector('iframe')!;
+    expect(frame.srcdoc).toContain("clipboard: Object.freeze({ writeText: (text) => sendRequest('clipboard.write'");
+    window.dispatchEvent(new MessageEvent('message', {
+      source: frame.contentWindow,
+      data: {
+        channel: 'weiqi-mini-app:request',
+        payload: { id: 'clipboard-1', type: 'clipboard.write', text: 'a1b2' },
+      },
+    }));
+    await vi.waitFor(() => expect(execCommand).toHaveBeenCalledWith('copy'));
+    expect(document.querySelector('textarea')).toBeNull();
+    sandbox.unmount();
+    container.remove();
+    delete (document as Document & { execCommand?: (command: string) => boolean }).execCommand;
+  });
+
 });
