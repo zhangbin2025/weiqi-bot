@@ -12,6 +12,9 @@ function createHostApi() {
     output: { show: vi.fn(async () => {}) },
     llm: { execute },
     p2p: {
+      getRoomState: vi.fn(async () => ({ roomId: 'a1b2', version: 1, data: { schemaVersion: 1 }, deleted: false, updatedAt: null })),
+      putRoomState: vi.fn(async (_roomId: string, _version: number, _data: Record<string, unknown>) => ({ roomId: 'a1b2', version: 2, data: { schemaVersion: 1 }, deleted: false, updatedAt: null })),
+      deleteRoomState: vi.fn(async () => ({ roomId: 'a1b2', version: 3, deleted: true as const })),
       create: vi.fn(async () => ({ sessionId: 'session-1', roomId: 'ROOM123', secret: 'secret-123' })),
       join: vi.fn(async () => ({ sessionId: 'session-2' })),
       sendMessage: vi.fn(async () => {}),
@@ -130,6 +133,30 @@ describe('MiniAppSandbox execution progress visibility', () => {
     await vi.waitFor(() => expect(api.p2p.download).toHaveBeenCalledWith('file-1'));
     send({ id: 'p2p-disconnect', type: 'p2p.disconnect', sessionId: 'session-1' });
     await vi.waitFor(() => expect(api.p2p.disconnect).toHaveBeenCalledWith('session-1'));
+    sandbox.unmount();
+    container.remove();
+  });
+
+
+  it('将持久化房间状态读写和解散请求路由到宿主', async () => {
+    const { api } = createHostApi();
+    const sandbox = new MiniAppSandbox(api);
+    const container = document.createElement('div');
+    document.body.append(container);
+    sandbox.mount(container, '<!doctype html><html><body></body></html>');
+    const frame = container.querySelector('iframe')!;
+    expect(frame.srcdoc).toContain("getRoomState: (roomId) => sendRequest('p2p.room-state.get'");
+    const send = (payload: Record<string, unknown>) => window.dispatchEvent(new MessageEvent('message', {
+      source: frame.contentWindow,
+      data: { channel: 'weiqi-mini-app:request', payload },
+    }));
+
+    send({ id: 'room-get', type: 'p2p.room-state.get', roomId: 'a1b2' });
+    await vi.waitFor(() => expect(api.p2p.getRoomState).toHaveBeenCalledWith('a1b2'));
+    send({ id: 'room-put', type: 'p2p.room-state.put', roomId: 'a1b2', expectedVersion: 1, data: { schemaVersion: 1 } });
+    await vi.waitFor(() => expect(api.p2p.putRoomState).toHaveBeenCalledWith('a1b2', 1, { schemaVersion: 1 }));
+    send({ id: 'room-delete', type: 'p2p.room-state.delete', roomId: 'a1b2', expectedVersion: 2 });
+    await vi.waitFor(() => expect(api.p2p.deleteRoomState).toHaveBeenCalledWith('a1b2', 2));
     sandbox.unmount();
     container.remove();
   });
