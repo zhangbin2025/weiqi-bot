@@ -1,6 +1,6 @@
 import { MiniAppHostBridge } from '../../../../../application/mini-app/MiniAppHostBridge';
 import type { MiniAppStore } from '../../../../../application/mini-app/MiniAppStore';
-import { MiniAppSandbox } from './MiniAppSandbox';
+import { MiniAppSandbox, type MiniAppTheme } from './MiniAppSandbox';
 import { MiniAppAudioController } from './MiniAppAudioController';
 import { MiniAppP2PController } from './MiniAppP2PController';
 import { MiniAppExecutionProgress } from './MiniAppExecutionProgress';
@@ -134,11 +134,24 @@ export class MiniAppPage {
         this.debugLogQueue = this.debugLogQueue.then(() => this.store.appendDebugDiagnostics(id, entry)).catch((error: unknown) => {
           console.warn('保存小程序调试诊断失败：', error);
         });
-      } : undefined);
+      } : undefined,
+      (theme) => this.applyMiniAppTheme(theme));
       this.sandbox.mount(surface, bundle.files);
       if (this.progress) surface.append(this.progress.element);
     } catch (error) {
       this.showNotice(this.errorText(error));
+    }
+  }
+
+  private applyMiniAppTheme(theme: MiniAppTheme | null): void {
+    const color = theme?.backgroundColor ?? '#f1ecdf';
+    document.documentElement.style.backgroundColor = color;
+    document.body.style.backgroundColor = color;
+    document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')?.setAttribute('content', color);
+    if (navigator.userAgent.includes('WeiqiApp')) {
+      const payload = theme ? JSON.stringify({ statusBarStyle: theme.statusBarStyle }) : JSON.stringify({ reset: true });
+      try { window.prompt(`miniapp-theme:set:${payload}`); }
+      catch (error) { console.warn('同步小程序状态栏主题失败：', error); }
     }
   }
 
