@@ -22,7 +22,8 @@ export class MiniAppP2PController {
       },
       deleteRoomState: async (roomId, expectedVersion) => {
         if (!Number.isSafeInteger(expectedVersion) || expectedVersion < 0) throw new Error('房间状态版本无效');
-        return this.requestRoomState(roomId, 'DELETE', { expectedVersion }) as Promise<{ roomId: string; version: number; deleted: true }>;
+        const result = await this.requestRoomState(roomId, 'DELETE', { expectedVersion });
+        return { roomId: result.roomId, version: result.version, deleted: true as const };
       },
       create: async (requestedRoomId) => {
         const sessionId = crypto.randomUUID();
