@@ -2,6 +2,8 @@ import { PeerConnection } from '../../services/play/hh/PeerConnection';
 import { SignalingClient } from '../../services/play/hh/SignalingClient';
 import type { IIceServer } from '../../infrastructure/config/schemas/PlayConfigSchema';
 
+export const MINI_APP_SIGNALING_URL = 'wss://api.weiqi.lol/ws/signal';
+
 export type MiniAppP2PRole = 'host' | 'guest';
 export type MiniAppP2PState = 'connecting' | 'signaling' | 'peer-connecting' | 'authenticating' | 'connected' | 'disconnected' | 'error';
 
@@ -66,7 +68,7 @@ export class MiniAppP2PSession {
     if (!options.secret || options.secret.length < 4 || options.secret.length > 128) throw new Error('连接密码长度必须为 4 到 128 个字符');
     this.maxFileSize = options.maxFileSize ?? 50 * 1024 * 1024;
     this.signaling = new SignalingClient({
-      url: options.signalingUrl ?? 'wss://api.weiqi.lol/ws/signal',
+      url: options.signalingUrl ?? MINI_APP_SIGNALING_URL,
       maxReconnectAttempts: 5,
     });
   }
