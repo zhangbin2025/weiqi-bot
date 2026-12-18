@@ -156,7 +156,7 @@ export type MiniAppP2PEvent =
   | { type: 'error'; sessionId: string; message: string };
 
 export interface MiniAppP2PApi {
-  create(): Promise<{ sessionId: string; roomId: string; secret: string }>;
+  create(roomId?: string): Promise<{ sessionId: string; roomId: string; secret: string }>;
   join(roomId: string, secret: string): Promise<{ sessionId: string }>;
   sendMessage(sessionId: string, text: string): Promise<void>;
   sendFile(sessionId: string, file: Blob, name: string): Promise<void>;
