@@ -24,7 +24,8 @@ describe('MiniAppP2PController persistent room state', () => {
   });
 
   it('writes with an expected version and returns a typed deletion result', async () => {
-    const fetchMock = vi.fn()
+    const fetchMock = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) =>
+      new Response(null, { status: 500 }))
       .mockResolvedValueOnce(new Response(JSON.stringify({
         roomId: 'a1b2', version: 2, data: { group: {} }, deleted: false, updatedAt: '2026-12-18T00:00:00.000Z',
       }), { status: 200, headers: { 'Content-Type': 'application/json' } }))
@@ -51,7 +52,7 @@ describe('MiniAppP2PController persistent room state', () => {
   });
 
   it('surfaces optimistic concurrency conflicts and rejects malformed room IDs', async () => {
-    const fetchMock = vi.fn(async () => new Response(JSON.stringify({
+    const fetchMock = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) => new Response(JSON.stringify({
       error: 'Version conflict', version: 4,
     }), { status: 409, headers: { 'Content-Type': 'application/json' } }));
     vi.stubGlobal('fetch', fetchMock);
