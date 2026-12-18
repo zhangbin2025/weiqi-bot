@@ -1,5 +1,6 @@
 import { MiniAppP2PSession, MINI_APP_SIGNALING_URL, type MiniAppP2PSessionEvent as SessionEvent, type MiniAppP2PFile } from '../../../../../application/mini-app/MiniAppP2PSession';
 import type { MiniAppP2PApi, MiniAppP2PEvent, MiniAppRoomState } from '../../../../../application/mini-app/MiniAppTypes';
+import { WebFileExporter } from '../../../../../infrastructure/utils/export/WebFileExporter';
 
 const MAX_STORED_FILES = 20;
 const MAX_STORED_BYTES = 100 * 1024 * 1024;
@@ -9,6 +10,7 @@ export class MiniAppP2PController {
   private readonly sessions = new Map<string, MiniAppP2PSession>();
   private readonly fileBlobs = new Map<string, { blob: Blob; name: string }>();
   private readonly listeners = new Set<(event: MiniAppP2PEvent) => void>();
+  private readonly fileExporter = new WebFileExporter();
   private storedBytes = 0;
   private disposed = false;
 
@@ -149,19 +151,13 @@ export class MiniAppP2PController {
     return true;
   }
 
-  private download(fileId: string): void {
+  private async download(fileId: string): Promise<void> {
     this.assertActive();
     const item = this.fileBlobs.get(fileId);
     if (!item) throw new Error('文件不存在或页面已关闭');
-    const url = URL.createObjectURL(item.blob);
-    const anchor = document.createElement('a');
-    anchor.href = url;
-    anchor.download = item.name;
-    anchor.style.display = 'none';
-    document.body.append(anchor);
-    anchor.click();
-    anchor.remove();
-    window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    // 与 Chat 页附件导出共用 WebFileExporter：Android 走 file:save → SAF，Web 走浏览器下载。
+    const result = await this.fileExporter.exportBlob(item.blob, item.name);
+    if (!result.success) throw new Error(result.error || '文件保存失败');
     this.storedBytes -= item.blob.size;
     this.fileBlobs.delete(fileId);
   }
