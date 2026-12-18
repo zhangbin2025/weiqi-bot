@@ -121,7 +121,7 @@ describe('MiniAppP2PSession', () => {
 
   it('rejects invalid credentials and oversized outgoing files', async () => {
     expect(() => new MiniAppP2PSession({ role: 'guest', roomId: '', secret: 'secret-123' })).toThrow('房间号无效');
-    expect(() => new MiniAppP2PSession({ role: 'guest', roomId: 'ROOM123', secret: 'short' })).toThrow('连接密码长度');
+    expect(() => new MiniAppP2PSession({ role: 'guest', roomId: 'ROOM123', secret: 'abc' })).toThrow('连接密码长度');
     const session = new MiniAppP2PSession({ role: 'host', roomId: 'ROOM123', secret: 'secret-123', maxFileSize: 4 * 1024 * 1024 });
     await session.connect();
     await expect(session.sendFile(new Blob(['x'.repeat(5 * 1024 * 1024)]), 'large.txt')).rejects.toThrow('超过 4 MB');
