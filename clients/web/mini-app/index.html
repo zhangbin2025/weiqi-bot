@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#667eea">
+  <meta name="theme-color" content="#f1ecdf">
   <title>小程序运行器 · 围棋 AI</title>
   <style>
     * { box-sizing: border-box; }
@@ -12,8 +12,8 @@
       min-height: 100vh;
       min-height: 100dvh;
       overflow: hidden;
-      /* Draw one continuous canvas behind the safe area and the transparent mini-app iframe. */
-      background: linear-gradient(135deg, #667eea 0%, #764ba2 50%, #5a3d7a 100%);
+      /* Neutral fallback behind the safe area; the mini-app iframe paints its own theme. */
+      background: #f1ecdf;
       color: #242438;
       font-family: system-ui, sans-serif;
     }
