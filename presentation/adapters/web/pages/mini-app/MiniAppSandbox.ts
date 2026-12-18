@@ -93,8 +93,9 @@ function withSandboxPolicy(html: string): string {
   const policy = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'">`;
   const canvas = '<style>html, body { background: transparent !important; background-color: transparent !important; }</style>';
   const bridge = '<scr' + 'ipt>' + BRIDGE_SCRIPT + '</scr' + 'ipt>';
-  const head = html.match(/<head\b[^>]*>/i);
-  if (head) return html.replace(head[0], head[0] + '\n' + policy + canvas + bridge);
+  if (/<\\/head>/i.test(html)) {
+    return html.replace(/<\\/head>/i, policy + canvas + bridge + '</head>');
+  }
   return '<!doctype html><html><head>' + policy + canvas + bridge + '</head><body>' + html + '</body></html>';
 }
 
