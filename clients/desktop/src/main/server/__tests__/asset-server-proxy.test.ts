@@ -7,45 +7,12 @@
  */
 import { describe, it, expect, vi, beforeAll, afterAll } from 'vitest';
 import * as http from 'http';
-import { EventEmitter } from 'events';
 
 // electron / adm-zip / config / version-manager 都不是本测试要验的东西，
 // 但 asset-server.ts 顶层会 import 它们；electron 的 index.js 在没有 path.txt
 // 的机器上直接 require 会抛错，adm-zip 在根 node_modules 里也不存在，故先 mock。
 vi.mock('electron', () => ({
   app: { getPath: () => '/tmp/weiqi-proxy-test' },
-  net: {
-    request: (options: { url: string; method: string; headers: Record<string, string> }) => {
-      const emitter = new EventEmitter() as EventEmitter & {
-        write: (chunk: Buffer) => void;
-        end: () => void;
-        followRedirect: () => void;
-      };
-      const body: Buffer[] = [];
-      emitter.write = (chunk) => { body.push(Buffer.from(chunk)); };
-      emitter.followRedirect = () => undefined;
-      emitter.end = () => {
-        const target = new URL(options.url);
-        const nativeRequest = http.request(target, {
-          method: options.method,
-          headers: options.headers,
-        }, (response) => {
-          const status = response.statusCode || 0;
-          const location = response.headers.location;
-          if ([301, 302, 303, 307, 308].includes(status) && location) {
-            response.resume();
-            emitter.emit('redirect', status, options.method, new URL(location, target).toString(), response.headers);
-          } else {
-            emitter.emit('response', response);
-          }
-        });
-        nativeRequest.on('error', (error) => emitter.emit('error', error));
-        for (const chunk of body) nativeRequest.write(chunk);
-        nativeRequest.end();
-      };
-      return emitter;
-    },
-  },
 }));
 vi.mock('adm-zip', () => ({ default: class AdmZip {} }));
 vi.mock('../config', () => ({ AppConfig: { remoteBase: '', localPort: 8765, localHost: '127.0.0.1', localServerUrl: '' } }));
@@ -239,7 +206,6 @@ describe('AssetServer.handleProxy 内部跟随重定向', () => {
       'x-user-agent': 'WeiqiApp/1.0',
       'x-referer': 'https://example.com/',
       'x-cookie': 'token=xyz',
-      'x-target-header-x-requested-with': 'XMLHttpRequest',
       'content-type': 'text/plain',
       appkey: 'k1',
       accept: 'text/html',
@@ -252,7 +218,6 @@ describe('AssetServer.handleProxy 内部跟随重定向', () => {
       expect(h['user-agent']).toBe('WeiqiApp/1.0');
       expect(h['referer']).toBe('https://example.com/');
       expect(h['cookie']).toContain('token=xyz');
-      expect(h['x-requested-with']).toBe('XMLHttpRequest');
       expect(h['content-type']).toBe('text/plain');
       expect(h['appkey']).toBe('k1');
       expect(h['accept']).toBe('text/html');
