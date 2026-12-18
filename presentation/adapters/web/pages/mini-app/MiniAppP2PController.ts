@@ -1,5 +1,5 @@
-import { MiniAppP2PSession, type MiniAppP2PSessionEvent as SessionEvent, type MiniAppP2PFile } from '../../../../../application/mini-app/MiniAppP2PSession';
-import type { MiniAppP2PApi, MiniAppP2PEvent } from '../../../../../application/mini-app/MiniAppTypes';
+import { MiniAppP2PSession, MINI_APP_SIGNALING_URL, type MiniAppP2PSessionEvent as SessionEvent, type MiniAppP2PFile } from '../../../../../application/mini-app/MiniAppP2PSession';
+import type { MiniAppP2PApi, MiniAppP2PEvent, MiniAppRoomState } from '../../../../../application/mini-app/MiniAppTypes';
 
 const MAX_STORED_FILES = 20;
 const MAX_STORED_BYTES = 100 * 1024 * 1024;
@@ -14,6 +14,16 @@ export class MiniAppP2PController {
 
   createApi(): MiniAppP2PApi {
     return {
+      getRoomState: async (roomId) => this.requestRoomState(roomId, 'GET'),
+      putRoomState: async (roomId, expectedVersion, data) => {
+        if (!Number.isSafeInteger(expectedVersion) || expectedVersion < 0) throw new Error('房间状态版本无效');
+        if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error('房间状态必须是对象');
+        return this.requestRoomState(roomId, 'PUT', { expectedVersion, data });
+      },
+      deleteRoomState: async (roomId, expectedVersion) => {
+        if (!Number.isSafeInteger(expectedVersion) || expectedVersion < 0) throw new Error('房间状态版本无效');
+        return this.requestRoomState(roomId, 'DELETE', { expectedVersion }) as Promise<{ roomId: string; version: number; deleted: true }>;
+      },
       create: async (requestedRoomId) => {
         const sessionId = crypto.randomUUID();
         const roomId = requestedRoomId ?? Array.from(crypto.getRandomValues(new Uint8Array(4)), value => 'abcdefghijklmnopqrstuvwxyz0123456789'[value % 36]).join('');
@@ -49,6 +59,51 @@ export class MiniAppP2PController {
     this.fileBlobs.clear();
     this.listeners.clear();
     this.storedBytes = 0;
+  }
+
+  private async requestRoomState(
+    roomId: string,
+    method: 'GET' | 'PUT' | 'DELETE',
+    body?: Record<string, unknown>,
+  ): Promise<MiniAppRoomState> {
+    this.assertActive();
+    if (!/^[a-z0-9]{4}$/.test(roomId)) throw new Error('房间号必须是 4 位数字或小写英文字母');
+    const baseUrl = MINI_APP_SIGNALING_URL.replace(/^wss:/, 'https:').replace(/\/ws\/signal$/, '');
+    const response = await fetch(`${baseUrl}/rooms/${encodeURIComponent(roomId)}/state`, {
+      method,
+      cache: 'no-store',
+      credentials: 'omit',
+      headers: body ? { 'Content-Type': 'application/json' } : undefined,
+      ...(body ? { body: JSON.stringify(body) } : {}),
+    });
+    let payload: Record<string, unknown>;
+    try {
+      const parsed: unknown = await response.json();
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('invalid response');
+      payload = parsed as Record<string, unknown>;
+    } catch {
+      throw new Error(`房间状态服务返回无效数据（HTTP ${response.status}）`);
+    }
+    if (!response.ok) {
+      if (response.status === 409) {
+        const version = Number.isSafeInteger(payload['version']) ? payload['version'] : '未知';
+        throw new Error(`房间状态已被其他成员更新，请刷新后重试（当前版本：${version}）`);
+      }
+      const detail = typeof payload['error'] === 'string' ? payload['error'] : response.statusText;
+      throw new Error(`房间状态请求失败（HTTP ${response.status}）：${detail}`);
+    }
+    if (typeof payload['roomId'] !== 'string' || typeof payload['version'] !== 'number'
+      || typeof payload['deleted'] !== 'boolean') {
+      throw new Error('房间状态服务响应字段不完整');
+    }
+    return {
+      roomId: payload['roomId'],
+      version: payload['version'],
+      data: payload['data'] && typeof payload['data'] === 'object' && !Array.isArray(payload['data'])
+        ? payload['data'] as Record<string, unknown> : null,
+      deleted: payload['deleted'],
+      updatedAt: typeof payload['updatedAt'] === 'string' ? payload['updatedAt'] : null,
+    };
   }
 
   private async openSession(
