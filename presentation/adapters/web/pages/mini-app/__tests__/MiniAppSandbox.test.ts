@@ -117,8 +117,8 @@ describe('MiniAppSandbox execution progress visibility', () => {
       data: { channel: 'weiqi-mini-app:request', payload },
     }));
 
-    send({ id: 'p2p-create', type: 'p2p.create' });
-    await vi.waitFor(() => expect(api.p2p.create).toHaveBeenCalledOnce());
+    send({ id: 'p2p-create', type: 'p2p.create', roomId: 'a1b2' });
+    await vi.waitFor(() => expect(api.p2p.create).toHaveBeenCalledWith('a1b2'));
     send({ id: 'p2p-join', type: 'p2p.join', roomId: 'ROOM123', secret: 'secret-123' });
     await vi.waitFor(() => expect(api.p2p.join).toHaveBeenCalledWith('ROOM123', 'secret-123'));
     send({ id: 'p2p-message', type: 'p2p.message.send', sessionId: 'session-1', text: '你好' });
