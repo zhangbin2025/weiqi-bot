@@ -368,40 +368,9 @@ function createMainWindow() {
       }
       return;
     }
-    // Backspace: navigate back ONLY if not focused in an input/textarea/contenteditable
-    if (input.key === 'Backspace' && !input.alt && !input.control && !input.meta && !input.shift) {
-      const isEditing = await mainWindow?.webContents.executeJavaScript(
-        `(() => {
-          const el = document.activeElement;
-          if (!el) return false;
-          const tag = el.tagName.toLowerCase();
-          if (tag === 'input' || tag === 'textarea') return true;
-          if (el.isContentEditable) return true;
-          return false;
-        })()`
-      );
-      if (!isEditing && mainWindow?.webContents.canGoBack()) {
-        event.preventDefault();
-        mainWindow.webContents.goBack();
-      }
-    }
-    // Shift+Backspace: navigate forward (same input check)
-    if (input.key === 'Backspace' && input.shift && !input.alt && !input.control && !input.meta) {
-      const isEditing = await mainWindow?.webContents.executeJavaScript(
-        `(() => {
-          const el = document.activeElement;
-          if (!el) return false;
-          const tag = el.tagName.toLowerCase();
-          if (tag === 'input' || tag === 'textarea') return true;
-          if (el.isContentEditable) return true;
-          return false;
-        })()`
-      );
-      if (!isEditing && mainWindow?.webContents.canGoForward()) {
-        event.preventDefault();
-        mainWindow.webContents.goForward();
-      }
-    }
+    // Backspace is reserved for text editing. Do not bind it to navigation;
+    // users must be able to delete text in every editable control without
+    // accidentally leaving the current page.
     if (input.alt && input.key === 'Home') {
       const homeUrl = `http://${AppConfig.localHost}:${AppConfig.localPort}/index.html`;
       mainWindow?.loadURL(homeUrl);
