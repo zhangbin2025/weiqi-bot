@@ -73,6 +73,8 @@ export interface MiniAppBundle {
   files: Record<string, string>;
   createdAt: number;
   updatedAt: number;
+  /** 宿主记录的最近启动时间，不受小程序内容编辑影响。 */
+  lastUsedAt?: number;
   catalogRef?: MiniAppCatalogRef;
 }
 
