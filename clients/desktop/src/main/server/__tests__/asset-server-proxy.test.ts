@@ -13,6 +13,7 @@ import * as http from 'http';
 // 的机器上直接 require 会抛错，adm-zip 在根 node_modules 里也不存在，故先 mock。
 vi.mock('electron', () => ({
   app: { getPath: () => '/tmp/weiqi-proxy-test' },
+  net: { fetch: (...args: Parameters<typeof fetch>) => globalThis.fetch(...args) },
 }));
 vi.mock('adm-zip', () => ({ default: class AdmZip {} }));
 vi.mock('../config', () => ({ AppConfig: { remoteBase: '', localPort: 8765, localHost: '127.0.0.1', localServerUrl: '' } }));
@@ -206,6 +207,7 @@ describe('AssetServer.handleProxy 内部跟随重定向', () => {
       'x-user-agent': 'WeiqiApp/1.0',
       'x-referer': 'https://example.com/',
       'x-cookie': 'token=xyz',
+      'x-target-header-x-requested-with': 'XMLHttpRequest',
       'content-type': 'text/plain',
       appkey: 'k1',
       accept: 'text/html',
@@ -218,6 +220,7 @@ describe('AssetServer.handleProxy 内部跟随重定向', () => {
       expect(h['user-agent']).toBe('WeiqiApp/1.0');
       expect(h['referer']).toBe('https://example.com/');
       expect(h['cookie']).toContain('token=xyz');
+      expect(h['x-requested-with']).toBe('XMLHttpRequest');
       expect(h['content-type']).toBe('text/plain');
       expect(h['appkey']).toBe('k1');
       expect(h['accept']).toBe('text/html');
