@@ -30,6 +30,41 @@
       flex-direction: column;
       gap: 0;
     }
+    #app[data-startup="waiting"],
+    #app[data-startup="started"] {
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      color: rgba(255, 255, 255, .88);
+      font-size: 0;
+      line-height: 1;
+      letter-spacing: .04em;
+    }
+    #app[data-startup="waiting"]::before,
+    #app[data-startup="started"]::before {
+      content: "";
+      width: 22px;
+      height: 22px;
+      border: 2px solid rgba(255, 255, 255, .28);
+      border-top-color: rgba(255, 255, 255, .95);
+      border-radius: 50%;
+      animation: mini-app-loading-spin .8s linear infinite;
+    }
+    #app[data-startup="waiting"]::after,
+    #app[data-startup="started"]::after {
+      content: "正在加载小程序";
+      font-size: 13px;
+      font-weight: 500;
+    }
+    @keyframes mini-app-loading-spin {
+      to { transform: rotate(360deg); }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      #app[data-startup="waiting"]::before,
+      #app[data-startup="started"]::before {
+        animation: none;
+      }
+    }
     .mini-app-empty { margin: 16px; color: #6f7080; line-height: 1.6; }
     button {
       min-height: 40px;
