@@ -7,7 +7,7 @@ afterEach(() => {
 
 describe('MiniAppP2PController persistent room state', () => {
   it('uses the host signaling service origin and disables caching/credentials', async () => {
-    const fetchMock = vi.fn(async () => new Response(JSON.stringify({
+    const fetchMock = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) => new Response(JSON.stringify({
       roomId: 'a1b2', version: 0, data: null, deleted: false, updatedAt: null,
     }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
     vi.stubGlobal('fetch', fetchMock);
