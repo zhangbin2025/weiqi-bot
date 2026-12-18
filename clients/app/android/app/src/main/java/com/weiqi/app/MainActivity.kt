@@ -36,6 +36,7 @@ import com.weiqi.app.bridge.SnifferBridgeHandler
 import com.weiqi.app.bridge.FileBridgeHandler
 import com.weiqi.app.bridge.ConfigBridgeHandler
 import com.weiqi.app.bridge.PrintBridgeHandler
+import com.weiqi.app.bridge.MiniAppThemeBridgeHandler
 import com.weiqi.app.katago.KataGoBridgeHandler
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -167,7 +168,14 @@ class MainActivity : AppCompatActivity(), GeckoViewDelegateCallbacks, GeckoView.
         promptHandler.register(KataGoBridgeHandler(this, lifecycleScope))
         promptHandler.register(ConfigBridgeHandler(this))
         promptHandler.register(PrintBridgeHandler(this))
+        promptHandler.register(MiniAppThemeBridgeHandler(this))
         Logger.i(TAG, "BridgeHandlers registered")
+    }
+
+    /** 由小程序主题同步状态栏图标明暗。 */
+    fun applyMiniAppStatusBarTheme(iconStyle: String?) {
+        WindowInsetsControllerCompat(window, window.decorView).isAppearanceLightStatusBars = iconStyle == "dark"
+        Logger.i(TAG, "Mini-app status bar icon style: ${iconStyle ?: "default"}")
     }
 
     @Suppress("DEPRECATION")
