@@ -14,7 +14,6 @@ import * as path from 'path';
 import * as fs from 'fs';
 import * as url from 'url';
 import { app, net } from 'electron';
-import { Readable } from 'stream';
 import { randomUUID } from 'crypto';
 import { AppConfig } from '../config';
 import { VersionManager } from '../version-manager';
@@ -622,7 +621,7 @@ export class AssetServer {
       return headers;
     };
 
-    const visit = async (currentUrl: URL, redirects: number): Promise<void> => {
+    const visit = (currentUrl: URL, redirects: number): void => {
       if (redirects > PROXY_MAX_REDIRECT_HOPS) {
         fail(502, 'proxy_too_many_redirects', `exceeded ${PROXY_MAX_REDIRECT_HOPS} redirect hops`);
         return;
@@ -632,67 +631,91 @@ export class AssetServer {
         return;
       }
 
-      try {
-        const method = (req.method || 'GET').toUpperCase();
-        // Electron net.fetch 使用 Chromium 网络栈，遵循 Windows 系统代理设置；
-        // Node http(s).request 不会自动读取 Windows 系统代理，导致本地代理/VPN配置被绕过。
-        const proxyRes = await net.fetch(currentUrl.toString(), {
-          method,
-          headers: buildForwardHeaders(currentUrl),
-          body: method === 'GET' || method === 'HEAD' || bodyChunks.length === 0
-            ? undefined
-            : Buffer.concat(bodyChunks),
-          redirect: 'manual',
-        });
-        const status = proxyRes.status;
+      // Electron net.request 使用 Chromium 网络栈，自动读取 Windows 系统代理、
+      // PAC/WPAD 与代理认证；Node http(s).request 不会自动读取这些系统代理设置。
+      const request = net.request({
+        url: currentUrl.toString(),
+        method: req.method || 'GET',
+        headers: buildForwardHeaders(currentUrl),
+        redirect: 'manual',
+        useSessionCookies: true,
+      });
+      let redirected = false;
 
-        if (status === 301 || status === 302 || status === 303 || status === 307 || status === 308) {
-          const location = proxyRes.headers.get('location');
-          await proxyRes.body?.cancel();
+      request.on('redirect', (statusCode, _method, redirectUrl, responseHeaders) => {
+        redirected = true;
+        if (redirects >= PROXY_MAX_REDIRECT_HOPS) {
+          fail(502, 'proxy_too_many_redirects', `exceeded ${PROXY_MAX_REDIRECT_HOPS} redirect hops`);
+          return;
+        }
+        let nextUrl: URL;
+        try {
+          nextUrl = new URL(redirectUrl, currentUrl);
+        } catch {
+          fail(502, 'proxy_invalid_redirect_location', redirectUrl);
+          return;
+        }
+        if (nextUrl.protocol !== 'http:' && nextUrl.protocol !== 'https:') {
+          fail(400, 'proxy_unsupported_protocol', nextUrl.protocol);
+          return;
+        }
+        const setCookies = responseHeaders['set-cookie'] || [];
+        if (setCookies.length > 0) {
+          const pairs = setCookies.map((cookie) => cookie.split(';')[0]);
+          upstreamCookies = upstreamCookies
+            ? `${upstreamCookies}; ${pairs.join('; ')}`
+            : pairs.join('; ');
+        }
+        console.log(`[AssetServer] Proxy redirect ${statusCode}: ${currentUrl.toString()} -> ${nextUrl.toString()}`);
+        // 不调用 followRedirect：按新 URL 重建请求头，跨 host 时由
+        // buildForwardHeaders 精确剔除凭据，避免把签名/会话头带到第三方域名。
+        visit(nextUrl, redirects + 1);
+      });
+
+      request.on('response', (proxyRes) => {
+        const status = proxyRes.statusCode || 200;
+        if ([301, 302, 303, 307, 308].includes(status)) {
+          const location = proxyRes.headers.location;
+          proxyRes.resume();
           if (!location) {
             fail(502, 'proxy_redirect_missing_location', `HTTP ${status} without Location`);
-            return;
+          } else if (!redirected) {
+            // 兜底：没有触发 redirect 事件的 Electron 版本仍明确处理重定向。
+            let nextUrl: URL;
+            try {
+              nextUrl = new URL(location, currentUrl);
+            } catch {
+              fail(502, 'proxy_invalid_redirect_location', location);
+              return;
+            }
+            visit(nextUrl, redirects + 1);
           }
-          let nextUrl: URL;
-          try {
-            nextUrl = new URL(location, currentUrl);
-          } catch {
-            fail(502, 'proxy_invalid_redirect_location', location);
-            return;
-          }
-          const headersWithCookies = proxyRes.headers as Headers & { getSetCookie?: () => string[] };
-          const setCookies = headersWithCookies.getSetCookie?.()
-            ?? [proxyRes.headers.get('set-cookie')].filter((value): value is string => Boolean(value));
-          if (setCookies.length > 0) {
-            const pairs = setCookies.map((cookie) => cookie.split(';')[0]);
-            upstreamCookies = upstreamCookies
-              ? `${upstreamCookies}; ${pairs.join('; ')}`
-              : pairs.join('; ');
-          }
-          console.log(`[AssetServer] Proxy redirect ${status}: ${currentUrl.toString()} -> ${nextUrl.toString()}`);
-          await visit(nextUrl, redirects + 1);
           return;
         }
 
         const responseHeaders: Record<string, string> = {
-          'Content-Type': proxyRes.headers.get('content-type') || 'application/json',
+          'Content-Type': proxyRes.headers['content-type']?.[0] || 'application/json',
           'Access-Control-Allow-Origin': '*',
           'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
           'Access-Control-Allow-Headers': '*',
           'Access-Control-Expose-Headers': 'X-Set-Cookie',
         };
-        const finalHeaders = proxyRes.headers as Headers & { getSetCookie?: () => string[] };
-        const setCookies = finalHeaders.getSetCookie?.()
-          ?? [proxyRes.headers.get('set-cookie')].filter((value): value is string => Boolean(value));
-        if (setCookies.length > 0) responseHeaders['X-Set-Cookie'] = setCookies.join('; ');
+        const setCookies = proxyRes.headers['set-cookie'];
+        if (setCookies && setCookies.length > 0) {
+          responseHeaders['X-Set-Cookie'] = setCookies.join('; ');
+        }
+        res.writeHead(status, responseHeaders);
+        proxyRes.pipe(res);
+      });
 
-        res.writeHead(status || 200, responseHeaders);
-        if (proxyRes.body) Readable.fromWeb(proxyRes.body as any).pipe(res);
-        else res.end();
-      } catch (error) {
-        console.error('[AssetServer] Proxy error:', error);
+      request.on('error', (err) => {
+        if (redirected) return;
+        console.error('[AssetServer] Proxy error:', err);
         fail(500, 'proxy_failed');
-      }
+      });
+
+      for (const chunk of bodyChunks) request.write(chunk);
+      request.end();
     };
 
     if (req.method === 'POST' || req.method === 'PUT') {
