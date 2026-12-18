@@ -75,7 +75,7 @@ export class MiniAppHostBridge {
         },
       },
       p2p: {
-        create: async () => { await assertInstalled(); if (!p2p) throw new Error('宿主未提供 P2P 能力'); return p2p.create(); },
+        create: async (roomId) => { await assertInstalled(); if (!p2p) throw new Error('宿主未提供 P2P 能力'); return p2p.create(roomId); },
         join: async (roomId, secret) => { await assertInstalled(); if (!p2p) throw new Error('宿主未提供 P2P 能力'); return p2p.join(roomId, secret); },
         sendMessage: async (sessionId, text) => { await assertInstalled(); if (!p2p) throw new Error('宿主未提供 P2P 能力'); return p2p.sendMessage(sessionId, text); },
         sendFile: async (sessionId, file, name) => { await assertInstalled(); if (!p2p) throw new Error('宿主未提供 P2P 能力'); return p2p.sendFile(sessionId, file, name); },
