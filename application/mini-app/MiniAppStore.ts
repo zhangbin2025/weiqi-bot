@@ -197,6 +197,7 @@ export class MiniAppStore {
       files,
       createdAt: bundle.createdAt,
       updatedAt: Date.now(),
+      ...(bundle.lastUsedAt ? { lastUsedAt: bundle.lastUsedAt } : {}),
       ...(bundle.catalogRef ? { catalogRef: bundle.catalogRef } : {}),
     };
     const result = await this.kv.put(APP_DOMAIN, appKey(id), updated);
