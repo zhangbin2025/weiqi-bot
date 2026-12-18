@@ -91,10 +91,10 @@ const BRIDGE_SCRIPT = [
 
 function withSandboxPolicy(html: string): string {
   const policy = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'">`;
-  const canvas = '<style>html, body { background: transparent !important; background-color: transparent !important; }</style>';
+  // Do not override mini-app backgrounds: each app owns its visual theme.
   const bridge = '<scr' + 'ipt>' + BRIDGE_SCRIPT + '</scr' + 'ipt>';
   const headEnd = html.toLowerCase().lastIndexOf('</head>');
-  if (headEnd >= 0) return html.slice(0, headEnd) + policy + canvas + bridge + html.slice(headEnd);
+  if (headEnd >= 0) return html.slice(0, headEnd) + policy + bridge + html.slice(headEnd);
   return '<!doctype html><html><head>' + policy + canvas + bridge + '</head><body>' + html + '</body></html>';
 }
 
