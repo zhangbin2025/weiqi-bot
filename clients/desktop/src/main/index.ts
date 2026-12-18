@@ -353,7 +353,7 @@ function createMainWindow() {
     return { action: 'deny' };
   });
 
-  mainWindow.webContents.on('before-input-event', async (event, input) => {
+  mainWindow.webContents.on('before-input-event', (event, input) => {
     // Alt+Left always navigates back
     if (input.alt && input.key === 'ArrowLeft') {
       if (mainWindow?.webContents.canGoBack()) {
