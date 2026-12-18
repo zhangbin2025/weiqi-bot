@@ -77,6 +77,8 @@ export class MiniAppPage {
         this.showNotice(`找不到小程序：${id}。它可能已被卸载。`);
         return;
       }
+      try { await this.store.markUsed(id); }
+      catch (error) { console.warn(`记录小程序最近使用时间失败（${id}）：`, error); }
       this.closeApp();
       this.root.replaceChildren();
       const surface = this.element('section', 'mini-app-surface');
