@@ -159,6 +159,9 @@ describe('MiniAppStore', () => {
     const { store, kv } = createStore();
     await store.save(manifest, '<p>Go</p>');
     const p2p = {
+      getRoomState: vi.fn(async () => ({ roomId: 'ROOM123', version: 0, data: null, deleted: false, updatedAt: null })),
+      putRoomState: vi.fn(async () => ({ roomId: 'ROOM123', version: 1, data: { group: {} }, deleted: false, updatedAt: null })),
+      deleteRoomState: vi.fn(async () => ({ roomId: 'ROOM123', version: 2, deleted: true as const })),
       create: vi.fn(async () => ({ sessionId: 's1', roomId: 'ROOM123', secret: 'secret-123' })),
       join: vi.fn(async () => ({ sessionId: 's2' })),
       sendMessage: vi.fn(async () => {}),
@@ -175,6 +178,12 @@ describe('MiniAppStore', () => {
     const api = bridge.createApi('go-qa', undefined, undefined, undefined, undefined, p2p);
     expect(await api.p2p.create()).toEqual({ sessionId: 's1', roomId: 'ROOM123', secret: 'secret-123' });
     expect(await api.p2p.join('ROOM123', 'secret-123')).toEqual({ sessionId: 's2' });
+    expect(await api.p2p.getRoomState('ROOM123')).toMatchObject({ version: 0, data: null });
+    await api.p2p.putRoomState('ROOM123', 0, { group: {} });
+    await api.p2p.deleteRoomState('ROOM123', 1);
+    expect(p2p.getRoomState).toHaveBeenCalledWith('ROOM123');
+    expect(p2p.putRoomState).toHaveBeenCalledWith('ROOM123', 0, { group: {} });
+    expect(p2p.deleteRoomState).toHaveBeenCalledWith('ROOM123', 1);
     await api.p2p.sendMessage('s1', 'hello');
     await api.p2p.sendFile('s1', new Blob(['hello']), 'hello.txt');
     await api.p2p.download('file-1');
