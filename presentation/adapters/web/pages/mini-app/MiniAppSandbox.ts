@@ -4,6 +4,11 @@ import type {
 import { createMiniAppDiagnostic } from '../../../../../application/mini-app/MiniAppDiagnostics';
 import { buildMiniAppDocument } from './MiniAppDocumentBuilder';
 
+export interface MiniAppTheme {
+  backgroundColor: string;
+  statusBarStyle: 'dark' | 'light';
+}
+
 const BRIDGE_SCRIPT = [
   '(() => {',
   '  let sequence = 0;',
@@ -95,7 +100,7 @@ function withSandboxPolicy(html: string): string {
   const bridge = '<scr' + 'ipt>' + BRIDGE_SCRIPT + '</scr' + 'ipt>';
   const headEnd = html.toLowerCase().lastIndexOf('</head>');
   if (headEnd >= 0) return html.slice(0, headEnd) + policy + bridge + html.slice(headEnd);
-  return '<!doctype html><html><head>' + policy + canvas + bridge + '</head><body>' + html + '</body></html>';
+  return '<!doctype html><html><head>' + policy + bridge + '</head><body>' + html + '</body></html>';
 }
 
 /** 单 iframe、无同源权限、禁用 iframe 直连网络并通过宿主代理请求的小程序渲染器。 */
@@ -134,6 +139,7 @@ export class MiniAppSandbox {
     private readonly onLLMEvent?: (id: string, event: MiniAppLLMEvent) => void,
     private readonly onLLMFinish?: (id: string, error?: string) => void,
     private readonly onDiagnostic?: (entry: MiniAppDiagnosticEntry) => void,
+    private readonly onThemeChange?: (theme: MiniAppTheme | null) => void,
   ) {}
 
   mount(container: HTMLElement, source: string | Record<string, string>): void {
@@ -154,6 +160,7 @@ export class MiniAppSandbox {
     frame.style.minHeight = '0';
     frame.style.border = '0';
     const html = typeof source === 'string' ? source : buildMiniAppDocument(source);
+    this.onThemeChange?.(this.readTheme(html));
     frame.srcdoc = withSandboxPolicy(html);
     this.frame = frame;
     window.addEventListener('message', this.onMessage);
@@ -166,12 +173,30 @@ export class MiniAppSandbox {
   }
 
   unmount(): void {
+    this.onThemeChange?.(null);
     window.removeEventListener('message', this.onMessage);
     if (this.readyTimer !== undefined) window.clearTimeout(this.readyTimer);
     this.readyTimer = undefined;
     if (this.frame) this.record('info', 'lifecycle', 'sandbox.unmount', '小程序沙箱已卸载');
     this.frame?.remove();
     this.frame = null;
+  }
+
+  private readTheme(html: string): MiniAppTheme | null {
+    const metas = [...html.matchAll(/<meta\b[^>]*>/gi)].map(match => match[0]);
+    const getMeta = (name: string): string | undefined => {
+      const tag = metas.find(item => new RegExp('name=[\"\\\']' + name + '[\"\\\']', 'i').test(item));
+      return tag?.match(/content=[\"']([^\"']+)[\"']/i)?.[1];
+    };
+    const color = getMeta('theme-color');
+    if (!color || !/^#[0-9a-f]{6}$/i.test(color)) return null;
+    const declaredStyle = getMeta('status-bar-style');
+    const rgb = color.slice(1).match(/.{2}/g)?.map(value => Number.parseInt(value, 16)) ?? [];
+    const luminance = (0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2]) / 255;
+    return {
+      backgroundColor: color.toLowerCase(),
+      statusBarStyle: declaredStyle === 'dark' || declaredStyle === 'light' ? declaredStyle : luminance > 0.55 ? 'dark' : 'light',
+    };
   }
 
   private async handle(request: MiniAppRequest): Promise<void> {
