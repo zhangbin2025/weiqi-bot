@@ -24,6 +24,13 @@ function appKey(id: string): string {
   return id;
 }
 
+let lastAssignedTimestamp = 0;
+
+function nextTimestamp(previous: number | undefined): number {
+  lastAssignedTimestamp = Math.max(Date.now(), lastAssignedTimestamp + 1, (previous ?? 0) + 1);
+  return lastAssignedTimestamp;
+}
+
 function dataKey(id: string, key: string): string {
   if (!KEY_RE.test(key)) throw new Error('小程序存储 key 不合法');
   return `${id}.${key}`;
@@ -45,7 +52,7 @@ export class MiniAppStore {
       ? { ...(previous?.files ?? {}), 'index.html': sourceInput }
       : sourceInput;
     const files = validateMiniAppFiles(filesInput);
-    const now = Date.now();
+    const now = nextTimestamp(previous?.updatedAt);
     const stored = {
       manifest,
       files,
@@ -102,7 +109,7 @@ export class MiniAppStore {
   async markUsed(id: string): Promise<void> {
     const bundle = await this.get(id);
     if (!bundle) throw new Error('小程序不存在');
-    const lastUsedAt = Math.max(Date.now(), (bundle.lastUsedAt ?? 0) + 1);
+    const lastUsedAt = nextTimestamp(bundle.lastUsedAt);
     const result = await this.kv.put(APP_DOMAIN, appKey(id), {
       manifest: bundle.manifest,
       files: bundle.files,
