@@ -91,10 +91,11 @@ const BRIDGE_SCRIPT = [
 
 function withSandboxPolicy(html: string): string {
   const policy = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'">`;
+  const canvas = '<style>html, body { background: transparent !important; background-color: transparent !important; }</style>';
   const bridge = '<scr' + 'ipt>' + BRIDGE_SCRIPT + '</scr' + 'ipt>';
   const head = html.match(/<head\b[^>]*>/i);
-  if (head) return html.replace(head[0], head[0] + '\n' + policy + bridge);
-  return '<!doctype html><html><head>' + policy + bridge + '</head><body>' + html + '</body></html>';
+  if (head) return html.replace(head[0], head[0] + '\n' + policy + canvas + bridge);
+  return '<!doctype html><html><head>' + policy + canvas + bridge + '</head><body>' + html + '</body></html>';
 }
 
 /** 单 iframe、无同源权限、禁用 iframe 直连网络并通过宿主代理请求的小程序渲染器。 */
