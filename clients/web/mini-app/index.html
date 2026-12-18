@@ -12,8 +12,9 @@
       min-height: 100vh;
       min-height: 100dvh;
       overflow: hidden;
-      /* Match the shared mini-app theme, including the safe-area bands outside the iframe. */
-      background: linear-gradient(135deg, #667eea 0%, #764ba2 50%, #5a3d7a 100%);
+      /* Match the first color of the mini-app gradient at the iframe's top edge.
+         A separate host gradient would restart at a different viewport height and create a seam. */
+      background: #667eea;
       color: #242438;
       font-family: system-ui, sans-serif;
     }
@@ -58,7 +59,7 @@
       overflow: hidden;
       border: 0;
       border-radius: 0;
-      background: linear-gradient(135deg, #667eea 0%, #764ba2 50%, #5a3d7a 100%);
+      background: #667eea;
     }
     .mini-app-surface iframe {
       position: absolute;
