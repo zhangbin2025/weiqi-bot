@@ -12,9 +12,8 @@
       min-height: 100vh;
       min-height: 100dvh;
       overflow: hidden;
-      /* Match the first color of the mini-app gradient at the iframe's top edge.
-         A separate host gradient would restart at a different viewport height and create a seam. */
-      background: #667eea;
+      /* Draw one continuous canvas behind the safe area and the transparent mini-app iframe. */
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 50%, #5a3d7a 100%);
       color: #242438;
       font-family: system-ui, sans-serif;
     }
@@ -42,7 +41,7 @@
       font: inherit;
       cursor: pointer;
     }
-    /* Keep the iframe inside the device safe area; use the same gradient as the host. */
+    /* Keep the iframe inside the device safe area; its document background is transparent. */
     .mini-app-surface {
       position: fixed;
       z-index: 1;
@@ -59,7 +58,7 @@
       overflow: hidden;
       border: 0;
       border-radius: 0;
-      background: #667eea;
+      background: transparent;
     }
     .mini-app-surface iframe {
       position: absolute;
