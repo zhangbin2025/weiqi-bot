@@ -10,11 +10,11 @@
  */
 
 import * as http from 'http';
-import * as https from 'https';
 import * as path from 'path';
 import * as fs from 'fs';
 import * as url from 'url';
-import { app } from 'electron';
+import { app, net } from 'electron';
+import { Readable } from 'stream';
 import { randomUUID } from 'crypto';
 import { AppConfig } from '../config';
 import { VersionManager } from '../version-manager';
@@ -596,6 +596,24 @@ export class AssetServer {
         if (value) headers[h] = value as string;
       }
 
+            // 与 Android / 线上 Worker 对齐：还原 WebFetchTool 的通用请求头传输前缀。
+      // 不把 Host、连接控制或代理控制字段交给上游；跨 host 重定向不转发凭据。
+      const targetHeaderPrefix = 'x-target-header-';
+      const forbiddenTargetHeaders = new Set([
+        'host', 'connection', 'content-length', 'transfer-encoding', 'upgrade',
+        'keep-alive', 'proxy-authorization', 'proxy-authenticate', 'te', 'trailer',
+      ]);
+      for (const [headerName, rawValue] of Object.entries(req.headers)) {
+        if (!headerName.startsWith(targetHeaderPrefix) || !rawValue) continue;
+        const targetName = headerName.slice(targetHeaderPrefix.length);
+        if (!/^[!#$%&'*+.^_`|~0-9a-z-]+$/i.test(targetName)) continue;
+        if (forbiddenTargetHeaders.has(targetName)
+          || targetName.startsWith('proxy-') || targetName.startsWith('cf-')
+          || targetName.startsWith('x-target-header-')) continue;
+        if (!sameOrigin && credentialHeaders.has(targetName)) continue;
+        headers[targetName] = Array.isArray(rawValue) ? rawValue.join(', ') : rawValue;
+      }
+
       if (sameOrigin && upstreamCookies) {
         headers['Cookie'] = headers['Cookie']
           ? `${headers['Cookie']}; ${upstreamCookies}`
@@ -604,24 +622,7 @@ export class AssetServer {
       return headers;
     };
 
-    /** 把最终响应（含最终 status / content-type / 正文 / X-Set-Cookie）回给前端。 */
-    const relayFinal = (proxyRes: http.IncomingMessage): void => {
-      const headers: Record<string, string> = {
-        'Content-Type': proxyRes.headers['content-type'] || 'application/json',
-        'Access-Control-Allow-Origin': '*',
-        'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-        'Access-Control-Allow-Headers': '*',
-        'Access-Control-Expose-Headers': 'X-Set-Cookie',
-      };
-
-      const setCookies = proxyRes.headers['set-cookie'];
-      if (setCookies) headers['X-Set-Cookie'] = setCookies.join('; ');
-
-      res.writeHead(proxyRes.statusCode || 200, headers);
-      proxyRes.pipe(res);
-    };
-
-    const visit = (currentUrl: URL, redirects: number): void => {
+    const visit = async (currentUrl: URL, redirects: number): Promise<void> => {
       if (redirects > PROXY_MAX_REDIRECT_HOPS) {
         fail(502, 'proxy_too_many_redirects', `exceeded ${PROXY_MAX_REDIRECT_HOPS} redirect hops`);
         return;
@@ -631,64 +632,75 @@ export class AssetServer {
         return;
       }
 
-      const client = currentUrl.protocol === 'https:' ? https : http;
-      const options: https.RequestOptions = {
-        hostname: currentUrl.hostname,
-        port: currentUrl.port || (currentUrl.protocol === 'https:' ? 443 : 80),
-        path: currentUrl.pathname + currentUrl.search,
-        method: req.method,
-        headers: buildForwardHeaders(currentUrl),
-      };
+      try {
+        const method = (req.method || 'GET').toUpperCase();
+        // Electron net.fetch 使用 Chromium 网络栈，遵循 Windows 系统代理设置；
+        // Node http(s).request 不会自动读取 Windows 系统代理，导致本地代理/VPN配置被绕过。
+        const proxyRes = await net.fetch(currentUrl.toString(), {
+          method,
+          headers: buildForwardHeaders(currentUrl),
+          body: method === 'GET' || method === 'HEAD' || bodyChunks.length === 0
+            ? undefined
+            : Buffer.concat(bodyChunks),
+          redirect: 'manual',
+        });
+        const status = proxyRes.status;
 
-      const proxyReq = client.request(options, (proxyRes) => {
-        const status = proxyRes.statusCode || 0;
-        // RFC 7231 / RFC 7538 定义的重定向状态码；304 等不在此列。
         if (status === 301 || status === 302 || status === 303 || status === 307 || status === 308) {
-          // 中间跳的正文不往前端发；收干净以便连接复用。
-          proxyRes.resume();
-          const location = proxyRes.headers.location;
+          const location = proxyRes.headers.get('location');
+          await proxyRes.body?.cancel();
           if (!location) {
             fail(502, 'proxy_redirect_missing_location', `HTTP ${status} without Location`);
             return;
           }
           let nextUrl: URL;
           try {
-            // 相对 Location 基于当前 URL 补全（也接受绝对 URL）。
             nextUrl = new URL(location, currentUrl);
           } catch {
             fail(502, 'proxy_invalid_redirect_location', location);
             return;
           }
-          const setCookies = proxyRes.headers['set-cookie'];
-          if (setCookies) {
-            const pairs = setCookies.map((c) => c.split(';')[0]);
+          const headersWithCookies = proxyRes.headers as Headers & { getSetCookie?: () => string[] };
+          const setCookies = headersWithCookies.getSetCookie?.()
+            ?? [proxyRes.headers.get('set-cookie')].filter((value): value is string => Boolean(value));
+          if (setCookies.length > 0) {
+            const pairs = setCookies.map((cookie) => cookie.split(';')[0]);
             upstreamCookies = upstreamCookies
               ? `${upstreamCookies}; ${pairs.join('; ')}`
               : pairs.join('; ');
           }
           console.log(`[AssetServer] Proxy redirect ${status}: ${currentUrl.toString()} -> ${nextUrl.toString()}`);
-          visit(nextUrl, redirects + 1);
+          await visit(nextUrl, redirects + 1);
           return;
         }
 
-        relayFinal(proxyRes);
-      });
+        const responseHeaders: Record<string, string> = {
+          'Content-Type': proxyRes.headers.get('content-type') || 'application/json',
+          'Access-Control-Allow-Origin': '*',
+          'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+          'Access-Control-Allow-Headers': '*',
+          'Access-Control-Expose-Headers': 'X-Set-Cookie',
+        };
+        const finalHeaders = proxyRes.headers as Headers & { getSetCookie?: () => string[] };
+        const setCookies = finalHeaders.getSetCookie?.()
+          ?? [proxyRes.headers.get('set-cookie')].filter((value): value is string => Boolean(value));
+        if (setCookies.length > 0) responseHeaders['X-Set-Cookie'] = setCookies.join('; ');
 
-      proxyReq.on('error', (err) => {
-        console.error(`[AssetServer] Proxy error:`, err);
+        res.writeHead(status || 200, responseHeaders);
+        if (proxyRes.body) Readable.fromWeb(proxyRes.body as any).pipe(res);
+        else res.end();
+      } catch (error) {
+        console.error('[AssetServer] Proxy error:', error);
         fail(500, 'proxy_failed');
-      });
-
-      for (const chunk of bodyChunks) proxyReq.write(chunk);
-      proxyReq.end();
+      }
     };
 
     if (req.method === 'POST' || req.method === 'PUT') {
       req.on('data', (chunk: Buffer) => bodyChunks.push(chunk));
-      req.on('end', () => visit(initialUrl, 0));
+      req.on('end', () => { void visit(initialUrl, 0); });
       req.on('error', () => fail(500, 'proxy_failed'));
     } else {
-      visit(initialUrl, 0);
+      void visit(initialUrl, 0);
     }
   }
 
