@@ -10,6 +10,7 @@
  */
 
 import * as http from 'http';
+import * as https from 'https';
 import * as path from 'path';
 import * as fs from 'fs';
 import * as url from 'url';
@@ -440,7 +441,7 @@ export class AssetServer {
       let loadedBytes = 0;
       let totalBytes = 0;
 
-      client.get(url, { headers: { 'Accept-Encoding': 'identity' } }, (response) => {
+      client.get(url, { headers: { 'Accept-Encoding': 'identity' } }, (response: http.IncomingMessage) => {
         if (response.statusCode === 301 || response.statusCode === 302 || response.statusCode === 307 || response.statusCode === 308) {
           const location = response.headers.location;
           if (location) {
@@ -489,7 +490,7 @@ export class AssetServer {
           }
           resolve();
         });
-      }).on('error', (err) => {
+      }).on('error', (err: Error) => {
         file.close();
         try { fs.unlinkSync(tempFile); } catch {}
         reject(err);
@@ -675,8 +676,10 @@ export class AssetServer {
       request.on('response', (proxyRes) => {
         const status = proxyRes.statusCode || 200;
         if ([301, 302, 303, 307, 308].includes(status)) {
-          const location = proxyRes.headers.location;
-          proxyRes.resume();
+          const rawLocation = proxyRes.headers.location;
+          const location = Array.isArray(rawLocation) ? rawLocation[0] : rawLocation;
+          // Electron 的 IncomingMessage 不是 Node Readable；监听 data 消费重定向响应体。
+          proxyRes.on('data', () => undefined);
           if (!location) {
             fail(502, 'proxy_redirect_missing_location', `HTTP ${status} without Location`);
           } else if (!redirected) {
@@ -693,19 +696,35 @@ export class AssetServer {
           return;
         }
 
+        const rawContentType = proxyRes.headers['content-type'];
+        const contentType = Array.isArray(rawContentType) ? rawContentType[0] : rawContentType;
         const responseHeaders: Record<string, string> = {
-          'Content-Type': proxyRes.headers['content-type']?.[0] || 'application/json',
+          'Content-Type': contentType || 'application/json',
           'Access-Control-Allow-Origin': '*',
           'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
           'Access-Control-Allow-Headers': '*',
           'Access-Control-Expose-Headers': 'X-Set-Cookie',
         };
-        const setCookies = proxyRes.headers['set-cookie'];
-        if (setCookies && setCookies.length > 0) {
+        const rawSetCookies = proxyRes.headers['set-cookie'];
+        const setCookies = rawSetCookies
+          ? (Array.isArray(rawSetCookies) ? rawSetCookies : [rawSetCookies])
+          : [];
+        if (setCookies.length > 0) {
           responseHeaders['X-Set-Cookie'] = setCookies.join('; ');
         }
         res.writeHead(status, responseHeaders);
-        proxyRes.pipe(res);
+        // Electron IncomingMessage 只提供事件接口，不具备 Node stream 的 pipe/resume。
+        proxyRes.on('data', (chunk: Buffer | string) => {
+          if (!res.destroyed) res.write(chunk);
+        });
+        proxyRes.on('end', () => {
+          if (!res.destroyed) res.end();
+        });
+        proxyRes.on('error', (error: Error) => {
+          console.error('[AssetServer] Proxy response error:', error);
+          if (!res.headersSent) fail(502, 'proxy_response_failed');
+          else if (!res.destroyed) res.end();
+        });
       });
 
       request.on('error', (err) => {
@@ -913,7 +932,7 @@ export class AssetServer {
       const tempFile = `${destFile}.${process.pid}.${randomUUID()}.downloading`;
       const file = fs.createWriteStream(tempFile);
 
-      client.get(zipUrl, { headers: { 'Accept-Encoding': 'identity' } }, (response) => {
+      client.get(zipUrl, { headers: { 'Accept-Encoding': 'identity' } }, (response: http.IncomingMessage) => {
         // 处理重定向
         if (response.statusCode === 301 || response.statusCode === 302 || response.statusCode === 307 || response.statusCode === 308) {
           const location = response.headers.location;
@@ -969,7 +988,7 @@ export class AssetServer {
             reject(err);
           }
         });
-      }).on('error', (err) => {
+      }).on('error', (err: Error) => {
         file.close();
         try { fs.unlinkSync(tempFile); } catch {}
         reject(err);
