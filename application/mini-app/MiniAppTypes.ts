@@ -91,6 +91,7 @@ export interface MiniAppDiagnosticEntry {
 
 export type MiniAppRequest =
   | { id: string; type: 'input.request' }
+  | { id: string; type: 'clipboard.write'; text: string }
   | { id: string; type: 'output.show'; request: MiniAppOutputRequest }
   | { id: string; type: 'llm.execute'; request: MiniAppLLMRequest; options?: Pick<MiniAppLLMOptions, 'showProgress'> }
   | { id: string; type: 'storage.get'; key: string }
