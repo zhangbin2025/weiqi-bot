@@ -12,7 +12,8 @@
       min-height: 100vh;
       min-height: 100dvh;
       overflow: hidden;
-      background: #f6f7fb;
+      /* The safe-area bands belong to the host document, outside the mini-app iframe. */
+      background: #667eea;
       color: #242438;
       font-family: system-ui, sans-serif;
     }
@@ -40,7 +41,7 @@
       font: inherit;
       cursor: pointer;
     }
-    /* 运行区域直接锚定浏览器视口，避免被宿主页面的居中/限宽布局压缩。 */
+    /* Keep the iframe inside the device safe area; the host background fills the inset bands. */
     .mini-app-surface {
       position: fixed;
       z-index: 1;
@@ -57,7 +58,7 @@
       overflow: hidden;
       border: 0;
       border-radius: 0;
-      background: white;
+      background: #667eea;
     }
     .mini-app-surface iframe {
       position: absolute;
