@@ -49,6 +49,9 @@ const BRIDGE_SCRIPT = [
   '  window.miniapp = Object.freeze({',
   "    clipboard: Object.freeze({ writeText: (text) => sendRequest('clipboard.write', { text }) }),",
   '    p2p: Object.freeze({',
+  "      getRoomState: (roomId) => sendRequest('p2p.room-state.get', { roomId }),",
+  "      putRoomState: (roomId, expectedVersion, data) => sendRequest('p2p.room-state.put', { roomId, expectedVersion, data }),",
+  "      deleteRoomState: (roomId, expectedVersion) => sendRequest('p2p.room-state.delete', { roomId, expectedVersion }),",
   "      create: (roomId) => sendRequest('p2p.create', { roomId }),",
   "      join: (roomId, secret) => sendRequest('p2p.join', { roomId, secret }),",
   "      sendMessage: (sessionId, text) => sendRequest('p2p.message.send', { sessionId, text }),",
@@ -251,6 +254,15 @@ export class MiniAppSandbox {
         case 'audio.stop':
           await this.hostApi.audio.stop();
           result = true;
+          break;
+        case 'p2p.room-state.get':
+          result = await this.hostApi.p2p.getRoomState(request.roomId);
+          break;
+        case 'p2p.room-state.put':
+          result = await this.hostApi.p2p.putRoomState(request.roomId, request.expectedVersion, request.data);
+          break;
+        case 'p2p.room-state.delete':
+          result = await this.hostApi.p2p.deleteRoomState(request.roomId, request.expectedVersion);
           break;
         case 'p2p.create':
           result = await this.hostApi.p2p.create(request.roomId);
