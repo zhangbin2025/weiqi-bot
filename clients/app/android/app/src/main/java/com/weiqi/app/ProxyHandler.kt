@@ -253,6 +253,26 @@ class ProxyHandler(
                 }
             }
 
+                        // WebFetchTool 为浏览器受限/非白名单请求头使用此前缀传输。
+            // 在原生代理边界还原为真正的上游请求头，避免 X-Requested-With 等字段丢失。
+            val targetHeaderPrefix = "x-target-header-"
+            val forbiddenTargetHeaders = setOf(
+                "host", "connection", "content-length", "transfer-encoding", "upgrade",
+                "keep-alive", "proxy-authorization", "proxy-authenticate", "te", "trailer"
+            )
+            session.headers?.forEach { (headerName, value) ->
+                if (!headerName.startsWith(targetHeaderPrefix) || value.isEmpty()) return@forEach
+                val targetName = headerName.removePrefix(targetHeaderPrefix)
+                val lowerName = targetName.lowercase()
+                val validName = targetName.isNotBlank() && targetName.all {
+                    it.isLetterOrDigit() || it in "!#$%&'*+-.^`|~"
+                }
+                if (!validName || forbiddenTargetHeaders.contains(lowerName)
+                    || lowerName.startsWith("proxy-") || lowerName.startsWith("cf-")
+                    || lowerName.startsWith("x-target-header-")) return@forEach
+                requestBuilder.header(targetName, value)
+            }
+
             val origin = session.headers?.get("origin")
             if (!origin.isNullOrEmpty()) {
                 requestBuilder.header("Origin", origin)
