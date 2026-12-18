@@ -73,6 +73,10 @@ describe('Mini App developer tools', () => {
     expect(p2pHelp.observation).toContain('sendFile(sessionId, file, name)');
     expect(p2pHelp.observation).toContain('50 MB');
     expect(p2pHelp.observation).toContain('双方都可以主动发送消息和文件');
+    expect(p2pHelp.observation).toContain('getRoomState(roomId)');
+    expect(p2pHelp.observation).toContain('putRoomState(roomId, expectedVersion, data)');
+    expect(p2pHelp.observation).toContain('deleteRoomState(roomId, expectedVersion)');
+    expect(p2pHelp.observation).toContain('并发修改会报版本冲突');
     const saveTool = miniAppHelp?.tools.find((tool) => tool.name === 'miniapp_save');
     const manifestSchema = (saveTool?.parameters as { properties?: { manifest?: { properties?: Record<string, unknown> } } })
       .properties?.manifest?.properties;
