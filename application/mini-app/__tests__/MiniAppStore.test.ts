@@ -56,6 +56,20 @@ describe('MiniAppStore', () => {
 
 
 
+  it('按最近使用时间排序，并在内容更新时保留使用时间', async () => {
+    const { store } = createStore();
+    await store.save(manifest, '<p>QA</p>');
+    await store.save({ ...manifest, id: 'go-study', name: '围棋学习' }, '<p>Study</p>');
+    await store.save({ ...manifest, id: 'weather', name: '天气' }, '<p>Weather</p>');
+    await store.markUsed('go-qa');
+    await store.markUsed('weather');
+    expect((await store.list()).map((item) => item.id)).toEqual(['weather', 'go-qa', 'go-study']);
+    const lastUsedAt = (await store.get('weather'))?.lastUsedAt;
+    await store.writeFile('weather', 'index.html', '<p>Weather updated</p>');
+    expect((await store.get('weather'))?.lastUsedAt).toBe(lastUsedAt);
+    expect((await store.list())[0]?.id).toBe('weather');
+  });
+
   it('卸载不等待运行数据清理完成', async () => {
     const { store, kv } = createStore();
     await store.save(manifest, '<p>Go</p>');
