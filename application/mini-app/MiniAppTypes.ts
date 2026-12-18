@@ -99,7 +99,7 @@ export type MiniAppRequest =
   | { id: string; type: 'navigation.open'; path: string; label?: string; query?: Record<string, string>; handoff?: unknown }
   | { id: string; type: 'audio.record.start' | 'audio.record.stop' | 'audio.record.cancel' | 'audio.list' | 'audio.play' | 'audio.delete' | 'audio.rename' | 'audio.download'; recordId?: string; name?: string }
   | { id: string; type: 'audio.pause' | 'audio.resume' | 'audio.stop' }
-  | { id: string; type: 'p2p.create' }
+  | { id: string; type: 'p2p.create'; roomId?: string }
   | { id: string; type: 'p2p.join'; roomId: string; secret: string }
   | { id: string; type: 'p2p.message.send'; sessionId: string; text: string }
   | { id: string; type: 'p2p.file.send'; sessionId: string; name: string; file: Blob }
