@@ -73,8 +73,7 @@ export class MiniAppP2PController {
       method,
       cache: 'no-store',
       credentials: 'omit',
-      headers: body ? { 'Content-Type': 'application/json' } : undefined,
-      ...(body ? { body: JSON.stringify(body) } : {}),
+      ...(body ? { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {}),
     });
     let payload: Record<string, unknown>;
     try {
