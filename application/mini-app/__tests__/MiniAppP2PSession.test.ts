@@ -191,6 +191,8 @@ describe('MiniAppP2PSession', () => {
     expect(events).toContainEqual(expect.objectContaining({
       type: 'file-transfer', status: 'cancelled',
     }));
+    expect(signaling.sent).toContainEqual(expect.objectContaining({ type: 'offer' }));
+    expect(signaling.sent.some((message) => (message as { iceRestart?: boolean }).iceRestart === true)).toBe(false);
 
     session.disconnect();
   });
