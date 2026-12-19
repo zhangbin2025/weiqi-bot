@@ -116,6 +116,47 @@ describe('MiniAppP2PFileTransferManager', () => {
     expect(controls).toContain('file-chunk');
     expect(controls).toContain('file-end');
   });
+  it('does not send an empty trailing chunk when the final ACK arrives during writable wait', async () => {
+    let manager: MiniAppP2PFileTransferManager;
+    let writableWaits = 0;
+    let binaryCount = 0;
+    let digest = '';
+    const chunkLengths: number[] = [];
+    manager = new MiniAppP2PFileTransferManager({
+      sendControl: (message) => {
+        if (message['type'] === 'file-start') {
+          digest = String(message['sha256']);
+          manager.handleControl({ type: 'file-ack', id: message['id'], receivedOffset: 0 });
+        } else if (message['type'] === 'file-chunk') {
+          chunkLengths.push(Number(message['length']));
+        } else if (message['type'] === 'file-end') {
+          manager.handleControl({ type: 'file-complete', id: message['id'], sha256: digest });
+        }
+      },
+      sendBinary: (data) => {
+        binaryCount += 1;
+        setTimeout(() => manager.handleControl({
+          type: 'file-ack', id: 'transfer-final-ack', receivedOffset: data.byteLength,
+        }), 0);
+      },
+      waitForConnection: async () => {},
+      waitForWritable: async () => {
+        writableWaits += 1;
+        if (writableWaits === 2) await new Promise<void>((resolve) => setTimeout(resolve, 5));
+      },
+      onProgress: () => {},
+      onTransfer: () => {},
+      onFile: () => {},
+      onError: (error) => { throw error; },
+    }, 1024);
+    manager.notifyConnectionReady();
+
+    await manager.sendFile(new Blob(['hello']), 'hello.txt', 'transfer-final-ack');
+
+    expect(binaryCount).toBe(1);
+    expect(chunkLengths).toEqual([5]);
+  });
+
   it('resumes from the receiver cumulative ACK after a replacement connection', async () => {
     let manager: MiniAppP2PFileTransferManager;
     let binaryCount = 0;
