@@ -24,6 +24,11 @@ export class MiniAppPage {
   private outputDialog: HostMarkdownOutputDialog | null = null;
   private debugLogQueue: Promise<void> = Promise.resolve();
   private readonly dialog = new WebDialog();
+  private miniAppThemeActive = false;
+  private readonly hostHtmlBackground = document.documentElement.style.backgroundColor;
+  private readonly hostBodyBackground = document.body.style.backgroundColor;
+  private readonly hostThemeColor = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')?.getAttribute('content') ?? null;
+  private readonly handlePageHide = (): void => this.resetMiniAppTheme();
 
   constructor(
     private readonly root: HTMLElement,
@@ -52,6 +57,7 @@ export class MiniAppPage {
   }
 
   async init(): Promise<void> {
+    window.addEventListener('pagehide', this.handlePageHide);
     const id = new URLSearchParams(window.location.search).get('id');
     if (!id) {
       this.showNotice('请从助手的「小程序」管理入口打开应用。');
@@ -150,8 +156,25 @@ export class MiniAppPage {
     document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')?.setAttribute('content', color);
     if (navigator.userAgent.includes('WeiqiApp')) {
       const payload = theme ? JSON.stringify({ statusBarStyle: theme.statusBarStyle }) : JSON.stringify({ reset: true });
-      try { window.prompt(`miniapp-theme:set:${payload}`); }
-      catch (error) { console.warn('同步小程序状态栏主题失败：', error); }
+      try {
+        window.prompt(`miniapp-theme:set:${payload}`);
+        this.miniAppThemeActive = theme !== null;
+      } catch (error) { console.warn('同步小程序状态栏主题失败：', error); }
+    }
+  }
+
+  private resetMiniAppTheme(): void {
+    if (this.miniAppThemeActive && navigator.userAgent.includes('WeiqiApp')) {
+      try { window.prompt('miniapp-theme:set:{"reset":true}'); }
+      catch (error) { console.warn('恢复宿主状态栏主题失败：', error); }
+    }
+    this.miniAppThemeActive = false;
+    document.documentElement.style.backgroundColor = this.hostHtmlBackground;
+    document.body.style.backgroundColor = this.hostBodyBackground;
+    const themeColor = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+    if (themeColor) {
+      if (this.hostThemeColor === null) themeColor.removeAttribute('content');
+      else themeColor.setAttribute('content', this.hostThemeColor);
     }
   }
 
@@ -162,6 +185,7 @@ export class MiniAppPage {
   }
 
   private closeApp(): void {
+    this.resetMiniAppTheme();
     this.sandbox?.unmount();
     this.sandbox = null;
     this.audio?.dispose();
