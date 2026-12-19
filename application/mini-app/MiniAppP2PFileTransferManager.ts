@@ -72,6 +72,8 @@ export class MiniAppP2PFileTransferManager {
     this.connectionEpoch += 1;
     for (const resolve of this.connectionWaiters) resolve();
     this.connectionWaiters.clear();
+    for (const resolve of this.ackWaiters) resolve();
+    this.ackWaiters.clear();
   }
 
   async sendFile(blob: Blob, name: string, id: string): Promise<void> {
@@ -102,7 +104,9 @@ export class MiniAppP2PFileTransferManager {
           transfer.nextOffset = transfer.acknowledgedOffset;
         }
         if (transfer.nextOffset - transfer.acknowledgedOffset >= 64 * 1024) {
-          await this.waitForAck(transfer, transfer.acknowledgedOffset + MINI_APP_FILE_CHUNK_SIZE);
+          const epoch = this.connectionEpoch;
+          const result = await this.waitForAck(transfer, transfer.acknowledgedOffset + MINI_APP_FILE_CHUNK_SIZE, epoch);
+          if (result === 'reconnect') announcedEpoch = -1;
           continue;
         }
         try { await this.callbacks.waitForWritable(transfer.abortController.signal); }
@@ -313,8 +317,9 @@ export class MiniAppP2PFileTransferManager {
     this.callbacks.onFile({ id, name: incoming.name, mimeType: incoming.mimeType, size: incoming.size, blob });
   }
 
-  private waitForAck(transfer: OutgoingTransfer, target: number): Promise<void> {
-    if (transfer.acknowledgedOffset >= target || transfer.abortController.signal.aborted) return Promise.resolve();
+  private waitForAck(transfer: OutgoingTransfer, target: number, epoch: number): Promise<'ack' | 'reconnect'> {
+    if (transfer.acknowledgedOffset >= target) return Promise.resolve('ack');
+    if (transfer.abortController.signal.aborted) return Promise.reject(new Error('文件传输已取消'));
     return new Promise((resolve, reject) => {
       const signal = transfer.abortController.signal;
       const onAbort = (): void => {
@@ -322,10 +327,15 @@ export class MiniAppP2PFileTransferManager {
         reject(new Error('文件传输已取消'));
       };
       const onAck = (): void => {
-        if (transfer.acknowledgedOffset < target && !signal.aborted) return;
-        signal.removeEventListener('abort', onAbort);
-        this.ackWaiters.delete(onAck);
-        resolve();
+        if (transfer.acknowledgedOffset >= target) {
+          signal.removeEventListener('abort', onAbort);
+          this.ackWaiters.delete(onAck);
+          resolve('ack');
+        } else if (this.connectionEpoch !== epoch) {
+          signal.removeEventListener('abort', onAbort);
+          this.ackWaiters.delete(onAck);
+          resolve('reconnect');
+        }
       };
       this.ackWaiters.add(onAck);
       signal.addEventListener('abort', onAbort, { once: true });
