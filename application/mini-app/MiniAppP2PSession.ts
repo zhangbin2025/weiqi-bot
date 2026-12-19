@@ -71,18 +71,9 @@ export class MiniAppP2PSession {
   private remoteDescriptionReady = false;
   private readonly pendingIceCandidates: RTCIceCandidateInit[] = [];
   private readonly maxFileSize: number;
-  private readonly lastLoggedTransferBytes = new Map<string, number>();
 
-  private logP2P(event: string, details: Record<string, unknown> = {}): void {
-    // 仅记录诊断元数据；不输出房间号、文件名、文件内容或认证信息。
-    console.info('[MiniAppP2P]', new Date().toISOString(), event, {
-      role: this.options.role,
-      state: this.state,
-      peerState: this.peer?.connectionState ?? 'none',
-      dataChannelOpen: this.peer?.isDataChannelOpen ?? false,
-      bufferedAmount: this.peer?.bufferedAmount ?? 0,
-      ...details,
-    });
+  private logP2P(_event: string, _details: Record<string, unknown> = {}): void {
+    // P2P 诊断日志已关闭；保留调用点，避免改动连接与恢复流程。
   }
 
   constructor(private readonly options: MiniAppP2POptions) {
@@ -178,10 +169,6 @@ export class MiniAppP2PSession {
         if (now - lastProgressAt >= 100 || transferred === file.size) {
           lastProgressAt = now;
           this.emit({ type: 'file-progress', id, direction: 'send', transferred, total: file.size });
-          if (transferred === file.size || transferred - (this.lastLoggedTransferBytes.get(id) ?? 0) >= 1024 * 1024) {
-            this.lastLoggedTransferBytes.set(id, transferred);
-            this.logP2P('file.send.progress', { transferId: id.slice(0, 8), transferred, total: file.size });
-          }
         }
       }
       this.assertFileTransferActive(transfer);
@@ -202,7 +189,6 @@ export class MiniAppP2PSession {
       throw error;
     } finally {
       if (this.outgoingFile === transfer) this.outgoingFile = null;
-      this.lastLoggedTransferBytes.delete(id);
     }
   }
 
