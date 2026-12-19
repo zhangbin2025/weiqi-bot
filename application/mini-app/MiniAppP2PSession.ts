@@ -1,6 +1,7 @@
 import { PeerConnection } from '../../services/play/hh/PeerConnection';
 import { SignalingClient } from '../../services/play/hh/SignalingClient';
 import type { IIceServer } from '../../infrastructure/config/schemas/PlayConfigSchema';
+import { MiniAppP2PFileTransferManager } from './MiniAppP2PFileTransferManager';
 
 export const MINI_APP_SIGNALING_URL = 'wss://api.weiqi.lol/ws/signal';
 
@@ -34,15 +35,6 @@ export type MiniAppP2PSessionEvent =
 
 type EventListener = (event: MiniAppP2PSessionEvent) => void;
 
-interface IncomingFile {
-  id: string;
-  name: string;
-  mimeType: string;
-  size: number;
-  chunks: ArrayBuffer[];
-  received: number;
-  lastProgressAt: number;
-}
 
 /**
  * 对等小程序会话。只复用信令与 PeerConnection 底层能力，
@@ -64,8 +56,8 @@ export class MiniAppP2PSession {
   private remoteClientId: string | null = null;
   private remoteConnectionId: string | null = null;
   private readonly clientId = crypto.randomUUID();
-  private incomingFile: IncomingFile | null = null;
-  private outgoingFile: { id: string; peer: PeerConnection; abortController: AbortController } | null = null;
+  private readonly transferConnectionWaiters = new Set<() => void>();
+  private readonly fileTransfers: MiniAppP2PFileTransferManager;
   private forcePeerReplacement = false;
   private turnCredentials: { urls: string; username: string; credential: string } | null = null;
   private remoteDescriptionReady = false;
@@ -86,6 +78,19 @@ export class MiniAppP2PSession {
       reconnectInterval: 3000,
       maxReconnectAttempts: 20,
     });
+    this.fileTransfers = new MiniAppP2PFileTransferManager({
+      sendControl: (message) => this.sendControl(message),
+      sendBinary: (data) => {
+        if (!this.peer || !this.authenticated || !this.peer.isDataChannelOpen) throw new Error('P2P 数据通道不可用');
+        this.peer.sendRaw(data);
+      },
+      waitForConnection: (signal) => this.waitForTransferConnection(signal),
+      waitForWritable: (signal) => this.waitForTransferWritable(signal),
+      onProgress: (id, direction, transferred, total) => this.emit({ type: 'file-progress', id, direction, transferred, total }),
+      onTransfer: (id, direction, status, message) => this.emit({ type: 'file-transfer', id, direction, status, ...(message ? { message } : {}) }),
+      onFile: (file) => this.emit({ type: 'file', file }),
+      onError: (error) => this.fail(error.message),
+    }, this.maxFileSize);
   }
 
   get connectionState(): MiniAppP2PState {
@@ -135,61 +140,10 @@ export class MiniAppP2PSession {
   }
 
   async sendFile(file: Blob, name: string): Promise<void> {
-    if (!(file instanceof Blob) || file.size <= 0 || file.size > this.maxFileSize) {
-      throw new Error('文件为空或超过 ' + Math.floor(this.maxFileSize / (1024 * 1024)) + ' MB 限制');
-    }
-    this.assertConnected();
-    if (this.outgoingFile) throw new Error('当前已有文件正在发送，请稍后再试');
+    this.assertActive();
+    if (this.fileTransfers.hasActiveTransfer) throw new Error('当前已有文件传输，请稍后再试');
     const safeName = this.safeFileName(name);
-    const id = crypto.randomUUID();
-    const peer = this.peer!;
-    const transfer = { id, peer, abortController: new AbortController() };
-    this.outgoingFile = transfer;
-    const chunkSize = 16 * 1024;
-    this.logP2P('file.send.start', { transferId: id.slice(0, 8), fileSize: file.size, chunkSize });
-    let transferred = 0;
-    let lastProgressAt = 0;
-    this.emit({ type: 'file-transfer', id, direction: 'send', status: 'started' });
-    try {
-      peer.sendRaw(JSON.stringify({ type: 'file-start', id, name: safeName, mimeType: file.type || 'application/octet-stream', size: file.size }));
-      for (let offset = 0; offset < file.size; offset += chunkSize) {
-        this.assertFileTransferActive(transfer);
-        if (peer.bufferedAmount >= 64 * 1024) {
-          const beforeWait = peer.bufferedAmount;
-          this.logP2P('file.send.backpressure.wait', { transferId: id.slice(0, 8), offset, bufferedAmount: beforeWait });
-          await peer.waitForBufferedAmountLow(16 * 1024, transfer.abortController.signal, 45_000);
-          this.logP2P('file.send.backpressure.resolved', { transferId: id.slice(0, 8), offset });
-        }
-        this.assertFileTransferActive(transfer);
-        const chunk = await file.slice(offset, Math.min(offset + chunkSize, file.size)).arrayBuffer();
-        this.assertFileTransferActive(transfer);
-        peer.sendRaw(chunk);
-        transferred += chunk.byteLength;
-        const now = Date.now();
-        if (now - lastProgressAt >= 100 || transferred === file.size) {
-          lastProgressAt = now;
-          this.emit({ type: 'file-progress', id, direction: 'send', transferred, total: file.size });
-        }
-      }
-      this.assertFileTransferActive(transfer);
-      peer.sendRaw(JSON.stringify({ type: 'file-end', id }));
-      this.logP2P('file.send.completed', { transferId: id.slice(0, 8), transferred, total: file.size });
-      this.emit({ type: 'file-transfer', id, direction: 'send', status: 'completed' });
-    } catch (error) {
-      if (this.peer === peer && this.authenticated && peer.isDataChannelOpen) {
-        try { peer.sendRaw(JSON.stringify({ type: 'file-cancel', id })); } catch { /* 通道关闭时无法通知接收端 */ }
-      }
-      const message = error instanceof Error ? error.message : String(error);
-      this.logP2P('file.send.failed', { transferId: id.slice(0, 8), transferred, total: file.size, error: message });
-      if (this.peer === peer && (peer.connectionState !== 'connected' || !peer.isDataChannelOpen
-        || message === '文件发送流控等待超时')) {
-        this.requestPeerRecovery('文件传输中断，正在重建 P2P 连接', true);
-      }
-      this.emit({ type: 'file-transfer', id, direction: 'send', status: 'cancelled', message });
-      throw error;
-    } finally {
-      if (this.outgoingFile === transfer) this.outgoingFile = null;
-    }
+    await this.fileTransfers.sendFile(file, safeName, crypto.randomUUID());
   }
 
   disconnect(): void {
@@ -201,6 +155,8 @@ export class MiniAppP2PSession {
     this.signaling.send({ type: 'leave' });
     if (this.authTimer) clearTimeout(this.authTimer);
     this.authTimer = null;
+    this.fileTransfers.cancelAll();
+    this.notifyTransferConnectionReady();
     this.closePeer('session.disconnect');
     this.signaling.disconnect();
     this.setState('disconnected');
@@ -335,16 +291,15 @@ export class MiniAppP2PSession {
   }
 
   private requestPeerRecovery(message: string, forceNewPeer = false, preserveTransfers = false): void {
-    if (forceNewPeer || (!preserveTransfers && (this.outgoingFile || this.incomingFile))) {
+    if (forceNewPeer || (!preserveTransfers && this.fileTransfers.hasActiveTransfer)) {
       this.forcePeerReplacement = true;
     }
     this.logP2P('peer.recovery.requested', {
-      message, forceNewPeer, preserveTransfers, sendingFile: Boolean(this.outgoingFile),
-      receivingFile: Boolean(this.incomingFile), peerRecoveryInFlight: this.peerRecoveryInFlight,
+      message, forceNewPeer, preserveTransfers, activeTransfer: this.fileTransfers.hasActiveTransfer,
+      peerRecoveryInFlight: this.peerRecoveryInFlight,
     });
     if (!preserveTransfers) {
-      this.cancelOutgoingFile();
-      this.cancelIncomingFile('连接中断，文件接收已取消');
+      this.fileTransfers.cancelAll('连接中断，文件传输已取消');
     }
     this.beginRecovery(message);
     if (!this.signaling.isConnected || this.peerRecoveryInFlight) return;
@@ -412,7 +367,7 @@ export class MiniAppP2PSession {
       onClose: () => {
         this.logP2P('datachannel.close', { peerGeneration, peerIsCurrent: this.peer === peer });
         if (!this.disposed && !this.closingPeer && this.peer === peer) {
-          this.requestPeerRecovery('P2P 数据通道中断，正在重建连接');
+          this.requestPeerRecovery('P2P 数据通道中断，正在重建连接', true, true);
         }
       },
       onConnectionStateChange: (connectionState) => {
@@ -428,7 +383,7 @@ export class MiniAppP2PSession {
           return;
         }
         if (connectionState === 'disconnected') {
-          this.beginRecovery(this.outgoingFile || this.incomingFile
+          this.beginRecovery(this.fileTransfers.hasActiveTransfer
             ? '文件传输暂时暂停，正在等待网络恢复'
             : '网络暂时中断，等待恢复');
           if (this.iceRecoveryTimer) clearTimeout(this.iceRecoveryTimer);
@@ -445,7 +400,7 @@ export class MiniAppP2PSession {
           return;
         }
         if (connectionState === 'closed') {
-          this.requestPeerRecovery('P2P 连接已关闭，正在尝试重建');
+          this.requestPeerRecovery('P2P 连接已关闭，正在尝试重建', true, true);
         }
       },
       onError: (error, details) => {
@@ -453,7 +408,7 @@ export class MiniAppP2PSession {
           peerGeneration, peerIsCurrent: this.peer === peer, error: error.message,
           errorName: error.name, ...details,
         });
-        if (!this.disposed && this.peer === peer) this.requestPeerRecovery('P2P 数据通道异常，正在尝试恢复');
+        if (!this.disposed && this.peer === peer) this.requestPeerRecovery('P2P 数据通道异常，正在尝试恢复', true, true);
       },
       onIceConnectionStateChange: (iceState) => this.logP2P('peer.iceConnectionState', { iceState }),
       onIceGatheringStateChange: (iceState) => this.logP2P('peer.iceGatheringState', { iceState }),
@@ -486,6 +441,7 @@ export class MiniAppP2PSession {
       if (this.authTimer) clearTimeout(this.authTimer);
       this.clearRecovery();
       this.sendControl({ type: 'auth-ok' });
+      this.notifyTransferConnectionReady();
       this.setState('connected');
       return;
     }
@@ -493,6 +449,7 @@ export class MiniAppP2PSession {
       this.authenticated = true;
       if (this.authTimer) clearTimeout(this.authTimer);
       this.clearRecovery();
+      this.notifyTransferConnectionReady();
       this.setState('connected');
       return;
     }
@@ -501,88 +458,19 @@ export class MiniAppP2PSession {
       return;
     }
     if (!this.authenticated) return;
+    if (this.fileTransfers.handleControl(message)) return;
     if (message['type'] === 'message' && typeof message['text'] === 'string') {
       if (message['text'].length > 10_000) { this.fail('收到的消息超过长度限制'); return; }
       this.emit({ type: 'message', text: message['text'], receivedAt: Date.now() });
-    } else if (message['type'] === 'file-start') {
-      this.startIncomingFile(message);
-    } else if (message['type'] === 'file-end') {
-      this.finishIncomingFile(message['id']);
-    } else if (message['type'] === 'file-cancel') {
-      if (this.incomingFile?.id === message['id']) this.cancelIncomingFile('对方取消了文件发送');
     }
   }
 
   private async handleBinary(data: ArrayBuffer | Blob): Promise<void> {
-    const file = this.incomingFile;
-    if (!file || !this.authenticated) return;
-    const chunk = data instanceof Blob ? await data.arrayBuffer() : data;
-    if (this.incomingFile !== file || !this.authenticated) return;
-    if (chunk.byteLength > 16 * 1024) {
-      this.logP2P('file.receive.invalid_chunk', {
-        transferId: file.id.slice(0, 8), chunkBytes: chunk.byteLength, maxChunkBytes: 16 * 1024,
-        received: file.received, expected: file.size,
-      });
-      this.fail('收到的文件分片超过限制');
-      return;
+    try {
+      await this.fileTransfers.handleBinary(data);
+    } catch (error) {
+      this.fail(error instanceof Error ? error.message : '文件分片处理失败');
     }
-    file.chunks.push(chunk);
-    file.received += chunk.byteLength;
-    if (file.received > file.size) {
-      this.logP2P('file.receive.overflow', {
-        transferId: file.id.slice(0, 8), received: file.received, expected: file.size,
-        chunkBytes: chunk.byteLength,
-      });
-      this.fail('接收文件大小异常');
-      return;
-    }
-    const now = Date.now();
-    if (now - file.lastProgressAt >= 100 || file.received === file.size) {
-      file.lastProgressAt = now;
-      this.emit({ type: 'file-progress', id: file.id, direction: 'receive', transferred: file.received, total: file.size });
-    }
-  }
-
-  private startIncomingFile(message: Record<string, unknown>): void {
-    const { id, name, mimeType, size } = message;
-    if (this.incomingFile || typeof id !== 'string' || id.length > 64 || typeof name !== 'string'
-      || typeof mimeType !== 'string' || mimeType.length > 128 || typeof size !== 'number'
-      || !Number.isSafeInteger(size) || size <= 0 || size > this.maxFileSize) {
-      this.fail('收到无效或超限文件');
-      return;
-    }
-    let safeName: string;
-    try { safeName = this.safeFileName(name); } catch { this.fail('收到无效文件名'); return; }
-    this.incomingFile = { id, name: safeName, mimeType, size, chunks: [], received: 0, lastProgressAt: 0 };
-    this.logP2P('file.receive.start', { transferId: id.slice(0, 8), fileSize: size });
-    this.emit({ type: 'file-transfer', id, direction: 'receive', status: 'started' });
-  }
-
-  private finishIncomingFile(id: unknown): void {
-    const file = this.incomingFile;
-    if (!file || file.id !== id || file.received !== file.size) {
-      this.logP2P('file.receive.incomplete', {
-        transferId: typeof id === 'string' ? id.slice(0, 8) : undefined,
-        activeTransferId: file?.id.slice(0, 8), received: file?.received, expected: file?.size,
-        endIdMatches: Boolean(file && file.id === id),
-      });
-      this.fail('文件传输不完整');
-      return;
-    }
-    this.incomingFile = null;
-    this.logP2P('file.receive.completed', { transferId: file.id.slice(0, 8), received: file.received, expected: file.size });
-    this.emit({ type: 'file-transfer', id: file.id, direction: 'receive', status: 'completed' });
-    this.emit({
-      type: 'file',
-      file: { id: file.id, name: file.name, mimeType: file.mimeType, size: file.size, blob: new Blob(file.chunks, { type: file.mimeType }) },
-    });
-  }
-
-  private cancelIncomingFile(message: string): void {
-    const file = this.incomingFile;
-    if (!file) return;
-    this.incomingFile = null;
-    this.emit({ type: 'file-transfer', id: file.id, direction: 'receive', status: 'cancelled', message });
   }
 
   private async flushIceCandidates(): Promise<void> {
@@ -604,8 +492,52 @@ export class MiniAppP2PSession {
     this.outgoingFile?.abortController.abort();
   }
 
+  private isTransferConnectionReady(): boolean {
+    return !this.disposed && this.authenticated && Boolean(this.peer?.isDataChannelOpen);
+  }
+
+  private notifyTransferConnectionReady(): void {
+    this.fileTransfers?.notifyConnectionReady();
+    for (const resolve of this.transferConnectionWaiters) resolve();
+    this.transferConnectionWaiters.clear();
+  }
+
+  private async waitForTransferConnection(signal: AbortSignal): Promise<void> {
+    this.assertActive();
+    if (this.isTransferConnectionReady()) return;
+    await new Promise<void>((resolve, reject) => {
+      const cleanup = (): void => {
+        this.transferConnectionWaiters.delete(onReady);
+        signal.removeEventListener('abort', onAbort);
+      };
+      const onReady = (): void => {
+        if (!this.isTransferConnectionReady()) return;
+        cleanup();
+        resolve();
+      };
+      const onAbort = (): void => {
+        cleanup();
+        reject(new Error('文件传输已取消'));
+      };
+      this.transferConnectionWaiters.add(onReady);
+      signal.addEventListener('abort', onAbort, { once: true });
+      if (signal.aborted) onAbort();
+      else onReady();
+    });
+  }
+
+  private async waitForTransferWritable(signal: AbortSignal): Promise<void> {
+    await this.waitForTransferConnection(signal);
+    const peer = this.peer;
+    if (!peer) throw new Error('P2P 数据通道不可用');
+    if (peer.bufferedAmount >= 64 * 1024) {
+      await peer.waitForBufferedAmountLow(16 * 1024, signal, 45_000);
+    }
+  }
+
   private sendControl(message: Record<string, unknown>): void {
-    this.peer?.sendRaw(JSON.stringify(message));
+    if (!this.peer || !this.authenticated || !this.peer.isDataChannelOpen) throw new Error('P2P 数据通道不可用');
+    this.peer.sendRaw(JSON.stringify(message));
   }
 
   private assertConnected(): void {
@@ -628,6 +560,8 @@ export class MiniAppP2PSession {
 
   private resetPeer(message: string, source: string): void {
     this.logP2P('peer.reset', { message, source });
+    this.fileTransfers.cancelAll(message);
+    this.notifyTransferConnectionReady();
     this.clearRecovery();
     this.remoteClientId = null;
     this.remoteConnectionId = null;
@@ -654,8 +588,6 @@ export class MiniAppP2PSession {
     this.authTimer = null;
     if (this.iceRecoveryTimer) clearTimeout(this.iceRecoveryTimer);
     this.iceRecoveryTimer = null;
-    this.cancelOutgoingFile();
-    this.cancelIncomingFile('连接中断，文件接收已取消');
     this.forcePeerReplacement = false;
     this.authenticated = false;
     this.remoteDescriptionReady = false;
@@ -663,11 +595,9 @@ export class MiniAppP2PSession {
   }
 
   private fail(message: string): void {
-    this.logP2P('session.fail', {
-      message, incomingTransferId: this.incomingFile?.id.slice(0, 8),
-      incomingReceived: this.incomingFile?.received, incomingExpected: this.incomingFile?.size,
-      outgoingTransferId: this.outgoingFile?.id.slice(0, 8),
-    });
+    this.logP2P('session.fail', { message, activeTransfer: this.fileTransfers.hasActiveTransfer });
+    this.fileTransfers.cancelAll(message);
+    this.notifyTransferConnectionReady();
     this.clearRecovery();
     this.emit({ type: 'error', message });
     this.setState('error', message);
