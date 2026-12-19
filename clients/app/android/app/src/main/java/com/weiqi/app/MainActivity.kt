@@ -179,7 +179,7 @@ class MainActivity : AppCompatActivity(), GeckoViewDelegateCallbacks, GeckoView.
     }
 
     /** 离开小程序运行页后恢复宿主默认的白色状态栏图标。 */
-    fun restoreHostStatusBarTheme() {
+    override fun restoreHostStatusBarTheme() {
         WindowInsetsControllerCompat(window, window.decorView).isAppearanceLightStatusBars = false
         Logger.i(TAG, "Restored host status bar icon style: light")
     }
