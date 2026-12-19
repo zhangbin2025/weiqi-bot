@@ -534,7 +534,10 @@ export class MiniAppP2PSession {
   }
 
   private sendControl(message: Record<string, unknown>): void {
-    if (!this.peer || !this.authenticated || !this.peer.isDataChannelOpen) throw new Error('P2P 数据通道不可用');
+    const isAuthHandshake = ['auth', 'auth-ok', 'auth-fail'].includes(String(message['type']));
+    if (!this.peer || !this.peer.isDataChannelOpen || (!this.authenticated && !isAuthHandshake)) {
+      throw new Error('P2P 数据通道不可用');
+    }
     this.peer.sendRaw(JSON.stringify(message));
   }
 
