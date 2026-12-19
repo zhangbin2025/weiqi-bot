@@ -149,7 +149,7 @@ export class MiniAppP2PFileTransferManager {
       }
 
       let completed = false;
-      let completion: Promise<void> | null = null;
+      const completion = this.waitForComplete(transfer);
       while (!completed) {
         await this.callbacks.waitForConnection(transfer.abortController.signal);
         if (announcedEpoch !== this.connectionEpoch) {
@@ -157,12 +157,11 @@ export class MiniAppP2PFileTransferManager {
           catch (error) { this.callbacks.onError(error instanceof Error ? error : new Error(String(error))); await this.callbacks.waitForConnection(transfer.abortController.signal); continue; }
           announcedEpoch = this.connectionEpoch;
         }
-        completion ??= this.waitForComplete(transfer);
         try { this.callbacks.sendControl({ type: 'file-end', id, sha256: transfer.sha256 }); }
         catch (error) { this.callbacks.onError(error instanceof Error ? error : new Error(String(error))); announcedEpoch = -1; continue; }
         completed = await new Promise<boolean>((resolve, reject) => {
           const timer = setTimeout(() => resolve(false), 3_000);
-          completion!.then(() => { clearTimeout(timer); resolve(true); }, (error: unknown) => {
+          completion.then(() => { clearTimeout(timer); resolve(true); }, (error: unknown) => {
             clearTimeout(timer);
             reject(error);
           });
