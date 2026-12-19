@@ -101,6 +101,19 @@ class MainActivity : AppCompatActivity(), GeckoViewDelegateCallbacks, GeckoView.
 
     private var lastLoadedUrl: String? = null
 
+    // 系统文件选择器会短暂覆盖 Activity。返回时 GeckoView 的 Surface 生命周期
+    // 会自行恢复；此时不能再次 release/setSession，否则可能中断页面内 WebRTC。
+    private var externalFilePickerLaunchPending = false
+    private var skipNextResumeSessionRebind = false
+
+    fun markExternalFilePickerLaunch(): Unit {
+        externalFilePickerLaunchPending = true
+    }
+
+    fun clearExternalFilePickerLaunch(): Unit {
+        externalFilePickerLaunchPending = false
+    }
+
     companion object {
         private const val TAG = "MainActivity"
         private val SERVER_URL: String get() = AppConfig.localServerUrl
@@ -609,6 +622,8 @@ class MainActivity : AppCompatActivity(), GeckoViewDelegateCallbacks, GeckoView.
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         promptHandler.onActivityResult(requestCode, resultCode, data)
+        // 兼容未触发 onPause 的文件选择器实现，避免把标记带到下一次正常前后台切换。
+        externalFilePickerLaunchPending = false
     }
 
     override fun onRequestPermissionsResult(
@@ -757,7 +772,14 @@ class MainActivity : AppCompatActivity(), GeckoViewDelegateCallbacks, GeckoView.
         // App 启动/恢复只恢复 WorkManager 调度（在 WeiqiApp.onCreate 中已完成）
 
         val session = geckoSession
-        if (session != null && session.isOpen) {
+        val returningFromFilePicker = skipNextResumeSessionRebind
+        skipNextResumeSessionRebind = false
+        externalFilePickerLaunchPending = false
+        if (session != null && session.isOpen && returningFromFilePicker) {
+            // 系统文件选择器返回：保留当前 GeckoSession 与 WebRTC 页面上下文。
+            // SurfaceView 自身负责 surfaceDestroyed/surfaceCreated 的 compositor 恢复。
+            Logger.i(TAG, "Returned from system file picker; skipped GeckoView session rebind")
+        } else if (session != null && session.isOpen) {
             // 切回前台时强制重建 compositor 绑定。
             //
             // 根因：GeckoView.setSession(session) 字节码中，若传入 session 与 mSession
@@ -787,6 +809,10 @@ class MainActivity : AppCompatActivity(), GeckoViewDelegateCallbacks, GeckoView.
     override fun onPause() {
         super.onPause()
 
+        if (externalFilePickerLaunchPending) {
+            skipNextResumeSessionRebind = true
+            Logger.i(TAG, "System file picker opened; will preserve GeckoView session on return")
+        }
         AppStateManager.setForeground(false)
     }
 
