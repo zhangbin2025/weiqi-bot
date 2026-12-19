@@ -224,39 +224,49 @@ export class PeerConnection {
   }
 
   private setupPeerConnection(): void {
-    if (!this.pc) return;
+    const pc = this.pc;
+    if (!pc) return;
 
-    this.pc.onicecandidate = (e) => {
-      if (e.candidate) {
-        this.callbacks.onIceCandidate?.(e.candidate.toJSON());
+    pc.onicecandidate = (event) => {
+      if (this.pc === pc && event.candidate) {
+        this.callbacks.onIceCandidate?.(event.candidate.toJSON());
       }
     };
 
-    this.pc.onconnectionstatechange = () => {
-      this.callbacks.onConnectionStateChange?.(this.pc!.connectionState);
+    pc.onconnectionstatechange = () => {
+      if (this.pc === pc) this.callbacks.onConnectionStateChange?.(pc.connectionState);
     };
 
-    this.pc.ondatachannel = (e) => {
-      this.dataChannel = e.channel;
+    pc.ondatachannel = (event) => {
+      if (this.pc !== pc) return;
+      this.dataChannel = event.channel;
       this.setupDataChannel();
     };
   }
 
   private setupDataChannel(): void {
-    if (!this.dataChannel) return;
+    const channel = this.dataChannel;
+    if (!channel) return;
 
-    this.dataChannel.onopen = () => this.callbacks.onOpen?.();
-    this.dataChannel.onclose = () => this.callbacks.onClose?.();
-    this.dataChannel.onerror = () => this.callbacks.onError?.(new Error('DataChannel 错误'));
-    this.dataChannel.binaryType = 'arraybuffer';
-    this.dataChannel.onmessage = (e) => {
-      if (typeof e.data !== 'string') {
-        this.callbacks.onRawData?.(e.data as ArrayBuffer | Blob);
+    channel.onopen = () => {
+      if (this.dataChannel === channel) this.callbacks.onOpen?.();
+    };
+    channel.onclose = () => {
+      if (this.dataChannel === channel) this.callbacks.onClose?.();
+    };
+    channel.onerror = () => {
+      if (this.dataChannel === channel) this.callbacks.onError?.(new Error('DataChannel 错误'));
+    };
+    channel.binaryType = 'arraybuffer';
+    channel.onmessage = (event) => {
+      if (this.dataChannel !== channel) return;
+      if (typeof event.data !== 'string') {
+        this.callbacks.onRawData?.(event.data as ArrayBuffer | Blob);
         return;
       }
-      this.callbacks.onRawData?.(e.data);
+      this.callbacks.onRawData?.(event.data);
       try {
-        const data = JSON.parse(e.data) as P2PMessage;
+        const data = JSON.parse(event.data) as P2PMessage;
         this.callbacks.onData?.(data);
       } catch {
         // 仅启用原始数据通道的调用方可以处理非 JSON 字符串；旧调用方保留原错误行为。
