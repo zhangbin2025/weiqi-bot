@@ -441,7 +441,7 @@ export class MiniAppP2PSession {
           return;
         }
         if (connectionState === 'failed') {
-          this.requestPeerRecovery('P2P 网络协商失败，正在尝试恢复');
+          this.requestPeerRecovery('P2P 网络协商失败，正在尝试 ICE 重启', false, true);
           return;
         }
         if (connectionState === 'closed') {
@@ -595,8 +595,7 @@ export class MiniAppP2PSession {
 
   private assertFileTransferActive(transfer: { peer: PeerConnection; abortController: AbortController }): void {
     if (transfer.abortController.signal.aborted || this.peer !== transfer.peer
-      || !this.authenticated || !transfer.peer.isDataChannelOpen
-       ) {
+      || !this.authenticated || !transfer.peer.isDataChannelOpen) {
       throw new Error('连接中断，文件传输已取消');
     }
   }
