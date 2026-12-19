@@ -199,11 +199,13 @@ export class MiniAppP2PFileTransferManager {
           if (!Number.isSafeInteger(message['offset']) || !Number.isSafeInteger(message['length'])) {
             throw new Error('文件分片元数据无效');
           }
+          const previousPending = this.incoming.pendingChunk;
           this.incoming.pendingChunk = { offset: message['offset'] as number, length: message['length'] as number };
           console.debug('[MiniAppP2P] file.chunk.meta', {
             id, offset: message['offset'], declaredLength: message['length'],
             fileSize: this.incoming.size, receivedChunks: this.incoming.chunks.size,
-            pendingReplaced: false, at: new Date().toISOString(),
+            previousPending: previousPending ? { ...previousPending } : null,
+            pendingOverwritten: Boolean(previousPending), at: new Date().toISOString(),
           });
         }
         return true;
