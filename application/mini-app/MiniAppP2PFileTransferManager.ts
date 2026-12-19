@@ -19,6 +19,7 @@ interface OutgoingTransfer {
   abortController: AbortController;
   complete?: () => void;
   rejectComplete?: (error: Error) => void;
+  completedByReceiver: boolean;
 }
 
 interface IncomingTransfer {
@@ -29,6 +30,7 @@ interface IncomingTransfer {
   sha256: string;
   chunks: Map<number, ArrayBuffer>;
   pendingChunk: { offset: number; length: number } | null;
+  finalizing: boolean;
   lastProgressAt: number;
 }
 
@@ -49,9 +51,10 @@ export interface MiniAppP2PFileTransferCallbacks {
  */
 export class MiniAppP2PFileTransferManager {
   private outgoing: OutgoingTransfer | null = null;
+  private preparingOutgoing = false;
+  private preparingAbortController: AbortController | null = null;
   private incoming: IncomingTransfer | null = null;
   private connectionEpoch = 0;
-  private connectionWaiters = new Set<() => void>();
   private ackWaiters = new Set<() => void>();
   private completed = new Map<string, string>();
   private readonly maxFileSize: number;
@@ -69,21 +72,30 @@ export class MiniAppP2PFileTransferManager {
 
   notifyConnectionReady(): void {
     this.connectionEpoch += 1;
-    for (const resolve of this.connectionWaiters) resolve();
-    this.connectionWaiters.clear();
     for (const resolve of this.ackWaiters) resolve();
     this.ackWaiters.clear();
   }
 
   async sendFile(blob: Blob, name: string, id: string): Promise<void> {
-    if (this.outgoing) throw new Error('当前已有文件正在发送，请稍后再试');
+    if (this.outgoing || this.preparingOutgoing) throw new Error('当前已有文件正在发送，请稍后再试');
     if (!(blob instanceof Blob) || blob.size <= 0 || blob.size > this.maxFileSize) {
       throw new Error('文件为空或超过 ' + Math.floor(this.maxFileSize / (1024 * 1024)) + ' MB 限制');
     }
+    this.preparingOutgoing = true;
+    const preparation = new AbortController();
+    this.preparingAbortController = preparation;
+    let sha256: string;
+    try {
+      sha256 = await calculateBlobSha256(blob);
+      if (preparation.signal.aborted) throw new Error('文件传输已取消');
+    } finally {
+      this.preparingOutgoing = false;
+      if (this.preparingAbortController === preparation) this.preparingAbortController = null;
+    }
     const transfer: OutgoingTransfer = {
       id, blob, name, mimeType: blob.type || 'application/octet-stream',
-      sha256: await calculateBlobSha256(blob), acknowledgedOffset: 0, nextOffset: 0,
-      highestSentOffset: 0, abortController: new AbortController(),
+      sha256, acknowledgedOffset: 0, nextOffset: 0,
+      highestSentOffset: 0, abortController: preparation, completedByReceiver: false,
     };
     this.outgoing = transfer;
     this.callbacks.onTransfer(id, 'send', 'started');
@@ -107,6 +119,7 @@ export class MiniAppP2PFileTransferManager {
         try { await this.callbacks.waitForWritable(transfer.abortController.signal); }
         catch (error) {
           if (transfer.abortController.signal.aborted) throw error;
+          this.callbacks.onError(error instanceof Error ? error : new Error(String(error)));
           await this.callbacks.waitForConnection(transfer.abortController.signal);
           announcedEpoch = -1;
           continue;
@@ -114,13 +127,15 @@ export class MiniAppP2PFileTransferManager {
         const offset = transfer.nextOffset;
         const chunk = await blob.slice(offset, Math.min(offset + MINI_APP_FILE_CHUNK_SIZE, blob.size)).arrayBuffer();
         if (this.outgoing !== transfer) throw new Error('文件发送任务已结束');
+        if (announcedEpoch !== this.connectionEpoch) continue;
         try {
           this.callbacks.sendControl({ type: 'file-chunk', id, offset, length: chunk.byteLength });
           this.callbacks.sendBinary(chunk);
           transfer.nextOffset = offset + chunk.byteLength;
           transfer.highestSentOffset = Math.max(transfer.highestSentOffset, transfer.nextOffset);
-        } catch {
+        } catch (error) {
           // 当前连接已失效；不推进偏移，等待新 DataChannel 后重发同一分片。
+          this.callbacks.onError(error instanceof Error ? error : new Error(String(error)));
           await this.callbacks.waitForConnection(transfer.abortController.signal);
           announcedEpoch = -1;
           continue;
@@ -133,20 +148,24 @@ export class MiniAppP2PFileTransferManager {
       }
 
       let completed = false;
-      const completion = this.waitForComplete(transfer);
+      let completion: Promise<void> | null = null;
       while (!completed) {
         await this.callbacks.waitForConnection(transfer.abortController.signal);
         if (announcedEpoch !== this.connectionEpoch) {
           try { this.sendStart(transfer); }
-          catch { await this.callbacks.waitForConnection(transfer.abortController.signal); continue; }
+          catch (error) { this.callbacks.onError(error instanceof Error ? error : new Error(String(error))); await this.callbacks.waitForConnection(transfer.abortController.signal); continue; }
           announcedEpoch = this.connectionEpoch;
         }
+        completion ??= this.waitForComplete(transfer);
         try { this.callbacks.sendControl({ type: 'file-end', id, sha256: transfer.sha256 }); }
-        catch { announcedEpoch = -1; continue; }
-        completed = await Promise.race([
-          completion.then(() => true),
-          new Promise<boolean>((resolve) => setTimeout(() => resolve(false), 3_000)),
-        ]);
+        catch (error) { this.callbacks.onError(error instanceof Error ? error : new Error(String(error))); announcedEpoch = -1; continue; }
+        completed = await new Promise<boolean>((resolve, reject) => {
+          const timer = setTimeout(() => resolve(false), 3_000);
+          completion.then(() => { clearTimeout(timer); resolve(true); }, (error: unknown) => {
+            clearTimeout(timer);
+            reject(error);
+          });
+        });
         if (!completed) announcedEpoch = -1;
       }
       this.callbacks.onProgress(id, 'send', blob.size, blob.size);
@@ -184,6 +203,7 @@ export class MiniAppP2PFileTransferManager {
         return true;
       case 'file-complete':
         if (this.outgoing?.id === id && message['sha256'] === this.outgoing.sha256) {
+          this.outgoing.completedByReceiver = true;
           this.outgoing.complete?.();
         }
         return true;
@@ -216,7 +236,7 @@ export class MiniAppP2PFileTransferManager {
     // 同一偏移重复到达时覆盖原分片，确保 ACK 丢失后的重发不会重复拼接。
     incoming.chunks.set(pending.offset, chunk);
     const receivedOffset = getContiguousReceivedOffset(incoming.chunks, incoming.size);
-    this.callbacks.sendControl({ type: 'file-ack', id: incoming.id, receivedOffset });
+    this.sendControlSafely({ type: 'file-ack', id: incoming.id, receivedOffset });
     const now = Date.now();
     if (now - incoming.lastProgressAt >= 100 || receivedOffset === incoming.size) {
       incoming.lastProgressAt = now;
@@ -225,10 +245,18 @@ export class MiniAppP2PFileTransferManager {
   }
 
   cancelAll(message = '文件传输已取消'): void {
+    this.preparingAbortController?.abort();
     this.cancelOutgoing(message);
     const incoming = this.incoming;
     this.incoming = null;
     if (incoming) this.callbacks.onTransfer(incoming.id, 'receive', 'cancelled', message);
+  }
+
+  private sendControlSafely(message: Record<string, unknown>): void {
+    try { this.callbacks.sendControl(message); }
+    catch (error) {
+      this.callbacks.onError(error instanceof Error ? error : new Error(String(error)));
+    }
   }
 
   private sendStart(transfer: OutgoingTransfer): void {
@@ -242,7 +270,9 @@ export class MiniAppP2PFileTransferManager {
 
   private handleFileStart(message: Record<string, unknown>): void {
     const { id, name, mimeType, size, sha256, version, chunkSize } = message;
-    if (typeof id !== 'string' || typeof name !== 'string' || typeof mimeType !== 'string'
+    if (typeof id !== 'string' || id.length === 0 || id.length > 64
+      || typeof name !== 'string' || name.length === 0 || name.length > 255
+      || typeof mimeType !== 'string' || mimeType.length > 128
       || typeof size !== 'number' || !Number.isSafeInteger(size) || size <= 0 || size > this.maxFileSize
       || typeof sha256 !== 'string' || !/^[a-f0-9]{64}$/i.test(sha256)
       || version !== MINI_APP_FILE_PROTOCOL_VERSION || chunkSize !== MINI_APP_FILE_CHUNK_SIZE) {
@@ -251,21 +281,22 @@ export class MiniAppP2PFileTransferManager {
     const completedDigest = this.completed.get(id);
     if (completedDigest) {
       if (completedDigest !== sha256) throw new Error('已完成文件的校验信息不一致');
-      this.callbacks.sendControl({ type: 'file-complete', id, sha256 });
+      this.sendControlSafely({ type: 'file-complete', id, sha256 });
       return;
     }
     if (this.incoming?.id === id) {
       if (this.incoming.size !== size || this.incoming.sha256 !== sha256) throw new Error('续传文件信息不一致');
+      this.incoming.pendingChunk = null;
     } else {
       if (this.incoming) throw new Error('当前已有文件正在接收');
       this.incoming = {
         id, name: this.safeFileName(name), mimeType, size, sha256,
-        chunks: new Map(), pendingChunk: null, lastProgressAt: 0,
+        chunks: new Map(), pendingChunk: null, finalizing: false, lastProgressAt: 0,
       };
       this.callbacks.onTransfer(id, 'receive', 'started');
     }
     const receivedOffset = getContiguousReceivedOffset(this.incoming.chunks, this.incoming.size);
-    this.callbacks.sendControl({ type: 'file-ack', id, receivedOffset });
+    this.sendControlSafely({ type: 'file-ack', id, receivedOffset });
   }
 
   private handleAck(id: string, value: unknown): void {
@@ -277,23 +308,32 @@ export class MiniAppP2PFileTransferManager {
     transfer.acknowledgedOffset = value;
     transfer.nextOffset = Math.max(transfer.nextOffset, value);
     for (const resolve of this.ackWaiters) resolve();
-    this.ackWaiters.clear();
     this.callbacks.onProgress(id, 'send', value, transfer.blob.size);
   }
 
   private async finishIncoming(id: string, expectedDigest: unknown): Promise<void> {
     const incoming = this.incoming;
-    if (!incoming || incoming.id !== id) return;
+    if (!incoming || incoming.id !== id || incoming.finalizing) return;
     const receivedOffset = getContiguousReceivedOffset(incoming.chunks, incoming.size);
-    if (receivedOffset !== incoming.size || expectedDigest !== incoming.sha256) {
-      this.callbacks.sendControl({ type: 'file-ack', id, receivedOffset });
+    if (expectedDigest !== incoming.sha256) {
+      this.incoming = null;
+      this.callbacks.onTransfer(id, 'receive', 'cancelled', '文件校验信息不一致');
+      this.sendControlSafely({ type: 'file-cancel', id });
       return;
     }
-    const digest = await calculateChunksSha256(incoming.chunks, incoming.size, incoming.mimeType);
+    if (receivedOffset !== incoming.size) {
+      this.sendControlSafely({ type: 'file-ack', id, receivedOffset });
+      return;
+    }
+    incoming.finalizing = true;
+    let digest: string;
+    try { digest = await calculateChunksSha256(incoming.chunks, incoming.size, incoming.mimeType); }
+    catch (error) { incoming.finalizing = false; throw error; }
+    if (this.incoming !== incoming) return;
     if (digest !== incoming.sha256) {
       this.incoming = null;
       this.callbacks.onTransfer(id, 'receive', 'cancelled', '文件 SHA-256 校验失败');
-      this.callbacks.sendControl({ type: 'file-cancel', id });
+      this.sendControlSafely({ type: 'file-cancel', id });
       return;
     }
     const blob = new Blob(Array.from(incoming.chunks.entries()).sort((a, b) => a[0] - b[0]).map(([, chunk]) => chunk), {
@@ -302,10 +342,10 @@ export class MiniAppP2PFileTransferManager {
     this.incoming = null;
     this.completed.set(id, digest);
     if (this.completed.size > 8) this.completed.delete(this.completed.keys().next().value as string);
-    this.callbacks.sendControl({ type: 'file-complete', id, sha256: digest });
     this.callbacks.onProgress(id, 'receive', incoming.size, incoming.size);
     this.callbacks.onTransfer(id, 'receive', 'completed');
     this.callbacks.onFile({ id, name: incoming.name, mimeType: incoming.mimeType, size: incoming.size, blob });
+    this.sendControlSafely({ type: 'file-complete', id, sha256: digest });
   }
 
   private waitForAck(transfer: OutgoingTransfer, target: number, epoch: number): Promise<'ack' | 'reconnect'> {
@@ -334,6 +374,7 @@ export class MiniAppP2PFileTransferManager {
   }
 
   private waitForComplete(transfer: OutgoingTransfer): Promise<void> {
+    if (transfer.completedByReceiver) return Promise.resolve();
     return new Promise((resolve, reject) => {
       transfer.complete = resolve;
       transfer.rejectComplete = reject;
