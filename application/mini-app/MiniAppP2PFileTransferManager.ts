@@ -200,6 +200,11 @@ export class MiniAppP2PFileTransferManager {
             throw new Error('文件分片元数据无效');
           }
           this.incoming.pendingChunk = { offset: message['offset'] as number, length: message['length'] as number };
+          console.debug('[MiniAppP2P] file.chunk.meta', {
+            id, offset: message['offset'], declaredLength: message['length'],
+            fileSize: this.incoming.size, receivedChunks: this.incoming.chunks.size,
+            pendingReplaced: false, at: new Date().toISOString(),
+          });
         }
         return true;
       case 'file-ack':
@@ -234,17 +239,45 @@ export class MiniAppP2PFileTransferManager {
   async handleBinary(data: ArrayBuffer | Blob): Promise<void> {
     const incoming = this.incoming;
     const pending = incoming?.pendingChunk;
-    if (!incoming || !pending) return;
+    if (!incoming || !pending) {
+      console.warn('[MiniAppP2P] file.chunk.binary-without-meta', {
+        hasIncoming: Boolean(incoming), incomingId: incoming?.id ?? null,
+        binaryBytes: data instanceof Blob ? data.size : data.byteLength,
+        at: new Date().toISOString(),
+      });
+      return;
+    }
     incoming.pendingChunk = null;
     const chunk = data instanceof Blob ? await data.arrayBuffer() : data;
-    if (this.incoming !== incoming) return;
-    if (chunk.byteLength !== pending.length || chunk.byteLength > MINI_APP_FILE_CHUNK_SIZE
-      || pending.offset < 0 || pending.offset + chunk.byteLength > incoming.size
-      || pending.offset % MINI_APP_FILE_CHUNK_SIZE !== 0) {
-      throw new Error('收到无效的文件分片');
+    if (this.incoming !== incoming) {
+      console.warn('[MiniAppP2P] file.chunk.binary-after-transfer-replaced', {
+        id: incoming.id, offset: pending.offset, declaredLength: pending.length,
+        actualLength: chunk.byteLength, at: new Date().toISOString(),
+      });
+      return;
     }
     const expectedLength = Math.min(MINI_APP_FILE_CHUNK_SIZE, incoming.size - pending.offset);
-    if (chunk.byteLength !== expectedLength) throw new Error('文件分片长度异常');
+    const invalidReasons: string[] = [];
+    if (chunk.byteLength !== pending.length) invalidReasons.push('declared-length-mismatch');
+    if (chunk.byteLength > MINI_APP_FILE_CHUNK_SIZE) invalidReasons.push('chunk-too-large');
+    if (pending.offset < 0 || pending.offset + chunk.byteLength > incoming.size) invalidReasons.push('offset-out-of-range');
+    if (pending.offset % MINI_APP_FILE_CHUNK_SIZE !== 0) invalidReasons.push('offset-not-aligned');
+    if (chunk.byteLength !== expectedLength) invalidReasons.push('unexpected-chunk-length');
+    if (invalidReasons.length) {
+      console.error('[MiniAppP2P] file.chunk.invalid', {
+        id: incoming.id, reasons: invalidReasons, offset: pending.offset,
+        declaredLength: pending.length, actualLength: chunk.byteLength,
+        expectedLength, chunkSize: MINI_APP_FILE_CHUNK_SIZE, fileSize: incoming.size,
+        receivedChunks: incoming.chunks.size, contiguousReceivedOffset: getContiguousReceivedOffset(incoming.chunks, incoming.size),
+        at: new Date().toISOString(),
+      });
+      throw new Error('收到无效的文件分片');
+    }
+    console.debug('[MiniAppP2P] file.chunk.binary', {
+      id: incoming.id, offset: pending.offset, declaredLength: pending.length,
+      actualLength: chunk.byteLength, expectedLength, receivedChunks: incoming.chunks.size,
+      at: new Date().toISOString(),
+    });
     // 同一偏移重复到达时覆盖原分片，确保 ACK 丢失后的重发不会重复拼接。
     incoming.chunks.set(pending.offset, chunk);
     const receivedOffset = getContiguousReceivedOffset(incoming.chunks, incoming.size);
