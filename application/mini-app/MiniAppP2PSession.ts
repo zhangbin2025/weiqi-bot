@@ -128,7 +128,11 @@ export class MiniAppP2PSession {
       onError: (error) => this.emit({ type: 'error', message: error.message }),
       onMessage: (message) => {
         this.logP2P('signaling.message', { messageType: message.type });
-        void this.handleSignaling(message);
+        void this.handleSignaling(message).catch((error: unknown) => {
+          const messageText = error instanceof Error ? error.message : '信令协商失败';
+          this.emit({ type: 'error', message: '连接协商异常：' + messageText });
+          this.requestPeerRecovery('连接协商异常，正在尝试恢复', false, true);
+        });
       },
     });
     await this.signaling.connect(this.options.roomId);
@@ -368,7 +372,10 @@ export class MiniAppP2PSession {
           this.recoveryTimer ? '正在重新认证 P2P 连接' : undefined);
         if (this.options.role === 'guest') this.sendControl({ type: 'auth', secret: this.options.secret });
         this.authTimer = setTimeout(() => {
-          if (!this.authenticated && !this.disposed) this.fail('连接认证超时');
+          if (!this.authenticated && !this.disposed) {
+            this.emit({ type: 'error', message: '连接认证超时，正在重新建立连接。' });
+            this.requestPeerRecovery('连接认证超时，正在重新协商', true, true);
+          }
         }, 15_000);
       },
       onRawData: (data) => { if (!this.disposed && this.peer === peer) this.handleRawData(data); },
@@ -483,7 +490,10 @@ export class MiniAppP2PSession {
       return;
     }
     if (message['type'] === 'message' && typeof message['text'] === 'string') {
-      if (message['text'].length > 10_000) { this.fail('收到的消息超过长度限制'); return; }
+      if (message['text'].length > 10_000) {
+        this.emit({ type: 'error', message: '收到的消息超过长度限制，已忽略该消息。' });
+        return;
+      }
       this.emit({ type: 'message', text: message['text'], receivedAt: Date.now() });
     }
   }
