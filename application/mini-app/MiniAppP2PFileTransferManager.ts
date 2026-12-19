@@ -253,12 +253,20 @@ export class MiniAppP2PFileTransferManager {
 
   /** 仅终止指定文件任务，不影响同一会话中的消息或其他方向的传输。 */
   failTransfer(id: string, message: string): void {
+    let matched = false;
     if (this.incoming?.id === id) {
+      const incoming = this.incoming;
       this.incoming = null;
+      matched = true;
       this.callbacks.onTransfer(id, 'receive', 'cancelled', message);
       this.sendControlSafely({ type: 'file-cancel', id });
     }
-    if (this.outgoing?.id === id) this.cancelOutgoing(message);
+    if (this.outgoing?.id === id) {
+      matched = true;
+      this.cancelOutgoing(message);
+    }
+    // 即使 file-start 本身无效、接收状态尚未建立，也通知发送端停止重试。
+    if (!matched) this.sendControlSafely({ type: 'file-cancel', id });
   }
 
   /** 接收分片损坏时丢弃当前接收任务，保留 PeerConnection。 */
