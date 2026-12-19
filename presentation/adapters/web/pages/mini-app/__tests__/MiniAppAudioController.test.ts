@@ -59,6 +59,7 @@ describe('MiniAppAudioController', () => {
     const saved = await appA.record.stop();
 
     expect(saved.mimeType).toBe('audio/webm');
+    expect(saved.name).toMatch(/^[0-9A-Za-z]{6}$/);
     expect(saved.size).toBeGreaterThan(0);
     expect(track.stop).toHaveBeenCalledOnce();
     expect(await appA.list()).toHaveLength(1);
