@@ -294,11 +294,14 @@ export class MiniAppP2PFileTransferManager {
       case 'file-pause':
         return true;
       case 'file-cancel':
-        if (this.incoming?.id === id) {
-          this.incoming = null;
-          this.callbacks.onTransfer(id, 'receive', 'cancelled', '对方取消了文件发送');
-        }
+        // 取消通知可能晚于本地接收状态清理到达。即使 incoming 已为空，
+        // 也必须发出终态事件，让小程序清除仍显示的旧进度卡片。
+        if (this.incoming?.id === id) this.incoming = null;
+        this.callbacks.onTransfer(id, 'receive', 'cancelled', '对方取消了文件发送');
+        this.sendControlSafely({ type: 'file-cancel-ack', id });
         if (this.outgoing?.id === id) this.cancelOutgoing('对方取消了文件发送');
+        return true;
+      case 'file-cancel-ack':
         return true;
       default:
         return false;
