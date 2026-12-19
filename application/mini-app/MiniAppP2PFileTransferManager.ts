@@ -55,6 +55,7 @@ export class MiniAppP2PFileTransferManager {
   private outgoing: OutgoingTransfer | null = null;
   private preparingOutgoing = false;
   private preparingAbortController: AbortController | null = null;
+  private preparingId: string | null = null;
   private incoming: IncomingTransfer | null = null;
   private connectionEpoch = 0;
   private ackWaiters = new Set<() => void>();
@@ -85,14 +86,22 @@ export class MiniAppP2PFileTransferManager {
       throw new Error('文件为空或超过 ' + Math.floor(this.maxFileSize / (1024 * 1024)) + ' MB 限制');
     }
     this.preparingOutgoing = true;
+    this.preparingId = id;
     const preparation = new AbortController();
+    this.callbacks.onTransfer(id, 'send', 'started');
     this.preparingAbortController = preparation;
     let sha256: string;
     try {
       sha256 = await calculateBlobSha256(blob);
       if (preparation.signal.aborted) throw new Error('文件传输已取消');
+    } catch (error) {
+      if (!preparation.signal.aborted) {
+        this.callbacks.onTransfer(id, 'send', 'failed', error instanceof Error ? error.message : String(error));
+      }
+      throw error;
     } finally {
       this.preparingOutgoing = false;
+      this.preparingId = null;
       if (this.preparingAbortController === preparation) this.preparingAbortController = null;
     }
     const transfer: OutgoingTransfer = {
@@ -102,7 +111,6 @@ export class MiniAppP2PFileTransferManager {
       paused: false, cancelled: false,
     };
     this.outgoing = transfer;
-    this.callbacks.onTransfer(id, 'send', 'started');
     let announcedEpoch = -1;
     let lastProgressAt = 0;
     try {
@@ -229,6 +237,12 @@ export class MiniAppP2PFileTransferManager {
   }
 
   cancel(id: string, message = '已取消文件发送'): void {
+    if (this.preparingId === id && this.preparingAbortController) {
+      this.sendControlSafely({ type: 'file-cancel', id });
+      this.preparingAbortController.abort();
+      this.callbacks.onTransfer(id, 'send', 'cancelled', message);
+      return;
+    }
     if (this.outgoing?.id !== id) throw new Error('找不到正在发送的文件任务');
     this.sendControlSafely({ type: 'file-cancel', id });
     this.cancelOutgoing(message);
@@ -369,7 +383,10 @@ export class MiniAppP2PFileTransferManager {
   }
 
   cancelAll(message = '文件传输已取消'): void {
-    this.preparingAbortController?.abort();
+    if (this.preparingId && this.preparingAbortController) {
+      this.preparingAbortController.abort();
+      this.callbacks.onTransfer(this.preparingId, 'send', 'cancelled', message);
+    }
     this.cancelOutgoing(message);
     const incoming = this.incoming;
     this.incoming = null;
