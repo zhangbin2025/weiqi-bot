@@ -183,7 +183,9 @@ export class PeerConnection {
     if (channel.bufferedAmount <= threshold) return;
 
     await new Promise<void>((resolve, reject) => {
+      let timeout: ReturnType<typeof setTimeout> | null = null;
       const cleanup = (): void => {
+        if (timeout) clearTimeout(timeout);
         channel.removeEventListener('bufferedamountlow', onLow);
         channel.removeEventListener('close', onClose);
         channel.removeEventListener('error', onError);
@@ -201,6 +203,7 @@ export class PeerConnection {
       const onError = (): void => finish(new Error('P2P 数据通道发生错误'));
       const onAbort = (): void => finish(new Error('文件传输已取消'));
 
+      timeout = setTimeout(() => finish(new Error('文件发送流控等待超时')), 15_000);
       channel.bufferedAmountLowThreshold = threshold;
       channel.addEventListener('bufferedamountlow', onLow);
       channel.addEventListener('close', onClose, { once: true });
