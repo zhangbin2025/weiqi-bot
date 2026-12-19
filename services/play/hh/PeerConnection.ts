@@ -176,6 +176,43 @@ export class PeerConnection {
     }
   }
 
+  /** 等待 DataChannel 缓冲区降至阈值；通道关闭或任务取消时立即拒绝。 */
+  async waitForBufferedAmountLow(threshold: number, signal?: AbortSignal): Promise<void> {
+    const channel = this.dataChannel;
+    if (!channel || channel.readyState !== 'open') throw new Error('P2P 数据通道已关闭');
+    if (channel.bufferedAmount <= threshold) return;
+
+    await new Promise<void>((resolve, reject) => {
+      const cleanup = (): void => {
+        channel.removeEventListener('bufferedamountlow', onLow);
+        channel.removeEventListener('close', onClose);
+        channel.removeEventListener('error', onError);
+        signal?.removeEventListener('abort', onAbort);
+      };
+      const finish = (error?: Error): void => {
+        cleanup();
+        if (error) reject(error);
+        else resolve();
+      };
+      const onLow = (): void => {
+        if (channel.bufferedAmount <= threshold) finish();
+      };
+      const onClose = (): void => finish(new Error('P2P 数据通道已关闭'));
+      const onError = (): void => finish(new Error('P2P 数据通道发生错误'));
+      const onAbort = (): void => finish(new Error('文件传输已取消'));
+
+      channel.bufferedAmountLowThreshold = threshold;
+      channel.addEventListener('bufferedamountlow', onLow);
+      channel.addEventListener('close', onClose, { once: true });
+      channel.addEventListener('error', onError, { once: true });
+      signal?.addEventListener('abort', onAbort, { once: true });
+
+      if (signal?.aborted) onAbort();
+      else if (channel.readyState !== 'open') onClose();
+      else onLow();
+    });
+  }
+
   close(): void {
     this.dataChannel?.close();
     this.pc?.close();
