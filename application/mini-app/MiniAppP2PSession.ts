@@ -205,7 +205,7 @@ export class MiniAppP2PSession {
         }
         break;
       case 'restart-request':
-        if (this.options.role === 'host') await this.restartPeerConnection();
+        if (this.options.role === 'host') this.requestPeerRecovery('对端请求恢复 P2P 连接');
         break;
       case 'answer':
         await this.peer?.handleAnswer(message['data'] as RTCSessionDescriptionInit);
