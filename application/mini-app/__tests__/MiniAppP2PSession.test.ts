@@ -26,6 +26,7 @@ const mocks = vi.hoisted(() => ({
     close: () => void;
     bufferedAmount: number;
     onBufferedAmountLow: (callback: () => void) => void;
+    waitForBufferedAmountLow: (threshold: number, signal?: AbortSignal) => Promise<void>;
     clearBufferedAmountLow: () => void;
   }>,
 }));
@@ -61,6 +62,13 @@ vi.mock('../../../services/play/hh/PeerConnection', () => ({
     sendRaw(value: string | ArrayBuffer | Blob) { this.sent.push(value); }
     close() {}
     onBufferedAmountLow(callback: () => void) { callback(); }
+    waitForBufferedAmountLow(_threshold: number, signal?: AbortSignal) {
+      return new Promise<void>((resolve, reject) => {
+        if (signal?.aborted) { reject(new Error('文件传输已取消')); return; }
+        signal?.addEventListener('abort', () => reject(new Error('文件传输已取消')), { once: true });
+        void resolve;
+      });
+    }
     clearBufferedAmountLow() {}
   },
 }));
@@ -162,6 +170,29 @@ describe('MiniAppP2PSession', () => {
     expect(received).toContainEqual(expect.objectContaining({
       type: 'file-progress', direction: 'receive', transferred: 5, total: 5,
     }));
+    session.disconnect();
+  });
+
+  it('cancels a file transfer immediately when the data channel disconnects', async () => {
+    const session = new MiniAppP2PSession({ role: 'host', roomId: 'ROOM123', secret: 'secret-123' });
+    const events: unknown[] = [];
+    session.on((event) => events.push(event));
+    await session.connect();
+    const signaling = mocks.signaling[0]!;
+    await signaling.callbacks['onMessage']?.({ type: 'ready' });
+    await signaling.callbacks['onMessage']?.({ type: 'join-confirm' });
+    const peer = mocks.peers[0]!;
+    peer.callbacks['onOpen']?.();
+    peer.callbacks['onRawData']?.(JSON.stringify({ type: 'auth', secret: 'secret-123' }));
+    peer.bufferedAmount = 128 * 1024;
+
+    const pending = session.sendFile(new Blob(['x'.repeat(128 * 1024)]), 'large.bin');
+    peer.callbacks['onConnectionStateChange']?.('disconnected');
+    await expect(pending).rejects.toThrow('文件传输已取消');
+    expect(events).toContainEqual(expect.objectContaining({
+      type: 'file-transfer', status: 'cancelled',
+    }));
+
     session.disconnect();
   });
 
