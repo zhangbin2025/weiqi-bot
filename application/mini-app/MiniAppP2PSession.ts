@@ -329,9 +329,12 @@ export class MiniAppP2PSession {
     if (!this.recoveryTimer) {
       this.recoveryTimer = setTimeout(() => {
         this.recoveryTimer = null;
-        if (!this.disposed && !['connected', 'disconnected', 'error'].includes(this.state)) {
-          this.resetPeer('连接恢复超时，请重新加入房间', 'recovery.timeout');
-        }
+        if (this.disposed || ['connected', 'disconnected', 'error'].includes(this.state)) return;
+        // 网络恢复超时不等于用户离开房间。保留会话和传输状态，继续尝试恢复，
+        // 避免一次暂时性网络故障就把双方踢回创建/加入入口。
+        this.peerRecoveryInFlight = false;
+        this.emit({ type: 'error', message: '连接暂时无法恢复，仍保留当前房间，正在继续重试。' });
+        this.requestPeerRecovery('网络仍未恢复，继续尝试重建 P2P 连接', false, true);
       }, 60_000);
     }
     this.setState('reconnecting', message);
