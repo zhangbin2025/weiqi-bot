@@ -150,7 +150,7 @@ export class MiniAppP2PSession {
     this.sendControl({ type: 'message', text, sentAt: Date.now() });
   }
 
-  sendFile(file: Blob, name: string): string {
+  async sendFile(file: Blob, name: string): Promise<string> {
     this.assertActive();
     if (!(file instanceof Blob) || file.size <= 0 || file.size > this.maxFileSize) {
       throw new Error('文件为空或超过 ' + Math.floor(this.maxFileSize / (1024 * 1024)) + ' MB 限制');
