@@ -61,6 +61,8 @@ export class MiniAppP2PSession {
   private iceRecoveryTimer: ReturnType<typeof setTimeout> | null = null;
   private peerRecoveryInFlight = false;
   private peerGeneration = 0;
+  private remoteClientId: string | null = null;
+  private remoteConnectionId: string | null = null;
   private readonly clientId = crypto.randomUUID();
   private incomingFile: IncomingFile | null = null;
   private outgoingFile: { id: string; peer: PeerConnection; abortController: AbortController } | null = null;
@@ -208,6 +210,8 @@ export class MiniAppP2PSession {
     if (this.disposed) return;
     this.disposed = true;
     this.clearRecovery();
+    this.remoteClientId = null;
+    this.remoteConnectionId = null;
     this.signaling.send({ type: 'leave' });
     if (this.authTimer) clearTimeout(this.authTimer);
     this.authTimer = null;
@@ -219,6 +223,13 @@ export class MiniAppP2PSession {
 
   private async handleSignaling(message: { type: string; [key: string]: unknown }): Promise<void> {
     if (this.disposed) return;
+    const senderClientId = message['senderClientId'];
+    const senderConnectionId = message['senderConnectionId'];
+    if (typeof senderClientId === 'string' && senderClientId !== this.clientId
+      && typeof senderConnectionId === 'string') {
+      this.remoteClientId = senderClientId;
+      this.remoteConnectionId = senderConnectionId;
+    }
     switch (message.type) {
       case 'ready':
         if (this.options.role === 'host') {
@@ -272,10 +283,22 @@ export class MiniAppP2PSession {
         else await this.peer.addIceCandidate(candidate);
         break;
       }
-      case 'disconnected':
-        // 服务端只会在同一 clientId 连续 60 秒未恢复后广播该事件。
+      case 'disconnected': {
+        const departedClientId = message['clientId'];
+        const departedConnectionId = message['connectionId'];
+        if (typeof departedClientId !== 'string' || departedClientId !== this.remoteClientId
+          || typeof departedConnectionId !== 'string' || departedConnectionId !== this.remoteConnectionId) {
+          this.logP2P('signaling.disconnected.ignored', {
+            departedClientId: typeof departedClientId === 'string' ? departedClientId : 'missing',
+            departedConnectionId: typeof departedConnectionId === 'string' ? departedConnectionId : 'missing',
+            remoteClientKnown: Boolean(this.remoteClientId),
+            remoteConnectionKnown: Boolean(this.remoteConnectionId),
+          });
+          break;
+        }
         this.resetPeer('对方已断开', 'signaling.disconnected-message');
         break;
+      }
     }
   }
 
@@ -618,6 +641,8 @@ export class MiniAppP2PSession {
   private resetPeer(message: string, source: string): void {
     this.logP2P('peer.reset', { message, source });
     this.clearRecovery();
+    this.remoteClientId = null;
+    this.remoteConnectionId = null;
     this.closePeer(`resetPeer: ${message}`);
     this.authenticated = false;
     if (this.signaling.isConnected) this.signaling.send({ type: 'leave' });
