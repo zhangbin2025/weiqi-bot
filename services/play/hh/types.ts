@@ -42,7 +42,7 @@ export interface IPlayerInfo {
 export type SignalingMessageType =
   | 'create' | 'join' | 'join-confirm' | 'room-info'
   | 'offer' | 'answer' | 'ice' | 'ping' | 'pong'
-  | 'connected' | 'ready' | 'disconnected' | 'restart-request' | 'leave';
+  | 'connected' | 'ready' | 'disconnected' | 'restart-request' | 'resume-confirm' | 'leave';
 
 /** 信令消息 */
 export interface ISignalingMessage {
