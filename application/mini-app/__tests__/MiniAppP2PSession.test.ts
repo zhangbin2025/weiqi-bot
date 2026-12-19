@@ -209,17 +209,17 @@ describe('MiniAppP2PSession', () => {
     peer.callbacks['onRawData']?.(JSON.stringify({ type: 'auth', secret: 'secret-123' }));
     peer.bufferedAmount = 128 * 1024;
 
-    const pending = session.sendFile(new Blob(['x'.repeat(128 * 1024)]), 'large.bin');
+    const transferId = await session.sendFile(new Blob(['x'.repeat(128 * 1024)]), 'large.bin');
+    expect(transferId).toBeTruthy();
     peer.callbacks['onConnectionStateChange']?.('disconnected');
     await Promise.resolve();
     expect(session.connectionState).toBe('reconnecting');
-    expect(events).not.toContainEqual(expect.objectContaining({
-      type: 'file-transfer', status: 'cancelled',
+    expect(events).toContainEqual(expect.objectContaining({
+      type: 'file-transfer', id: transferId, status: 'started',
     }));
     expect(signaling.sent.some((message) => (message as { iceRestart?: boolean }).iceRestart === true)).toBe(false);
 
     session.disconnect();
-    await expect(pending).rejects.toThrow('文件传输已取消');
   });
 
   it('reports malformed file protocol data without closing the chat session', async () => {
