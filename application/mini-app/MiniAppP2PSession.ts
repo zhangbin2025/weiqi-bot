@@ -30,7 +30,7 @@ export type MiniAppP2PSessionEvent =
   | { type: 'message'; text: string; receivedAt: number }
   | { type: 'file'; file: MiniAppP2PFile }
   | { type: 'file-progress'; id: string; direction: 'send' | 'receive'; transferred: number; total: number }
-  | { type: 'file-transfer'; id: string; direction: 'send' | 'receive'; status: 'started' | 'completed' | 'cancelled'; message?: string }
+  | { type: 'file-transfer'; id: string; direction: 'send' | 'receive'; status: 'started' | 'completed' | 'cancelled' | 'failed' | 'paused' | 'resumed'; message?: string }
   | { type: 'error'; message: string };
 
 type EventListener = (event: MiniAppP2PSessionEvent) => void;
@@ -150,22 +150,37 @@ export class MiniAppP2PSession {
     this.sendControl({ type: 'message', text, sentAt: Date.now() });
   }
 
-  async sendFile(file: Blob, name: string): Promise<void> {
+  sendFile(file: Blob, name: string): string {
     this.assertActive();
     if (!(file instanceof Blob) || file.size <= 0 || file.size > this.maxFileSize) {
       throw new Error('文件为空或超过 ' + Math.floor(this.maxFileSize / (1024 * 1024)) + ' MB 限制');
     }
     const safeName = this.safeFileName(name);
     this.assertConnected();
-    try {
-      await this.fileTransfers.sendFile(file, safeName, crypto.randomUUID());
-    } catch (error) {
+    const transferId = crypto.randomUUID();
+    // 文件传输是后台任务：只等待任务被接收，不等待整个文件发送完成。
+    void this.fileTransfers.sendFile(file, safeName, transferId).catch((error: unknown) => {
       const message = error instanceof Error ? error.message : String(error);
       if (/确认超时/.test(message)) {
         this.requestPeerRecovery('文件传输确认超时，正在尝试恢复网络连接', false, true);
       }
-      throw error;
-    }
+    });
+    return transferId;
+  }
+
+  pauseFile(transferId: string): void {
+    this.assertActive();
+    this.fileTransfers.pause(transferId);
+  }
+
+  resumeFile(transferId: string): void {
+    this.assertActive();
+    this.fileTransfers.resume(transferId);
+  }
+
+  cancelFile(transferId: string): void {
+    this.assertActive();
+    this.fileTransfers.cancel(transferId);
   }
 
   disconnect(): void {
