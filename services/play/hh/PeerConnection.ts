@@ -80,13 +80,24 @@ export class PeerConnection {
   }
 
   async handleOffer(offer: RTCSessionDescriptionInit): Promise<RTCSessionDescriptionInit> {
-    this.pc = new RTCPeerConnection({ iceServers: this.config.iceServers as RTCIceServer[] | undefined } as RTCConfiguration);
-    this.setupPeerConnection();
+    // ICE restart 使用原 PeerConnection，保留原 DataChannel；新会话则创建新连接。
+    if (!this.pc || this.pc.signalingState === 'closed') {
+      this.pc = new RTCPeerConnection({ iceServers: this.config.iceServers as RTCIceServer[] | undefined } as RTCConfiguration);
+      this.setupPeerConnection();
+    }
 
     await this.pc.setRemoteDescription(offer);
     const answer = await this.pc.createAnswer();
     await this.pc.setLocalDescription(answer);
     return answer;
+  }
+
+  /** 在现有 PeerConnection 上生成 ICE restart offer。 */
+  async createIceRestartOffer(): Promise<RTCSessionDescriptionInit> {
+    if (!this.pc || this.pc.signalingState === 'closed') throw new Error('P2P 连接不可用于 ICE 重启');
+    const offer = await this.pc.createOffer({ iceRestart: true });
+    await this.pc.setLocalDescription(offer);
+    return offer;
   }
 
   async handleAnswer(answer: RTCSessionDescriptionInit): Promise<void> {
@@ -136,6 +147,10 @@ export class PeerConnection {
 
   get connectionState(): RTCPeerConnectionState {
     return this.pc?.connectionState ?? 'closed';
+  }
+
+  get isDataChannelOpen(): boolean {
+    return this.dataChannel?.readyState === 'open';
   }
 
   /** 当前 DataChannel 缓冲区待发送字节数 */
