@@ -58,6 +58,7 @@ export class MiniAppP2PSession {
   private authTimer: ReturnType<typeof setTimeout> | null = null;
   private recoveryTimer: ReturnType<typeof setTimeout> | null = null;
   private iceRecoveryTimer: ReturnType<typeof setTimeout> | null = null;
+  private peerRecoveryInFlight = false;
   private readonly clientId = crypto.randomUUID();
   private incomingFile: IncomingFile | null = null;
   private sendingFile = false;
@@ -162,6 +163,7 @@ export class MiniAppP2PSession {
     if (this.disposed) return;
     this.disposed = true;
     this.clearRecovery();
+    this.signaling.send({ type: 'leave' });
     if (this.authTimer) clearTimeout(this.authTimer);
     this.authTimer = null;
     this.peer?.close();
@@ -261,9 +263,13 @@ export class MiniAppP2PSession {
 
   private requestPeerRecovery(message: string): void {
     this.beginRecovery(message);
-    if (!this.signaling.isConnected) return;
+    if (!this.signaling.isConnected || this.peerRecoveryInFlight) return;
+    this.peerRecoveryInFlight = true;
     if (this.options.role === 'host') {
-      void this.restartPeerConnection();
+      void this.restartPeerConnection().catch((error) => {
+        this.peerRecoveryInFlight = false;
+        this.emit({ type: 'error', message: error instanceof Error ? error.message : 'P2P 恢复失败' });
+      });
     } else {
       this.signaling.send({ type: 'restart-request' });
     }
@@ -274,7 +280,7 @@ export class MiniAppP2PSession {
     if (!this.recoveryTimer) {
       this.recoveryTimer = setTimeout(() => {
         this.recoveryTimer = null;
-        if (!this.disposed && this.state === 'reconnecting') {
+        if (!this.disposed && !['connected', 'disconnected', 'error'].includes(this.state)) {
           this.resetPeer('连接恢复超时，请重新加入房间');
         }
       }, 60_000);
@@ -287,6 +293,7 @@ export class MiniAppP2PSession {
     if (this.iceRecoveryTimer) clearTimeout(this.iceRecoveryTimer);
     this.recoveryTimer = null;
     this.iceRecoveryTimer = null;
+    this.peerRecoveryInFlight = false;
   }
 
   private createPeer(): PeerConnection {
