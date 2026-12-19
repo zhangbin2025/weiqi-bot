@@ -203,8 +203,10 @@ export class SignalingClient {
     this.reconnectTimer = setTimeout(() => {
       this.reconnectTimer = null;
       if (this.connectionGeneration === generation && !this.ws && this.roomId) {
-        this.connect(this.roomId).catch((error) => {
-          if (this.connectionGeneration === generation) this.callbacks.onError?.(error);
+        const reconnect = this.connect(this.roomId);
+        const reconnectGeneration = generation + 1;
+        reconnect.catch((error) => {
+          if (this.connectionGeneration === reconnectGeneration) this.callbacks.onError?.(error);
         });
       }
     }, this.reconnectInterval);
