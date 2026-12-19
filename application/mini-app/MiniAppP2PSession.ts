@@ -5,7 +5,7 @@ import type { IIceServer } from '../../infrastructure/config/schemas/PlayConfigS
 export const MINI_APP_SIGNALING_URL = 'wss://api.weiqi.lol/ws/signal';
 
 export type MiniAppP2PRole = 'host' | 'guest';
-export type MiniAppP2PState = 'connecting' | 'signaling' | 'peer-connecting' | 'authenticating' | 'connected' | 'disconnected' | 'error';
+export type MiniAppP2PState = 'connecting' | 'signaling' | 'peer-connecting' | 'authenticating' | 'reconnecting' | 'connected' | 'disconnected' | 'error';
 
 export interface MiniAppP2PFile {
   id: string;
@@ -56,6 +56,9 @@ export class MiniAppP2PSession {
   private disposed = false;
   private closingPeer = false;
   private authTimer: ReturnType<typeof setTimeout> | null = null;
+  private recoveryTimer: ReturnType<typeof setTimeout> | null = null;
+  private iceRecoveryTimer: ReturnType<typeof setTimeout> | null = null;
+  private readonly clientId = crypto.randomUUID();
   private incomingFile: IncomingFile | null = null;
   private sendingFile = false;
   private turnCredentials: { urls: string; username: string; credential: string } | null = null;
@@ -69,7 +72,9 @@ export class MiniAppP2PSession {
     this.maxFileSize = options.maxFileSize ?? 50 * 1024 * 1024;
     this.signaling = new SignalingClient({
       url: options.signalingUrl ?? MINI_APP_SIGNALING_URL,
-      maxReconnectAttempts: 5,
+      clientId: this.clientId,
+      reconnectInterval: 3000,
+      maxReconnectAttempts: 20,
     });
   }
 
@@ -86,12 +91,17 @@ export class MiniAppP2PSession {
     this.assertActive();
     this.setState('connecting');
     this.signaling.setCallbacks({
-      onConnect: () => {
+      onConnect: (isReconnect = false) => {
+        if (isReconnect) {
+          this.beginRecovery('信令已恢复，正在确认 P2P 会话');
+          // 重连时不重新 create 房间；服务端会根据稳定 clientId 恢复房间成员身份。
+          return;
+        }
         this.setState('signaling');
         if (this.options.role === 'host') this.signaling.send({ type: 'create' });
       },
       onDisconnect: () => {
-        if (!this.disposed) this.resetPeer('信令连接已断开');
+        if (!this.disposed) this.beginRecovery('信令连接暂时中断，正在尝试恢复');
       },
       onTurnCredentials: (credentials) => {
         this.turnCredentials = credentials;
@@ -151,6 +161,7 @@ export class MiniAppP2PSession {
   disconnect(): void {
     if (this.disposed) return;
     this.disposed = true;
+    this.clearRecovery();
     if (this.authTimer) clearTimeout(this.authTimer);
     this.authTimer = null;
     this.peer?.close();
@@ -174,10 +185,25 @@ export class MiniAppP2PSession {
         if (this.options.role === 'guest') this.signaling.send({ type: 'join-confirm', name: 'miniapp-p2p' });
         break;
       case 'join-confirm':
-        if (this.options.role === 'host') await this.createOffer();
+        if (this.options.role === 'host') {
+          if (this.peer?.isDataChannelOpen && this.peer.connectionState === 'connected' && this.authenticated) {
+            this.clearRecovery();
+            this.setState('connected');
+          } else {
+            await this.createOffer();
+          }
+        }
         break;
       case 'offer':
-        if (this.options.role === 'guest') await this.acceptOffer(message['data'] as RTCSessionDescriptionInit);
+        if (this.options.role === 'guest') {
+          await this.acceptOffer(
+            message['data'] as RTCSessionDescriptionInit,
+            message['iceRestart'] === true,
+          );
+        }
+        break;
+      case 'restart-request':
+        if (this.options.role === 'host') await this.restartPeerConnection();
         break;
       case 'answer':
         await this.peer?.handleAnswer(message['data'] as RTCSessionDescriptionInit);
@@ -191,6 +217,7 @@ export class MiniAppP2PSession {
         break;
       }
       case 'disconnected':
+        // 服务端只会在同一 clientId 连续 60 秒未恢复后广播该事件。
         this.resetPeer('对方已断开');
         break;
     }
@@ -204,14 +231,62 @@ export class MiniAppP2PSession {
     this.signaling.send({ type: 'offer', data: offer });
   }
 
-  private async acceptOffer(offer: RTCSessionDescriptionInit): Promise<void> {
-    this.closePeer();
-    this.setState('peer-connecting');
-    this.peer = this.createPeer();
-    const answer = await this.peer.handleOffer(offer);
+  private async acceptOffer(offer: RTCSessionDescriptionInit, iceRestart = false): Promise<void> {
+    if (!iceRestart || !this.peer) {
+      this.closePeer();
+      this.setState('peer-connecting');
+      this.peer = this.createPeer();
+    }
+    const answer = await this.peer!.handleOffer(offer);
     this.remoteDescriptionReady = true;
     await this.flushIceCandidates();
-    this.signaling.send({ type: 'answer', data: answer });
+    this.signaling.send({ type: 'answer', data: answer, ...(iceRestart ? { iceRestart: true } : {}) });
+  }
+
+  private async restartPeerConnection(): Promise<void> {
+    if (this.disposed || this.options.role !== 'host' || !this.signaling.isConnected) return;
+    const peer = this.peer;
+    if (peer && peer.connectionState !== 'closed' && peer.connectionState !== 'failed' && peer.isDataChannelOpen) {
+      try {
+        const offer = await peer.createIceRestartOffer();
+        this.signaling.send({ type: 'offer', data: offer, iceRestart: true });
+        this.beginRecovery('正在恢复 P2P 网络连接');
+        return;
+      } catch {
+        // ICE restart 不可用时退回完整 PeerConnection 重建。
+      }
+    }
+    await this.createOffer();
+  }
+
+  private requestPeerRecovery(message: string): void {
+    this.beginRecovery(message);
+    if (!this.signaling.isConnected) return;
+    if (this.options.role === 'host') {
+      void this.restartPeerConnection();
+    } else {
+      this.signaling.send({ type: 'restart-request' });
+    }
+  }
+
+  private beginRecovery(message: string): void {
+    if (this.disposed) return;
+    if (!this.recoveryTimer) {
+      this.recoveryTimer = setTimeout(() => {
+        this.recoveryTimer = null;
+        if (!this.disposed && this.state === 'reconnecting') {
+          this.resetPeer('连接恢复超时，请重新加入房间');
+        }
+      }, 60_000);
+    }
+    this.setState('reconnecting', message);
+  }
+
+  private clearRecovery(): void {
+    if (this.recoveryTimer) clearTimeout(this.recoveryTimer);
+    if (this.iceRecoveryTimer) clearTimeout(this.iceRecoveryTimer);
+    this.recoveryTimer = null;
+    this.iceRecoveryTimer = null;
   }
 
   private createPeer(): PeerConnection {
@@ -232,9 +307,40 @@ export class MiniAppP2PSession {
       },
       onRawData: (data) => { if (!this.disposed && this.peer === peer) this.handleRawData(data); },
       onIceCandidate: (candidate) => { if (!this.disposed && this.peer === peer) this.signaling.send({ type: 'ice', data: candidate }); },
-      onClose: () => { if (!this.disposed && !this.closingPeer && this.peer === peer) this.resetPeer('P2P 数据通道已关闭'); },
-      onConnectionStateChange: (state) => {
-        if (!this.disposed && !this.closingPeer && this.peer === peer && (state === 'failed' || state === 'closed')) this.resetPeer('P2P 连接失败');
+      onClose: () => {
+        if (!this.disposed && !this.closingPeer && this.peer === peer) {
+          this.requestPeerRecovery('P2P 数据通道中断，正在重建连接');
+        }
+      },
+      onConnectionStateChange: (connectionState) => {
+        if (this.disposed || this.closingPeer || this.peer !== peer) return;
+        if (connectionState === 'connected') {
+          if (this.iceRecoveryTimer) clearTimeout(this.iceRecoveryTimer);
+          this.iceRecoveryTimer = null;
+          if (this.authenticated) {
+            this.clearRecovery();
+            this.setState('connected');
+          }
+          return;
+        }
+        if (connectionState === 'disconnected') {
+          this.beginRecovery('网络暂时中断，等待恢复');
+          if (this.iceRecoveryTimer) clearTimeout(this.iceRecoveryTimer);
+          this.iceRecoveryTimer = setTimeout(() => {
+            this.iceRecoveryTimer = null;
+            if (!this.disposed && this.peer === peer && peer.connectionState === 'disconnected') {
+              this.requestPeerRecovery('网络未恢复，正在尝试 ICE 重启');
+            }
+          }, 20_000);
+          return;
+        }
+        if (connectionState === 'failed') {
+          this.requestPeerRecovery('P2P 网络协商失败，正在尝试恢复');
+          return;
+        }
+        if (connectionState === 'closed') {
+          this.requestPeerRecovery('P2P 连接已关闭，正在尝试重建');
+        }
       },
       onError: (error) => { if (!this.disposed && this.peer === peer) this.fail(error.message); },
     });
@@ -260,6 +366,7 @@ export class MiniAppP2PSession {
       }
       this.authenticated = true;
       if (this.authTimer) clearTimeout(this.authTimer);
+      this.clearRecovery();
       this.sendControl({ type: 'auth-ok' });
       this.setState('connected');
       return;
@@ -267,6 +374,7 @@ export class MiniAppP2PSession {
     if (message['type'] === 'auth-ok' && this.options.role === 'guest') {
       this.authenticated = true;
       if (this.authTimer) clearTimeout(this.authTimer);
+      this.clearRecovery();
       this.setState('connected');
       return;
     }
@@ -373,6 +481,7 @@ export class MiniAppP2PSession {
   }
 
   private resetPeer(message: string): void {
+    this.clearRecovery();
     this.closePeer();
     this.authenticated = false;
     if (!this.disposed) this.setState('disconnected', message);
@@ -386,6 +495,8 @@ export class MiniAppP2PSession {
     this.closingPeer = false;
     if (this.authTimer) clearTimeout(this.authTimer);
     this.authTimer = null;
+    if (this.iceRecoveryTimer) clearTimeout(this.iceRecoveryTimer);
+    this.iceRecoveryTimer = null;
     this.incomingFile = null;
     this.authenticated = false;
     this.remoteDescriptionReady = false;
