@@ -491,6 +491,8 @@ export class MiniAppP2PSession {
     this.clearRecovery();
     this.closePeer();
     this.authenticated = false;
+    if (this.signaling.isConnected) this.signaling.send({ type: 'leave' });
+    this.signaling.disconnect();
     if (!this.disposed) this.setState('disconnected', message);
   }
 
