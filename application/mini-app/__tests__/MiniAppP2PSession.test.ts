@@ -193,7 +193,7 @@ describe('MiniAppP2PSession', () => {
     session.disconnect();
   });
 
-  it('cancels a file transfer immediately when the data channel disconnects', async () => {
+  it('keeps a file transfer pending during a transient ICE disconnect', async () => {
     const session = new MiniAppP2PSession({ role: 'host', roomId: 'ROOM123', secret: 'secret-123' });
     const events: unknown[] = [];
     session.on((event) => events.push(event));
@@ -208,14 +208,15 @@ describe('MiniAppP2PSession', () => {
 
     const pending = session.sendFile(new Blob(['x'.repeat(128 * 1024)]), 'large.bin');
     peer.callbacks['onConnectionStateChange']?.('disconnected');
-    await expect(pending).rejects.toThrow('文件传输已取消');
-    expect(events).toContainEqual(expect.objectContaining({
+    await Promise.resolve();
+    expect(session.connectionState).toBe('reconnecting');
+    expect(events).not.toContainEqual(expect.objectContaining({
       type: 'file-transfer', status: 'cancelled',
     }));
-    expect(signaling.sent).toContainEqual(expect.objectContaining({ type: 'offer' }));
     expect(signaling.sent.some((message) => (message as { iceRestart?: boolean }).iceRestart === true)).toBe(false);
 
     session.disconnect();
+    await expect(pending).rejects.toThrow('文件传输已取消');
   });
 
   it('rejects invalid credentials and oversized outgoing files', async () => {
