@@ -55,7 +55,6 @@ export class MiniAppP2PFileTransferManager {
   private preparingAbortController: AbortController | null = null;
   private incoming: IncomingTransfer | null = null;
   private connectionEpoch = 0;
-  private connectionWaiters = new Set<() => void>();
   private ackWaiters = new Set<() => void>();
   private completed = new Map<string, string>();
   private readonly maxFileSize: number;
@@ -73,8 +72,6 @@ export class MiniAppP2PFileTransferManager {
 
   notifyConnectionReady(): void {
     this.connectionEpoch += 1;
-    for (const resolve of this.connectionWaiters) resolve();
-    this.connectionWaiters.clear();
     for (const resolve of this.ackWaiters) resolve();
     this.ackWaiters.clear();
   }
