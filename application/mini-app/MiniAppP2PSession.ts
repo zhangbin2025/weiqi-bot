@@ -140,7 +140,7 @@ export class MiniAppP2PSession {
   }
 
   async sendFile(file: Blob, name: string): Promise<void> {
-    this.assertActive();
+    this.assertConnected();
     const safeName = this.safeFileName(name);
     await this.fileTransfers.sendFile(file, safeName, crypto.randomUUID());
   }
