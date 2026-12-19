@@ -46,6 +46,7 @@ export class MiniAppP2PSession {
   private readonly listeners = new Set<EventListener>();
   private state: MiniAppP2PState = 'connecting';
   private authenticated = false;
+  private transferConnectionPaused = false;
   private disposed = false;
   private closingPeer = false;
   private authTimer: ReturnType<typeof setTimeout> | null = null;
@@ -148,6 +149,7 @@ export class MiniAppP2PSession {
   disconnect(): void {
     if (this.disposed) return;
     this.disposed = true;
+    this.transferConnectionPaused = true;
     this.clearRecovery();
     this.remoteClientId = null;
     this.remoteConnectionId = null;
@@ -290,6 +292,7 @@ export class MiniAppP2PSession {
   }
 
   private requestPeerRecovery(message: string, forceNewPeer = false, preserveTransfers = false): void {
+    if (forceNewPeer) this.transferConnectionPaused = true;
     if (forceNewPeer || (!preserveTransfers && this.fileTransfers.hasActiveTransfer)) {
       this.forcePeerReplacement = true;
     }
@@ -437,6 +440,7 @@ export class MiniAppP2PSession {
         return;
       }
       this.authenticated = true;
+      this.transferConnectionPaused = false;
       if (this.authTimer) clearTimeout(this.authTimer);
       this.clearRecovery();
       this.sendControl({ type: 'auth-ok' });
@@ -446,6 +450,7 @@ export class MiniAppP2PSession {
     }
     if (message['type'] === 'auth-ok' && this.options.role === 'guest') {
       this.authenticated = true;
+      this.transferConnectionPaused = false;
       if (this.authTimer) clearTimeout(this.authTimer);
       this.clearRecovery();
       this.notifyTransferConnectionReady();
@@ -486,7 +491,7 @@ export class MiniAppP2PSession {
   }
 
   private isTransferConnectionReady(): boolean {
-    return !this.disposed && this.authenticated && Boolean(this.peer?.isDataChannelOpen);
+    return !this.disposed && !this.transferConnectionPaused && this.authenticated && Boolean(this.peer?.isDataChannelOpen);
   }
 
   private notifyTransferConnectionReady(): void {
@@ -554,6 +559,7 @@ export class MiniAppP2PSession {
   private resetPeer(message: string, source: string): void {
     this.logP2P('peer.reset', { message, source });
     this.fileTransfers.cancelAll(message);
+    this.transferConnectionPaused = true;
     this.notifyTransferConnectionReady();
     this.clearRecovery();
     this.remoteClientId = null;
@@ -590,6 +596,7 @@ export class MiniAppP2PSession {
   private fail(message: string): void {
     this.logP2P('session.fail', { message, activeTransfer: this.fileTransfers.hasActiveTransfer });
     this.fileTransfers.cancelAll(message);
+    this.transferConnectionPaused = true;
     this.notifyTransferConnectionReady();
     this.clearRecovery();
     this.emit({ type: 'error', message });
