@@ -34,6 +34,10 @@ export interface IPeerConnectionCallbacks {
   /** 原始 DataChannel 数据；仅供新增通用传输使用，不改变 JSON 消息回调。 */
   onRawData?: (data: string | ArrayBuffer | Blob) => void;
   onConnectionStateChange?: (state: RTCPeerConnectionState) => void;
+  onIceConnectionStateChange?: (state: RTCIceConnectionState) => void;
+  onIceGatheringStateChange?: (state: RTCIceGatheringState) => void;
+  onSignalingStateChange?: (state: RTCSignalingState) => void;
+  onDataChannelStateChange?: (state: RTCDataChannelState) => void;
   onError?: (error: Error) => void;
   onIceCandidate?: (candidate: RTCIceCandidateInit) => void;
 }
@@ -236,6 +240,15 @@ export class PeerConnection {
     pc.onconnectionstatechange = () => {
       if (this.pc === pc) this.callbacks.onConnectionStateChange?.(pc.connectionState);
     };
+    pc.oniceconnectionstatechange = () => {
+      if (this.pc === pc) this.callbacks.onIceConnectionStateChange?.(pc.iceConnectionState);
+    };
+    pc.onicegatheringstatechange = () => {
+      if (this.pc === pc) this.callbacks.onIceGatheringStateChange?.(pc.iceGatheringState);
+    };
+    pc.onsignalingstatechange = () => {
+      if (this.pc === pc) this.callbacks.onSignalingStateChange?.(pc.signalingState);
+    };
 
     pc.ondatachannel = (event) => {
       if (this.pc !== pc) return;
@@ -249,13 +262,22 @@ export class PeerConnection {
     if (!channel) return;
 
     channel.onopen = () => {
-      if (this.dataChannel === channel) this.callbacks.onOpen?.();
+      if (this.dataChannel === channel) {
+        this.callbacks.onDataChannelStateChange?.(channel.readyState);
+        this.callbacks.onOpen?.();
+      }
     };
     channel.onclose = () => {
-      if (this.dataChannel === channel) this.callbacks.onClose?.();
+      if (this.dataChannel === channel) {
+        this.callbacks.onDataChannelStateChange?.(channel.readyState);
+        this.callbacks.onClose?.();
+      }
     };
     channel.onerror = () => {
-      if (this.dataChannel === channel) this.callbacks.onError?.(new Error('DataChannel 错误'));
+      if (this.dataChannel === channel) {
+        this.callbacks.onDataChannelStateChange?.(channel.readyState);
+        this.callbacks.onError?.(new Error('DataChannel 错误'));
+      }
     };
     channel.binaryType = 'arraybuffer';
     channel.onmessage = (event) => {
