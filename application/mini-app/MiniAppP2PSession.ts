@@ -357,7 +357,7 @@ export class MiniAppP2PSession {
           this.requestPeerRecovery('P2P 连接已关闭，正在尝试重建');
         }
       },
-      onError: (error) => { if (!this.disposed && this.peer === peer) this.fail(error.message); },
+      onError: () => { if (!this.disposed && this.peer === peer) this.requestPeerRecovery('P2P 数据通道异常，正在尝试恢复'); },
     });
     return peer;
   }
@@ -521,6 +521,7 @@ export class MiniAppP2PSession {
   }
 
   private fail(message: string): void {
+    this.clearRecovery();
     this.emit({ type: 'error', message });
     this.setState('error', message);
     this.closePeer();
