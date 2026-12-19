@@ -110,6 +110,9 @@ export class MiniAppP2PFileTransferManager {
           announcedEpoch = this.connectionEpoch;
           transfer.nextOffset = transfer.acknowledgedOffset;
         }
+        // A reconnect handshake may acknowledge the entire file while this loop
+        // iteration is already in flight; do not emit an empty trailing chunk.
+        if (transfer.acknowledgedOffset >= blob.size) continue;
         if (transfer.nextOffset - transfer.acknowledgedOffset >= 64 * 1024) {
           const epoch = this.connectionEpoch;
           const result = await this.waitForAck(transfer, transfer.acknowledgedOffset + MINI_APP_FILE_CHUNK_SIZE, epoch);
