@@ -157,7 +157,7 @@ export class MiniAppP2PSession {
         if (peer.bufferedAmount >= 64 * 1024) {
           const beforeWait = peer.bufferedAmount;
           this.logP2P('file.send.backpressure.wait', { transferId: id.slice(0, 8), offset, bufferedAmount: beforeWait });
-          await peer.waitForBufferedAmountLow(16 * 1024, transfer.abortController.signal);
+          await peer.waitForBufferedAmountLow(16 * 1024, transfer.abortController.signal, 45_000);
           this.logP2P('file.send.backpressure.resolved', { transferId: id.slice(0, 8), offset });
         }
         this.assertFileTransferActive(transfer);
@@ -246,7 +246,7 @@ export class MiniAppP2PSession {
         break;
       case 'restart-request':
         if (this.options.role === 'host') {
-          this.requestPeerRecovery('对端请求恢复 P2P 连接', message['forceReset'] === true);
+          this.requestPeerRecovery('对端请求恢复 P2P 连接', message['forceReset'] === true, message['preserveTransfers'] === true);
         }
         break;
       case 'resume-confirm':
@@ -334,14 +334,18 @@ export class MiniAppP2PSession {
     await this.createOffer();
   }
 
-  private requestPeerRecovery(message: string, forceNewPeer = false): void {
-    if (forceNewPeer || this.outgoingFile || this.incomingFile) this.forcePeerReplacement = true;
+  private requestPeerRecovery(message: string, forceNewPeer = false, preserveTransfers = false): void {
+    if (forceNewPeer || (!preserveTransfers && (this.outgoingFile || this.incomingFile))) {
+      this.forcePeerReplacement = true;
+    }
     this.logP2P('peer.recovery.requested', {
-      message, forceNewPeer, sendingFile: Boolean(this.outgoingFile),
+      message, forceNewPeer, preserveTransfers, sendingFile: Boolean(this.outgoingFile),
       receivingFile: Boolean(this.incomingFile), peerRecoveryInFlight: this.peerRecoveryInFlight,
     });
-    this.cancelOutgoingFile();
-    this.cancelIncomingFile('连接中断，文件接收已取消');
+    if (!preserveTransfers) {
+      this.cancelOutgoingFile();
+      this.cancelIncomingFile('连接中断，文件接收已取消');
+    }
     this.beginRecovery(message);
     if (!this.signaling.isConnected || this.peerRecoveryInFlight) return;
     this.peerRecoveryInFlight = true;
@@ -354,6 +358,7 @@ export class MiniAppP2PSession {
       this.signaling.send({
         type: 'restart-request',
         ...(this.forcePeerReplacement ? { forceReset: true } : {}),
+        ...(preserveTransfers ? { preserveTransfers: true } : {}),
       });
     }
   }
@@ -423,22 +428,20 @@ export class MiniAppP2PSession {
           return;
         }
         if (connectionState === 'disconnected') {
-          if (this.outgoingFile || this.incomingFile) {
-            this.requestPeerRecovery('文件传输中连接中断，正在重建 P2P 连接', true);
-            return;
-          }
-          this.beginRecovery('网络暂时中断，等待恢复');
+          this.beginRecovery(this.outgoingFile || this.incomingFile
+            ? '文件传输暂时暂停，正在等待网络恢复'
+            : '网络暂时中断，等待恢复');
           if (this.iceRecoveryTimer) clearTimeout(this.iceRecoveryTimer);
           this.iceRecoveryTimer = setTimeout(() => {
             this.iceRecoveryTimer = null;
             if (!this.disposed && this.peer === peer && peer.connectionState === 'disconnected') {
-              this.requestPeerRecovery('网络未恢复，正在尝试 ICE 重启');
+              this.requestPeerRecovery('网络未恢复，正在尝试 ICE 重启', false, true);
             }
           }, 20_000);
           return;
         }
         if (connectionState === 'failed') {
-          this.requestPeerRecovery('P2P 网络协商失败，正在尝试恢复');
+          this.requestPeerRecovery('P2P 网络协商失败，正在尝试 ICE 重启', false, true);
           return;
         }
         if (connectionState === 'closed') {
@@ -592,8 +595,7 @@ export class MiniAppP2PSession {
 
   private assertFileTransferActive(transfer: { peer: PeerConnection; abortController: AbortController }): void {
     if (transfer.abortController.signal.aborted || this.peer !== transfer.peer
-      || !this.authenticated || !transfer.peer.isDataChannelOpen
-      || transfer.peer.connectionState !== 'connected') {
+      || !this.authenticated || !transfer.peer.isDataChannelOpen) {
       throw new Error('连接中断，文件传输已取消');
     }
   }
