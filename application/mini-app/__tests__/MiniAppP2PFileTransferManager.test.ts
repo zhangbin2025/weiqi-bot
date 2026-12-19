@@ -207,4 +207,86 @@ describe('MiniAppP2PFileTransferManager', () => {
     expect(binaryCount).toBe(5);
   });
 
+  it('pauses before sending the next chunk and resumes the same transfer', async () => {
+    let manager: MiniAppP2PFileTransferManager;
+    let releaseWritable: (() => void) | null = null;
+    let markWritableStarted: (() => void) | null = null;
+    const writableStarted = new Promise<void>((resolve) => { markWritableStarted = resolve; });
+    let binaryCount = 0;
+    let digest = '';
+    const statuses: string[] = [];
+    manager = new MiniAppP2PFileTransferManager({
+      sendControl: (message) => {
+        if (message['type'] === 'file-start') {
+          digest = String(message['sha256']);
+          manager.handleControl({ type: 'file-ack', id: message['id'], receivedOffset: 0 });
+        } else if (message['type'] === 'file-end') {
+          manager.handleControl({ type: 'file-complete', id: message['id'], sha256: digest });
+        }
+      },
+      sendBinary: (data) => {
+        binaryCount += 1;
+        queueMicrotask(() => manager.handleControl({
+          type: 'file-ack', id: 'pause-transfer', receivedOffset: data.byteLength,
+        }));
+      },
+      waitForConnection: async () => {},
+      waitForWritable: async () => {
+        markWritableStarted?.();
+        await new Promise<void>((resolve) => { releaseWritable = resolve; });
+      },
+      onProgress: () => {},
+      onTransfer: (_id, _direction, status) => statuses.push(status),
+      onFile: () => {},
+      onError: (error) => { throw error; },
+    }, 1024);
+    manager.notifyConnectionReady();
+
+    const pending = manager.sendFile(new Blob(['hello']), 'hello.txt', 'pause-transfer');
+    await writableStarted;
+    manager.pause('pause-transfer');
+    releaseWritable?.();
+    await Promise.resolve();
+    expect(binaryCount).toBe(0);
+    expect(statuses).toContain('paused');
+
+    manager.resume('pause-transfer');
+    await pending;
+    expect(binaryCount).toBe(1);
+    expect(statuses).toContain('resumed');
+    expect(statuses).toContain('completed');
+  });
+
+  it('cancels a selected outgoing task without waiting for the writable channel', async () => {
+    let manager: MiniAppP2PFileTransferManager;
+    let markWritableStarted: (() => void) | null = null;
+    const writableStarted = new Promise<void>((resolve) => { markWritableStarted = resolve; });
+    const controls: Record<string, unknown>[] = [];
+    const statuses: string[] = [];
+    manager = new MiniAppP2PFileTransferManager({
+      sendControl: (message) => controls.push(message),
+      sendBinary: () => {},
+      waitForConnection: async () => {},
+      waitForWritable: (_signal) => {
+        markWritableStarted?.();
+        return new Promise<void>((_resolve, reject) => {
+          _signal.addEventListener('abort', () => reject(new Error('文件传输已取消')), { once: true });
+        });
+      },
+      onProgress: () => {},
+      onTransfer: (_id, _direction, status) => statuses.push(status),
+      onFile: () => {},
+      onError: (error) => { throw error; },
+    }, 1024);
+    manager.notifyConnectionReady();
+
+    const pending = manager.sendFile(new Blob(['hello']), 'hello.txt', 'cancel-transfer');
+    await writableStarted;
+    manager.cancel('cancel-transfer');
+    await expect(pending).rejects.toThrow('文件传输已取消');
+    expect(controls).toContainEqual({ type: 'file-cancel', id: 'cancel-transfer' });
+    expect(statuses).toContain('cancelled');
+    expect(manager.hasActiveTransfer).toBe(false);
+  });
+
 });
