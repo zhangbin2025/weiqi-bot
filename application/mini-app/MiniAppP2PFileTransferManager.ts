@@ -238,7 +238,7 @@ export class MiniAppP2PFileTransferManager {
     // 同一偏移重复到达时覆盖原分片，确保 ACK 丢失后的重发不会重复拼接。
     incoming.chunks.set(pending.offset, chunk);
     const receivedOffset = getContiguousReceivedOffset(incoming.chunks, incoming.size);
-    this.callbacks.sendControl({ type: 'file-ack', id: incoming.id, receivedOffset });
+    this.sendControlSafely({ type: 'file-ack', id: incoming.id, receivedOffset });
     const now = Date.now();
     if (now - incoming.lastProgressAt >= 100 || receivedOffset === incoming.size) {
       incoming.lastProgressAt = now;
@@ -252,6 +252,13 @@ export class MiniAppP2PFileTransferManager {
     const incoming = this.incoming;
     this.incoming = null;
     if (incoming) this.callbacks.onTransfer(incoming.id, 'receive', 'cancelled', message);
+  }
+
+  private sendControlSafely(message: Record<string, unknown>): void {
+    try { this.callbacks.sendControl(message); }
+    catch (error) {
+      this.callbacks.onError(error instanceof Error ? error : new Error(String(error)));
+    }
   }
 
   private sendStart(transfer: OutgoingTransfer): void {
@@ -276,7 +283,7 @@ export class MiniAppP2PFileTransferManager {
     const completedDigest = this.completed.get(id);
     if (completedDigest) {
       if (completedDigest !== sha256) throw new Error('已完成文件的校验信息不一致');
-      this.callbacks.sendControl({ type: 'file-complete', id, sha256 });
+      this.sendControlSafely({ type: 'file-complete', id, sha256 });
       return;
     }
     if (this.incoming?.id === id) {
@@ -313,11 +320,11 @@ export class MiniAppP2PFileTransferManager {
     if (expectedDigest !== incoming.sha256) {
       this.incoming = null;
       this.callbacks.onTransfer(id, 'receive', 'cancelled', '文件校验信息不一致');
-      this.callbacks.sendControl({ type: 'file-cancel', id });
+      this.sendControlSafely({ type: 'file-cancel', id });
       return;
     }
     if (receivedOffset !== incoming.size) {
-      this.callbacks.sendControl({ type: 'file-ack', id, receivedOffset });
+      this.sendControlSafely({ type: 'file-ack', id, receivedOffset });
       return;
     }
     incoming.finalizing = true;
@@ -337,10 +344,10 @@ export class MiniAppP2PFileTransferManager {
     this.incoming = null;
     this.completed.set(id, digest);
     if (this.completed.size > 8) this.completed.delete(this.completed.keys().next().value as string);
-    this.callbacks.sendControl({ type: 'file-complete', id, sha256: digest });
     this.callbacks.onProgress(id, 'receive', incoming.size, incoming.size);
     this.callbacks.onTransfer(id, 'receive', 'completed');
     this.callbacks.onFile({ id, name: incoming.name, mimeType: incoming.mimeType, size: incoming.size, blob });
+    this.sendControlSafely({ type: 'file-complete', id, sha256: digest });
   }
 
   private waitForAck(transfer: OutgoingTransfer, target: number, epoch: number): Promise<'ack' | 'reconnect'> {
