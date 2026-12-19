@@ -43,8 +43,11 @@ export class MiniAppP2PController {
       sendMessage: async (sessionId, text) => this.getSession(sessionId).sendMessage(text),
       sendFile: async (sessionId, file, name) => {
         if (!(file instanceof Blob)) throw new Error('发送内容必须是文件');
-        await this.getSession(sessionId).sendFile(file, name);
+        return this.getSession(sessionId).sendFile(file, name);
       },
+      pauseFile: async (sessionId, transferId) => this.getSession(sessionId).pauseFile(transferId),
+      resumeFile: async (sessionId, transferId) => this.getSession(sessionId).resumeFile(transferId),
+      cancelFile: async (sessionId, transferId) => this.getSession(sessionId).cancelFile(transferId),
       download: async (fileId) => this.download(fileId),
       disconnect: async (sessionId) => this.closeSession(sessionId),
       onEvent: (listener) => {
