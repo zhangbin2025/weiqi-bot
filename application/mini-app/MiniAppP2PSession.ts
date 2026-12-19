@@ -431,7 +431,6 @@ export class MiniAppP2PSession {
     file.chunks.push(chunk);
     file.received += chunk.byteLength;
     if (file.received > file.size) {
-      this.incomingFile = null;
       this.fail('接收文件大小异常');
       return;
     }
