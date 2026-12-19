@@ -29,7 +29,7 @@ export type MiniAppP2PSessionEvent =
   | { type: 'message'; text: string; receivedAt: number }
   | { type: 'file'; file: MiniAppP2PFile }
   | { type: 'file-progress'; id: string; direction: 'send' | 'receive'; transferred: number; total: number }
-  | { type: 'file-transfer'; id: string; direction: 'send'; status: 'started' | 'completed' | 'cancelled'; message?: string }
+  | { type: 'file-transfer'; id: string; direction: 'send' | 'receive'; status: 'started' | 'completed' | 'cancelled'; message?: string }
   | { type: 'error'; message: string };
 
 type EventListener = (event: MiniAppP2PSessionEvent) => void;
@@ -418,7 +418,7 @@ export class MiniAppP2PSession {
     } else if (message['type'] === 'file-end') {
       this.finishIncomingFile(message['id']);
     } else if (message['type'] === 'file-cancel') {
-      if (this.incomingFile?.id === message['id']) this.incomingFile = null;
+      if (this.incomingFile?.id === message['id']) this.cancelIncomingFile('对方取消了文件发送');
     }
   }
 
@@ -453,20 +453,28 @@ export class MiniAppP2PSession {
     let safeName: string;
     try { safeName = this.safeFileName(name); } catch { this.fail('收到无效文件名'); return; }
     this.incomingFile = { id, name: safeName, mimeType, size, chunks: [], received: 0, lastProgressAt: 0 };
+    this.emit({ type: 'file-transfer', id, direction: 'receive', status: 'started' });
   }
 
   private finishIncomingFile(id: unknown): void {
     const file = this.incomingFile;
     if (!file || file.id !== id || file.received !== file.size) {
-      this.incomingFile = null;
       this.fail('文件传输不完整');
       return;
     }
     this.incomingFile = null;
+    this.emit({ type: 'file-transfer', id: file.id, direction: 'receive', status: 'completed' });
     this.emit({
       type: 'file',
       file: { id: file.id, name: file.name, mimeType: file.mimeType, size: file.size, blob: new Blob(file.chunks, { type: file.mimeType }) },
     });
+  }
+
+  private cancelIncomingFile(message: string): void {
+    const file = this.incomingFile;
+    if (!file) return;
+    this.incomingFile = null;
+    this.emit({ type: 'file-transfer', id: file.id, direction: 'receive', status: 'cancelled', message });
   }
 
   private async flushIceCandidates(): Promise<void> {
@@ -529,7 +537,7 @@ export class MiniAppP2PSession {
     if (this.iceRecoveryTimer) clearTimeout(this.iceRecoveryTimer);
     this.iceRecoveryTimer = null;
     this.cancelOutgoingFile();
-    this.incomingFile = null;
+    this.cancelIncomingFile('连接中断，文件接收已取消');
     this.authenticated = false;
     this.remoteDescriptionReady = false;
     this.pendingIceCandidates.length = 0;
