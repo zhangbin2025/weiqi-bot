@@ -64,7 +64,7 @@ const BRIDGE_SCRIPT = [
   "      pauseFile: (sessionId, transferId) => sendRequest('p2p.file.pause', { sessionId, transferId }),",
   "      resumeFile: (sessionId, transferId) => sendRequest('p2p.file.resume', { sessionId, transferId }),",
   "      cancelFile: (sessionId, transferId) => sendRequest('p2p.file.cancel', { sessionId, transferId }),",
-  "      download: (fileId) => sendRequest('p2p.file.download', { fileId }),
+  "      download: (fileId) => sendRequest('p2p.file.download', { fileId }),",
   "      disconnect: (sessionId) => sendRequest('p2p.disconnect', { sessionId }),",
   "      onEvent: (listener) => { if (typeof listener !== 'function') throw new Error('事件监听器必须是函数'); p2pListeners.add(listener); return () => p2pListeners.delete(listener); },",
   '    }),',
