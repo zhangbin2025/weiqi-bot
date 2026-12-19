@@ -62,6 +62,7 @@ export class MiniAppP2PSession {
   private peerRecoveryInFlight = false;
   private peerGeneration = 0;
   private remoteClientId: string | null = null;
+  private remoteConnectionId: string | null = null;
   private readonly clientId = crypto.randomUUID();
   private incomingFile: IncomingFile | null = null;
   private outgoingFile: { id: string; peer: PeerConnection; abortController: AbortController } | null = null;
@@ -210,6 +211,7 @@ export class MiniAppP2PSession {
     this.disposed = true;
     this.clearRecovery();
     this.remoteClientId = null;
+    this.remoteConnectionId = null;
     this.signaling.send({ type: 'leave' });
     if (this.authTimer) clearTimeout(this.authTimer);
     this.authTimer = null;
@@ -222,8 +224,11 @@ export class MiniAppP2PSession {
   private async handleSignaling(message: { type: string; [key: string]: unknown }): Promise<void> {
     if (this.disposed) return;
     const senderClientId = message['senderClientId'];
-    if (typeof senderClientId === 'string' && senderClientId !== this.clientId) {
+    const senderConnectionId = message['senderConnectionId'];
+    if (typeof senderClientId === 'string' && senderClientId !== this.clientId
+      && typeof senderConnectionId === 'string') {
       this.remoteClientId = senderClientId;
+      this.remoteConnectionId = senderConnectionId;
     }
     switch (message.type) {
       case 'ready':
@@ -280,10 +285,14 @@ export class MiniAppP2PSession {
       }
       case 'disconnected': {
         const departedClientId = message['clientId'];
-        if (typeof departedClientId !== 'string' || departedClientId !== this.remoteClientId) {
+        const departedConnectionId = message['connectionId'];
+        if (typeof departedClientId !== 'string' || departedClientId !== this.remoteClientId
+          || typeof departedConnectionId !== 'string' || departedConnectionId !== this.remoteConnectionId) {
           this.logP2P('signaling.disconnected.ignored', {
             departedClientId: typeof departedClientId === 'string' ? departedClientId : 'missing',
-            remoteClientIdKnown: Boolean(this.remoteClientId),
+            departedConnectionId: typeof departedConnectionId === 'string' ? departedConnectionId : 'missing',
+            remoteClientKnown: Boolean(this.remoteClientId),
+            remoteConnectionKnown: Boolean(this.remoteConnectionId),
           });
           break;
         }
@@ -633,6 +642,7 @@ export class MiniAppP2PSession {
     this.logP2P('peer.reset', { message, source });
     this.clearRecovery();
     this.remoteClientId = null;
+    this.remoteConnectionId = null;
     this.closePeer(`resetPeer: ${message}`);
     this.authenticated = false;
     if (this.signaling.isConnected) this.signaling.send({ type: 'leave' });
