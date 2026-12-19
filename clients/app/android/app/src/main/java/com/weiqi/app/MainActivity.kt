@@ -741,7 +741,7 @@ class MainActivity : AppCompatActivity(), GeckoViewDelegateCallbacks, GeckoView.
      */
     override fun onStart() {
         super.onStart()
-        Logger.i(TAG, "Activity lifecycle: onStart sessionOpen=\${geckoSession?.isOpen} pickerPending=\$externalFilePickerLaunchPending skipRebind=\$skipNextResumeSessionRebind")
+        Logger.i(TAG, "Activity lifecycle: onStart sessionOpen=${geckoSession?.isOpen} pickerPending=$externalFilePickerLaunchPending skipRebind=$skipNextResumeSessionRebind")
 
         val session = geckoSession
         val runtime = geckoRuntime
@@ -766,7 +766,7 @@ class MainActivity : AppCompatActivity(), GeckoViewDelegateCallbacks, GeckoView.
 
     override fun onResume() {
         super.onResume()
-        Logger.i(TAG, "Activity lifecycle: onResume sessionOpen=\${geckoSession?.isOpen} pickerPending=\$externalFilePickerLaunchPending skipRebind=\$skipNextResumeSessionRebind")
+        Logger.i(TAG, "Activity lifecycle: onResume sessionOpen=${geckoSession?.isOpen} pickerPending=$externalFilePickerLaunchPending skipRebind=$skipNextResumeSessionRebind")
 
         AppStateManager.setForeground(true)
 
@@ -809,7 +809,7 @@ class MainActivity : AppCompatActivity(), GeckoViewDelegateCallbacks, GeckoView.
     }
 
     override fun onPause() {
-        Logger.i(TAG, "Activity lifecycle: onPause sessionOpen=\${geckoSession?.isOpen} pickerPending=\$externalFilePickerLaunchPending changingConfig=\$isChangingConfigurations")
+        Logger.i(TAG, "Activity lifecycle: onPause sessionOpen=${geckoSession?.isOpen} pickerPending=$externalFilePickerLaunchPending changingConfig=$isChangingConfigurations")
         super.onPause()
 
         if (externalFilePickerLaunchPending) {
@@ -820,7 +820,7 @@ class MainActivity : AppCompatActivity(), GeckoViewDelegateCallbacks, GeckoView.
     }
 
     override fun onStop() {
-        Logger.i(TAG, "Activity lifecycle: onStop sessionOpen=\${geckoSession?.isOpen} pickerPending=\$externalFilePickerLaunchPending skipRebind=\$skipNextResumeSessionRebind")
+        Logger.i(TAG, "Activity lifecycle: onStop sessionOpen=${geckoSession?.isOpen} pickerPending=$externalFilePickerLaunchPending skipRebind=$skipNextResumeSessionRebind")
         super.onStop()
         // 不主动 setActive(false)：
         // GeckoView 的 SurfaceView 会在 surfaceDestroyed 回调中自动暂停 compositor，
@@ -830,7 +830,7 @@ class MainActivity : AppCompatActivity(), GeckoViewDelegateCallbacks, GeckoView.
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        Logger.i(TAG, "Activity lifecycle: windowFocus=\$hasFocus sessionOpen=\${geckoSession?.isOpen} pickerPending=\$externalFilePickerLaunchPending")
+        Logger.i(TAG, "Activity lifecycle: windowFocus=$hasFocus sessionOpen=${geckoSession?.isOpen} pickerPending=$externalFilePickerLaunchPending")
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
