@@ -131,6 +131,15 @@ export class MiniAppP2PFileTransferManager {
         const chunk = await blob.slice(offset, Math.min(offset + MINI_APP_FILE_CHUNK_SIZE, blob.size)).arrayBuffer();
         if (this.outgoing !== transfer) throw new Error('文件发送任务已结束');
         if (announcedEpoch !== this.connectionEpoch) continue;
+        // ACK may arrive while waiting for the writable buffer or reading the Blob.
+        // Never send a stale chunk or an empty chunk at EOF after that ACK advances.
+        if (transfer.acknowledgedOffset >= blob.size || offset < transfer.acknowledgedOffset) {
+          transfer.nextOffset = Math.max(transfer.nextOffset, transfer.acknowledgedOffset);
+          continue;
+        }
+        if (chunk.byteLength === 0) {
+          throw new Error('文件分片为空，已阻止发送无效分片');
+        }
         try {
           this.callbacks.sendControl({ type: 'file-chunk', id, offset, length: chunk.byteLength });
           this.callbacks.sendBinary(chunk);
