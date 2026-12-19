@@ -131,16 +131,16 @@ describe('MiniAppP2PSession', () => {
     await session.connect();
     const signaling = mocks.signaling[0]!;
     await signaling.callbacks['onMessage']?.({ type: 'ready' });
-    await signaling.callbacks['onMessage']?.({ type: 'join-confirm', senderClientId: 'current-guest' });
+    await signaling.callbacks['onMessage']?.({ type: 'join-confirm', senderClientId: 'current-guest', senderConnectionId: 'current-connection' });
     const peer = mocks.peers[0]!;
     peer.callbacks['onOpen']?.();
     peer.callbacks['onRawData']?.(JSON.stringify({ type: 'auth', secret: 'secret-123' }));
     expect(session.connectionState).toBe('connected');
 
-    await signaling.callbacks['onMessage']?.({ type: 'disconnected', clientId: 'stale-guest' });
+    await signaling.callbacks['onMessage']?.({ type: 'disconnected', clientId: 'current-guest', connectionId: 'stale-connection' });
     expect(session.connectionState).toBe('connected');
 
-    await signaling.callbacks['onMessage']?.({ type: 'disconnected', clientId: 'current-guest' });
+    await signaling.callbacks['onMessage']?.({ type: 'disconnected', clientId: 'current-guest', connectionId: 'current-connection' });
     expect(session.connectionState).toBe('disconnected');
   });
 
