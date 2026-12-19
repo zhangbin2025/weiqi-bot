@@ -248,7 +248,7 @@ export class MiniAppP2PSession {
   private async restartPeerConnection(): Promise<void> {
     if (this.disposed || this.options.role !== 'host' || !this.signaling.isConnected) return;
     const peer = this.peer;
-    if (peer && peer.connectionState !== 'closed' && peer.connectionState !== 'failed' && peer.isDataChannelOpen) {
+    if (peer && peer.connectionState !== 'closed' && peer.isDataChannelOpen) {
       try {
         const offer = await peer.createIceRestartOffer();
         this.signaling.send({ type: 'offer', data: offer, iceRestart: true });
