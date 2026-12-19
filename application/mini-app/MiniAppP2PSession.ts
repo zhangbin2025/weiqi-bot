@@ -243,7 +243,11 @@ export class MiniAppP2PSession {
           });
           break;
         }
-        this.resetPeer('对方已断开', 'signaling.disconnected-message');
+        // 对端暂时离线不代表本地会话应该销毁。保留信令连接、聊天记录和房间，
+        // 让对端重新加入时可以重新协商；用户仍可主动点击退出。
+        this.remoteClientId = null;
+        this.remoteConnectionId = null;
+        this.requestPeerRecovery('对方连接暂时中断，保留房间等待恢复', true, true);
         break;
       }
     }
