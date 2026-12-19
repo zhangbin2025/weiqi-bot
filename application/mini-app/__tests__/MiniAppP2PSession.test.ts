@@ -221,6 +221,31 @@ describe('MiniAppP2PSession', () => {
     await expect(pending).rejects.toThrow('文件传输已取消');
   });
 
+  it('reports malformed file protocol data without closing the chat session', async () => {
+    const session = new MiniAppP2PSession({ role: 'host', roomId: 'ROOM123', secret: 'secret-123' });
+    const events: unknown[] = [];
+    session.on((event) => events.push(event));
+    await session.connect();
+    const signaling = mocks.signaling[0]!;
+    await signaling.callbacks['onMessage']?.({ type: 'ready' });
+    await signaling.callbacks['onMessage']?.({ type: 'join-confirm' });
+    const peer = mocks.peers[0]!;
+    peer.callbacks['onOpen']?.();
+    peer.callbacks['onRawData']?.(JSON.stringify({ type: 'auth', secret: 'secret-123' }));
+
+    peer.callbacks['onRawData']?.(JSON.stringify({
+      type: 'file-start', version: 999, id: 'bad-file', name: 'bad.bin',
+      mimeType: 'application/octet-stream', size: 10, chunkSize: 16 * 1024, sha256: 'invalid',
+    }));
+
+    expect(session.connectionState).toBe('connected');
+    expect(events).toContainEqual(expect.objectContaining({ type: 'error', message: expect.stringContaining('文件传输失败') }));
+    expect(peer.sent).toContain(JSON.stringify({ type: 'auth-ok' }));
+    expect(() => session.sendMessage('文件失败后仍可聊天')).not.toThrow();
+    expect(peer.sent.some((item) => typeof item === 'string' && JSON.parse(item).text === '文件失败后仍可聊天')).toBe(true);
+    session.disconnect();
+  });
+
   it('rejects invalid credentials and oversized outgoing files', async () => {
     expect(() => new MiniAppP2PSession({ role: 'guest', roomId: '', secret: 'secret-123' })).toThrow('房间号无效');
     expect(() => new MiniAppP2PSession({ role: 'guest', roomId: 'ROOM123', secret: 'abc' })).toThrow('连接密码长度');
