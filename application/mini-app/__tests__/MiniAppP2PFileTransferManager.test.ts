@@ -117,12 +117,13 @@ describe('MiniAppP2PFileTransferManager', () => {
       },
       sendBinary: (data) => {
         binaryCount += 1;
+        const offset = pendingOffset + data.byteLength;
         if (resuming) {
-          const offset = pendingOffset + data.byteLength;
           queueMicrotask(() => manager.handleControl({ type: 'file-ack', id: 'transfer-resume', receivedOffset: offset }));
-        } else if (binaryCount === 1) {
+        } else {
+          // 接收端逐片确认累计偏移；即使连接随后替换，已排队的 ACK 仍可能到达。
           queueMicrotask(() => manager.handleControl({
-            type: 'file-ack', id: 'transfer-resume', receivedOffset: MINI_APP_FILE_CHUNK_SIZE,
+            type: 'file-ack', id: 'transfer-resume', receivedOffset: offset,
           }));
         }
         if (!resuming && binaryCount === 5) {
