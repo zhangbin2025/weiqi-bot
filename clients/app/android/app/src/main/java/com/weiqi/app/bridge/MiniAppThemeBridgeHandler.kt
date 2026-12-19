@@ -19,7 +19,7 @@ class MiniAppThemeBridgeHandler(
             val payload = message.removePrefix(prefix + "set:")
             val theme = JSONObject(payload)
             if (theme.optBoolean("reset")) {
-                activity.applyMiniAppStatusBarTheme(null)
+                activity.restoreHostStatusBarTheme()
             } else {
                 val style = theme.optString("statusBarStyle")
                 if (style != "dark" && style != "light") {
