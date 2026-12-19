@@ -136,10 +136,13 @@ class FileBridgeHandler(
             pendingSaveData = null
         }
 
-        // 启动 SAF
+        // 启动 SAF。返回时由 MainActivity 跳过一次 GeckoView session 重挂载，
+        // 避免文件保存对话框打断页面中的 WebRTC DataChannel。
         try {
+            (activity as? com.weiqi.app.MainActivity)?.markExternalFilePickerLaunch()
             activity.startActivityForResult(intent, SAVE_FILE_REQUEST_CODE)
         } catch (e: Exception) {
+            (activity as? com.weiqi.app.MainActivity)?.clearExternalFilePickerLaunch()
             Logger.e(TAG, "Failed to start SAF", e)
             saveFileCallback = null
             pendingSaveData = null
