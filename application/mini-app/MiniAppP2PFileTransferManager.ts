@@ -297,7 +297,7 @@ export class MiniAppP2PFileTransferManager {
       this.callbacks.onTransfer(id, 'receive', 'started');
     }
     const receivedOffset = getContiguousReceivedOffset(this.incoming.chunks, this.incoming.size);
-    this.callbacks.sendControl({ type: 'file-ack', id, receivedOffset });
+    this.sendControlSafely({ type: 'file-ack', id, receivedOffset });
   }
 
   private handleAck(id: string, value: unknown): void {
@@ -335,7 +335,7 @@ export class MiniAppP2PFileTransferManager {
     if (digest !== incoming.sha256) {
       this.incoming = null;
       this.callbacks.onTransfer(id, 'receive', 'cancelled', '文件 SHA-256 校验失败');
-      this.callbacks.sendControl({ type: 'file-cancel', id });
+      this.sendControlSafely({ type: 'file-cancel', id });
       return;
     }
     const blob = new Blob(Array.from(incoming.chunks.entries()).sort((a, b) => a[0] - b[0]).map(([, chunk]) => chunk), {
