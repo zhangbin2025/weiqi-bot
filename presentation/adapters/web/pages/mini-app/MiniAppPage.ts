@@ -150,7 +150,11 @@ export class MiniAppPage {
   }
 
   private applyMiniAppTheme(theme: MiniAppTheme | null): void {
-    const color = theme?.backgroundColor ?? '#f1ecdf';
+    if (theme === null) {
+      this.resetMiniAppTheme();
+      return;
+    }
+    const color = theme.backgroundColor ?? '#f1ecdf';
     document.documentElement.style.backgroundColor = color;
     document.body.style.backgroundColor = color;
     document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')?.setAttribute('content', color);
