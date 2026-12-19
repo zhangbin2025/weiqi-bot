@@ -318,8 +318,7 @@ export class MiniAppP2PSession {
   }
 
   private requestPeerRecovery(message: string, forceNewPeer = false, preserveTransfers = false): void {
-    // 协商恢复期间暂停文件 I/O；文字会话保留，恢复后再唤醒传输等待者。
-    this.transferConnectionPaused = true;
+    if (forceNewPeer) this.transferConnectionPaused = true;
     if (forceNewPeer || (!preserveTransfers && this.fileTransfers.hasActiveTransfer)) {
       this.forcePeerReplacement = true;
     }
