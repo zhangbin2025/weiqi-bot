@@ -137,13 +137,10 @@ describe('MiniAppP2PFileTransferManager', () => {
         binaryCount += 1;
         setTimeout(() => manager.handleControl({
           type: 'file-ack', id: 'transfer-final-ack', receivedOffset: data.byteLength,
-        }), 0);
+        }), 10);
       },
       waitForConnection: async () => {},
-      waitForWritable: async () => {
-        writableWaits += 1;
-        if (writableWaits === 2) await new Promise<void>((resolve) => setTimeout(resolve, 5));
-      },
+      waitForWritable: async () => { writableWaits += 1; },
       onProgress: () => {},
       onTransfer: () => {},
       onFile: () => {},
