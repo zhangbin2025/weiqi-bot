@@ -74,6 +74,10 @@ export class MiniAppP2PFileTransferManager {
     return Boolean(this.outgoing || this.incoming);
   }
 
+  get hasOutgoingTransfer(): boolean {
+    return Boolean(this.outgoing || this.preparingOutgoing);
+  }
+
   notifyConnectionReady(): void {
     this.connectionEpoch += 1;
     for (const resolve of this.ackWaiters) resolve();
