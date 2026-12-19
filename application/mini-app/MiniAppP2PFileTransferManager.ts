@@ -19,6 +19,7 @@ interface OutgoingTransfer {
   abortController: AbortController;
   complete?: () => void;
   rejectComplete?: (error: Error) => void;
+  completedByReceiver: boolean;
 }
 
 interface IncomingTransfer {
@@ -97,7 +98,7 @@ export class MiniAppP2PFileTransferManager {
     const transfer: OutgoingTransfer = {
       id, blob, name, mimeType: blob.type || 'application/octet-stream',
       sha256, acknowledgedOffset: 0, nextOffset: 0,
-      highestSentOffset: 0, abortController: preparation,
+      highestSentOffset: 0, abortController: preparation, completedByReceiver: false,
     };
     this.outgoing = transfer;
     this.callbacks.onTransfer(id, 'send', 'started');
@@ -149,7 +150,7 @@ export class MiniAppP2PFileTransferManager {
       }
 
       let completed = false;
-      const completion = this.waitForComplete(transfer);
+      let completion: Promise<void> | null = null;
       while (!completed) {
         await this.callbacks.waitForConnection(transfer.abortController.signal);
         if (announcedEpoch !== this.connectionEpoch) {
@@ -157,6 +158,7 @@ export class MiniAppP2PFileTransferManager {
           catch (error) { this.callbacks.onError(error instanceof Error ? error : new Error(String(error))); await this.callbacks.waitForConnection(transfer.abortController.signal); continue; }
           announcedEpoch = this.connectionEpoch;
         }
+        completion ??= this.waitForComplete(transfer);
         try { this.callbacks.sendControl({ type: 'file-end', id, sha256: transfer.sha256 }); }
         catch (error) { this.callbacks.onError(error instanceof Error ? error : new Error(String(error))); announcedEpoch = -1; continue; }
         completed = await new Promise<boolean>((resolve, reject) => {
@@ -203,6 +205,7 @@ export class MiniAppP2PFileTransferManager {
         return true;
       case 'file-complete':
         if (this.outgoing?.id === id && message['sha256'] === this.outgoing.sha256) {
+          this.outgoing.completedByReceiver = true;
           this.outgoing.complete?.();
         }
         return true;
@@ -366,6 +369,7 @@ export class MiniAppP2PFileTransferManager {
   }
 
   private waitForComplete(transfer: OutgoingTransfer): Promise<void> {
+    if (transfer.completedByReceiver) return Promise.resolve();
     return new Promise((resolve, reject) => {
       transfer.complete = resolve;
       transfer.rejectComplete = reject;
