@@ -145,7 +145,7 @@ export class MiniAppP2PFileTransferManager {
         await this.callbacks.waitForConnection(transfer.abortController.signal);
         if (announcedEpoch !== this.connectionEpoch) {
           try { this.sendStart(transfer); }
-          catch { await this.callbacks.waitForConnection(transfer.abortController.signal); continue; }
+          catch (error) { this.callbacks.onError(error instanceof Error ? error : new Error(String(error))); await this.callbacks.waitForConnection(transfer.abortController.signal); continue; }
           announcedEpoch = this.connectionEpoch;
         }
         completion ??= this.waitForComplete(transfer);
@@ -366,7 +366,6 @@ export class MiniAppP2PFileTransferManager {
     transfer.abortController.abort();
     transfer.rejectComplete?.(new Error(message));
     this.outgoing = null;
-    this.callbacks.onTransfer(transfer.id, 'send', 'cancelled', message);
   }
 
   private safeFileName(name: string): string {
