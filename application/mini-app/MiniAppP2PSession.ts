@@ -60,7 +60,6 @@ export class MiniAppP2PSession {
   private recoveryTimer: ReturnType<typeof setTimeout> | null = null;
   private iceRecoveryTimer: ReturnType<typeof setTimeout> | null = null;
   private peerRecoveryInFlight = false;
-  private recoveryActionsApplied = false;
   private peerGeneration = 0;
   private readonly clientId = crypto.randomUUID();
   private incomingFile: IncomingFile | null = null;
@@ -110,6 +109,7 @@ export class MiniAppP2PSession {
     this.setState('connecting');
     this.signaling.setCallbacks({
       onConnect: (isReconnect = false) => {
+        this.logP2P('signaling.connected', { isReconnect });
         if (isReconnect) {
           this.beginRecovery('信令已恢复，正在确认 P2P 会话');
           // 重连时不重新 create 房间；服务端会根据稳定 clientId 恢复房间成员身份。
@@ -119,6 +119,7 @@ export class MiniAppP2PSession {
         if (this.options.role === 'host') this.signaling.send({ type: 'create' });
       },
       onDisconnect: () => {
+        this.logP2P('signaling.disconnected', { disposed: this.disposed });
         if (!this.disposed) this.beginRecovery('信令连接暂时中断，正在尝试恢复');
       },
       onTurnCredentials: (credentials) => {
@@ -126,7 +127,10 @@ export class MiniAppP2PSession {
         this.peer?.addIceServers([credentials]);
       },
       onError: (error) => this.emit({ type: 'error', message: error.message }),
-      onMessage: (message) => { void this.handleSignaling(message); },
+      onMessage: (message) => {
+        this.logP2P('signaling.message', { messageType: message.type });
+        void this.handleSignaling(message);
+      },
     });
     await this.signaling.connect(this.options.roomId);
   }
@@ -270,7 +274,7 @@ export class MiniAppP2PSession {
       }
       case 'disconnected':
         // 服务端只会在同一 clientId 连续 60 秒未恢复后广播该事件。
-        this.resetPeer('对方已断开');
+        this.resetPeer('对方已断开', 'signaling.disconnected-message');
         break;
     }
   }
@@ -323,17 +327,14 @@ export class MiniAppP2PSession {
 
   private requestPeerRecovery(message: string, forceNewPeer = false): void {
     if (forceNewPeer || this.outgoingFile || this.incomingFile) this.forcePeerReplacement = true;
-    const duplicate = this.recoveryActionsApplied;
-    this.logP2P(duplicate ? 'peer.recovery.duplicate' : 'peer.recovery.requested', {
-      message, forceNewPeer, duplicate, sendingFile: Boolean(this.outgoingFile),
+    this.logP2P('peer.recovery.requested', {
+      message, forceNewPeer, sendingFile: Boolean(this.outgoingFile),
       receivingFile: Boolean(this.incomingFile), peerRecoveryInFlight: this.peerRecoveryInFlight,
     });
-    if (duplicate) return;
-    this.recoveryActionsApplied = true;
     this.cancelOutgoingFile();
     this.cancelIncomingFile('连接中断，文件接收已取消');
     this.beginRecovery(message);
-    if (!this.signaling.isConnected) return;
+    if (!this.signaling.isConnected || this.peerRecoveryInFlight) return;
     this.peerRecoveryInFlight = true;
     if (this.options.role === 'host') {
       void this.restartPeerConnection().catch((error) => {
@@ -354,7 +355,7 @@ export class MiniAppP2PSession {
       this.recoveryTimer = setTimeout(() => {
         this.recoveryTimer = null;
         if (!this.disposed && !['connected', 'disconnected', 'error'].includes(this.state)) {
-          this.resetPeer('连接恢复超时，请重新加入房间');
+          this.resetPeer('连接恢复超时，请重新加入房间', 'recovery.timeout');
         }
       }, 60_000);
     }
@@ -367,7 +368,6 @@ export class MiniAppP2PSession {
     this.recoveryTimer = null;
     this.iceRecoveryTimer = null;
     this.peerRecoveryInFlight = false;
-    this.recoveryActionsApplied = false;
   }
 
   private createPeer(): PeerConnection {
@@ -609,12 +609,14 @@ export class MiniAppP2PSession {
   }
 
   private setState(state: MiniAppP2PState, message?: string): void {
+    const previousState = this.state;
     this.state = state;
+    this.logP2P('session.state', { previousState, nextState: state, message });
     this.emit({ type: 'state', state, ...(message ? { message } : {}) });
   }
 
-  private resetPeer(message: string): void {
-    this.logP2P('peer.reset', { message });
+  private resetPeer(message: string, source: string): void {
+    this.logP2P('peer.reset', { message, source });
     this.clearRecovery();
     this.closePeer(`resetPeer: ${message}`);
     this.authenticated = false;
