@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { MiniAppP2PFileTransferManager } from '../MiniAppP2PFileTransferManager';
 import { MINI_APP_FILE_CHUNK_SIZE } from '../MiniAppP2PFileTransfer';
 
@@ -39,8 +39,7 @@ describe('MiniAppP2PFileTransferManager', () => {
     expect(controls.at(-1)).toEqual({ type: 'file-ack', id: 'transfer-1', receivedOffset: 5 });
 
     manager.handleControl({ type: 'file-end', id: 'transfer-1', sha256: digest });
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    expect(files).toHaveLength(1);
+    await vi.waitFor(() => expect(files).toHaveLength(1));
     expect(files[0]?.name).toBe('hello.txt');
     expect(await files[0]?.blob.text()).toBe('hello');
     expect(controls.at(-1)).toEqual({ type: 'file-complete', id: 'transfer-1', sha256: digest });
@@ -126,6 +125,11 @@ describe('MiniAppP2PFileTransferManager', () => {
             type: 'file-ack', id: 'transfer-resume', receivedOffset: MINI_APP_FILE_CHUNK_SIZE,
           }));
         }
+        if (!resuming && binaryCount === 5) {
+          // 在第 5 个分片发送后立即替换连接，避免测试轮询本身引入竞态。
+          resuming = true;
+          manager.notifyConnectionReady();
+        }
       },
       waitForConnection: async () => {},
       waitForWritable: async () => {},
@@ -136,17 +140,6 @@ describe('MiniAppP2PFileTransferManager', () => {
     }, 1024 * 1024);
     manager.notifyConnectionReady();
     const pending = manager.sendFile(new Blob([new Uint8Array(80 * 1024)]), 'large.bin', 'transfer-resume');
-    await new Promise<void>((resolve, reject) => {
-      const started = Date.now();
-      const check = (): void => {
-        if (binaryCount >= 5) resolve();
-        else if (Date.now() - started > 2_000) reject(new Error('sender did not fill its ACK window'));
-        else setTimeout(check, 0);
-      };
-      check();
-    });
-    resuming = true;
-    manager.notifyConnectionReady();
     await pending;
     expect(startCount).toBe(2);
     expect(binaryCount).toBe(5);
