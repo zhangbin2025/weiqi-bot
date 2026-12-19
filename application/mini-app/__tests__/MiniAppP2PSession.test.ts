@@ -126,6 +126,24 @@ describe('MiniAppP2PSession', () => {
     session.disconnect();
   });
 
+  it('ignores a delayed disconnected event from a different room member', async () => {
+    const session = new MiniAppP2PSession({ role: 'host', roomId: 'ROOM123', secret: 'secret-123' });
+    await session.connect();
+    const signaling = mocks.signaling[0]!;
+    await signaling.callbacks['onMessage']?.({ type: 'ready' });
+    await signaling.callbacks['onMessage']?.({ type: 'join-confirm', senderClientId: 'current-guest' });
+    const peer = mocks.peers[0]!;
+    peer.callbacks['onOpen']?.();
+    peer.callbacks['onRawData']?.(JSON.stringify({ type: 'auth', secret: 'secret-123' }));
+    expect(session.connectionState).toBe('connected');
+
+    await signaling.callbacks['onMessage']?.({ type: 'disconnected', clientId: 'stale-guest' });
+    expect(session.connectionState).toBe('connected');
+
+    await signaling.callbacks['onMessage']?.({ type: 'disconnected', clientId: 'current-guest' });
+    expect(session.connectionState).toBe('disconnected');
+  });
+
   it('uses ICE restart before replacing a healthy data channel after ICE failure', async () => {
     const session = new MiniAppP2PSession({ role: 'host', roomId: 'ROOM123', secret: 'secret-123' });
     await session.connect();
