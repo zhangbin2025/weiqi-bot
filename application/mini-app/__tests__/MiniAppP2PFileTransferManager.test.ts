@@ -59,6 +59,29 @@ describe('MiniAppP2PFileTransferManager', () => {
     expect(controls.filter((message) => message['type'] === 'file-ack' && message['receivedOffset'] === 5)).toHaveLength(2);
   });
 
+  it('fails only the selected incoming transfer and leaves the manager reusable', async () => {
+    const { manager, controls, transfers } = createReceiver();
+    const digest = '2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824';
+    manager.handleControl({
+      type: 'file-start', version: 2, id: 'bad-transfer', name: 'bad.txt',
+      mimeType: 'text/plain', size: 5, chunkSize: MINI_APP_FILE_CHUNK_SIZE, sha256: digest,
+    });
+    expect(manager.hasActiveTransfer).toBe(true);
+
+    manager.failTransfer('bad-transfer', '文件分片校验失败');
+
+    expect(manager.hasActiveTransfer).toBe(false);
+    expect(transfers).toEqual(['started', 'cancelled']);
+    expect(controls.at(-1)).toEqual({ type: 'file-cancel', id: 'bad-transfer' });
+
+    // 同一个 manager 仍可接收后续文件。
+    manager.handleControl({
+      type: 'file-start', version: 2, id: 'next-transfer', name: 'next.txt',
+      mimeType: 'text/plain', size: 5, chunkSize: MINI_APP_FILE_CHUNK_SIZE, sha256: digest,
+    });
+    expect(manager.hasActiveTransfer).toBe(true);
+  });
+
   it('marks outgoing transfer complete only after the receiver completion acknowledgement', async () => {
     let manager: MiniAppP2PFileTransferManager;
     let pendingOffset = 0;
