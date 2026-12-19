@@ -176,11 +176,15 @@ describe('MiniAppP2PSession', () => {
     const peer = mocks.peers[0]!;
     peer.callbacks['onOpen']?.();
     peer.callbacks['onRawData']?.(JSON.stringify({ type: 'auth', secret: 'secret-123' }));
+    const digest = '2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824';
     peer.callbacks['onRawData']?.(JSON.stringify({
-      type: 'file-start', id: 'file-1', name: 'hello.txt', mimeType: 'text/plain', size: 5,
+      type: 'file-start', version: 2, id: 'file-1', name: 'hello.txt', mimeType: 'text/plain',
+      size: 5, chunkSize: 16 * 1024, sha256: digest,
     }));
+    peer.callbacks['onRawData']?.(JSON.stringify({ type: 'file-chunk', id: 'file-1', offset: 0, length: 5 }));
     peer.callbacks['onRawData']?.(new TextEncoder().encode('hello').buffer);
-    peer.callbacks['onRawData']?.(JSON.stringify({ type: 'file-end', id: 'file-1' }));
+    peer.callbacks['onRawData']?.(JSON.stringify({ type: 'file-end', id: 'file-1', sha256: digest }));
+    await new Promise((resolve) => setTimeout(resolve, 0));
 
     const fileEvent = received.find((event) => (event as { type?: string }).type === 'file') as {
       file: { name: string; blob: Blob };
