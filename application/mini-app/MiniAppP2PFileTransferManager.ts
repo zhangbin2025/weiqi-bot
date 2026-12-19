@@ -92,7 +92,7 @@ export class MiniAppP2PFileTransferManager {
         await this.callbacks.waitForConnection(transfer.abortController.signal);
         if (announcedEpoch !== this.connectionEpoch) {
           try { this.sendStart(transfer); }
-          catch { await this.callbacks.waitForConnection(transfer.abortController.signal); continue; }
+          catch (error) { this.callbacks.onError(error instanceof Error ? error : new Error(String(error))); await this.callbacks.waitForConnection(transfer.abortController.signal); continue; }
           announcedEpoch = this.connectionEpoch;
           transfer.nextOffset = transfer.acknowledgedOffset;
         }
@@ -268,8 +268,10 @@ export class MiniAppP2PFileTransferManager {
     const transfer = this.outgoing;
     if (!transfer || transfer.id !== id || typeof value !== 'number'
       || !Number.isSafeInteger(value) || value < transfer.acknowledgedOffset
-      || value > transfer.highestSentOffset || value > transfer.blob.size) return;
+      || value > transfer.highestSentOffset || value > transfer.blob.size
+      || (value !== transfer.blob.size && value % MINI_APP_FILE_CHUNK_SIZE !== 0)) return;
     transfer.acknowledgedOffset = value;
+    transfer.nextOffset = Math.max(transfer.nextOffset, value);
     for (const resolve of this.ackWaiters) resolve();
     this.ackWaiters.clear();
     this.callbacks.onProgress(id, 'send', value, transfer.blob.size);
