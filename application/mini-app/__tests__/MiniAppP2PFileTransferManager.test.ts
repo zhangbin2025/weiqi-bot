@@ -94,4 +94,62 @@ describe('MiniAppP2PFileTransferManager', () => {
     expect(controls).toContain('file-chunk');
     expect(controls).toContain('file-end');
   });
+  it('resumes from the receiver cumulative ACK after a replacement connection', async () => {
+    let manager: MiniAppP2PFileTransferManager;
+    let binaryCount = 0;
+    let startCount = 0;
+    let pendingOffset = 0;
+    let resuming = false;
+    let digest = '';
+    manager = new MiniAppP2PFileTransferManager({
+      sendControl: (message) => {
+        if (message['type'] === 'file-start') {
+          startCount += 1;
+          digest = String(message['sha256']);
+          manager.handleControl({
+            type: 'file-ack', id: message['id'],
+            receivedOffset: resuming ? 80 * 1024 : 0,
+          });
+        } else if (message['type'] === 'file-chunk') {
+          pendingOffset = Number(message['offset']);
+        } else if (message['type'] === 'file-end') {
+          manager.handleControl({ type: 'file-complete', id: message['id'], sha256: digest });
+        }
+      },
+      sendBinary: (data) => {
+        binaryCount += 1;
+        if (resuming) {
+          const offset = pendingOffset + data.byteLength;
+          queueMicrotask(() => manager.handleControl({ type: 'file-ack', id: 'transfer-resume', receivedOffset: offset }));
+        } else if (binaryCount === 1) {
+          queueMicrotask(() => manager.handleControl({
+            type: 'file-ack', id: 'transfer-resume', receivedOffset: MINI_APP_FILE_CHUNK_SIZE,
+          }));
+        }
+      },
+      waitForConnection: async () => {},
+      waitForWritable: async () => {},
+      onProgress: () => {},
+      onTransfer: () => {},
+      onFile: () => {},
+      onError: (error) => { throw error; },
+    }, 1024 * 1024);
+    manager.notifyConnectionReady();
+    const pending = manager.sendFile(new Blob([new Uint8Array(80 * 1024)]), 'large.bin', 'transfer-resume');
+    await new Promise<void>((resolve, reject) => {
+      const started = Date.now();
+      const check = (): void => {
+        if (binaryCount >= 5) resolve();
+        else if (Date.now() - started > 2_000) reject(new Error('sender did not fill its ACK window'));
+        else setTimeout(check, 0);
+      };
+      check();
+    });
+    resuming = true;
+    manager.notifyConnectionReady();
+    await pending;
+    expect(startCount).toBe(2);
+    expect(binaryCount).toBe(5);
+  });
+
 });
