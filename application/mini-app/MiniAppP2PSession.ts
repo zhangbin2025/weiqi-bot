@@ -190,6 +190,7 @@ export class MiniAppP2PSession {
         if (this.options.role === 'host') {
           if (this.peer?.isDataChannelOpen && this.peer.connectionState === 'connected' && this.authenticated) {
             this.clearRecovery();
+            this.signaling.send({ type: 'resume-confirm' });
             this.setState('connected');
           } else {
             await this.createOffer();
@@ -206,6 +207,13 @@ export class MiniAppP2PSession {
         break;
       case 'restart-request':
         if (this.options.role === 'host') this.requestPeerRecovery('对端请求恢复 P2P 连接');
+        break;
+      case 'resume-confirm':
+        if (this.options.role === 'guest' && this.authenticated
+          && this.peer?.isDataChannelOpen && this.peer.connectionState === 'connected') {
+          this.clearRecovery();
+          this.setState('connected');
+        }
         break;
       case 'answer':
         await this.peer?.handleAnswer(message['data'] as RTCSessionDescriptionInit);
