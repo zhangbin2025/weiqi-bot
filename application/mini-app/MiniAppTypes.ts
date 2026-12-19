@@ -159,7 +159,7 @@ export type MiniAppP2PEvent =
   | { type: 'message'; sessionId: string; text: string; receivedAt: number }
   | { type: 'file'; sessionId: string; fileId: string; name: string; mimeType: string; size: number }
   | { type: 'file-progress'; sessionId: string; id: string; direction: 'send' | 'receive'; transferred: number; total: number }
-  | { type: 'file-transfer'; sessionId: string; id: string; direction: 'send' | 'receive'; status: 'started' | 'completed' | 'cancelled'; message?: string }
+  | { type: 'file-transfer'; sessionId: string; id: string; direction: 'send' | 'receive'; status: 'started' | 'completed' | 'cancelled' | 'failed' | 'paused' | 'resumed'; message?: string }
   | { type: 'error'; sessionId: string; message: string };
 
 export interface MiniAppRoomState {
@@ -177,7 +177,10 @@ export interface MiniAppP2PApi {
   create(roomId?: string): Promise<{ sessionId: string; roomId: string; secret: string }>;
   join(roomId: string, secret: string): Promise<{ sessionId: string }>;
   sendMessage(sessionId: string, text: string): Promise<void>;
-  sendFile(sessionId: string, file: Blob, name: string): Promise<void>;
+  sendFile(sessionId: string, file: Blob, name: string): Promise<string>;
+  pauseFile(sessionId: string, transferId: string): Promise<void>;
+  resumeFile(sessionId: string, transferId: string): Promise<void>;
+  cancelFile(sessionId: string, transferId: string): Promise<void>;
   download(fileId: string): Promise<void>;
   disconnect(sessionId: string): Promise<void>;
   onEvent(listener: (event: MiniAppP2PEvent) => void): () => void;
