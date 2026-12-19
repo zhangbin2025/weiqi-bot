@@ -190,8 +190,10 @@ export class MiniAppP2PFileTransferManager {
         this.handleFileStart(message);
         return true;
       case 'file-chunk':
-        if (this.incoming?.id === id && Number.isSafeInteger(message['offset'])
-          && Number.isSafeInteger(message['length'])) {
+        if (this.incoming?.id === id) {
+          if (!Number.isSafeInteger(message['offset']) || !Number.isSafeInteger(message['length'])) {
+            throw new Error('文件分片元数据无效');
+          }
           this.incoming.pendingChunk = { offset: message['offset'] as number, length: message['length'] as number };
         }
         return true;
@@ -201,7 +203,9 @@ export class MiniAppP2PFileTransferManager {
         return true;
       case 'file-end':
         void this.finishIncoming(id, message['sha256']).catch((error: unknown) => {
-          this.callbacks.onError(error instanceof Error ? error : new Error(String(error)));
+          const failure = error instanceof Error ? error : new Error(String(error));
+          this.failTransfer(id, failure.message);
+          this.callbacks.onError(failure);
         });
         return true;
       case 'file-complete':
