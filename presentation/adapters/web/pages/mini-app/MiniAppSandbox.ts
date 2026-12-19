@@ -61,7 +61,10 @@ const BRIDGE_SCRIPT = [
   "      join: (roomId, secret) => sendRequest('p2p.join', { roomId, secret }),",
   "      sendMessage: (sessionId, text) => sendRequest('p2p.message.send', { sessionId, text }),",
   "      sendFile: (sessionId, file, name) => sendRequest('p2p.file.send', { sessionId, file, name: name || file.name || 'file' }),",
-  "      download: (fileId) => sendRequest('p2p.file.download', { fileId }),",
+  "      pauseFile: (sessionId, transferId) => sendRequest('p2p.file.pause', { sessionId, transferId }),",
+  "      resumeFile: (sessionId, transferId) => sendRequest('p2p.file.resume', { sessionId, transferId }),",
+  "      cancelFile: (sessionId, transferId) => sendRequest('p2p.file.cancel', { sessionId, transferId }),",
+  "      download: (fileId) => sendRequest('p2p.file.download', { fileId }),
   "      disconnect: (sessionId) => sendRequest('p2p.disconnect', { sessionId }),",
   "      onEvent: (listener) => { if (typeof listener !== 'function') throw new Error('事件监听器必须是函数'); p2pListeners.add(listener); return () => p2pListeners.delete(listener); },",
   '    }),',
@@ -303,7 +306,18 @@ export class MiniAppSandbox {
           result = true;
           break;
         case 'p2p.file.send':
-          await this.hostApi.p2p.sendFile(request.sessionId, request.file, request.name);
+          result = await this.hostApi.p2p.sendFile(request.sessionId, request.file, request.name);
+          break;
+        case 'p2p.file.pause':
+          await this.hostApi.p2p.pauseFile(request.sessionId, request.transferId);
+          result = true;
+          break;
+        case 'p2p.file.resume':
+          await this.hostApi.p2p.resumeFile(request.sessionId, request.transferId);
+          result = true;
+          break;
+        case 'p2p.file.cancel':
+          await this.hostApi.p2p.cancelFile(request.sessionId, request.transferId);
           result = true;
           break;
         case 'p2p.file.download':
