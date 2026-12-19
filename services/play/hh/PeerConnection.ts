@@ -183,7 +183,7 @@ export class PeerConnection {
   }
 
   /** 等待 DataChannel 缓冲区降至阈值；通道关闭或任务取消时立即拒绝。 */
-  async waitForBufferedAmountLow(threshold: number, signal?: AbortSignal): Promise<void> {
+  async waitForBufferedAmountLow(threshold: number, signal?: AbortSignal, timeoutMs = 15_000): Promise<void> {
     const channel = this.dataChannel;
     if (!channel || channel.readyState !== 'open') throw new Error('P2P 数据通道已关闭');
     if (channel.bufferedAmount <= threshold) return;
@@ -209,7 +209,7 @@ export class PeerConnection {
       const onError = (): void => finish(new Error('P2P 数据通道发生错误'));
       const onAbort = (): void => finish(new Error('文件传输已取消'));
 
-      timeout = setTimeout(() => finish(new Error('文件发送流控等待超时')), 15_000);
+      timeout = setTimeout(() => finish(new Error('文件发送流控等待超时')), timeoutMs);
       channel.bufferedAmountLowThreshold = threshold;
       channel.addEventListener('bufferedamountlow', onLow);
       channel.addEventListener('close', onClose, { once: true });
