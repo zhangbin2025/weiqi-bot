@@ -139,10 +139,10 @@ export class MiniAppP2PFileTransferManager {
         }
         try { this.callbacks.sendControl({ type: 'file-end', id, sha256: transfer.sha256 }); }
         catch { announcedEpoch = -1; continue; }
-        const epoch = this.connectionEpoch;
-        const changed = this.waitForEpochChange(epoch, transfer.abortController.signal);
-        const result = await Promise.race([completion.then(() => 'complete' as const), changed.then(() => 'reconnect' as const)]);
-        completed = result === 'complete';
+        completed = await Promise.race([
+          completion.then(() => true),
+          new Promise<boolean>((resolve) => setTimeout(() => resolve(false), 3_000)),
+        ]);
         if (!completed) announcedEpoch = -1;
       }
       this.callbacks.onProgress(id, 'send', blob.size, blob.size);
@@ -317,24 +317,6 @@ export class MiniAppP2PFileTransferManager {
         resolve();
       };
       this.ackWaiters.add(onAck);
-      signal.addEventListener('abort', onAbort, { once: true });
-    });
-  }
-
-  private waitForEpochChange(epoch: number, signal: AbortSignal): Promise<void> {
-    if (this.connectionEpoch !== epoch || signal.aborted) return Promise.resolve();
-    return new Promise((resolve, reject) => {
-      const onReady = (): void => {
-        if (this.connectionEpoch === epoch && !signal.aborted) return;
-        this.connectionWaiters.delete(onReady);
-        signal.removeEventListener('abort', onAbort);
-        resolve();
-      };
-      const onAbort = (): void => {
-        this.connectionWaiters.delete(onReady);
-        reject(new Error('文件传输已取消'));
-      };
-      this.connectionWaiters.add(onReady);
       signal.addEventListener('abort', onAbort, { once: true });
     });
   }
