@@ -38,6 +38,7 @@ vi.mock('../../../services/play/hh/SignalingClient', () => ({
     setCallbacks(value: Record<string, (value?: any) => void>) { this.callbacks = value; }
     async connect() { this.callbacks['onConnect']?.(); }
     send(message: unknown) { this.sent.push(message); return true; }
+    get isConnected() { return true; }
     disconnect() {}
   },
 }));
