@@ -223,7 +223,9 @@ export class MiniAppP2PSession {
         }
         break;
       case 'resume-confirm':
-        if (this.options.role === 'guest' && this.authenticated
+        if (this.options.role === 'guest' && this.forcePeerReplacement) {
+          this.signaling.send({ type: 'restart-request', forceReset: true });
+        } else if (this.options.role === 'guest' && this.authenticated
           && this.peer?.isDataChannelOpen && this.peer.connectionState === 'connected') {
           this.clearRecovery();
           this.setState('connected');
@@ -279,6 +281,10 @@ export class MiniAppP2PSession {
     if (peer && peer.connectionState !== 'closed' && peer.isDataChannelOpen) {
       try {
         const offer = await peer.createIceRestartOffer();
+        if (this.forcePeerReplacement) {
+          await this.createOffer();
+          return;
+        }
         this.signaling.send({ type: 'offer', data: offer, iceRestart: true });
         this.beginRecovery('正在恢复 P2P 网络连接');
         return;
