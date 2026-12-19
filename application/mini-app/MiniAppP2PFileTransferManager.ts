@@ -49,6 +49,7 @@ export interface MiniAppP2PFileTransferCallbacks {
  */
 export class MiniAppP2PFileTransferManager {
   private outgoing: OutgoingTransfer | null = null;
+  private preparingOutgoing = false;
   private incoming: IncomingTransfer | null = null;
   private connectionEpoch = 0;
   private connectionWaiters = new Set<() => void>();
@@ -74,13 +75,17 @@ export class MiniAppP2PFileTransferManager {
   }
 
   async sendFile(blob: Blob, name: string, id: string): Promise<void> {
-    if (this.outgoing) throw new Error('当前已有文件正在发送，请稍后再试');
+    if (this.outgoing || this.preparingOutgoing) throw new Error('当前已有文件正在发送，请稍后再试');
     if (!(blob instanceof Blob) || blob.size <= 0 || blob.size > this.maxFileSize) {
       throw new Error('文件为空或超过 ' + Math.floor(this.maxFileSize / (1024 * 1024)) + ' MB 限制');
     }
+    this.preparingOutgoing = true;
+    let sha256: string;
+    try { sha256 = await calculateBlobSha256(blob); }
+    finally { this.preparingOutgoing = false; }
     const transfer: OutgoingTransfer = {
       id, blob, name, mimeType: blob.type || 'application/octet-stream',
-      sha256: await calculateBlobSha256(blob), acknowledgedOffset: 0, nextOffset: 0,
+      sha256, acknowledgedOffset: 0, nextOffset: 0,
       highestSentOffset: 0, abortController: new AbortController(),
     };
     this.outgoing = transfer;
