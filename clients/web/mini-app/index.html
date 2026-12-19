@@ -121,6 +121,40 @@
       }
     }, 8000);
   </script>
+  <script>
+    // The Android host injects the real IME height into the top-level page.
+    // The sandbox iframe cannot receive that native callback directly, so resize
+    // its host surface here; the iframe's own viewport then follows automatically.
+    (function () {
+      let nativeKeyboardHeight = null;
+      let fullHeight = window.innerHeight;
+      function applyKeyboardHeight(height) {
+        const surface = document.querySelector('.mini-app-surface');
+        if (!surface) return;
+        const value = Math.max(0, Number(height) || 0);
+        surface.style.bottom = value > 0 ? value + 'px' : '';
+      }
+      window.onKeyboardHeightChange = function (keyboardHeight) {
+        nativeKeyboardHeight = Math.max(0, Number(keyboardHeight) || 0);
+        applyKeyboardHeight(nativeKeyboardHeight);
+      };
+      function syncVisualViewport() {
+        if (nativeKeyboardHeight !== null) return;
+        fullHeight = Math.max(fullHeight, window.innerHeight);
+        const viewport = window.visualViewport;
+        const keyboardHeight = viewport
+          ? Math.max(0, fullHeight - viewport.height - viewport.offsetTop)
+          : 0;
+        applyKeyboardHeight(keyboardHeight > 100 ? keyboardHeight : 0);
+      }
+      if (window.visualViewport) {
+        window.visualViewport.addEventListener('resize', syncVisualViewport);
+        window.visualViewport.addEventListener('scroll', syncVisualViewport);
+      }
+      window.addEventListener('resize', syncVisualViewport);
+      [0, 100, 300, 600].forEach(delay => window.setTimeout(syncVisualViewport, delay));
+    })();
+  </script>
   <script type="module" src="./main.ts"></script>
 </body>
 </html>
