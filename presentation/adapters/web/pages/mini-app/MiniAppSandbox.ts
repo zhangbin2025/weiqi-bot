@@ -191,8 +191,10 @@ export class MiniAppSandbox {
     const color = getMeta('theme-color');
     if (!color || !/^#[0-9a-f]{6}$/i.test(color)) return null;
     const declaredStyle = getMeta('status-bar-style');
-    const rgb = color.slice(1).match(/.{2}/g)?.map(value => Number.parseInt(value, 16)) ?? [];
-    const luminance = (0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2]) / 255;
+    const red = Number.parseInt(color.slice(1, 3), 16);
+    const green = Number.parseInt(color.slice(3, 5), 16);
+    const blue = Number.parseInt(color.slice(5, 7), 16);
+    const luminance = (0.2126 * red + 0.7152 * green + 0.0722 * blue) / 255;
     return {
       backgroundColor: color.toLowerCase(),
       statusBarStyle: declaredStyle === 'dark' || declaredStyle === 'light' ? declaredStyle : luminance > 0.55 ? 'dark' : 'light',
