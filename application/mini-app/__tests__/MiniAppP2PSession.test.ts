@@ -63,10 +63,9 @@ vi.mock('../../../services/play/hh/PeerConnection', () => ({
     close() {}
     onBufferedAmountLow(callback: () => void) { callback(); }
     waitForBufferedAmountLow(_threshold: number, signal?: AbortSignal) {
-      return new Promise<void>((resolve, reject) => {
+      return new Promise<void>((_resolve, reject) => {
         if (signal?.aborted) { reject(new Error('文件传输已取消')); return; }
         signal?.addEventListener('abort', () => reject(new Error('文件传输已取消')), { once: true });
-        void resolve;
       });
     }
     clearBufferedAmountLow() {}
