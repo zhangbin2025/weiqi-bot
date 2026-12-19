@@ -19,6 +19,9 @@ const mocks = vi.hoisted(() => ({
     handleAnswer: () => Promise<void>;
     addIceCandidate: () => Promise<void>;
     addIceServers: () => void;
+    createIceRestartOffer: () => Promise<RTCSessionDescriptionInit>;
+    connectionState: RTCPeerConnectionState;
+    isDataChannelOpen: boolean;
     sendRaw: (value: string | ArrayBuffer | Blob) => void;
     close: () => void;
     bufferedAmount: number;
@@ -50,6 +53,9 @@ vi.mock('../../../services/play/hh/PeerConnection', () => ({
     async handleOffer() { return { type: 'answer', sdp: 'test-answer' } as RTCSessionDescriptionInit; }
     async handleAnswer() {}
     async addIceCandidate() {}
+    async createIceRestartOffer() { return { type: 'offer', sdp: 'ice-restart-offer' } as RTCSessionDescriptionInit; }
+    get connectionState() { return 'connected' as RTCPeerConnectionState; }
+    get isDataChannelOpen() { return true; }
     addIceServers() {}
     sendRaw(value: string | ArrayBuffer | Blob) { this.sent.push(value); }
     close() {}
@@ -87,6 +93,45 @@ describe('MiniAppP2PSession', () => {
     session.sendMessage('你好');
     expect(peer.sent.some((item) => typeof item === 'string' && JSON.parse(item).text === '你好')).toBe(true);
     expect(events).toContainEqual(expect.objectContaining({ type: 'state', state: 'connected' }));
+    session.disconnect();
+  });
+
+  it('keeps the existing peer while signaling reconnects and avoids recreating an open channel', async () => {
+    const session = new MiniAppP2PSession({ role: 'host', roomId: 'ROOM123', secret: 'secret-123' });
+    await session.connect();
+    const signaling = mocks.signaling[0]!;
+    await signaling.callbacks['onMessage']?.({ type: 'ready' });
+    await signaling.callbacks['onMessage']?.({ type: 'join-confirm' });
+    const peer = mocks.peers[0]!;
+    peer.callbacks['onOpen']?.();
+    peer.callbacks['onRawData']?.(JSON.stringify({ type: 'auth', secret: 'secret-123' }));
+
+    signaling.callbacks['onDisconnect']?.();
+    expect(session.connectionState).toBe('reconnecting');
+    expect(mocks.peers).toHaveLength(1);
+
+    signaling.callbacks['onConnect']?.(true);
+    await signaling.callbacks['onMessage']?.({ type: 'ready' });
+    await signaling.callbacks['onMessage']?.({ type: 'join-confirm' });
+    expect(mocks.peers).toHaveLength(1);
+    expect(session.connectionState).toBe('connected');
+    session.disconnect();
+  });
+
+  it('uses ICE restart before replacing a healthy data channel after ICE failure', async () => {
+    const session = new MiniAppP2PSession({ role: 'host', roomId: 'ROOM123', secret: 'secret-123' });
+    await session.connect();
+    const signaling = mocks.signaling[0]!;
+    await signaling.callbacks['onMessage']?.({ type: 'ready' });
+    await signaling.callbacks['onMessage']?.({ type: 'join-confirm' });
+    const peer = mocks.peers[0]!;
+    peer.callbacks['onOpen']?.();
+    peer.callbacks['onRawData']?.(JSON.stringify({ type: 'auth', secret: 'secret-123' }));
+
+    peer.callbacks['onConnectionStateChange']?.('failed');
+    await Promise.resolve();
+    expect(signaling.sent).toContainEqual(expect.objectContaining({ type: 'offer', iceRestart: true }));
+    expect(mocks.peers).toHaveLength(1);
     session.disconnect();
   });
 
