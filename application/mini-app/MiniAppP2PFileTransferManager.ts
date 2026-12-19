@@ -130,6 +130,7 @@ export class MiniAppP2PFileTransferManager {
         const offset = transfer.nextOffset;
         const chunk = await blob.slice(offset, Math.min(offset + MINI_APP_FILE_CHUNK_SIZE, blob.size)).arrayBuffer();
         if (this.outgoing !== transfer) throw new Error('文件发送任务已结束');
+        if (announcedEpoch !== this.connectionEpoch) continue;
         try {
           this.callbacks.sendControl({ type: 'file-chunk', id, offset, length: chunk.byteLength });
           this.callbacks.sendBinary(chunk);
@@ -288,6 +289,7 @@ export class MiniAppP2PFileTransferManager {
     }
     if (this.incoming?.id === id) {
       if (this.incoming.size !== size || this.incoming.sha256 !== sha256) throw new Error('续传文件信息不一致');
+      this.incoming.pendingChunk = null;
     } else {
       if (this.incoming) throw new Error('当前已有文件正在接收');
       this.incoming = {
