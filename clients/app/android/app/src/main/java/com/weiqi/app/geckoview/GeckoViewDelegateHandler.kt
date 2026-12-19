@@ -65,6 +65,12 @@ class GeckoViewDelegateHandler(
                 
                 // 更新当前 URL 到 AppStateManager
                 com.weiqi.app.AppStateManager.setCurrentUrl(url)
+
+                // 状态栏深浅色只由小程序运行页接管；返回任意宿主页面时恢复白色图标。
+                val path = url?.let { android.net.Uri.parse(it).path }
+                if (path != "/mini-app/index.html") {
+                    callbacks.restoreHostStatusBarTheme()
+                }
             }
             
             override fun onCanGoBack(session: GeckoSession, canGoBack: Boolean) {
