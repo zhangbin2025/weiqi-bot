@@ -89,7 +89,7 @@ export class MiniAppP2PSession {
       onProgress: (id, direction, transferred, total) => this.emit({ type: 'file-progress', id, direction, transferred, total }),
       onTransfer: (id, direction, status, message) => this.emit({ type: 'file-transfer', id, direction, status, ...(message ? { message } : {}) }),
       onFile: (file) => this.emit({ type: 'file', file }),
-      onError: (error) => this.fail(error.message),
+      onError: (error) => this.requestPeerRecovery('文件传输通道异常，正在恢复连接', true, true),
     }, this.maxFileSize);
   }
 
@@ -141,7 +141,6 @@ export class MiniAppP2PSession {
 
   async sendFile(file: Blob, name: string): Promise<void> {
     this.assertActive();
-    if (this.fileTransfers.hasActiveTransfer) throw new Error('当前已有文件传输，请稍后再试');
     const safeName = this.safeFileName(name);
     await this.fileTransfers.sendFile(file, safeName, crypto.randomUUID());
   }
