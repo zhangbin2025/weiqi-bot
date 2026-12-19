@@ -63,6 +63,7 @@ export class MiniAppP2PSession {
   private readonly clientId = crypto.randomUUID();
   private incomingFile: IncomingFile | null = null;
   private outgoingFile: { id: string; peer: PeerConnection; abortController: AbortController } | null = null;
+  private forcePeerReplacement = false;
   private turnCredentials: { urls: string; username: string; credential: string } | null = null;
   private remoteDescriptionReady = false;
   private readonly pendingIceCandidates: RTCIceCandidateInit[] = [];
@@ -162,6 +163,10 @@ export class MiniAppP2PSession {
         try { peer.sendRaw(JSON.stringify({ type: 'file-cancel', id })); } catch { /* 通道关闭时无法通知接收端 */ }
       }
       const message = error instanceof Error ? error.message : String(error);
+      if (this.peer === peer && (peer.connectionState !== 'connected' || !peer.isDataChannelOpen
+        || message === '文件发送流控等待超时')) {
+        this.requestPeerRecovery('文件传输中断，正在重建 P2P 连接', true);
+      }
       this.emit({ type: 'file-transfer', id, direction: 'send', status: 'cancelled', message });
       throw error;
     } finally {
@@ -195,7 +200,7 @@ export class MiniAppP2PSession {
         break;
       case 'join-confirm':
         if (this.options.role === 'host') {
-          if (this.peer?.isDataChannelOpen && this.peer.connectionState === 'connected' && this.authenticated) {
+          if (!this.forcePeerReplacement && this.peer?.isDataChannelOpen && this.peer.connectionState === 'connected' && this.authenticated) {
             this.clearRecovery();
             this.signaling.send({ type: 'resume-confirm' });
             this.setState('connected');
@@ -213,7 +218,9 @@ export class MiniAppP2PSession {
         }
         break;
       case 'restart-request':
-        if (this.options.role === 'host') this.requestPeerRecovery('对端请求恢复 P2P 连接');
+        if (this.options.role === 'host') {
+          this.requestPeerRecovery('对端请求恢复 P2P 连接', message['forceReset'] === true);
+        }
         break;
       case 'resume-confirm':
         if (this.options.role === 'guest' && this.authenticated
@@ -265,6 +272,10 @@ export class MiniAppP2PSession {
   private async restartPeerConnection(): Promise<void> {
     if (this.disposed || this.options.role !== 'host' || !this.signaling.isConnected) return;
     const peer = this.peer;
+    if (this.forcePeerReplacement) {
+      await this.createOffer();
+      return;
+    }
     if (peer && peer.connectionState !== 'closed' && peer.isDataChannelOpen) {
       try {
         const offer = await peer.createIceRestartOffer();
@@ -278,8 +289,10 @@ export class MiniAppP2PSession {
     await this.createOffer();
   }
 
-  private requestPeerRecovery(message: string): void {
+  private requestPeerRecovery(message: string, forceNewPeer = false): void {
+    if (forceNewPeer || this.outgoingFile || this.incomingFile) this.forcePeerReplacement = true;
     this.cancelOutgoingFile();
+    this.cancelIncomingFile('连接中断，文件接收已取消');
     this.beginRecovery(message);
     if (!this.signaling.isConnected || this.peerRecoveryInFlight) return;
     this.peerRecoveryInFlight = true;
@@ -289,7 +302,10 @@ export class MiniAppP2PSession {
         this.emit({ type: 'error', message: error instanceof Error ? error.message : 'P2P 恢复失败' });
       });
     } else {
-      this.signaling.send({ type: 'restart-request' });
+      this.signaling.send({
+        type: 'restart-request',
+        ...(this.forcePeerReplacement ? { forceReset: true } : {}),
+      });
     }
   }
 
@@ -350,7 +366,10 @@ export class MiniAppP2PSession {
           return;
         }
         if (connectionState === 'disconnected') {
-          this.cancelOutgoingFile();
+          if (this.outgoingFile || this.incomingFile) {
+            this.requestPeerRecovery('文件传输中连接中断，正在重建 P2P 连接', true);
+            return;
+          }
           this.beginRecovery('网络暂时中断，等待恢复');
           if (this.iceRecoveryTimer) clearTimeout(this.iceRecoveryTimer);
           this.iceRecoveryTimer = setTimeout(() => {
@@ -537,6 +556,7 @@ export class MiniAppP2PSession {
     this.iceRecoveryTimer = null;
     this.cancelOutgoingFile();
     this.cancelIncomingFile('连接中断，文件接收已取消');
+    this.forcePeerReplacement = false;
     this.authenticated = false;
     this.remoteDescriptionReady = false;
     this.pendingIceCandidates.length = 0;
