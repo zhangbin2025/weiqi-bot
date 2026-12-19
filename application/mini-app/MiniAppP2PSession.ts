@@ -457,7 +457,12 @@ export class MiniAppP2PSession {
       return;
     }
     if (!this.authenticated) return;
-    if (this.fileTransfers.handleControl(message)) return;
+    try {
+      if (this.fileTransfers.handleControl(message)) return;
+    } catch (error) {
+      this.fail(error instanceof Error ? error.message : '文件传输协议错误');
+      return;
+    }
     if (message['type'] === 'message' && typeof message['text'] === 'string') {
       if (message['text'].length > 10_000) { this.fail('收到的消息超过长度限制'); return; }
       this.emit({ type: 'message', text: message['text'], receivedAt: Date.now() });
