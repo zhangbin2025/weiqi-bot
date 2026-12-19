@@ -50,6 +50,7 @@ export interface MiniAppP2PFileTransferCallbacks {
 export class MiniAppP2PFileTransferManager {
   private outgoing: OutgoingTransfer | null = null;
   private preparingOutgoing = false;
+  private preparingAbortController: AbortController | null = null;
   private incoming: IncomingTransfer | null = null;
   private connectionEpoch = 0;
   private connectionWaiters = new Set<() => void>();
@@ -82,13 +83,20 @@ export class MiniAppP2PFileTransferManager {
       throw new Error('文件为空或超过 ' + Math.floor(this.maxFileSize / (1024 * 1024)) + ' MB 限制');
     }
     this.preparingOutgoing = true;
+    const preparation = new AbortController();
+    this.preparingAbortController = preparation;
     let sha256: string;
-    try { sha256 = await calculateBlobSha256(blob); }
-    finally { this.preparingOutgoing = false; }
+    try {
+      sha256 = await calculateBlobSha256(blob);
+      if (preparation.signal.aborted) throw new Error('文件传输已取消');
+    } finally {
+      this.preparingOutgoing = false;
+      if (this.preparingAbortController === preparation) this.preparingAbortController = null;
+    }
     const transfer: OutgoingTransfer = {
       id, blob, name, mimeType: blob.type || 'application/octet-stream',
       sha256, acknowledgedOffset: 0, nextOffset: 0,
-      highestSentOffset: 0, abortController: new AbortController(),
+      highestSentOffset: 0, abortController: preparation,
     };
     this.outgoing = transfer;
     this.callbacks.onTransfer(id, 'send', 'started');
@@ -236,6 +244,7 @@ export class MiniAppP2PFileTransferManager {
   }
 
   cancelAll(message = '文件传输已取消'): void {
+    this.preparingAbortController?.abort();
     this.cancelOutgoing(message);
     const incoming = this.incoming;
     this.incoming = null;
