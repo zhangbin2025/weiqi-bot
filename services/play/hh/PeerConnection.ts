@@ -37,8 +37,10 @@ export interface IPeerConnectionCallbacks {
   onIceConnectionStateChange?: (state: RTCIceConnectionState) => void;
   onIceGatheringStateChange?: (state: RTCIceGatheringState) => void;
   onSignalingStateChange?: (state: RTCSignalingState) => void;
-  onDataChannelStateChange?: (state: RTCDataChannelState) => void;
-  onError?: (error: Error) => void;
+  onDataChannelCreated?: (details: Record<string, unknown>) => void;
+  onDataChannelClosing?: (reason: string | undefined, details: Record<string, unknown>) => void;
+  onDataChannelStateChange?: (state: RTCDataChannelState, details?: Record<string, unknown>) => void;
+  onError?: (error: Error, details?: Record<string, unknown>) => void;
   onIceCandidate?: (candidate: RTCIceCandidateInit) => void;
 }
 
@@ -75,7 +77,7 @@ export class PeerConnection {
   async createOffer(): Promise<RTCSessionDescriptionInit> {
     this.pc = new RTCPeerConnection({ iceServers: this.config.iceServers as RTCIceServer[] | undefined } as RTCConfiguration);
     this.dataChannel = this.pc.createDataChannel(this.config.dataChannelLabel!);
-    this.setupDataChannel();
+    this.setupDataChannel('local');
     this.setupPeerConnection();
 
     const offer = await this.pc.createOffer();
@@ -220,8 +222,12 @@ export class PeerConnection {
     });
   }
 
-  close(): void {
-    this.dataChannel?.close();
+  close(reason?: string): void {
+    const channel = this.dataChannel;
+    if (channel) {
+      this.callbacks.onDataChannelClosing?.(reason, this.getDataChannelDiagnostics(channel, 'close.requested'));
+      channel.close();
+    }
     this.pc?.close();
     this.dataChannel = null;
     this.pc = null;
@@ -253,30 +259,67 @@ export class PeerConnection {
     pc.ondatachannel = (event) => {
       if (this.pc !== pc) return;
       this.dataChannel = event.channel;
-      this.setupDataChannel();
+      this.setupDataChannel('remote');
     };
   }
 
-  private setupDataChannel(): void {
+  private getDataChannelDiagnostics(channel: RTCDataChannel, eventType: string): Record<string, unknown> {
+    return {
+      eventType,
+      channelId: channel.id,
+      label: channel.label,
+      protocol: channel.protocol,
+      readyState: channel.readyState,
+      bufferedAmount: channel.bufferedAmount,
+      bufferedAmountLowThreshold: channel.bufferedAmountLowThreshold,
+      ordered: channel.ordered,
+      maxRetransmits: channel.maxRetransmits,
+      maxPacketLifeTime: channel.maxPacketLifeTime,
+      negotiated: channel.negotiated,
+    };
+  }
+
+  private setupDataChannel(source: 'local' | 'remote' = 'local'): void {
     const channel = this.dataChannel;
     if (!channel) return;
+    this.callbacks.onDataChannelCreated?.({
+      source,
+      ...this.getDataChannelDiagnostics(channel, 'created'),
+    });
 
     channel.onopen = () => {
       if (this.dataChannel === channel) {
-        this.callbacks.onDataChannelStateChange?.(channel.readyState);
+        this.callbacks.onDataChannelStateChange?.(channel.readyState, this.getDataChannelDiagnostics(channel, 'open'));
         this.callbacks.onOpen?.();
       }
     };
     channel.onclose = () => {
       if (this.dataChannel === channel) {
-        this.callbacks.onDataChannelStateChange?.(channel.readyState);
+        this.callbacks.onDataChannelStateChange?.(channel.readyState, this.getDataChannelDiagnostics(channel, 'close'));
         this.callbacks.onClose?.();
       }
     };
-    channel.onerror = () => {
+    channel.onerror = (event) => {
       if (this.dataChannel === channel) {
-        this.callbacks.onDataChannelStateChange?.(channel.readyState);
-        this.callbacks.onError?.(new Error('DataChannel 错误'));
+        const rtcError = (event as Event & { error?: {
+          name?: string; message?: string; errorDetail?: string; sctpCauseCode?: number;
+          receivedAlert?: number; sentAlert?: number; url?: string;
+        } }).error;
+        const details = {
+          ...this.getDataChannelDiagnostics(channel, 'error'),
+          eventType: event.type,
+          errorName: rtcError?.name ?? 'RTCDataChannelError',
+          errorMessage: rtcError?.message,
+          errorDetail: rtcError?.errorDetail,
+          sctpCauseCode: rtcError?.sctpCauseCode,
+          receivedAlert: rtcError?.receivedAlert,
+          sentAlert: rtcError?.sentAlert,
+          url: rtcError?.url,
+        };
+        const error = new Error(rtcError?.message || 'DataChannel 错误');
+        error.name = rtcError?.name || 'RTCDataChannelError';
+        this.callbacks.onDataChannelStateChange?.(channel.readyState, details);
+        this.callbacks.onError?.(error, details);
       }
     };
     channel.binaryType = 'arraybuffer';
