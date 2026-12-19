@@ -278,8 +278,10 @@ class PromptHandler(
         }
         
         try {
+            (activity as? MainActivity)?.markExternalFilePickerLaunch()
             activity.startActivityForResult(intent, FILE_CHOOSER_REQUEST_CODE)
         } catch (e: Exception) {
+            (activity as? MainActivity)?.clearExternalFilePickerLaunch()
             Logger.e(TAG, "No file chooser available", e)
             result.complete(prompt.dismiss())
             fileUploadCallback = null
