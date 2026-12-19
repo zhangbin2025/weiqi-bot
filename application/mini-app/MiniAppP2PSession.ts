@@ -575,21 +575,6 @@ export class MiniAppP2PSession {
     this.emit({ type: 'state', state, ...(message ? { message } : {}) });
   }
 
-  private resetPeer(message: string, source: string): void {
-    this.logP2P('peer.reset', { message, source });
-    this.fileTransfers.cancelAll(message);
-    this.transferConnectionPaused = true;
-    this.notifyTransferConnectionReady();
-    this.clearRecovery();
-    this.remoteClientId = null;
-    this.remoteConnectionId = null;
-    this.closePeer(`resetPeer: ${message}`);
-    this.authenticated = false;
-    if (this.signaling.isConnected) this.signaling.send({ type: 'leave' });
-    this.signaling.disconnect();
-    if (!this.disposed) this.setState('disconnected', message);
-  }
-
   private closePeer(reason: string): void {
     const peer = this.peer;
     this.logP2P('peer.close.requested', {
