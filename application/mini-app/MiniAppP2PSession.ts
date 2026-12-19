@@ -77,7 +77,8 @@ export class MiniAppP2PSession {
       url: options.signalingUrl ?? MINI_APP_SIGNALING_URL,
       clientId: this.clientId,
       reconnectInterval: 3000,
-      maxReconnectAttempts: 20,
+      // P2P 房间应持续等待网络恢复；由用户主动 disconnect() 才停止重连。
+      maxReconnectAttempts: Number.MAX_SAFE_INTEGER,
     });
     this.fileTransfers = new MiniAppP2PFileTransferManager({
       sendControl: (message) => this.sendControl(message),
