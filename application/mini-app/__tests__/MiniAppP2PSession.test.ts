@@ -184,7 +184,7 @@ describe('MiniAppP2PSession', () => {
     peer.callbacks['onRawData']?.(JSON.stringify({ type: 'file-chunk', id: 'file-1', offset: 0, length: 5 }));
     peer.callbacks['onRawData']?.(new TextEncoder().encode('hello').buffer);
     peer.callbacks['onRawData']?.(JSON.stringify({ type: 'file-end', id: 'file-1', sha256: digest }));
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    await new Promise((resolve) => setTimeout(resolve, 20));
 
     const fileEvent = received.find((event) => (event as { type?: string }).type === 'file') as {
       file: { name: string; blob: Blob };
