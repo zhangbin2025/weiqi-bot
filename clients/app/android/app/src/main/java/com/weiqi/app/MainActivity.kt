@@ -178,6 +178,12 @@ class MainActivity : AppCompatActivity(), GeckoViewDelegateCallbacks, GeckoView.
         Logger.i(TAG, "Mini-app status bar icon style: ${iconStyle ?: "default"}")
     }
 
+    /** 离开小程序运行页后恢复宿主默认的白色状态栏图标。 */
+    fun restoreHostStatusBarTheme() {
+        WindowInsetsControllerCompat(window, window.decorView).isAppearanceLightStatusBars = false
+        Logger.i(TAG, "Restored host status bar icon style: light")
+    }
+
     @Suppress("DEPRECATION")
     private fun setupFullScreen() {
         WindowCompat.setDecorFitsSystemWindows(window, false)
