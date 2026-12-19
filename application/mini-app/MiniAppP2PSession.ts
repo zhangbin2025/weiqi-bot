@@ -90,7 +90,12 @@ export class MiniAppP2PSession {
       onProgress: (id, direction, transferred, total) => this.emit({ type: 'file-progress', id, direction, transferred, total }),
       onTransfer: (id, direction, status, message) => this.emit({ type: 'file-transfer', id, direction, status, ...(message ? { message } : {}) }),
       onFile: (file) => this.emit({ type: 'file', file }),
-      onError: (error) => this.emit({ type: 'error', message: '文件传输异常：' + error.message }),
+      onError: (error) => {
+        this.emit({ type: 'error', message: '文件传输异常：' + error.message });
+        if (/流控等待超时|数据通道不可用|数据通道已关闭|数据通道发生错误/.test(error.message)) {
+          this.requestPeerRecovery('文件传输通道暂时不可用，正在恢复网络连接', false, true);
+        }
+      },
     }, this.maxFileSize);
   }
 
@@ -151,7 +156,15 @@ export class MiniAppP2PSession {
     }
     const safeName = this.safeFileName(name);
     this.assertConnected();
-    await this.fileTransfers.sendFile(file, safeName, crypto.randomUUID());
+    try {
+      await this.fileTransfers.sendFile(file, safeName, crypto.randomUUID());
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      if (/确认超时/.test(message)) {
+        this.requestPeerRecovery('文件传输确认超时，正在尝试恢复网络连接', false, true);
+      }
+      throw error;
+    }
   }
 
   disconnect(): void {
