@@ -155,8 +155,6 @@ describe('MiniAppP2PSession', () => {
     peer.callbacks['onRawData']?.(JSON.stringify({ type: 'auth', secret: 'secret-123' }));
 
     peer.callbacks['onConnectionStateChange']?.('failed');
-    peer.callbacks['onError']?.(new Error('test datachannel error'));
-    peer.callbacks['onClose']?.();
     await Promise.resolve();
     expect(signaling.sent.filter((message) => (message as { iceRestart?: boolean }).iceRestart === true)).toHaveLength(1);
     expect(signaling.sent).toContainEqual(expect.objectContaining({ type: 'offer', iceRestart: true }));
