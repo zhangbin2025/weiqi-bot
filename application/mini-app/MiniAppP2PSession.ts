@@ -90,7 +90,7 @@ export class MiniAppP2PSession {
       onProgress: (id, direction, transferred, total) => this.emit({ type: 'file-progress', id, direction, transferred, total }),
       onTransfer: (id, direction, status, message) => this.emit({ type: 'file-transfer', id, direction, status, ...(message ? { message } : {}) }),
       onFile: (file) => this.emit({ type: 'file', file }),
-      onError: (error) => this.requestPeerRecovery('文件传输通道异常，正在恢复连接', true, true),
+      onError: (error) => this.emit({ type: 'error', message: '文件传输异常：' + error.message }),
     }, this.maxFileSize);
   }
 
@@ -469,7 +469,10 @@ export class MiniAppP2PSession {
     try {
       if (this.fileTransfers.handleControl(message)) return;
     } catch (error) {
-      this.fail(error instanceof Error ? error.message : '文件传输协议错误');
+      const messageText = error instanceof Error ? error.message : '文件传输协议错误';
+      const transferId = typeof message['id'] === 'string' ? message['id'] : '';
+      if (transferId) this.fileTransfers.failTransfer(transferId, messageText);
+      this.emit({ type: 'error', message: '文件传输失败：' + messageText });
       return;
     }
     if (message['type'] === 'message' && typeof message['text'] === 'string') {
@@ -482,7 +485,9 @@ export class MiniAppP2PSession {
     try {
       await this.fileTransfers.handleBinary(data);
     } catch (error) {
-      this.fail(error instanceof Error ? error.message : '文件分片处理失败');
+      const messageText = error instanceof Error ? error.message : '文件分片处理失败';
+      this.fileTransfers.failIncoming(messageText);
+      this.emit({ type: 'error', message: '文件接收失败：' + messageText });
     }
   }
 
