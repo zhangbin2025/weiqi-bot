@@ -264,6 +264,7 @@ export class MiniAppP2PFileTransferManager {
     if (this.outgoing?.id === id) {
       matched = true;
       this.cancelOutgoing(message);
+      this.sendControlSafely({ type: 'file-cancel', id });
     }
     // 即使 file-start 本身无效、接收状态尚未建立，也通知发送端停止重试。
     if (!matched) this.sendControlSafely({ type: 'file-cancel', id });
