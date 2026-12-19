@@ -142,7 +142,7 @@ describe('MiniAppP2PSession', () => {
 
     await signaling.callbacks['onMessage']?.({ type: 'disconnected', clientId: 'current-guest', connectionId: 'current-connection' });
     expect(session.connectionState).toBe('reconnecting');
-    expect(signaling.disconnect).not.toHaveBeenCalled();
+    expect(signaling.sent).not.toContainEqual({ type: 'leave' });
   });
 
   it('uses ICE restart before replacing a healthy data channel after ICE failure', async () => {
