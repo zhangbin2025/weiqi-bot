@@ -311,7 +311,6 @@ export class MiniAppP2PFileTransferManager {
     transfer.acknowledgedOffset = value;
     transfer.nextOffset = Math.max(transfer.nextOffset, value);
     for (const resolve of this.ackWaiters) resolve();
-    this.ackWaiters.clear();
     this.callbacks.onProgress(id, 'send', value, transfer.blob.size);
   }
 
