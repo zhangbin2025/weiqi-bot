@@ -45,6 +45,7 @@ export class SignalingClient {
   private clientId: string | null = null;
   private hasConnected = false;
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null; // 重连定时器
+  private connectionGeneration = 0;
 
   constructor(config: ISignalingClientConfig) {
     this.url = config.url;
@@ -55,16 +56,19 @@ export class SignalingClient {
   }
 
   async connect(roomId: string): Promise<void> {
-    // 先清理旧连接，避免新旧 WebSocket 竞争
+    const generation = ++this.connectionGeneration;
     this.stopHeartbeat();
     if (this.reconnectTimer) {
       clearTimeout(this.reconnectTimer);
       this.reconnectTimer = null;
     }
-    if (this.ws) {
-      this.ws.onclose = null;
-      this.ws.close();
-      this.ws = null;
+    const previous = this.ws;
+    this.ws = null;
+    if (previous) {
+      previous.onclose = null;
+      previous.onmessage = null;
+      previous.onerror = null;
+      previous.close();
     }
 
     this.roomId = roomId;
@@ -73,38 +77,49 @@ export class SignalingClient {
     if (this.clientId) target.searchParams.set('clientId', this.clientId);
     const fullUrl = target.toString();
     return new Promise((resolve, reject) => {
-      this.ws = new WebSocket(fullUrl);
+      const ws = new WebSocket(fullUrl);
+      this.ws = ws;
+      const isCurrent = (): boolean => this.ws === ws && this.connectionGeneration === generation;
       const timeout = setTimeout(() => {
-        this.ws?.close();
+        if (!isCurrent()) return;
+        ws.close();
         reject(new Error('连接超时'));
       }, 10000);
 
-      this.ws.onopen = () => {
+      ws.onopen = () => {
+        if (!isCurrent()) return;
         clearTimeout(timeout);
         const isReconnect = this.hasConnected;
         this.hasConnected = true;
         this.reconnectAttempts = 0;
-        this.startHeartbeat();
+        this.startHeartbeat(ws, generation);
         this.callbacks.onConnect?.(isReconnect);
         resolve();
       };
 
-      this.ws.onerror = () => {
+      ws.onerror = () => {
+        if (!isCurrent()) return;
         clearTimeout(timeout);
         reject(new Error('WebSocket 连接错误'));
       };
 
-      this.ws.onclose = () => {
+      ws.onclose = () => {
+        if (!isCurrent()) return;
+        clearTimeout(timeout);
         this.stopHeartbeat();
+        this.ws = null;
         this.callbacks.onDisconnect?.();
-        this.handleReconnect();
+        this.handleReconnect(generation);
       };
 
-      this.ws.onmessage = (e) => this.handleMessage(e.data);
+      ws.onmessage = (event) => {
+        if (isCurrent()) this.handleMessage(event.data);
+      };
     });
   }
 
   disconnect(): void {
+    this.connectionGeneration++;
     this.stopHeartbeat();
     if (this.reconnectTimer) {
       clearTimeout(this.reconnectTimer);
@@ -156,26 +171,18 @@ export class SignalingClient {
     }
   }
 
-  private startHeartbeat(): void {
-    // 重置心跳计数
+  private startHeartbeat(ws: WebSocket, generation: number): void {
     this.missedHeartbeats = 0;
-    
     this.heartbeatInterval = setInterval(() => {
-      if (this.isConnected) {
-        // 增加未收到心跳的计数
-        this.missedHeartbeats++;
-        
-        // 连续3次未收到 pong，认为连接断开
-        if (this.missedHeartbeats > 3) {
-          this.stopHeartbeat();
-          this.ws?.close();
-          this.callbacks.onHeartbeatTimeout?.();
-          return;
-        }
-        
-        // 发送 ping
-        this.send({ type: 'ping' });
+      if (this.ws !== ws || this.connectionGeneration !== generation || ws.readyState !== WebSocket.OPEN) return;
+      this.missedHeartbeats++;
+      if (this.missedHeartbeats > 3) {
+        this.stopHeartbeat();
+        ws.close();
+        this.callbacks.onHeartbeatTimeout?.();
+        return;
       }
+      ws.send(JSON.stringify({ type: 'ping' }));
     }, this.heartbeatMs);
   }
 
@@ -186,7 +193,8 @@ export class SignalingClient {
     }
   }
 
-  private handleReconnect(): void {
+  private handleReconnect(generation: number): void {
+    if (this.connectionGeneration !== generation || this.ws) return;
     if (this.reconnectAttempts >= this.maxReconnectAttempts) {
       this.callbacks.onError?.(new Error('重连次数已达上限'));
       return;
@@ -194,8 +202,10 @@ export class SignalingClient {
     this.reconnectAttempts++;
     this.reconnectTimer = setTimeout(() => {
       this.reconnectTimer = null;
-      if (this.roomId) {
-        this.connect(this.roomId).catch((err) => this.callbacks.onError?.(err));
+      if (this.connectionGeneration === generation && !this.ws && this.roomId) {
+        this.connect(this.roomId).catch((error) => {
+          if (this.connectionGeneration === generation) this.callbacks.onError?.(error);
+        });
       }
     }, this.reconnectInterval);
   }
