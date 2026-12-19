@@ -8,6 +8,7 @@ import type { ISignalingMessage, SignalingMessageType } from './types';
 export interface ISignalingClientConfig {
   url: string;
   roomId?: string | undefined;
+  clientId?: string | undefined;
   heartbeatInterval?: number | undefined;
   reconnectInterval?: number | undefined;
   maxReconnectAttempts?: number | undefined;
@@ -15,7 +16,7 @@ export interface ISignalingClientConfig {
 
 /** 信令客户端回调 */
 export interface ISignalingClientCallbacks {
-  onConnect?: () => void;
+  onConnect?: (isReconnect?: boolean) => void;
   onDisconnect?: () => void;
   onMessage?: (message: ISignalingMessage) => void;
   onError?: (error: Error) => void;
@@ -41,10 +42,13 @@ export class SignalingClient {
   private missedHeartbeats = 0; // 未收到的心跳计数
   private callbacks: ISignalingClientCallbacks = {};
   private roomId: string | null = null;
+  private clientId: string | null = null;
+  private hasConnected = false;
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null; // 重连定时器
 
   constructor(config: ISignalingClientConfig) {
     this.url = config.url;
+    this.clientId = config.clientId ?? null;
     this.heartbeatMs = config.heartbeatInterval ?? 5000;
     this.reconnectInterval = config.reconnectInterval ?? 3000;
     this.maxReconnectAttempts = config.maxReconnectAttempts ?? 3;
@@ -64,7 +68,10 @@ export class SignalingClient {
     }
 
     this.roomId = roomId;
-    const fullUrl = `${this.url}?room=${roomId}`;
+    const target = new URL(this.url);
+    target.searchParams.set('room', roomId);
+    if (this.clientId) target.searchParams.set('clientId', this.clientId);
+    const fullUrl = target.toString();
     return new Promise((resolve, reject) => {
       this.ws = new WebSocket(fullUrl);
       const timeout = setTimeout(() => {
@@ -74,9 +81,11 @@ export class SignalingClient {
 
       this.ws.onopen = () => {
         clearTimeout(timeout);
+        const isReconnect = this.hasConnected;
+        this.hasConnected = true;
         this.reconnectAttempts = 0;
         this.startHeartbeat();
-        this.callbacks.onConnect?.();
+        this.callbacks.onConnect?.(isReconnect);
         resolve();
       };
 
