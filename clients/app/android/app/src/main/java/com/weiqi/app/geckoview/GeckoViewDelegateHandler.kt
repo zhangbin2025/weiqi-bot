@@ -39,6 +39,23 @@ class GeckoViewDelegateHandler(
         private const val AUDIO_PERMISSION_REQUEST_CODE = 2002
     }
     
+    /** 当前是否处于小程序宿主运行页。 */
+    private fun isMiniAppHostUrl(url: String?): Boolean {
+        if (url.isNullOrBlank()) return false
+        return try {
+            val target = android.net.Uri.parse(url)
+            val app = android.net.Uri.parse(callbacks.getServerUrl())
+            target.scheme.equals(app.scheme, ignoreCase = true)
+                && target.host.equals(app.host, ignoreCase = true)
+                && target.port == app.port
+                && target.path == "/mini-app/index.html"
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private var lastLocationUrl: String? = null
+
     /**
      * 为 GeckoSession 设置所有代理
      */
@@ -63,6 +80,15 @@ class GeckoViewDelegateHandler(
             ) {
                 Logger.d(TAG, "Location changed: $url (userGesture=$isUserGesture)")
                 
+                // pagehide 阶段的 JS prompt 在页面卸载时不保证能送达原生层。
+                // 因此在原生导航回调中兜底：只要刚离开小程序宿主运行页，就恢复宿主状态栏图标。
+                val previousUrl = lastLocationUrl
+                if (isMiniAppHostUrl(previousUrl) && !isMiniAppHostUrl(url)) {
+                    callbacks.restoreHostStatusBarTheme()
+                    Logger.i(TAG, "Leaving mini-app host page; restored host status bar icons")
+                }
+                lastLocationUrl = url
+
                 // 更新当前 URL 到 AppStateManager
                 com.weiqi.app.AppStateManager.setCurrentUrl(url)
             }
