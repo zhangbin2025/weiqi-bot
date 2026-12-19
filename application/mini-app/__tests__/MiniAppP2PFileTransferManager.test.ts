@@ -82,6 +82,16 @@ describe('MiniAppP2PFileTransferManager', () => {
     expect(manager.hasActiveTransfer).toBe(true);
   });
 
+  it('notifies the receiver UI and acknowledges cancellation even if its incoming buffer is already gone', () => {
+    const { manager, controls, transfers } = createReceiver();
+
+    manager.handleControl({ type: 'file-cancel', id: 'already-cleared-transfer' });
+
+    expect(transfers).toEqual(['cancelled']);
+    expect(controls).toContainEqual({ type: 'file-cancel-ack', id: 'already-cleared-transfer' });
+    expect(manager.hasActiveTransfer).toBe(false);
+  });
+
   it('marks outgoing transfer complete only after the receiver completion acknowledgement', async () => {
     let manager: MiniAppP2PFileTransferManager;
     let pendingOffset = 0;
