@@ -29,6 +29,7 @@ interface IncomingTransfer {
   sha256: string;
   chunks: Map<number, ArrayBuffer>;
   pendingChunk: { offset: number; length: number } | null;
+  finalizing: boolean;
   lastProgressAt: number;
 }
 
@@ -282,7 +283,7 @@ export class MiniAppP2PFileTransferManager {
       if (this.incoming) throw new Error('当前已有文件正在接收');
       this.incoming = {
         id, name: this.safeFileName(name), mimeType, size, sha256,
-        chunks: new Map(), pendingChunk: null, lastProgressAt: 0,
+        chunks: new Map(), pendingChunk: null, finalizing: false, lastProgressAt: 0,
       };
       this.callbacks.onTransfer(id, 'receive', 'started');
     }
@@ -305,7 +306,7 @@ export class MiniAppP2PFileTransferManager {
 
   private async finishIncoming(id: string, expectedDigest: unknown): Promise<void> {
     const incoming = this.incoming;
-    if (!incoming || incoming.id !== id) return;
+    if (!incoming || incoming.id !== id || incoming.finalizing) return;
     const receivedOffset = getContiguousReceivedOffset(incoming.chunks, incoming.size);
     if (expectedDigest !== incoming.sha256) {
       this.incoming = null;
@@ -317,7 +318,11 @@ export class MiniAppP2PFileTransferManager {
       this.callbacks.sendControl({ type: 'file-ack', id, receivedOffset });
       return;
     }
-    const digest = await calculateChunksSha256(incoming.chunks, incoming.size, incoming.mimeType);
+    incoming.finalizing = true;
+    let digest: string;
+    try { digest = await calculateChunksSha256(incoming.chunks, incoming.size, incoming.mimeType); }
+    catch (error) { incoming.finalizing = false; throw error; }
+    if (this.incoming !== incoming) return;
     if (digest !== incoming.sha256) {
       this.incoming = null;
       this.callbacks.onTransfer(id, 'receive', 'cancelled', '文件 SHA-256 校验失败');
