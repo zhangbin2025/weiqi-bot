@@ -235,7 +235,8 @@ export class MiniAppP2PSession {
 
   private async createOffer(): Promise<void> {
     this.closePeer();
-    this.setState('peer-connecting');
+    this.setState(this.recoveryTimer ? 'reconnecting' : 'peer-connecting',
+      this.recoveryTimer ? '正在重新建立 P2P 连接' : undefined);
     this.peer = this.createPeer();
     const offer = await this.peer.createOffer();
     this.signaling.send({ type: 'offer', data: offer });
@@ -244,7 +245,8 @@ export class MiniAppP2PSession {
   private async acceptOffer(offer: RTCSessionDescriptionInit, iceRestart = false): Promise<void> {
     if (!iceRestart || !this.peer) {
       this.closePeer();
-      this.setState('peer-connecting');
+      this.setState(this.recoveryTimer ? 'reconnecting' : 'peer-connecting',
+        this.recoveryTimer ? '正在重新建立 P2P 连接' : undefined);
       this.peer = this.createPeer();
     }
     const answer = await this.peer!.handleOffer(offer);
@@ -314,7 +316,8 @@ export class MiniAppP2PSession {
     peer.setCallbacks({
       onOpen: () => {
         if (this.disposed || this.peer !== peer) return;
-        this.setState('authenticating');
+        this.setState(this.recoveryTimer ? 'reconnecting' : 'authenticating',
+          this.recoveryTimer ? '正在重新认证 P2P 连接' : undefined);
         if (this.options.role === 'guest') this.sendControl({ type: 'auth', secret: this.options.secret });
         this.authTimer = setTimeout(() => {
           if (!this.authenticated && !this.disposed) this.fail('连接认证超时');
