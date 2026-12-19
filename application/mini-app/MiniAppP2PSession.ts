@@ -485,17 +485,6 @@ export class MiniAppP2PSession {
     }
   }
 
-  private assertFileTransferActive(transfer: { peer: PeerConnection; abortController: AbortController }): void {
-    if (transfer.abortController.signal.aborted || this.peer !== transfer.peer
-      || !this.authenticated || !transfer.peer.isDataChannelOpen) {
-      throw new Error('连接中断，文件传输已取消');
-    }
-  }
-
-  private cancelOutgoingFile(): void {
-    this.outgoingFile?.abortController.abort();
-  }
-
   private isTransferConnectionReady(): boolean {
     return !this.disposed && this.authenticated && Boolean(this.peer?.isDataChannelOpen);
   }
