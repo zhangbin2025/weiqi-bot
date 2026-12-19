@@ -540,7 +540,7 @@ export class MiniAppP2PSession {
 
   private assertConnected(): void {
     this.assertActive();
-    if (!this.authenticated || !this.peer || !this.peer.isDataChannelOpen || this.peer.connectionState !== 'connected') {
+    if (this.transferConnectionPaused || !this.authenticated || !this.peer || !this.peer.isDataChannelOpen || this.peer.connectionState !== 'connected') {
       throw new Error('P2P 尚未连接或认证');
     }
   }
