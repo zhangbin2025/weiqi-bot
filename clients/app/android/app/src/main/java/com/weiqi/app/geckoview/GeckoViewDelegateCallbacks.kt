@@ -18,6 +18,9 @@ interface GeckoViewDelegateCallbacks {
     
     /** 进入沉浸模式 */
     fun enterImmersiveMode()
+
+    /** 恢复宿主默认状态栏图标样式 */
+    fun restoreHostStatusBarTheme()
     
     /** 处理 sniffer:// 协议（导航拦截 + prompt 都会调用） */
     fun handleSnifferUri(uri: String)
