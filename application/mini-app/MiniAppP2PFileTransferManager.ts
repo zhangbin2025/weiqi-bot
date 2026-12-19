@@ -20,6 +20,8 @@ interface OutgoingTransfer {
   complete?: () => void;
   rejectComplete?: (error: Error) => void;
   completedByReceiver: boolean;
+  paused: boolean;
+  cancelled: boolean;
 }
 
 interface IncomingTransfer {
@@ -40,7 +42,7 @@ export interface MiniAppP2PFileTransferCallbacks {
   waitForConnection(signal: AbortSignal): Promise<void>;
   waitForWritable(signal: AbortSignal): Promise<void>;
   onProgress(id: string, direction: 'send' | 'receive', transferred: number, total: number): void;
-  onTransfer(id: string, direction: 'send' | 'receive', status: 'started' | 'completed' | 'cancelled', message?: string): void;
+  onTransfer(id: string, direction: 'send' | 'receive', status: 'started' | 'completed' | 'cancelled' | 'failed' | 'paused' | 'resumed', message?: string): void;
   onFile(file: { id: string; name: string; mimeType: string; size: number; blob: Blob }): void;
   onError(error: Error): void;
 }
@@ -56,6 +58,7 @@ export class MiniAppP2PFileTransferManager {
   private incoming: IncomingTransfer | null = null;
   private connectionEpoch = 0;
   private ackWaiters = new Set<() => void>();
+  private pauseWaiters = new Set<() => void>();
   private completed = new Map<string, string>();
   private readonly maxFileSize: number;
 
@@ -96,6 +99,7 @@ export class MiniAppP2PFileTransferManager {
       id, blob, name, mimeType: blob.type || 'application/octet-stream',
       sha256, acknowledgedOffset: 0, nextOffset: 0,
       highestSentOffset: 0, abortController: preparation, completedByReceiver: false,
+      paused: false, cancelled: false,
     };
     this.outgoing = transfer;
     this.callbacks.onTransfer(id, 'send', 'started');
@@ -103,6 +107,7 @@ export class MiniAppP2PFileTransferManager {
     let lastProgressAt = 0;
     try {
       while (transfer.acknowledgedOffset < blob.size) {
+        await this.waitUntilResumed(transfer);
         await this.callbacks.waitForConnection(transfer.abortController.signal);
         if (announcedEpoch !== this.connectionEpoch) {
           try { this.sendStart(transfer); }
@@ -138,6 +143,7 @@ export class MiniAppP2PFileTransferManager {
         }
         const offset = transfer.nextOffset;
         const chunk = await blob.slice(offset, Math.min(offset + MINI_APP_FILE_CHUNK_SIZE, blob.size)).arrayBuffer();
+        await this.waitUntilResumed(transfer);
         if (this.outgoing !== transfer) throw new Error('文件发送任务已结束');
         if (announcedEpoch !== this.connectionEpoch) continue;
         // ACK may arrive while waiting for the writable buffer or reading the Blob.
@@ -172,6 +178,7 @@ export class MiniAppP2PFileTransferManager {
       let completion: Promise<void> | null = null;
       let completionAttempts = 0;
       while (!completed) {
+        await this.waitUntilResumed(transfer);
         await this.callbacks.waitForConnection(transfer.abortController.signal);
         if (announcedEpoch !== this.connectionEpoch) {
           try { this.sendStart(transfer); }
@@ -198,11 +205,33 @@ export class MiniAppP2PFileTransferManager {
       this.callbacks.onTransfer(id, 'send', 'completed');
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
-      this.callbacks.onTransfer(id, 'send', 'cancelled', message);
+      this.callbacks.onTransfer(id, 'send', transfer.cancelled ? 'cancelled' : 'failed', message);
       throw error;
     } finally {
       if (this.outgoing === transfer) this.outgoing = null;
     }
+  }
+
+  pause(id: string): void {
+    const transfer = this.outgoing;
+    if (!transfer || transfer.id !== id || transfer.paused) throw new Error('找不到正在发送的文件任务');
+    transfer.paused = true;
+    this.callbacks.onTransfer(id, 'send', 'paused');
+  }
+
+  resume(id: string): void {
+    const transfer = this.outgoing;
+    if (!transfer || transfer.id !== id || !transfer.paused) throw new Error('文件任务当前未暂停');
+    transfer.paused = false;
+    for (const resolve of this.pauseWaiters) resolve();
+    this.pauseWaiters.clear();
+    this.callbacks.onTransfer(id, 'send', 'resumed');
+  }
+
+  cancel(id: string, message = '已取消文件发送'): void {
+    if (this.outgoing?.id !== id) throw new Error('找不到正在发送的文件任务');
+    this.sendControlSafely({ type: 'file-cancel', id });
+    this.cancelOutgoing(message);
   }
 
   handleControl(message: Record<string, unknown>): boolean {
@@ -243,6 +272,8 @@ export class MiniAppP2PFileTransferManager {
           this.outgoing.completedByReceiver = true;
           this.outgoing.complete?.();
         }
+        return true;
+      case 'file-pause':
         return true;
       case 'file-cancel':
         if (this.incoming?.id === id) {
@@ -441,6 +472,24 @@ export class MiniAppP2PFileTransferManager {
     this.sendControlSafely({ type: 'file-complete', id, sha256: digest });
   }
 
+  private waitUntilResumed(transfer: OutgoingTransfer): Promise<void> {
+    if (!transfer.paused) return Promise.resolve();
+    if (transfer.abortController.signal.aborted) return Promise.reject(new Error('文件传输已取消'));
+    return new Promise((resolve, reject) => {
+      const signal = transfer.abortController.signal;
+      const cleanup = (): void => {
+        signal.removeEventListener('abort', onAbort);
+        this.pauseWaiters.delete(onResume);
+      };
+      const onResume = (): void => { cleanup(); resolve(); };
+      const onAbort = (): void => { cleanup(); reject(new Error('文件传输已取消')); };
+      this.pauseWaiters.add(onResume);
+      signal.addEventListener('abort', onAbort, { once: true });
+      if (!transfer.paused) onResume();
+      else if (signal.aborted) onAbort();
+    });
+  }
+
   private waitForAck(transfer: OutgoingTransfer, target: number, epoch: number): Promise<'ack' | 'reconnect'> {
     if (transfer.acknowledgedOffset >= target) return Promise.resolve('ack');
     if (transfer.abortController.signal.aborted) return Promise.reject(new Error('文件传输已取消'));
@@ -487,8 +536,11 @@ export class MiniAppP2PFileTransferManager {
   private cancelOutgoing(message: string): void {
     const transfer = this.outgoing;
     if (!transfer) return;
+    transfer.cancelled = true;
     transfer.abortController.abort();
     transfer.rejectComplete?.(new Error(message));
+    for (const resolve of this.pauseWaiters) resolve();
+    this.pauseWaiters.clear();
     this.outgoing = null;
   }
 
