@@ -7,7 +7,7 @@ import type { IHHPlayService, IHHPlayState, IHHPlayCallbacks } from './IHHPlaySe
 import type { IHHPlayConfig, IRoomInfo, IPlayerInfo } from './types';
 import type { HHPlayDraft } from './DraftTypes';
 import { getBoardState, toSimpleMove } from './HHUtils';
-import { SignalingClient } from './SignalingClient';
+import { SignalingClient, getOrCreateSessionClientId } from './SignalingClient';
 import { PeerConnection } from './PeerConnection';
 import { RoomManager } from './RoomManager';
 import { TimeController } from './TimeController';
@@ -75,7 +75,13 @@ export class HHPlayService implements IHHPlayService {
 
   private async ensureInitialized(): Promise<IPlayConfig> {
     const config = await this.getConfig();
-    if (!this.signaling) this.signaling = new SignalingClient({ url: config.signalingUrl });
+    if (!this.signaling) {
+      this.signaling = new SignalingClient({
+        url: config.signalingUrl,
+        clientId: getOrCreateSessionClientId('weiqi-hh-client-id', 'hh-'),
+        resumeSession: true,
+      });
+    }
 
     // 设置 TURN 凭证回调（每次都设置，确保重连时也能收到）
     this.signaling.setCallbacks({
@@ -293,7 +299,18 @@ export class HHPlayService implements IHHPlayService {
     }
   }
   async resign(): Promise<void> { const c = this.roomManager?.getState().me?.color ?? 'black'; this.peerConnection?.send({ type: 'resign' as any, color: c }); this.endGame(c === 'black' ? 'white' : 'black', 'resign'); }
-  async reconnect(): Promise<void> { const s = this.roomManager?.getState(); if (!s?.room) throw new Error('无房间信息'); await this.ensureInitialized(); await this.signaling!.connect(s.room.id); }
+  async reconnect(): Promise<void> {
+    const s = this.roomManager?.getState();
+    if (!s?.room || !s.me) throw new Error('无房间信息');
+    await this.ensureInitialized();
+    this.isReconnect = true;
+    await this.signaling!.connect(s.room.id);
+    // 重连后重新声明原角色：即使服务端的断线宽限期已过，也能重新建立 ready 配对。
+    const role = s.me.isCreator ? 'create' : 'join';
+    if (!this.signaling!.send({ type: role })) {
+      throw new Error('重连后房间角色登记失败，请重试');
+    }
+  }
   async leaveRoom(): Promise<void> {
     this.timer?.stop();
     this.signaling?.disconnect();
@@ -885,11 +902,15 @@ for (let i = 0; i < result.moves.length; i++) {
     this.inGame = true;
     this.lastMoveTimestamp = draft.lastMoveTimestamp;
 
-    // 10. 重新连接信令服务器
-    await this.signaling!.connect(draft.roomId);
-
-    // 11. 设置重连标记
+    // 10. 重新连接信令服务器，并重新登记原房间角色。
     this.isReconnect = true;
+    await this.signaling!.connect(draft.roomId);
+    const role = draft.isCreator ? 'create' : 'join';
+    if (!this.signaling!.send({ type: role })) {
+      throw new Error('恢复对局时房间角色登记失败，请重试');
+    }
+
+    // 11. 重连标记已在 connect 前设置，避免 connected/ready 事件抢先到达。
 
     // 12. 设置当前玩家(关键!)
     const currentPlayer = this.game.getState().currentPlayer;
