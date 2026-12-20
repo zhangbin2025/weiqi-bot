@@ -93,12 +93,12 @@ export class TunnelClient {
   private rpcStats: Map<string, RpcStat> = new Map();
   private recentLogs: LogEntry[] = [];
 
-  constructor(config: ITunnelConfig, iceServers?: IIceServer[]) {
+  constructor(config: ITunnelConfig, iceServers?: IIceServer[], clientId?: string) {
     this.config = config;
     this.iceServers = iceServers ?? DEFAULT_ICE_SERVERS;
     this.signaling = new SignalingClient({
       url: config.signalingUrl,
-      clientId: this.signalingClientId,
+      clientId: clientId ?? this.signalingClientId,
       resumeSession: false,
       maxReconnectAttempts: 0,
       reconnectInterval: 3_000,
