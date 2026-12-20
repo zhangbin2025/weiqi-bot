@@ -202,6 +202,6 @@ export class HHPlayApp {
   /** 清除草稿 */
   clearDraft = (): Promise<void> => this.requirePlay().clearDraft();
   /** 断开连接 */
-  endRoom = (): Promise<void> => this.requirePlay().endRoom();
+  endRoom = (result?: { winner: PlayerColor | 'draw'; reason: string; scoreLead?: number }): Promise<void> => this.requirePlay().endRoom(result);
   disconnect = (): Promise<void> => this.requirePlay().disconnect();
 }
