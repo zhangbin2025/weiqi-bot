@@ -148,7 +148,7 @@ async function renderLogs(debugService: DebugService, filter?: LogFilter) {
   let loadError = '';
 
   try {
-    logs = await fetchLogs(debugService, 200);
+    logs = await fetchLogs(debugService, 1000);
     stats = await fetchLogStats(debugService);
   } catch (e) {
     loadError = e instanceof Error ? e.message : String(e);
