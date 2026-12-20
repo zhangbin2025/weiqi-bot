@@ -715,7 +715,7 @@ export class HHPlayService implements IHHPlayService {
         this.gameEnded = true;
         this.inGame = false;
         this.timer?.stop();
-        await this.closeEndedRoom({ winner, reason, scoreLead });
+        await this.closeEndedRoom({ winner, reason, ...(scoreLead !== undefined ? { scoreLead } : {}) });
         this.callbacks.onGameEnd?.(winner, reason, scoreLead);
       },
       onRoomEnded: async (result) => {
@@ -851,7 +851,7 @@ export class HHPlayService implements IHHPlayService {
     this.timer?.stop();
     // 先发送对局结果，再销毁信令房间，防止旧会话复活。
     this.peerConnection?.send({ type: 'game-end', winner, reason, scoreLead });
-    const cleanup = this.closeEndedRoom({ winner, reason, scoreLead });
+    const cleanup = this.closeEndedRoom({ winner, reason, ...(scoreLead !== undefined ? { scoreLead } : {}) });
     this.callbacks.onGameEnd?.(winner, reason, scoreLead);
     cleanup.catch((error) => console.error('[HHPlayService] 关闭已结束房间失败', error));
   }
