@@ -244,9 +244,10 @@ export class TunnelClient {
     try {
       this.signaling.setCallbacks({
         onConnect: () => {
-          console.log('[TunnelClient] Signaling connected');
-          this.log('info', '信令已连接');
+          console.log('[TunnelClient] Signaling connected, registering as room guest...');
+          this.log('info', '信令已连接，正在登记为房间加入方');
           this.reconnectDelay = INITIAL_RECONNECT_DELAY;
+          this.signaling.send({ type: 'join' });
           this.setState('signaling-ok');
         },
         onDisconnect: () => {
@@ -295,7 +296,12 @@ export class TunnelClient {
   private async handleSignalingMessage(msg: any): Promise<void> {
     switch (msg.type) {
       case 'connected':
-        // 信令服务器确认连接
+        // 角色登记在 WebSocket open 时已发送 join；等待服务端完成配对。
+        break;
+      case 'join-rejected':
+        this.log('error', '房间加入失败: ' + (msg.message || msg.code || '未知原因'));
+        this.cleanupPeer();
+        this.setState('error', msg.message || '房间加入失败');
         break;
       case 'room-info':
         // 服务端发来的房间信息，回复 join-confirm 让服务端发 offer
