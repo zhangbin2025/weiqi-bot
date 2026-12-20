@@ -84,7 +84,7 @@ export class HHOpponentHandler {
     this.clearTimers();
     // 断开连接
     try {
-      await this.hhPlayApp.endRoom({ winner: this.myColor ?? 'black', reason: 'timeout' });
+      await this.hhPlayApp.endRoom(this.myColor ? { winner: this.myColor, reason: 'timeout' } : undefined);
     } catch (error) {
       console.error('[HHOpponentHandler] 断开连接失败', error);
     }
