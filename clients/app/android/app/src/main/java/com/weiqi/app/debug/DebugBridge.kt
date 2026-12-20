@@ -59,7 +59,7 @@ class DebugBridge(private val context: Context) {
     
     fun getLogs(): String {
         val snapshot = synchronized(logs) { logs.toMutableList() }
-        FilePickerDiagnostics.snapshot().forEach { snapshot.add("P2P-DIAG|$it") }
+        snapshot.addAll(FilePickerDiagnostics.snapshot())
         return JSONArray(snapshot).toString()
     }
     
@@ -67,6 +67,7 @@ class DebugBridge(private val context: Context) {
         synchronized(logs) {
             logs.clear()
         }
+        FilePickerDiagnostics.clear()
     }
 
     // ========== 存储接口 ==========
