@@ -53,6 +53,7 @@ class CliTunnel {
   private pending = new Map<string, { resolve: (v: unknown) => void; reject: (e: Error) => void; onProgress?: (d: unknown) => void; timer: ReturnType<typeof setTimeout> }>();
   private streamBuffers = new Map<string, { chunks: Map<number, string>; orderedChunks: string[]; totalSize: number | undefined; receivedSize: number; useOrderedMode: boolean }>();
   private engineInfo: EngineInfo = { backend: 'remote', modelName: null };
+  private readonly signalingClientId = 'tunnel-cli-' + crypto.randomUUID();
 
   private gotReady = false;
   private gotRoomInfo = false;
@@ -105,7 +106,10 @@ class CliTunnel {
     this.authed = false;
     const W = this.WS;
     // password 同时作为 room 号和认证密码（与 ITunnelConfig 设计一致）
-    this.ws = new W(`${this.cfg.signalingUrl}?room=${encodeURIComponent(this.cfg.password)}`);
+    const signalUrl = new URL(this.cfg.signalingUrl);
+    signalUrl.searchParams.set('room', this.cfg.password);
+    signalUrl.searchParams.set('clientId', this.signalingClientId);
+    this.ws = new W(signalUrl.toString());
 
     const readyPromise = new Promise<void>((resolve, reject) => {
       const timer = setTimeout(() => reject(new Error('信令连接超时')), 10_000);
