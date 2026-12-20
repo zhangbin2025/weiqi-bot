@@ -74,7 +74,7 @@ export class MiniAppP2PSession {
   constructor(private readonly options: MiniAppP2POptions) {
     if (!options.roomId.trim() || options.roomId.length > 64) throw new Error('房间号无效');
     if (!options.secret || options.secret.length < 4 || options.secret.length > 128) throw new Error('连接密码长度必须为 4 到 128 个字符');
-    this.maxFileSize = options.maxFileSize ?? 50 * 1024 * 1024;
+    this.maxFileSize = options.maxFileSize ?? 100 * 1024 * 1024;
     this.signaling = new SignalingClient({
       url: options.signalingUrl ?? MINI_APP_SIGNALING_URL,
       clientId: this.clientId,
