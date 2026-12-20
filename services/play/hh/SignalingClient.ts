@@ -92,7 +92,7 @@ export class SignalingClient {
       previous.onclose = null;
       previous.onmessage = null;
       previous.onerror = null;
-      previous.close();
+      previous.close(4001, 'Replaced by new connection');
     }
 
     this.roomId = roomId;
