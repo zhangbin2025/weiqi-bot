@@ -502,6 +502,7 @@ export class RemotePage {
       '  <button id="cfgTestBtn" style="flex:1;padding:10px;border:none;border-radius:8px;background:' + testBtnBg + ';color:' + testBtnColor + ';font-size:14px;cursor:' + (isClient ? 'pointer' : 'not-allowed') + ';" ' + testBtnDisabled + '>测试连接</button>',
       '  <button id="cfgSaveBtn" style="flex:1;padding:10px;border:none;border-radius:8px;background:#07C160;color:#fff;font-size:14px;cursor:pointer;">保存并应用</button>',
       '</div>',
+      '<div id="cfgTestFeedback" role="status" aria-live="polite" style="display:none;margin-top:10px;padding:8px 10px;border-radius:6px;font-size:13px;line-height:1.5;"></div>',
     ].join('');
 
     overlay.appendChild(dialog);
@@ -611,10 +612,25 @@ export class RemotePage {
       }
       testBtn.disabled = true;
       testBtn.textContent = '测试中...';
-      const result = await this.testConnection(password);
-      testBtn.disabled = false;
-      testBtn.textContent = '测试连接';
-      await Dialog.alert(result.message);
+      const feedback = dialog.querySelector('#cfgTestFeedback') as HTMLDivElement | null;
+      if (feedback) {
+        feedback.style.display = 'block';
+        feedback.style.color = '#666';
+        feedback.style.background = '#f5f5f5';
+        feedback.textContent = '正在测试连接…';
+      }
+      try {
+        const result = await this.testConnection(password);
+        if (feedback) {
+          feedback.style.display = 'block';
+          feedback.style.color = result.success ? '#16803c' : '#c0392b';
+          feedback.style.background = result.success ? '#eaf7ee' : '#fff0f0';
+          feedback.textContent = result.message;
+        }
+      } finally {
+        testBtn.disabled = false;
+        testBtn.textContent = '测试连接';
+      }
     });
 
     // 保存按钮
