@@ -248,43 +248,49 @@ export class RemotePage {
     });
   }
 
-  /** 测试连接（客户端模式） */
+  /** 测试连接（客户端模式）：使用独立身份，验证完成后立即断开 */
   private async testConnection(password: string): Promise<{ success: boolean; message: string }> {
     const testConfig: ITunnelConfig = {
       ...this.editConfig,
       password,
       mode: 'client',
     };
+    // 测试连接必须使用独立 clientId，不能顶替页面监控或业务连接的会话。
+    const testClient = new TunnelClient(testConfig, undefined, 'tunnel-test-' + crypto.randomUUID());
     try {
-      const testClient = new TunnelClient(testConfig);
-      const result = await new Promise<{ success: boolean; message: string }>((resolve) => {
-        const timeout = setTimeout(() => {
+      return await new Promise<{ success: boolean; message: string }>((resolve) => {
+        let settled = false;
+        const finish = (result: { success: boolean; message: string }): void => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timeout);
+          // 先关闭测试连接，再向 UI 返回结果，避免成功提示期间仍占用房间。
           testClient.disconnect();
-          resolve({ success: false, message: '连接超时' });
+          resolve(result);
+        };
+        const timeout = setTimeout(() => {
+          finish({ success: false, message: '连接超时' });
         }, 10_000);
 
         testClient.onStateChange((state) => {
           if (state === 'connected') {
-            clearTimeout(timeout);
-            resolve({ success: true, message: '连接成功' });
+            finish({ success: true, message: '连接成功' });
           } else if (state === 'auth-failed') {
-            clearTimeout(timeout);
-            resolve({ success: false, message: '密码错误' });
+            finish({ success: false, message: '密码错误' });
           } else if (state === 'error') {
-            clearTimeout(timeout);
-            resolve({ success: false, message: '连接错误' });
+            finish({ success: false, message: '连接错误' });
           }
         });
 
         testClient.connect().catch((err) => {
-          clearTimeout(timeout);
-          resolve({ success: false, message: err instanceof Error ? err.message : '连接失败' });
+          finish({ success: false, message: err instanceof Error ? err.message : '连接失败' });
         });
       });
-      testClient.disconnect();
-      return result;
     } catch (err) {
       return { success: false, message: err instanceof Error ? err.message : '测试失败' };
+    } finally {
+      // 覆盖意外异常路径；disconnect 可重复调用。
+      testClient.disconnect();
     }
   }
 
