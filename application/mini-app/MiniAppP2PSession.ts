@@ -96,9 +96,16 @@ export class MiniAppP2PSession {
       waitForConnection: (signal) => this.waitForTransferConnection(signal),
       waitForWritable: (signal) => this.waitForTransferWritable(signal),
       onProgress: (id, direction, transferred, total) => this.emit({ type: 'file-progress', id, direction, transferred, total }),
-      onTransfer: (id, direction, status, message) => this.emit({ type: 'file-transfer', id, direction, status, ...(message ? { message } : {}) }),
-      onFile: (file) => this.emit({ type: 'file', file }),
+      onTransfer: (id, direction, status, message) => {
+        this.logP2P('file.transfer', { id, direction, status, ...(message ? { message } : {}) });
+        this.emit({ type: 'file-transfer', id, direction, status, ...(message ? { message } : {}) });
+      },
+      onFile: (file) => {
+        this.logP2P('file.received', { id: file.id, size: file.size, mimeType: file.mimeType });
+        this.emit({ type: 'file', file });
+      },
       onError: (error) => {
+        this.logP2P('file.error', { message: error.message, name: error.name });
         this.emit({ type: 'error', message: '文件传输异常：' + error.message });
         if (/流控等待超时|数据通道不可用|数据通道已关闭|数据通道发生错误/.test(error.message)) {
           this.requestPeerRecovery('文件传输通道暂时不可用，正在恢复网络连接', false, true);
