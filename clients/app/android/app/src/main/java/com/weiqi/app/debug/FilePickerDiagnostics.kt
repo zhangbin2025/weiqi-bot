@@ -41,8 +41,12 @@ object FilePickerDiagnostics {
             append(",model=").append(Build.MODEL)
             append(",powerSave=").append(powerManager?.isPowerSaveMode ?: false)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                append(",ignoringBatteryOptimizations=")
-                    .append(powerManager?.isIgnoringBatteryOptimizations(activity.packageName) ?: false)
+                val ignoringOptimizations = try {
+                    powerManager?.isIgnoringBatteryOptimizations(activity.packageName) ?: false
+                } catch (_: SecurityException) {
+                    false
+                }
+                append(",ignoringBatteryOptimizations=").append(ignoringOptimizations)
             }
         }
         add("picker.begin", "source=$source sessionOpen=$sessionOpen changingConfig=${activity.isChangingConfigurations} finishing=${activity.isFinishing} $installInfo")
