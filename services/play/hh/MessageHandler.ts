@@ -108,6 +108,10 @@ export class MessageHandler {
       case 'join-confirm':
         this.callbacks.onJoinConfirm?.(msg.name);
         break;
+      case 'create-rejected':
+      case 'join-rejected':
+        this.callbacks.onError?.(new Error(msg.message || '房间角色登记失败'));
+        break;
     }
   }
 
