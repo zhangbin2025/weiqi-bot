@@ -107,7 +107,7 @@ export class SignalingClient {
       const isCurrent = (): boolean => this.ws === ws && this.connectionGeneration === generation;
       const timeout = setTimeout(() => {
         if (!isCurrent()) return;
-        ws.close();
+        ws.close(4000, 'Connection timeout');
         reject(new Error('连接超时'));
       }, 10000);
 
@@ -129,7 +129,7 @@ export class SignalingClient {
         // 触发 close 统一清理 this.ws 并进入 handleReconnect。
         reject(new Error('WebSocket 连接错误'));
         if (ws.readyState === WebSocket.CONNECTING || ws.readyState === WebSocket.OPEN) {
-          ws.close();
+          ws.close(4000, 'Connection error');
         }
       };
 
@@ -158,7 +158,7 @@ export class SignalingClient {
     // 清除 onclose 回调，避免 disconnect 触发 handleReconnect
     if (this.ws) {
       this.ws.onclose = null;
-      this.ws.close();
+      this.ws.close(1000, 'Client disconnect');
       this.ws = null;
     }
     this.reconnectAttempts = 0;
