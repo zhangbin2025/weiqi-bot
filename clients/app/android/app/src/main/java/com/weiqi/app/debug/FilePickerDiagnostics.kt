@@ -5,11 +5,11 @@ import android.os.SystemClock
 /**
  * 文件选择器生命周期诊断。
  *
- * 只在文件选择器打开到返回这一小段时间内采集最多 20 条内存记录。
+ * 只在文件选择器打开到返回这一小段时间内采集最多 8 条内存记录。
  * 不写 Logcat/文件，不调用 Logger，不访问 GeckoView 或 JS。
  */
 object FilePickerDiagnostics {
-    private const val MAX_ENTRIES = 20
+    private const val MAX_ENTRIES = 8
     private val lock = Any()
     private val entries = mutableListOf<String>()
     private val seenEvents = mutableSetOf<String>()
