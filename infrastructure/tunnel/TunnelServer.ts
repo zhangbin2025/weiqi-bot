@@ -44,9 +44,8 @@ const DEFAULT_ICE_SERVERS: IIceServer[] = [
 ];
 
 /** 最大重连退避时间（毫秒） */
-const MAX_RECONNECT_DELAY = 30_000;
-/** 初始重连延迟 */
-const INITIAL_RECONNECT_DELAY = 3_000;
+/** 值守隧道信令短暂中断后快速恢复。 */
+const RECONNECT_DELAY = 1_000;
 
 /** 日志环形缓冲区最大条数 */
 const MAX_LOGS = 100;
@@ -76,7 +75,6 @@ export class TunnelServer {
   private state: TunnelConnectionState = 'disconnected';
   private stateCallback: TunnelStateCallback | null = null;
 
-  private reconnectDelay = INITIAL_RECONNECT_DELAY;
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   private heartbeatTimer: ReturnType<typeof setInterval> | null = null;
   private destroyed = false;
@@ -100,6 +98,7 @@ export class TunnelServer {
     this.signaling = new SignalingClient({
       url: config.signalingUrl,
       clientId: this.signalingClientId,
+      resumeSession: false,
       maxReconnectAttempts: 0,
       reconnectInterval: 3_000,
     });
@@ -238,7 +237,6 @@ export class TunnelServer {
       this.signaling.setCallbacks({
         onConnect: () => {
           console.log('[TunnelServer] Signaling connected, sending create...');
-          this.reconnectDelay = INITIAL_RECONNECT_DELAY;
           this.log('info', '信令已连接');
           this.signaling.send({ type: 'create' });
           this.setState('signaling-ok');
@@ -277,14 +275,13 @@ export class TunnelServer {
 
   private scheduleReconnect(): void {
     if (this.destroyed) return;
-    if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
-    const delay = this.reconnectDelay;
-    this.reconnectDelay = Math.min(this.reconnectDelay * 1.5, MAX_RECONNECT_DELAY);
-    const delaySec = Math.round(delay / 1000);
-    console.log('[TunnelServer] Reconnecting in ' + delaySec + 's...');
+    // onerror/onclose/心跳超时可能针对同一次故障重复触发。
+    if (this.reconnectTimer) return;
+    console.log('[TunnelServer] Reconnecting in 1s...');
     this.reconnectTimer = setTimeout(() => {
+      this.reconnectTimer = null;
       this.connectSignaling();
-    }, delay);
+    }, RECONNECT_DELAY);
   }
 
   private async handleSignalingMessage(msg: any): Promise<void> {
