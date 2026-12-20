@@ -125,7 +125,12 @@ export class SignalingClient {
       ws.onerror = () => {
         if (!isCurrent()) return;
         clearTimeout(timeout);
+        // 不能只 reject：重连阶段的失败 socket 会一直占据 this.ws，阻止后续重连。
+        // 触发 close 统一清理 this.ws 并进入 handleReconnect。
         reject(new Error('WebSocket 连接错误'));
+        if (ws.readyState === WebSocket.CONNECTING || ws.readyState === WebSocket.OPEN) {
+          ws.close();
+        }
       };
 
       ws.onclose = () => {
