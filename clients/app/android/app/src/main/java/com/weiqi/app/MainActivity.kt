@@ -111,7 +111,7 @@ class MainActivity : AppCompatActivity(), GeckoViewDelegateCallbacks, GeckoView.
         // 的相对顺序；部分系统文件选择器会先触发 onResume 再派发结果回调。
         externalFilePickerLaunchPending = true
         skipNextResumeSessionRebind = true
-        Logger.i(TAG, "External file picker launch requested: source=$source")
+        Logger.i(TAG, "[P2P-FP-DIAG] t=${android.os.SystemClock.elapsedRealtime()} picker.launch source=$source")
     }
 
     fun clearExternalFilePickerLaunch(): Unit {
@@ -625,7 +625,7 @@ class MainActivity : AppCompatActivity(), GeckoViewDelegateCallbacks, GeckoView.
     }
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        Logger.i(TAG, "Activity result: requestCode=$requestCode resultCode=$resultCode dataPresent=${data != null}")
+        Logger.i(TAG, "[P2P-FP-DIAG] t=${android.os.SystemClock.elapsedRealtime()} picker.result request=$requestCode result=$resultCode data=${data != null}")
         super.onActivityResult(requestCode, resultCode, data)
         promptHandler.onActivityResult(requestCode, resultCode, data)
         // skipNextResumeSessionRebind 已在启动文件选择器前设置。
@@ -774,7 +774,7 @@ class MainActivity : AppCompatActivity(), GeckoViewDelegateCallbacks, GeckoView.
 
     override fun onResume() {
         super.onResume()
-        Logger.i(TAG, "Activity lifecycle: onResume sessionOpen=${geckoSession?.isOpen} pickerPending=$externalFilePickerLaunchPending skipRebind=$skipNextResumeSessionRebind")
+        Logger.i(TAG, "[P2P-FP-DIAG] t=${android.os.SystemClock.elapsedRealtime()} activity.resume sessionOpen=${geckoSession?.isOpen} pickerPending=$externalFilePickerLaunchPending skipRebind=$skipNextResumeSessionRebind")
 
         AppStateManager.setForeground(true)
 
@@ -788,7 +788,7 @@ class MainActivity : AppCompatActivity(), GeckoViewDelegateCallbacks, GeckoView.
         if (session != null && session.isOpen && returningFromFilePicker) {
             // 系统文件选择器返回：保留当前 GeckoSession 与 WebRTC 页面上下文。
             // SurfaceView 自身负责 surfaceDestroyed/surfaceCreated 的 compositor 恢复。
-            Logger.i(TAG, "Returned from system file picker; skipped GeckoView session rebind")
+            Logger.i(TAG, "[P2P-FP-DIAG] t=${android.os.SystemClock.elapsedRealtime()} resume.action=skip-session-rebind")
         } else if (session != null && session.isOpen) {
             // 切回前台时强制重建 compositor 绑定。
             //
@@ -817,7 +817,7 @@ class MainActivity : AppCompatActivity(), GeckoViewDelegateCallbacks, GeckoView.
     }
 
     override fun onPause() {
-        Logger.i(TAG, "Activity lifecycle: onPause sessionOpen=${geckoSession?.isOpen} pickerPending=$externalFilePickerLaunchPending changingConfig=$isChangingConfigurations")
+        Logger.i(TAG, "[P2P-FP-DIAG] t=${android.os.SystemClock.elapsedRealtime()} activity.pause sessionOpen=${geckoSession?.isOpen} pickerPending=$externalFilePickerLaunchPending changingConfig=$isChangingConfigurations")
         super.onPause()
 
         if (externalFilePickerLaunchPending) {
