@@ -164,6 +164,85 @@ describe('MiniAppP2PSession', () => {
     expect(signaling.sent).not.toContainEqual({ type: 'leave' });
   });
 
+  it('ends stale file transfers and replaces the peer when a different client joins', async () => {
+    const session = new MiniAppP2PSession({ role: 'host', roomId: 'ROOM123', secret: 'secret-123' });
+    const events: unknown[] = [];
+    session.on((event) => events.push(event));
+    await session.connect();
+    const signaling = mocks.signaling[0]!;
+    await signaling.callbacks['onMessage']?.({
+      type: 'ready', senderClientId: 'old-guest-client', senderConnectionId: 'old-guest-connection',
+    });
+    await signaling.callbacks['onMessage']?.({
+      type: 'join-confirm', senderClientId: 'old-guest-client', senderConnectionId: 'old-guest-connection',
+    });
+    const oldPeer = mocks.peers[0]!;
+    oldPeer.callbacks['onOpen']?.();
+    oldPeer.callbacks['onRawData']?.(JSON.stringify({ type: 'auth', secret: 'secret-123' }));
+    oldPeer.callbacks['onRawData']?.(JSON.stringify({
+      type: 'file-start', version: 2, id: 'old-file', name: 'old.bin',
+      mimeType: 'application/octet-stream', size: 5, chunkSize: 16 * 1024,
+      sha256: '2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824',
+    }));
+    expect(events).toContainEqual(expect.objectContaining({
+      type: 'file-transfer', id: 'old-file', direction: 'receive', status: 'started',
+    }));
+
+    await signaling.callbacks['onMessage']?.({
+      type: 'disconnected', clientId: 'old-guest-client', connectionId: 'old-guest-connection',
+    });
+    await signaling.callbacks['onMessage']?.({
+      type: 'ready', senderClientId: 'new-guest-client', senderConnectionId: 'new-guest-connection',
+    });
+
+    expect(events).toContainEqual(expect.objectContaining({
+      type: 'file-transfer', id: 'old-file', direction: 'receive', status: 'cancelled',
+      message: '对方已重新加入，旧文件传输已结束',
+    }));
+    await signaling.callbacks['onMessage']?.({
+      type: 'join-confirm', senderClientId: 'new-guest-client', senderConnectionId: 'new-guest-connection',
+    });
+    await Promise.resolve();
+    expect(mocks.peers).toHaveLength(2);
+    expect(signaling.sent.filter((message) => (message as { type?: string }).type === 'offer')).toHaveLength(2);
+    session.disconnect();
+  });
+
+  it('preserves file transfer state when the same logical peer reconnects', async () => {
+    const session = new MiniAppP2PSession({ role: 'host', roomId: 'ROOM123', secret: 'secret-123' });
+    const events: unknown[] = [];
+    session.on((event) => events.push(event));
+    await session.connect();
+    const signaling = mocks.signaling[0]!;
+    await signaling.callbacks['onMessage']?.({
+      type: 'ready', senderClientId: 'same-guest-client', senderConnectionId: 'first-connection',
+    });
+    await signaling.callbacks['onMessage']?.({
+      type: 'join-confirm', senderClientId: 'same-guest-client', senderConnectionId: 'first-connection',
+    });
+    const peer = mocks.peers[0]!;
+    peer.callbacks['onOpen']?.();
+    peer.callbacks['onRawData']?.(JSON.stringify({ type: 'auth', secret: 'secret-123' }));
+    peer.callbacks['onRawData']?.(JSON.stringify({
+      type: 'file-start', version: 2, id: 'resumable-file', name: 'resume.bin',
+      mimeType: 'application/octet-stream', size: 5, chunkSize: 16 * 1024,
+      sha256: '2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824',
+    }));
+
+    await signaling.callbacks['onMessage']?.({
+      type: 'disconnected', clientId: 'same-guest-client', connectionId: 'first-connection',
+    });
+    await signaling.callbacks['onMessage']?.({
+      type: 'ready', senderClientId: 'same-guest-client', senderConnectionId: 'second-connection',
+    });
+
+    expect(events).not.toContainEqual(expect.objectContaining({
+      type: 'file-transfer', id: 'resumable-file', status: 'cancelled',
+    }));
+    expect(mocks.peers).toHaveLength(1);
+    session.disconnect();
+  });
+
   it('uses ICE restart before replacing a healthy data channel after ICE failure', async () => {
     const session = new MiniAppP2PSession({ role: 'host', roomId: 'ROOM123', secret: 'secret-123' });
     await session.connect();
