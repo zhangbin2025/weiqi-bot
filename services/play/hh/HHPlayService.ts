@@ -7,7 +7,7 @@ import type { IHHPlayService, IHHPlayState, IHHPlayCallbacks } from './IHHPlaySe
 import type { IHHPlayConfig, IRoomInfo, IPlayerInfo } from './types';
 import type { HHPlayDraft } from './DraftTypes';
 import { getBoardState, toSimpleMove } from './HHUtils';
-import { SignalingClient, getOrCreateSessionClientId } from './SignalingClient';
+import { SignalingClient } from './SignalingClient';
 import { PeerConnection } from './PeerConnection';
 import { RoomManager } from './RoomManager';
 import { TimeController } from './TimeController';
@@ -29,6 +29,7 @@ export class HHPlayService implements IHHPlayService {
   private messageHandler: MessageHandler | null = null;
   private callbacks: IHHPlayCallbacks = {};
   private inGame = false;
+  private gameEnded = false;
   private configProvider: IConfigProvider | null = null;
   private aiController: AIController | null = null;
   private isCreator = false; // 标记是否为创建方
@@ -78,8 +79,8 @@ export class HHPlayService implements IHHPlayService {
     if (!this.signaling) {
       this.signaling = new SignalingClient({
         url: config.signalingUrl,
-        clientId: getOrCreateSessionClientId('weiqi-hh-client-id', 'hh-'),
-        resumeSession: true,
+        // HH 使用原有的即时断线语义；稳定会话恢复只属于小程序 P2P。
+        resumeSession: false,
       });
     }
 
@@ -136,6 +137,7 @@ export class HHPlayService implements IHHPlayService {
     // 根据 UI 传入的 color 参数决定颜色,而不是在这里随机
     // 如果 UI 没有传 color,默认使用 'black'
     const color = config?.color ?? 'black';
+    this.gameEnded = false;
     const room = this.roomManager!.createRoom(name, merged, color);
     this.timer = new TimeController({ timeLimit: room.timeLimit }); this.setupTimer();
     await this.signaling!.connect(room.id);
@@ -153,6 +155,7 @@ export class HHPlayService implements IHHPlayService {
   }
 
   async joinRoom(roomId: string, name: string): Promise<IPlayerInfo> {
+    this.gameEnded = false;
     await this.ensureInitialized();
 
     try {
@@ -318,12 +321,9 @@ export class HHPlayService implements IHHPlayService {
     // onConnect 回调会在 WebSocket 自动或手动重连成功时统一重新登记原角色。
   }
   async leaveRoom(): Promise<void> {
-    this.timer?.stop();
-    this.signaling?.disconnect();
-    this.peerConnection?.close();
+    await this.endRoom();
     this.roomManager?.clear();
     this.game.newGame();
-    this.inGame = false;
 
     // 清除草稿
     await this.clearDraft();
@@ -591,6 +591,7 @@ export class HHPlayService implements IHHPlayService {
   private setupMessageHandler(): void {
     this.messageHandler!.setCallbacks({
       onReady: () => {
+        if (this.gameEnded) return;
 
         // 如果之前在等待重连,清除等待对话框
         if (this.inGame) {
@@ -617,6 +618,7 @@ export class HHPlayService implements IHHPlayService {
         }
       },
       onConnected: (clients) => {
+        if (this.gameEnded) return;
 
         // 重连时,如果只有自己,说明对手已离开
         if (this.isReconnect && clients === 1) {
@@ -626,9 +628,8 @@ export class HHPlayService implements IHHPlayService {
         }
       },
       onDisconnected: () => {
-
         // 通过信令服务器检测到对手断线
-        if (this.inGame && this.game.getState().phase !== 'ended') {
+        if (!this.gameEnded && this.inGame && this.game.getState().phase !== 'ended') {
           this.callbacks.onOpponentDisconnected?.();
         }
       },
@@ -700,15 +701,26 @@ export class HHPlayService implements IHHPlayService {
       },
       onResign: (color) => this.endGame(color === 'black' ? 'white' : 'black', 'resign'),
       onGameEnd: async (winner, reason, scoreLead) => {
+        if (this.gameEnded) return;
+        this.gameEnded = true;
         this.inGame = false;
         this.timer?.stop();
-
-        // 清除草稿(游戏结束时)
-        await this.clearDraft();
-
+        await this.closeEndedRoom();
         this.callbacks.onGameEnd?.(winner, reason, scoreLead);
       },
+      onRoomEnded: async () => {
+        if (this.gameEnded) return;
+        this.gameEnded = true;
+        this.inGame = false;
+        this.timer?.stop();
+        this.stopHeartbeat();
+        this.peerConnection?.close();
+        this.signaling?.disconnect();
+        await this.clearDraft();
+        this.callbacks.onError?.(new Error('棋局已结束，房间已关闭'));
+      },
       onRoomInfo: (info) => {
+        if (this.gameEnded) return;
 
         if (this.inGame) {
           // 重连:已经在游戏中,直接发送 join-confirm 建立连接
@@ -729,6 +741,7 @@ export class HHPlayService implements IHHPlayService {
         }
       },
       onJoinConfirm: (name) => {
+        if (this.gameEnded) return;
         const player = this.roomManager!.setOpponent(name);
         this.callbacks.onPlayerJoined?.(player);
         this.startP2P();
@@ -811,13 +824,31 @@ export class HHPlayService implements IHHPlayService {
     });
   }
   private endGame(winner: PlayerColor | 'draw', reason: 'timeout' | 'count' | 'resign' | 'double_pass', scoreLead?: number): void {
+    if (this.gameEnded) return;
+    this.gameEnded = true;
+    this.inGame = false;
     this.timer?.stop();
-    // 发送 game-end 消息时携带 scoreLead
+    // 先发送对局结果，再销毁信令房间，防止旧会话复活。
     this.peerConnection?.send({ type: 'game-end', winner, reason, scoreLead });
     this.callbacks.onGameEnd?.(winner, reason, scoreLead);
+    this.closeEndedRoom().catch((error) => console.error('[HHPlayService] 关闭已结束房间失败', error));
+  }
 
-    // 清除草稿(异步,不阻塞)
-    this.clearDraft().catch(() => {});
+  /** 结束 HH 房间并通知信令服务器永久关闭该房间。 */
+  async endRoom(): Promise<void> {
+    this.gameEnded = true;
+    this.inGame = false;
+    this.timer?.stop();
+    await this.closeEndedRoom();
+  }
+
+  private async closeEndedRoom(): Promise<void> {
+    this.stopHeartbeat();
+    // WebSocket 保证同一连接上 end-room 先于随后发出的 close 到达服务端。
+    this.signaling?.send({ type: 'end-room' });
+    this.peerConnection?.close();
+    this.signaling?.disconnect();
+    await this.clearDraft();
   }
   private isMyTurn(): boolean {
     const me = this.roomManager?.getState()?.me;
@@ -833,6 +864,12 @@ export class HHPlayService implements IHHPlayService {
    * @description 恢复棋盘、房间信息、时间,并尝试重新连接
    */
   async restoreFromDraft(draft: HHPlayDraft): Promise<void> {
+    if (draft.gameEnded || !draft.inGame || draft.abandoned) {
+      this.gameEnded = true;
+      await this.clearDraft();
+      return;
+    }
+    this.gameEnded = false;
 
     // 1. 解析 SGF,恢复棋盘状态
     const { SGFParser } = await import('../../../domain/sgf');
