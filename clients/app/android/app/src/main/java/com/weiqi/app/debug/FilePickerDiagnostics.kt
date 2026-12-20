@@ -15,10 +15,14 @@ object FilePickerDiagnostics {
 
     @Volatile
     private var capturing = false
+    private var sawResume = false
+    private var sawResult = false
 
     fun begin(source: String, state: String) {
         synchronized(lock) {
             capturing = true
+            sawResume = false
+            sawResult = false
             entries.clear()
             appendLocked("picker.launch", "source=$source;$state")
         }
@@ -27,7 +31,10 @@ object FilePickerDiagnostics {
     fun lifecycle(event: String, state: String) {
         if (!capturing) return
         synchronized(lock) {
-            if (capturing) appendLocked(event, state)
+            if (!capturing) return
+            appendLocked(event, state)
+            if (event == "activity.resume") sawResume = true
+            finishIfCompleteLocked()
         }
     }
 
@@ -39,11 +46,16 @@ object FilePickerDiagnostics {
                 "activity.result",
                 "request=$requestCode;result=$resultCode;data=$dataPresent;$state"
             )
-            if (requestCode == 1001 || requestCode == 1002) capturing = false
+            if (requestCode == 1001 || requestCode == 1002) sawResult = true
+            finishIfCompleteLocked()
         }
     }
 
     fun snapshot(): List<String> = synchronized(lock) { entries.toList() }
+
+    private fun finishIfCompleteLocked() {
+        if (sawResume && sawResult) capturing = false
+    }
 
     private fun appendLocked(event: String, state: String) {
         if (entries.size >= MAX_ENTRIES) entries.removeAt(0)
