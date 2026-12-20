@@ -37,7 +37,10 @@ vi.mock('../../../services/play/hh/SignalingClient', () => ({
     sent: unknown[] = [];
     constructor() { mocks.signaling.push(this as any); }
     setCallbacks(value: Record<string, (value?: any) => void>) { this.callbacks = value; }
-    async connect() { this.callbacks['onConnect']?.(); }
+    async connect() {
+      this.callbacks['onConnect']?.();
+      this.callbacks['onMessage']?.({ type: 'role-accepted' });
+    }
     send(message: unknown) { this.sent.push(message); return true; }
     get isConnected() { return true; }
     disconnect() {}
