@@ -4,13 +4,6 @@ import com.weiqi.app.WeiqiApp
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
-import android.content.IntentFilter
-import android.app.ActivityManager
-import android.net.ConnectivityManager
-import android.net.NetworkCapabilities
-import android.os.BatteryManager
-import android.os.Build
-import android.os.PowerManager
 import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
@@ -26,6 +19,7 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.core.view.ViewCompat
 import androidx.lifecycle.lifecycleScope
 import com.weiqi.app.debug.DebugBridge
+import com.weiqi.app.debug.RuntimeDiagnosticsLogger
 import com.weiqi.app.geckoview.GeckoViewDelegateCallbacks
 import com.weiqi.app.geckoview.GeckoViewDelegateHandler
 import com.weiqi.app.sniffer.SnifferManager
@@ -96,6 +90,7 @@ class MainActivity : AppCompatActivity(), GeckoViewDelegateCallbacks, GeckoView.
     
     private var snifferManager: SnifferManager? = null
     internal val debugBridge by lazy { DebugBridge(this) }
+    private val runtimeDiagnosticsLogger by lazy { RuntimeDiagnosticsLogger(this) }
 
     fun getSnifferManager(): SnifferManager? = snifferManager
     private lateinit var delegateHandler: GeckoViewDelegateHandler
@@ -119,52 +114,8 @@ class MainActivity : AppCompatActivity(), GeckoViewDelegateCallbacks, GeckoView.
         logRuntimeDiagnostics("file-picker-launch:$source")
     }
 
-    /**
-     * 将 Android 运行环境信息写入现有 DebugBridge 日志。
-     * 这些日志可通过 assistant 的 /debug 页面直接导出，无需连接 ADB。
-     */
     private fun logRuntimeDiagnostics(event: String) {
-        try {
-            val battery = registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
-            val plugged = battery?.getIntExtra(BatteryManager.EXTRA_PLUGGED, -1) ?: -1
-            val powerSource = when (plugged) {
-                0 -> "battery"
-                BatteryManager.BATTERY_PLUGGED_USB -> "usb"
-                BatteryManager.BATTERY_PLUGGED_AC -> "ac"
-                BatteryManager.BATTERY_PLUGGED_WIRELESS -> "wireless"
-                else -> "unknown($plugged)"
-            }
-            val batteryLevel = battery?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
-            val batteryScale = battery?.getIntExtra(BatteryManager.EXTRA_SCALE, -1) ?: -1
-            val powerManager = getSystemService(Context.POWER_SERVICE) as? PowerManager
-            val deviceIdle = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                powerManager?.isDeviceIdleMode
-            } else {
-                null
-            }
-            val processInfo = ActivityManager.RunningAppProcessInfo()
-            ActivityManager.getMyMemoryState(processInfo)
-
-            val connectivity = getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
-            val capabilities = connectivity?.activeNetwork?.let { connectivity.getNetworkCapabilities(it) }
-            val transports = mutableListOf<String>()
-            if (capabilities?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true) transports.add("wifi")
-            if (capabilities?.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) == true) transports.add("cellular")
-            if (capabilities?.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) == true) transports.add("ethernet")
-            if (capabilities?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true) transports.add("vpn")
-
-            Logger.i(
-                TAG,
-                "Runtime diagnostics: event=$event powerSource=$powerSource plugged=$plugged " +
-                    "battery=$batteryLevel/$batteryScale powerSave=${powerManager?.isPowerSaveMode} " +
-                    "interactive=${powerManager?.isInteractive} deviceIdle=$deviceIdle " +
-                    "processImportance=${processInfo.importance} network=${transports.joinToString(",")} " +
-                    "networkValidated=${capabilities?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)} " +
-                    "sessionOpen=${geckoSession?.isOpen} pickerPending=$externalFilePickerLaunchPending"
-            )
-        } catch (e: Exception) {
-            Logger.w(TAG, "Failed to collect runtime diagnostics for event=$event", e)
-        }
+        runtimeDiagnosticsLogger.log(event, geckoSession?.isOpen, externalFilePickerLaunchPending)
     }
 
     fun clearExternalFilePickerLaunch(): Unit {
