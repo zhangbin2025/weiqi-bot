@@ -109,6 +109,7 @@ class CliTunnel {
     const signalUrl = new URL(this.cfg.signalingUrl);
     signalUrl.searchParams.set('room', this.cfg.password);
     signalUrl.searchParams.set('clientId', this.signalingClientId);
+    signalUrl.searchParams.set('resume', '0');
     this.ws = new W(signalUrl.toString());
 
     const readyPromise = new Promise<void>((resolve, reject) => {
