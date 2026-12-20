@@ -9,6 +9,8 @@ export interface ISignalingClientConfig {
   url: string;
   roomId?: string | undefined;
   clientId?: string | undefined;
+  /** 是否为断线恢复会话；false 时服务端断开立即释放连接名额。 */
+  resumeSession?: boolean | undefined;
   heartbeatInterval?: number | undefined;
   reconnectInterval?: number | undefined;
   maxReconnectAttempts?: number | undefined;
@@ -43,6 +45,7 @@ export class SignalingClient {
   private callbacks: ISignalingClientCallbacks = {};
   private roomId: string | null = null;
   private clientId: string | null = null;
+  private resumeSession: boolean;
   private hasConnected = false;
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null; // 重连定时器
   private connectionGeneration = 0;
@@ -50,6 +53,7 @@ export class SignalingClient {
   constructor(config: ISignalingClientConfig) {
     this.url = config.url;
     this.clientId = config.clientId ?? null;
+    this.resumeSession = config.resumeSession ?? true;
     this.heartbeatMs = config.heartbeatInterval ?? 5000;
     this.reconnectInterval = config.reconnectInterval ?? 3000;
     this.maxReconnectAttempts = config.maxReconnectAttempts ?? 3;
@@ -75,6 +79,7 @@ export class SignalingClient {
     const target = new URL(this.url);
     target.searchParams.set('room', roomId);
     if (this.clientId) target.searchParams.set('clientId', this.clientId);
+    target.searchParams.set('resume', this.resumeSession ? '1' : '0');
     const fullUrl = target.toString();
     return new Promise((resolve, reject) => {
       const ws = new WebSocket(fullUrl);
