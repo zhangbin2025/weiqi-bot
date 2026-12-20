@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { MiniAppP2PSession } from '../MiniAppP2PSession';
 
 const mocks = vi.hoisted(() => ({
+  autoRoleAck: true,
   signaling: [] as Array<{
     callbacks: Record<string, (value?: any) => void>;
     sent: unknown[];
@@ -39,7 +40,7 @@ vi.mock('../../../services/play/hh/SignalingClient', () => ({
     setCallbacks(value: Record<string, (value?: any) => void>) { this.callbacks = value; }
     async connect() {
       this.callbacks['onConnect']?.();
-      this.callbacks['onMessage']?.({ type: 'role-accepted' });
+      if (mocks.autoRoleAck) this.callbacks['onMessage']?.({ type: 'role-accepted' });
     }
     send(message: unknown) { this.sent.push(message); return true; }
     get isConnected() { return true; }
@@ -77,8 +78,22 @@ vi.mock('../../../services/play/hh/PeerConnection', () => ({
 
 describe('MiniAppP2PSession', () => {
   beforeEach(() => {
+    mocks.autoRoleAck = true;
     mocks.signaling.length = 0;
     mocks.peers.length = 0;
+  });
+
+  it('rejects connect when the server denies room creation', async () => {
+    mocks.autoRoleAck = false;
+    const session = new MiniAppP2PSession({ role: 'host', roomId: 'ROOM123', secret: 'secret-123' });
+    const connecting = session.connect();
+    const signaling = mocks.signaling[0]!;
+    await signaling.callbacks['onMessage']?.({
+      type: 'create-rejected',
+      message: '该房间已被其他客户端创建，请改为加入房间。',
+    });
+    await expect(connecting).rejects.toThrow('该房间已被其他客户端创建');
+    expect(session.connectionState).toBe('error');
   });
 
   it('creates a host offer and authenticates the joining peer before allowing messages', async () => {
