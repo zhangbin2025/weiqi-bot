@@ -85,6 +85,16 @@ export class HHPlayService implements IHHPlayService {
 
     // 设置 TURN 凭证回调（每次都设置，确保重连时也能收到）
     this.signaling.setCallbacks({
+      onConnect: (socketReconnect = false) => {
+        // 新建连接与自动重连共用此回调；只有恢复已有对局时才重新登记角色。
+        // isReconnect 字段也覆盖 restoreFromDraft 创建全新 SignalingClient 的情况。
+        if (!socketReconnect && !this.isReconnect) return;
+        const me = this.roomManager?.getState().me;
+        const role = (me?.isCreator ?? this.isCreator) ? 'create' : 'join';
+        if (!this.signaling?.send({ type: role })) {
+          this.callbacks.onError?.(new Error('重连后房间角色登记失败，请重试'));
+        }
+      },
       onTurnCredentials: (credentials) => {
         this.turnCredentials = credentials;
         console.log('[HHPlayService] TURN 凭证已保存');
@@ -305,11 +315,7 @@ export class HHPlayService implements IHHPlayService {
     await this.ensureInitialized();
     this.isReconnect = true;
     await this.signaling!.connect(s.room.id);
-    // 重连后重新声明原角色：即使服务端的断线宽限期已过，也能重新建立 ready 配对。
-    const role = s.me.isCreator ? 'create' : 'join';
-    if (!this.signaling!.send({ type: role })) {
-      throw new Error('重连后房间角色登记失败，请重试');
-    }
+    // onConnect 回调会在 WebSocket 自动或手动重连成功时统一重新登记原角色。
   }
   async leaveRoom(): Promise<void> {
     this.timer?.stop();
@@ -905,12 +911,8 @@ for (let i = 0; i < result.moves.length; i++) {
     // 10. 重新连接信令服务器，并重新登记原房间角色。
     this.isReconnect = true;
     await this.signaling!.connect(draft.roomId);
-    const role = draft.isCreator ? 'create' : 'join';
-    if (!this.signaling!.send({ type: role })) {
-      throw new Error('恢复对局时房间角色登记失败，请重试');
-    }
 
-    // 11. 重连标记已在 connect 前设置，避免 connected/ready 事件抢先到达。
+    // 11. onConnect 回调已统一重新登记原角色；重连标记在 connect 前设置。
 
     // 12. 设置当前玩家(关键!)
     const currentPlayer = this.game.getState().currentPlayer;
