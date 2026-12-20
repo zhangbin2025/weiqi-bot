@@ -5,7 +5,6 @@ import android.content.Context
 import android.os.Build
 import android.os.PowerManager
 import android.os.SystemClock
-import org.json.JSONObject
 
 /**
  * Low-overhead, in-memory diagnostics for Android's external file picker lifecycle.
@@ -64,14 +63,15 @@ object FilePickerDiagnostics {
     fun snapshot(): List<String> = entries.toList()
 
     @Synchronized
+    fun clear() {
+        entries.clear()
+    }
+
+    @Synchronized
     private fun add(event: String, details: String) {
-        val item = JSONObject().apply {
-            put("tag", "P2P-DIAG")
-            put("operation", operationId)
-            put("elapsedMs", SystemClock.elapsedRealtime())
-            put("event", event)
-            put("details", details)
-        }.toString()
+        // Keep the normal log envelope parseable; elapsedMs is monotonic and must
+        // never be mistaken for a Unix timestamp.
+        val item = "${System.currentTimeMillis()}|INFO|P2P-DIAG|elapsedMs=${SystemClock.elapsedRealtime()}|operation=$operationId|event=$event|$details"
         if (entries.size >= MAX_ENTRIES) entries.removeAt(0)
         entries.add(item)
     }
