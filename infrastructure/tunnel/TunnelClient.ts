@@ -43,9 +43,8 @@ const DEFAULT_ICE_SERVERS: IIceServer[] = [
 ];
 
 /** 最大重连退避时间 */
-const MAX_RECONNECT_DELAY = 30_000;
-/** 初始重连延迟 */
-const INITIAL_RECONNECT_DELAY = 3_000;
+/** 按需隧道断线后快速重试，不使用指数退避。 */
+const RECONNECT_DELAY = 1_000;
 
 /** RPC 调用超时（默认 5 分钟） */
 const DEFAULT_RPC_TIMEOUT = 300_000;
@@ -83,7 +82,6 @@ export class TunnelClient {
   private streamBuffers = new Map<string, StreamBuffer>();
   private requestIdCounter = 0;
 
-  private reconnectDelay = INITIAL_RECONNECT_DELAY;
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   private heartbeatTimer: ReturnType<typeof setInterval> | null = null;
   private destroyed = false;
@@ -102,6 +100,7 @@ export class TunnelClient {
     this.signaling = new SignalingClient({
       url: config.signalingUrl,
       clientId: this.signalingClientId,
+      resumeSession: false,
       maxReconnectAttempts: 0,
       reconnectInterval: 3_000,
     });
@@ -248,7 +247,6 @@ export class TunnelClient {
         onConnect: () => {
           console.log('[TunnelClient] Signaling connected, registering as room guest...');
           this.log('info', '信令已连接，正在登记为房间加入方');
-          this.reconnectDelay = INITIAL_RECONNECT_DELAY;
           this.signaling.send({ type: 'join' });
           this.setState('signaling-ok');
         },
@@ -285,14 +283,13 @@ export class TunnelClient {
 
   private scheduleReconnect(): void {
     if (this.destroyed) return;
-    if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
-    const delay = this.reconnectDelay;
-    this.reconnectDelay = Math.min(this.reconnectDelay * 1.5, MAX_RECONNECT_DELAY);
-    const delaySec = Math.round(delay / 1000);
-    console.log('[TunnelClient] Reconnecting in ' + delaySec + 's...');
+    // onerror 与 onclose 可能连续触发；同一轮故障只安排一次重连。
+    if (this.reconnectTimer) return;
+    console.log('[TunnelClient] Reconnecting in 1s...');
     this.reconnectTimer = setTimeout(() => {
+      this.reconnectTimer = null;
       this.connectSignaling();
-    }, delay);
+    }, RECONNECT_DELAY);
   }
 
   private async handleSignalingMessage(msg: any): Promise<void> {
