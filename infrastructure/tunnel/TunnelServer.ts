@@ -287,6 +287,13 @@ export class TunnelServer {
     switch (msg.type) {
       case 'connected':
         break;
+      case 'create-rejected': {
+        const message = msg.message || msg.code || '房间创建失败';
+        this.log('error', '房间创建失败: ' + message);
+        this.cleanupPeer();
+        this.setState('error', message);
+        break;
+      }
       case 'ready':
         console.log('[TunnelServer] Received ready, sending room-info...');
         this.signaling.send({
