@@ -19,7 +19,6 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.core.view.ViewCompat
 import androidx.lifecycle.lifecycleScope
 import com.weiqi.app.debug.DebugBridge
-import com.weiqi.app.debug.RuntimeDiagnosticsLogger
 import com.weiqi.app.geckoview.GeckoViewDelegateCallbacks
 import com.weiqi.app.geckoview.GeckoViewDelegateHandler
 import com.weiqi.app.sniffer.SnifferManager
@@ -90,7 +89,6 @@ class MainActivity : AppCompatActivity(), GeckoViewDelegateCallbacks, GeckoView.
     
     private var snifferManager: SnifferManager? = null
     internal val debugBridge by lazy { DebugBridge(this) }
-    private val runtimeDiagnosticsLogger by lazy { RuntimeDiagnosticsLogger(this) }
 
     fun getSnifferManager(): SnifferManager? = snifferManager
     private lateinit var delegateHandler: GeckoViewDelegateHandler
@@ -111,11 +109,6 @@ class MainActivity : AppCompatActivity(), GeckoViewDelegateCallbacks, GeckoView.
     fun markExternalFilePickerLaunch(source: String = "unknown"): Unit {
         externalFilePickerLaunchPending = true
         Logger.i(TAG, "External file picker launch requested: source=$source")
-        logRuntimeDiagnostics("file-picker-launch:$source")
-    }
-
-    private fun logRuntimeDiagnostics(event: String) {
-        runtimeDiagnosticsLogger.log(event, geckoSession?.isOpen, externalFilePickerLaunchPending)
     }
 
     fun clearExternalFilePickerLaunch(): Unit {
@@ -629,7 +622,6 @@ class MainActivity : AppCompatActivity(), GeckoViewDelegateCallbacks, GeckoView.
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         Logger.i(TAG, "Activity result: requestCode=$requestCode resultCode=$resultCode dataPresent=${data != null}")
-        logRuntimeDiagnostics("activity-result:$requestCode:$resultCode")
         super.onActivityResult(requestCode, resultCode, data)
         promptHandler.onActivityResult(requestCode, resultCode, data)
         // 兼容未触发 onPause 的文件选择器实现，避免把标记带到下一次正常前后台切换。
@@ -777,7 +769,6 @@ class MainActivity : AppCompatActivity(), GeckoViewDelegateCallbacks, GeckoView.
     override fun onResume() {
         super.onResume()
         Logger.i(TAG, "Activity lifecycle: onResume sessionOpen=${geckoSession?.isOpen} pickerPending=$externalFilePickerLaunchPending skipRebind=$skipNextResumeSessionRebind")
-        logRuntimeDiagnostics("onResume")
 
         AppStateManager.setForeground(true)
 
@@ -821,7 +812,6 @@ class MainActivity : AppCompatActivity(), GeckoViewDelegateCallbacks, GeckoView.
 
     override fun onPause() {
         Logger.i(TAG, "Activity lifecycle: onPause sessionOpen=${geckoSession?.isOpen} pickerPending=$externalFilePickerLaunchPending changingConfig=$isChangingConfigurations")
-        logRuntimeDiagnostics("onPause")
         super.onPause()
 
         if (externalFilePickerLaunchPending) {
@@ -833,7 +823,6 @@ class MainActivity : AppCompatActivity(), GeckoViewDelegateCallbacks, GeckoView.
 
     override fun onStop() {
         Logger.i(TAG, "Activity lifecycle: onStop sessionOpen=${geckoSession?.isOpen} pickerPending=$externalFilePickerLaunchPending skipRebind=$skipNextResumeSessionRebind")
-        logRuntimeDiagnostics("onStop")
         super.onStop()
         // 不主动 setActive(false)：
         // GeckoView 的 SurfaceView 会在 surfaceDestroyed 回调中自动暂停 compositor，
