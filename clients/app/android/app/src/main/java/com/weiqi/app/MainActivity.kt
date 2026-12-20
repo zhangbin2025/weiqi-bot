@@ -4,6 +4,13 @@ import com.weiqi.app.WeiqiApp
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
+import android.app.ActivityManager
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import android.os.BatteryManager
+import android.os.Build
+import android.os.PowerManager
 import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
@@ -106,8 +113,58 @@ class MainActivity : AppCompatActivity(), GeckoViewDelegateCallbacks, GeckoView.
     private var externalFilePickerLaunchPending = false
     private var skipNextResumeSessionRebind = false
 
-    fun markExternalFilePickerLaunch(): Unit {
+    fun markExternalFilePickerLaunch(source: String = "unknown"): Unit {
         externalFilePickerLaunchPending = true
+        Logger.i(TAG, "External file picker launch requested: source=$source")
+        logRuntimeDiagnostics("file-picker-launch:$source")
+    }
+
+    /**
+     * 将 Android 运行环境信息写入现有 DebugBridge 日志。
+     * 这些日志可通过 assistant 的 /debug 页面直接导出，无需连接 ADB。
+     */
+    private fun logRuntimeDiagnostics(event: String) {
+        try {
+            val battery = registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+            val plugged = battery?.getIntExtra(BatteryManager.EXTRA_PLUGGED, -1) ?: -1
+            val powerSource = when (plugged) {
+                0 -> "battery"
+                BatteryManager.BATTERY_PLUGGED_USB -> "usb"
+                BatteryManager.BATTERY_PLUGGED_AC -> "ac"
+                BatteryManager.BATTERY_PLUGGED_WIRELESS -> "wireless"
+                else -> "unknown($plugged)"
+            }
+            val batteryLevel = battery?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
+            val batteryScale = battery?.getIntExtra(BatteryManager.EXTRA_SCALE, -1) ?: -1
+            val powerManager = getSystemService(Context.POWER_SERVICE) as? PowerManager
+            val deviceIdle = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                powerManager?.isDeviceIdleMode
+            } else {
+                null
+            }
+            val processInfo = ActivityManager.RunningAppProcessInfo()
+            ActivityManager.getMyMemoryState(processInfo)
+
+            val connectivity = getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+            val capabilities = connectivity?.activeNetwork?.let { connectivity.getNetworkCapabilities(it) }
+            val transports = mutableListOf<String>()
+            if (capabilities?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true) transports.add("wifi")
+            if (capabilities?.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) == true) transports.add("cellular")
+            if (capabilities?.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) == true) transports.add("ethernet")
+            if (capabilities?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true) transports.add("vpn")
+
+            Logger.i(
+                TAG,
+                "Runtime diagnostics: event=$event powerSource=$powerSource plugged=$plugged " +
+                    "battery=$batteryLevel/$batteryScale powerSave=${powerManager?.isPowerSaveMode} " +
+                    "interactive=${powerManager?.isInteractive} deviceIdle=$deviceIdle " +
+                    "processImportance=${processInfo.importance} network=${transports.joinToString(",")} " +
+                    "networkValidated=${capabilities?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)} " +
+                    "sessionOpen=${geckoSession?.isOpen} pickerPending=$externalFilePickerLaunchPending"
+            )
+        } catch (e: Exception) {
+            Logger.w(TAG, "Failed to collect runtime diagnostics for event=$event", e)
+        }
     }
 
     fun clearExternalFilePickerLaunch(): Unit {
@@ -620,6 +677,8 @@ class MainActivity : AppCompatActivity(), GeckoViewDelegateCallbacks, GeckoView.
     }
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        Logger.i(TAG, "Activity result: requestCode=$requestCode resultCode=$resultCode dataPresent=${data != null}")
+        logRuntimeDiagnostics("activity-result:$requestCode:$resultCode")
         super.onActivityResult(requestCode, resultCode, data)
         promptHandler.onActivityResult(requestCode, resultCode, data)
         // 兼容未触发 onPause 的文件选择器实现，避免把标记带到下一次正常前后台切换。
@@ -767,6 +826,7 @@ class MainActivity : AppCompatActivity(), GeckoViewDelegateCallbacks, GeckoView.
     override fun onResume() {
         super.onResume()
         Logger.i(TAG, "Activity lifecycle: onResume sessionOpen=${geckoSession?.isOpen} pickerPending=$externalFilePickerLaunchPending skipRebind=$skipNextResumeSessionRebind")
+        logRuntimeDiagnostics("onResume")
 
         AppStateManager.setForeground(true)
 
@@ -810,6 +870,7 @@ class MainActivity : AppCompatActivity(), GeckoViewDelegateCallbacks, GeckoView.
 
     override fun onPause() {
         Logger.i(TAG, "Activity lifecycle: onPause sessionOpen=${geckoSession?.isOpen} pickerPending=$externalFilePickerLaunchPending changingConfig=$isChangingConfigurations")
+        logRuntimeDiagnostics("onPause")
         super.onPause()
 
         if (externalFilePickerLaunchPending) {
@@ -821,6 +882,7 @@ class MainActivity : AppCompatActivity(), GeckoViewDelegateCallbacks, GeckoView.
 
     override fun onStop() {
         Logger.i(TAG, "Activity lifecycle: onStop sessionOpen=${geckoSession?.isOpen} pickerPending=$externalFilePickerLaunchPending skipRebind=$skipNextResumeSessionRebind")
+        logRuntimeDiagnostics("onStop")
         super.onStop()
         // 不主动 setActive(false)：
         // GeckoView 的 SurfaceView 会在 surfaceDestroyed 回调中自动暂停 compositor，
