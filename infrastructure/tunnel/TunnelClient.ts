@@ -8,14 +8,14 @@
  * 3. 收到 offer → handleOffer → 发 answer → P2P 建连
  * 4. P2P 建连后发 auth → 收 auth-ok
  * 5. call(service, method, params) → 发 rpc-request → 收 rpc-response
- * 6. 连接断开 → 指数退避重连 → 回步骤 1
+ * 6. 连接断开 → 1 秒间隔快速重连 → 回步骤 1
  *
  * 简化处理：不走 room-info/confirmJoin 流程，
  * 直接收 offer 回 answer（服务端会主动发 offer）。
  * 为了兼容信令服务器，收到 connected 后发一个 join-confirm。
  */
 
-import { SignalingClient } from '../../services/play/hh/SignalingClient';
+import { SignalingClient, getOrCreateSessionClientId } from '../../services/play/hh/SignalingClient';
 import { PeerConnection } from '../../services/play/hh/PeerConnection';
 import type { IIceServer } from '../../infrastructure/config/schemas/PlayConfigSchema';
 import type {
@@ -42,7 +42,6 @@ const DEFAULT_ICE_SERVERS: IIceServer[] = [
   { urls: 'stun:stun1.l.google.com:19302' },
 ];
 
-/** 最大重连退避时间 */
 /** 按需隧道断线后快速重试，不使用指数退避。 */
 const RECONNECT_DELAY = 1_000;
 
@@ -87,7 +86,7 @@ export class TunnelClient {
   private destroyed = false;
   private authenticated = false;
   private turnCredentials: { urls: string; username: string; credential: string } | null = null;
-  private readonly signalingClientId = 'tunnel-guest-' + crypto.randomUUID();
+  private readonly signalingClientId = getOrCreateSessionClientId('weiqi-tunnel-guest-client-id', 'tunnel-guest-');
 
   // ─── 监控数据 ───
   private startedAt: number = Date.now();
