@@ -322,9 +322,15 @@ export class HHPlayService implements IHHPlayService {
     // onConnect 回调会在 WebSocket 自动或手动重连成功时统一重新登记原角色。
   }
   async leaveRoom(): Promise<void> {
-    await this.endRoom();
+    this.timer?.stop();
+    // 普通离开只释放本方名额，不销毁仍在等待玩家加入的房间。
+    this.signaling?.send({ type: 'leave' });
+    this.signaling?.disconnect();
+    this.peerConnection?.close();
     this.roomManager?.clear();
     this.game.newGame();
+    this.inGame = false;
+    this.isReconnect = false;
 
     // 清除草稿
     await this.clearDraft();
