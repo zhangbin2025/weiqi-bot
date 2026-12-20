@@ -635,6 +635,7 @@ export class HHPlayService implements IHHPlayService {
         }
       },
       onGameStart: () => {
+        if (this.gameEnded) return;
 
         // 如果已经在游戏中(重连),不重置游戏状态
         if (this.inGame) {
@@ -671,6 +672,7 @@ export class HHPlayService implements IHHPlayService {
         this.timer?.start();
       },
       onMove: (x, y, color, bt, wt) => {
+        if (this.gameEnded) return;
         const result = this.game.placeStone(x, y);
         this.timer?.setTimes(bt, wt);
 
@@ -687,8 +689,9 @@ export class HHPlayService implements IHHPlayService {
 
         this.callbacks.onMove?.(x, y, color);
       },
-      onPass: (color) => this.handlePass(color),
+      onPass: (color) => { if (!this.gameEnded) this.handlePass(color); },
       onUndo: (accept, bt, wt) => {
+        if (this.gameEnded) return;
         if (accept) {
           this.handleUndo();
           // 请求方恢复时间
@@ -748,12 +751,15 @@ export class HHPlayService implements IHHPlayService {
         this.startP2P();
       },
       onCountRequest: (from) => {
+        if (this.gameEnded) return;
         this.callbacks.onCountRequest?.(from);
       },
       onUndoRequest: (from) => {
+        if (this.gameEnded) return;
         this.callbacks.onUndoRequest?.(from);
       },
       onCountResponse: async (agree) => {
+        if (this.gameEnded) return;
         console.log('[HHPlayService] 收到数子响应:', agree);
         this.callbacks.onCountResponse?.(agree);
         if (agree) {
@@ -768,6 +774,7 @@ export class HHPlayService implements IHHPlayService {
         }
       },
       onCountResult: async (scoreLead) => {
+        if (this.gameEnded) return;
         this.opponentCountResult = scoreLead;
         // 如果我也完成了数子,合并结果
         if (this.myCountResult !== null) {
@@ -775,9 +782,11 @@ export class HHPlayService implements IHHPlayService {
         }
       },
       onHeartbeat: (version) => {
+        if (this.gameEnded) return;
         this.handleHeartbeat(version);
       },
       onStateSync: (data) => {
+        if (this.gameEnded) return;
         this.handleStateSync(data);
       },
       onConnectionStateChange: (state) => {
@@ -817,7 +826,7 @@ export class HHPlayService implements IHHPlayService {
     const currentPlayer = this.game.getState().currentPlayer;
     this.callbacks.onMove?.(-1, -1, currentPlayer);
   }
-  private async startP2P(): Promise<void> { const offer = await this.peerConnection!.createOffer(); this.signaling!.send({ type: 'offer', data: offer }); }
+  private async startP2P(): Promise<void> { if (this.gameEnded) return; const offer = await this.peerConnection!.createOffer(); this.signaling!.send({ type: 'offer', data: offer }); }
   private setupTimer(): void {
     this.timer?.setCallbacks({
       onTimeUpdate: (bt, wt) => this.callbacks.onTimeUpdate?.(bt, wt),
@@ -854,7 +863,7 @@ export class HHPlayService implements IHHPlayService {
   private isMyTurn(): boolean {
     const me = this.roomManager?.getState()?.me;
     const s = this.game.getState();
-    const result = me?.color === s.currentPlayer && s.phase !== 'ended';
+    const result = !this.gameEnded && me?.color === s.currentPlayer && s.phase !== 'ended';
     return result;
   }
 
@@ -968,6 +977,7 @@ for (let i = 0; i < result.moves.length; i++) {
    */
   async saveDraft(): Promise<void> {
     if (!this.draftManager) return;
+    if (this.gameEnded) return;
     const draft = this.createDraftData();
     await this.draftManager.save(draft);
   }
@@ -976,7 +986,7 @@ for (let i = 0; i < result.moves.length; i++) {
    * 保存指定的草稿数据
    */
   async saveDraftWithData(draft: HHPlayDraft): Promise<void> {
-    if (!this.draftManager) return;
+    if (!this.draftManager || this.gameEnded) return;
     await this.draftManager.save(draft);
   }
 
