@@ -124,8 +124,11 @@ export class HHPlayService implements IHHPlayService {
     this.timer = new TimeController({ timeLimit: room.timeLimit }); this.setupTimer();
     await this.signaling!.connect(room.id);
 
-    // 设置为创建方,等待 ready 消息后发送 room-info
+    // 显式登记房主角色。信令服务器只有收到 create + join 后才会触发 ready。
     this.isCreator = true;
+    if (!this.signaling!.send({ type: 'create' })) {
+      throw new Error('房间信令登记失败，请重试');
+    }
 
     // 保存草稿
     await this.saveDraft();
@@ -146,7 +149,7 @@ export class HHPlayService implements IHHPlayService {
     // 设置为加入方
     this.isCreator = false;
 
-    // 返回房间信息,等待 UI 确认
+    // 先安装回调再登记角色，避免房主快速发送的 room-info 抢在监听器前到达。
     return new Promise((resolve, reject) => {
       const timeout = setTimeout(() => {
         reject(new Error('等待房间信息超时'));
@@ -182,6 +185,11 @@ export class HHPlayService implements IHHPlayService {
           reject(new Error(error.message || '加入房间失败'));
         },
       });
+
+      if (!this.signaling!.send({ type: 'join' })) {
+        clearTimeout(timeout);
+        reject(new Error('房间信令登记失败，请重试'));
+      }
     });
   }
 
