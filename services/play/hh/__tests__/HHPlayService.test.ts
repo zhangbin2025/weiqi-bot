@@ -132,6 +132,9 @@ describe('HHPlayService', () => {
       expect(room.id).toHaveLength(6);
       expect(room.creatorName).toBe('玩家A');
       expect(room.timeLimit).toBe(30);
+      const signalingUrl = new URL(MockWebSocket.instances[0]!.url);
+      expect(signalingUrl.searchParams.has('clientId')).toBe(false);
+      expect(signalingUrl.searchParams.get('resume')).toBe('0');
     });
   });
 
@@ -160,6 +163,20 @@ describe('HHPlayService', () => {
       expect(state.opponent).toBeNull();
       expect(state.currentPlayer).toBe('black');
       expect(state.inGame).toBe(false);
+    });
+  });
+
+  describe('terminal room cleanup', () => {
+    it('sends end-room and closes signaling so the room cannot be resumed', async () => {
+      await service.createRoom('玩家A', { timeLimit: 30 });
+      const socket = MockWebSocket.instances[0]!;
+
+      await service.endRoom();
+
+      expect(socket.sent.map((message) => JSON.parse(message).type)).toContain('end-room');
+      expect(socket.readyState).toBe(MockWebSocket.CLOSED);
+      expect(service.getState().gameEnded).toBe(true);
+      expect(service.getState().inGame).toBe(false);
     });
   });
 
