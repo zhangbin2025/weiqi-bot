@@ -12,6 +12,7 @@ object FilePickerDiagnostics {
     private const val MAX_ENTRIES = 20
     private val lock = Any()
     private val entries = mutableListOf<String>()
+    private val seenEvents = mutableSetOf<String>()
 
     @Volatile
     private var capturing = false
@@ -24,7 +25,8 @@ object FilePickerDiagnostics {
             sawResume = false
             sawResult = false
             entries.clear()
-            appendLocked("picker.launch", "source=$source;$state")
+            seenEvents.clear()
+            appendOnceLocked("picker.launch", "source=$source;$state")
         }
     }
 
@@ -32,21 +34,21 @@ object FilePickerDiagnostics {
         if (!capturing) return
         synchronized(lock) {
             if (!capturing) return
-            appendLocked(event, state)
+            appendOnceLocked(event, state)
             if (event == "activity.resume") sawResume = true
             finishIfCompleteLocked()
         }
     }
 
     fun activityResult(requestCode: Int, resultCode: Int, dataPresent: Boolean, state: String) {
-        if (!capturing) return
+        if (!capturing || (requestCode != 1001 && requestCode != 1002)) return
         synchronized(lock) {
             if (!capturing) return
-            appendLocked(
+            appendOnceLocked(
                 "activity.result",
                 "request=$requestCode;result=$resultCode;data=$dataPresent;$state"
             )
-            if (requestCode == 1001 || requestCode == 1002) sawResult = true
+            sawResult = true
             finishIfCompleteLocked()
         }
     }
@@ -57,7 +59,8 @@ object FilePickerDiagnostics {
         if (sawResume && sawResult) capturing = false
     }
 
-    private fun appendLocked(event: String, state: String) {
+    private fun appendOnceLocked(event: String, state: String) {
+        if (!seenEvents.add(event)) return
         if (entries.size >= MAX_ENTRIES) entries.removeAt(0)
         entries.add("${SystemClock.elapsedRealtime()}|P2P-DIAG|$event|$state")
     }
