@@ -624,7 +624,13 @@ class MainActivity : AppCompatActivity(), GeckoViewDelegateCallbacks, GeckoView.
         Logger.i(TAG, "Activity result: requestCode=$requestCode resultCode=$resultCode dataPresent=${data != null}")
         super.onActivityResult(requestCode, resultCode, data)
         promptHandler.onActivityResult(requestCode, resultCode, data)
-        // 兼容未触发 onPause 的文件选择器实现，避免把标记带到下一次正常前后台切换。
+        // 部分系统文件选择器返回时可能不触发 onPause；此时也必须跳过
+        // 下一次 onResume 的 GeckoSession 重挂载，避免中断页面内 WebRTC。
+        if (externalFilePickerLaunchPending) {
+            skipNextResumeSessionRebind = true
+            Logger.i(TAG, "File picker result received; preserving GeckoSession on next resume")
+        }
+        // 清理 launch 标记，避免影响后续正常前后台切换。
         externalFilePickerLaunchPending = false
     }
 
