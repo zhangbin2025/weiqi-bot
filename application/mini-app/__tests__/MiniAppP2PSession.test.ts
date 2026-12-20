@@ -88,6 +88,7 @@ describe('MiniAppP2PSession', () => {
     const session = new MiniAppP2PSession({ role: 'host', roomId: 'ROOM123', secret: 'secret-123' });
     const connecting = session.connect();
     const signaling = mocks.signaling[0]!;
+    await Promise.resolve();
     await signaling.callbacks['onMessage']?.({
       type: 'create-rejected',
       message: '该房间已被其他客户端创建，请改为加入房间。',
