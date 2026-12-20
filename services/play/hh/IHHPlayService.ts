@@ -127,6 +127,8 @@ export interface IHHPlayService {
   saveDraftWithData(draft: HHPlayDraft): Promise<void>;
   /** 清除草稿 */
   clearDraft(): Promise<void>;
+  /** 结束并永久销毁当前信令房间 */
+  endRoom(): Promise<void>;
   /** 断开连接 */
   disconnect(): Promise<void>;
 }
