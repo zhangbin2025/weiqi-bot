@@ -84,16 +84,11 @@ export class HHOpponentHandler {
     this.clearTimers();
     // 断开连接
     try {
-      await this.hhPlayApp.disconnect();
+      await this.hhPlayApp.endRoom();
     } catch (error) {
       console.error('[HHOpponentHandler] 断开连接失败', error);
     }
-    // 清除草稿
-    try {
-      await this.hhPlayApp.clearDraft();
-    } catch (error) {
-      console.error('[HHOpponentHandler] 清除草稿失败', error);
-    }
+    // endRoom 已负责销毁服务端房间并清除草稿。
     // 结束对局，本方获胜
     if (this.myColor) {
       onGameEnd(this.myColor, 'timeout');
@@ -117,7 +112,7 @@ export class HHOpponentHandler {
     this.clearTimers();
     // 断开所有连接
     try {
-      await this.hhPlayApp.disconnect();
+      await this.hhPlayApp.endRoom();
     } catch (error) {
       console.error('[HHOpponentHandler] 断开连接失败', error);
     }
