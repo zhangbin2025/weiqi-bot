@@ -15,15 +15,11 @@ object FilePickerDiagnostics {
     private val entries = mutableListOf<String>()
     private var operationId = 0
     private var activeOperation = false
-    private var sawResume = false
-    private var sawResult = false
 
     @Synchronized
     fun begin(activity: Activity, source: String, sessionOpen: Boolean) {
         operationId += 1
         activeOperation = true
-        sawResume = false
-        sawResult = false
 
         val packageInfo = try {
             activity.packageManager.getPackageInfo(activity.packageName, 0)
@@ -56,11 +52,13 @@ object FilePickerDiagnostics {
     fun record(event: String, details: String) {
         if (!activeOperation) return
         add(event, details)
-        when (event) {
-            "activity.resume" -> sawResume = true
-            "activity.result" -> sawResult = true
-        }
-        if (sawResume && sawResult) activeOperation = false
+    }
+
+    @Synchronized
+    fun finish(reason: String) {
+        if (!activeOperation) return
+        add("picker.complete", "reason=$reason")
+        activeOperation = false
     }
 
     @Synchronized
