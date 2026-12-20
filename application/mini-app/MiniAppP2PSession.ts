@@ -356,7 +356,12 @@ export class MiniAppP2PSession {
         // 让对端重新加入时可以重新协商；用户仍可主动点击退出。
         this.remoteClientId = null;
         this.remoteConnectionId = null;
-        this.requestPeerRecovery('对方连接暂时中断，保留房间等待恢复', true, true);
+        // 对端尚未重新加入时不向空房间发起 offer/restart-request。
+        // 关闭旧 Peer 并暂停传输，等同一身份恢复或新身份加入后再协商。
+        this.transferConnectionPaused = true;
+        this.closePeer('remote peer disconnected');
+        this.forcePeerReplacement = true;
+        this.beginRecovery('对方连接暂时中断，保留房间等待恢复');
         break;
       }
     }
