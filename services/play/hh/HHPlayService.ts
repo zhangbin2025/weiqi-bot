@@ -885,7 +885,7 @@ export class HHPlayService implements IHHPlayService {
    * @description 恢复棋盘、房间信息、时间,并尝试重新连接
    */
   async restoreFromDraft(draft: HHPlayDraft): Promise<void> {
-    if (draft.gameEnded || !draft.inGame || draft.abandoned) {
+    if (draft.gameEnded || draft.abandoned) {
       this.gameEnded = true;
       await this.clearDraft();
       return;
