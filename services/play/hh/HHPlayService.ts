@@ -715,7 +715,7 @@ export class HHPlayService implements IHHPlayService {
         this.gameEnded = true;
         this.inGame = false;
         this.timer?.stop();
-        await this.closeEndedRoom();
+        await this.closeEndedRoom({ winner, reason, scoreLead });
         this.callbacks.onGameEnd?.(winner, reason, scoreLead);
       },
       onRoomEnded: async (result) => {
