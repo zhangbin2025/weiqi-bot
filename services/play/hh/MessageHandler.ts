@@ -20,6 +20,7 @@ export interface IMessageHandlerCallbacks {
   onReady?: () => void; // 双方都已连接到信令服务器
   onConnected?: (clients: number) => void; // 连接到信令服务器，返回房间内的客户端数量
   onDisconnected?: () => void; // 对手断开连接
+  onRoomEnded?: () => void; // 服务端确认房间已永久结束
   onError?: (error: Error) => void;
   /** 收到数子请求 */
   onCountRequest?: (from: string) => void;
@@ -84,6 +85,9 @@ export class MessageHandler {
       case 'disconnected':
         // 对手断开连接
         this.callbacks.onDisconnected?.();
+        break;
+      case 'room-ended':
+        this.callbacks.onRoomEnded?.();
         break;
       case 'offer':
         {
