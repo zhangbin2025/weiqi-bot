@@ -7,6 +7,7 @@ import org.json.JSONObject
 import java.io.File
 import org.mozilla.geckoview.GeckoResult
 import org.mozilla.geckoview.StorageController
+import com.weiqi.app.debug.FilePickerDiagnostics
 
 /**
  * DebugBridge - 调试桥接接口（极简版）
@@ -58,9 +59,11 @@ class DebugBridge(private val context: Context) {
     // ========== 日志接口 ==========
     
     fun getLogs(): String {
-        synchronized(logs) {
-            return JSONArray(logs).toString()
-        }
+        val snapshot = synchronized(logs) { logs.toList() }
+        // 仅在用户主动导出日志时合并文件选择器诊断；采集期间不写 Logcat、
+        // 不调用 Logger，也不经过 GeckoView/JS 桥接。
+        snapshot.addAll(FilePickerDiagnostics.snapshot())
+        return JSONArray(snapshot).toString()
     }
     
     fun clearLogs() {
