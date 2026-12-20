@@ -82,6 +82,7 @@ export class TunnelServer {
   private destroyed = false;
   private authenticated = false;
   private turnCredentials: { urls: string; username: string; credential: string } | null = null;
+  private readonly signalingClientId = 'tunnel-host-' + crypto.randomUUID();
 
   // ─── 监控数据 ───
   private startedAt: number = Date.now();
@@ -98,6 +99,7 @@ export class TunnelServer {
     this.iceServers = iceServers ?? DEFAULT_ICE_SERVERS;
     this.signaling = new SignalingClient({
       url: config.signalingUrl,
+      clientId: this.signalingClientId,
       maxReconnectAttempts: 0,
       reconnectInterval: 3_000,
     });
