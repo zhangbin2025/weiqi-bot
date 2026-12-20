@@ -124,13 +124,12 @@ export class MiniAppP2PSession {
         this.logP2P('signaling.connected', { isReconnect });
         if (isReconnect) {
           this.beginRecovery('信令已恢复，正在确认 P2P 会话');
-          // 创建方在服务端 60 秒恢复窗口过期后重连时，需要重新声明创建权；
-          // 同一 clientId 会被识别为原创建方，若房间已被他人创建则由服务端拒绝。
-          if (this.options.role === 'host') this.signaling.send({ type: 'create' });
+          // 重连时重新声明角色；服务端按稳定 clientId 恢复原有房间席位。
+          this.signaling.send({ type: this.options.role === 'host' ? 'create' : 'join' });
           return;
         }
         this.setState('signaling');
-        if (this.options.role === 'host') this.signaling.send({ type: 'create' });
+        this.signaling.send({ type: this.options.role === 'host' ? 'create' : 'join' });
       },
       onDisconnect: () => {
         this.logP2P('signaling.disconnected', { disposed: this.disposed });
@@ -221,9 +220,10 @@ export class MiniAppP2PSession {
       this.remoteConnectionId = senderConnectionId;
     }
     switch (message.type) {
-      case 'create-rejected': {
+      case 'create-rejected':
+      case 'join-rejected': {
         const reason = typeof message['message'] === 'string'
-          ? message['message'] : '房间已被其他客户端创建，请改为加入房间。';
+          ? message['message'] : '房间角色冲突，请检查房间号后重试。';
         this.signaling.send({ type: 'leave' });
         this.signaling.disconnect();
         this.fail(reason);
