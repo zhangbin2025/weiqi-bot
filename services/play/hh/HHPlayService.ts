@@ -840,8 +840,9 @@ export class HHPlayService implements IHHPlayService {
     this.timer?.stop();
     // 先发送对局结果，再销毁信令房间，防止旧会话复活。
     this.peerConnection?.send({ type: 'game-end', winner, reason, scoreLead });
+    const cleanup = this.closeEndedRoom();
     this.callbacks.onGameEnd?.(winner, reason, scoreLead);
-    this.closeEndedRoom().catch((error) => console.error('[HHPlayService] 关闭已结束房间失败', error));
+    cleanup.catch((error) => console.error('[HHPlayService] 关闭已结束房间失败', error));
   }
 
   /** 结束 HH 房间并通知信令服务器永久关闭该房间。 */
