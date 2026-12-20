@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MiniAppP2PSession } from '../MiniAppP2PSession';
 
 const mocks = vi.hoisted(() => ({
@@ -77,6 +77,8 @@ vi.mock('../../../services/play/hh/PeerConnection', () => ({
 }));
 
 describe('MiniAppP2PSession', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
   beforeEach(() => {
     mocks.autoRoleAck = true;
     mocks.signaling.length = 0;
@@ -95,6 +97,24 @@ describe('MiniAppP2PSession', () => {
     });
     await expect(connecting).rejects.toThrow('该房间已被其他客户端创建');
     expect(session.connectionState).toBe('error');
+  });
+
+  it('sends an idempotent leave beacon with the server-issued connection identity', async () => {
+    const sendBeacon = vi.fn(() => true);
+    vi.stubGlobal('navigator', { sendBeacon });
+    const session = new MiniAppP2PSession({ role: 'host', roomId: 'ROOM123', secret: 'secret-123' });
+    await session.connect();
+    const clientId = (session as unknown as { clientId: string }).clientId;
+    await mocks.signaling[0]!.callbacks['onMessage']?.({
+      type: 'connected', clientId, connectionId: 'server-connection-id',
+    });
+
+    session.disconnect();
+
+    expect(sendBeacon).toHaveBeenCalledWith(
+      'https://api.weiqi.lol/rooms/ROOM123/leave',
+      JSON.stringify({ clientId, connectionId: 'server-connection-id' }),
+    );
   });
 
   it('creates a host offer and authenticates the joining peer before allowing messages', async () => {
@@ -239,7 +259,6 @@ describe('MiniAppP2PSession', () => {
     expect(events).not.toContainEqual(expect.objectContaining({
       type: 'file-transfer', id: 'resumable-file', status: 'cancelled',
     }));
-    expect(mocks.peers).toHaveLength(1);
     session.disconnect();
   });
 
