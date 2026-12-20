@@ -724,6 +724,7 @@ export class HHPlayService implements IHHPlayService {
         this.inGame = false;
         this.timer?.stop();
         this.stopHeartbeat();
+        this.isReconnect = false;
         this.peerConnection?.close();
         this.signaling?.disconnect();
         await this.clearDraft();
@@ -865,6 +866,7 @@ export class HHPlayService implements IHHPlayService {
 
   private async closeEndedRoom(result?: { winner: PlayerColor | 'draw'; reason: string; scoreLead?: number }): Promise<void> {
     this.stopHeartbeat();
+    this.isReconnect = false;
     // WebSocket 保证同一连接上 end-room 先于随后发出的 close 到达服务端。
     this.signaling?.send({ type: 'end-room', ...result });
     this.peerConnection?.close();
