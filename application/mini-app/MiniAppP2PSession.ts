@@ -56,6 +56,9 @@ export class MiniAppP2PSession {
   private peerGeneration = 0;
   private remoteClientId: string | null = null;
   private remoteConnectionId: string | null = null;
+  /** 逻辑对端身份跨 WebSocket 暂时断线保留，用于区分恢复与全新加入者。 */
+  private remotePeerClientId: string | null = null;
+  private localConnectionId: string | null = null;
   private readonly clientId = crypto.randomUUID();
   private roleRegistrationResolve: (() => void) | null = null;
   private roleRegistrationReject: ((error: Error) => void) | null = null;
@@ -231,6 +234,7 @@ export class MiniAppP2PSession {
     this.remoteClientId = null;
     this.remoteConnectionId = null;
     this.signaling.send({ type: 'leave' });
+    this.notifyServerLeave();
     if (this.authTimer) clearTimeout(this.authTimer);
     this.authTimer = null;
     this.fileTransfers.cancelAll();
@@ -245,8 +249,23 @@ export class MiniAppP2PSession {
     if (this.disposed) return;
     const senderClientId = message['senderClientId'];
     const senderConnectionId = message['senderConnectionId'];
+    if (message.type === 'connected' && message['clientId'] === this.clientId
+      && typeof message['connectionId'] === 'string') {
+      this.localConnectionId = message['connectionId'];
+      return;
+    }
     if (typeof senderClientId === 'string' && senderClientId !== this.clientId
       && typeof senderConnectionId === 'string') {
+      if (this.remotePeerClientId && this.remotePeerClientId !== senderClientId) {
+        // 新 clientId 代表全新的页面会话，不是原 Session 的网络恢复。
+        // 旧发送端已不再持有 Blob/偏移量，双方必须结束旧传输并替换 Peer。
+        this.transferConnectionPaused = true;
+        this.fileTransfers.cancelAll('对方已重新加入，旧文件传输已结束');
+        this.closePeer('remote peer session replaced');
+        this.forcePeerReplacement = true;
+        this.beginRecovery('对方已重新加入，正在建立新连接');
+      }
+      this.remotePeerClientId = senderClientId;
       this.remoteClientId = senderClientId;
       this.remoteConnectionId = senderConnectionId;
     }
@@ -644,6 +663,25 @@ export class MiniAppP2PSession {
     if (!peer) throw new Error('P2P 数据通道不可用');
     if (peer.bufferedAmount >= 64 * 1024) {
       await peer.waitForBufferedAmountLow(16 * 1024, signal, 45_000);
+    }
+  }
+
+  /** 页面卸载时 WebSocket leave 可能来不及送达；用 keepalive beacon 做一次幂等释放。
+   * 服务端同时校验 clientId + connectionId，旧页面不能误删同一逻辑身份的新连接。
+   */
+  private notifyServerLeave(): void {
+    if (!this.localConnectionId || typeof navigator === 'undefined' || typeof navigator.sendBeacon !== 'function') return;
+    try {
+      const endpoint = new URL(this.options.signalingUrl ?? MINI_APP_SIGNALING_URL);
+      endpoint.protocol = endpoint.protocol === 'wss:' ? 'https:' : 'http:';
+      endpoint.pathname = `/rooms/${encodeURIComponent(this.options.roomId)}/leave`;
+      endpoint.search = '';
+      const body = JSON.stringify({ clientId: this.clientId, connectionId: this.localConnectionId });
+      if (!navigator.sendBeacon(endpoint.toString(), body)) {
+        void fetch(endpoint.toString(), { method: 'POST', body, keepalive: true }).catch(() => undefined);
+      }
+    } catch {
+      // Beacon 只是卸载阶段的补充；正常 WebSocket leave/close 仍照常执行。
     }
   }
 
