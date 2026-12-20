@@ -128,7 +128,7 @@ export interface IHHPlayService {
   /** 清除草稿 */
   clearDraft(): Promise<void>;
   /** 结束并永久销毁当前信令房间 */
-  endRoom(): Promise<void>;
+  endRoom(result?: { winner: PlayerColor | 'draw'; reason: string; scoreLead?: number }): Promise<void>;
   /** 断开连接 */
   disconnect(): Promise<void>;
 }
