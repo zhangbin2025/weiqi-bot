@@ -74,7 +74,6 @@ vi.mock('../../../services/play/hh/PeerConnection', () => ({
 
 describe('MiniAppP2PSession', () => {
   beforeEach(() => {
-    vi.restoreAllMocks();
     mocks.signaling.length = 0;
     mocks.peers.length = 0;
   });
