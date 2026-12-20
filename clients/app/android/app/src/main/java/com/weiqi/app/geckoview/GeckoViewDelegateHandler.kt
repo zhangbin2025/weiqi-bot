@@ -9,6 +9,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.weiqi.app.console.ConsoleHook
+import com.weiqi.app.debug.FilePickerDiagnostics
 import com.weiqi.app.util.Logger
 import org.mozilla.geckoview.AllowOrDeny
 import org.mozilla.geckoview.GeckoResult
@@ -204,11 +205,13 @@ class GeckoViewDelegateHandler(
             }
             
             override fun onCrash(session: GeckoSession) {
+                FilePickerDiagnostics.record("gecko.content.crash", "sessionOpen=${session.isOpen}")
                 Logger.w(TAG, "GeckoView crashed, recovering...")
                 recoverSession("页面崩溃，正在恢复...")
             }
             
             override fun onKill(session: GeckoSession) {
+                FilePickerDiagnostics.record("gecko.content.kill", "sessionOpen=${session.isOpen}")
                 Logger.w(TAG, "GeckoView renderer process killed, recovering...")
                 recoverSession("页面被系统终止，正在恢复...")
             }
