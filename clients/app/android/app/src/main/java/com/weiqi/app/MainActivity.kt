@@ -19,6 +19,7 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.core.view.ViewCompat
 import androidx.lifecycle.lifecycleScope
 import com.weiqi.app.debug.DebugBridge
+import com.weiqi.app.debug.FilePickerDiagnostics
 import com.weiqi.app.geckoview.GeckoViewDelegateCallbacks
 import com.weiqi.app.geckoview.GeckoViewDelegateHandler
 import com.weiqi.app.sniffer.SnifferManager
@@ -111,6 +112,7 @@ class MainActivity : AppCompatActivity(), GeckoViewDelegateCallbacks, GeckoView.
         // 的相对顺序；部分系统文件选择器会先触发 onResume 再派发结果回调。
         externalFilePickerLaunchPending = true
         skipNextResumeSessionRebind = true
+        FilePickerDiagnostics.begin(source, "sessionOpen=${geckoSession?.isOpen}")
         Logger.i(TAG, "External file picker launch requested: source=$source")
     }
 
@@ -625,6 +627,10 @@ class MainActivity : AppCompatActivity(), GeckoViewDelegateCallbacks, GeckoView.
     }
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        FilePickerDiagnostics.activityResult(
+            requestCode, resultCode, data != null,
+            "sessionOpen=${geckoSession?.isOpen}"
+        )
         Logger.i(TAG, "Activity result: requestCode=$requestCode resultCode=$resultCode dataPresent=${data != null}")
         super.onActivityResult(requestCode, resultCode, data)
         promptHandler.onActivityResult(requestCode, resultCode, data)
@@ -749,6 +755,10 @@ class MainActivity : AppCompatActivity(), GeckoViewDelegateCallbacks, GeckoView.
      */
     override fun onStart() {
         super.onStart()
+        FilePickerDiagnostics.lifecycle(
+            "activity.start",
+            "sessionOpen=${geckoSession?.isOpen};pickerPending=$externalFilePickerLaunchPending;skipRebind=$skipNextResumeSessionRebind"
+        )
         Logger.i(TAG, "Activity lifecycle: onStart sessionOpen=${geckoSession?.isOpen} pickerPending=$externalFilePickerLaunchPending skipRebind=$skipNextResumeSessionRebind")
 
         val session = geckoSession
@@ -774,6 +784,15 @@ class MainActivity : AppCompatActivity(), GeckoViewDelegateCallbacks, GeckoView.
 
     override fun onResume() {
         super.onResume()
+        val pickerResumeDecision = when {
+            geckoSession?.isOpen != true -> "reopen-or-none"
+            skipNextResumeSessionRebind -> "skip-rebind"
+            else -> "release-and-rebind"
+        }
+        FilePickerDiagnostics.lifecycle(
+            "activity.resume",
+            "sessionOpen=${geckoSession?.isOpen};pickerPending=$externalFilePickerLaunchPending;skipRebind=$skipNextResumeSessionRebind;decision=$pickerResumeDecision"
+        )
         Logger.i(TAG, "Activity lifecycle: onResume sessionOpen=${geckoSession?.isOpen} pickerPending=$externalFilePickerLaunchPending skipRebind=$skipNextResumeSessionRebind")
 
         AppStateManager.setForeground(true)
@@ -817,6 +836,10 @@ class MainActivity : AppCompatActivity(), GeckoViewDelegateCallbacks, GeckoView.
     }
 
     override fun onPause() {
+        FilePickerDiagnostics.lifecycle(
+            "activity.pause",
+            "sessionOpen=${geckoSession?.isOpen};pickerPending=$externalFilePickerLaunchPending;changingConfig=$isChangingConfigurations"
+        )
         Logger.i(TAG, "Activity lifecycle: onPause sessionOpen=${geckoSession?.isOpen} pickerPending=$externalFilePickerLaunchPending changingConfig=$isChangingConfigurations")
         super.onPause()
 
@@ -828,6 +851,10 @@ class MainActivity : AppCompatActivity(), GeckoViewDelegateCallbacks, GeckoView.
     }
 
     override fun onStop() {
+        FilePickerDiagnostics.lifecycle(
+            "activity.stop",
+            "sessionOpen=${geckoSession?.isOpen};pickerPending=$externalFilePickerLaunchPending;skipRebind=$skipNextResumeSessionRebind"
+        )
         Logger.i(TAG, "Activity lifecycle: onStop sessionOpen=${geckoSession?.isOpen} pickerPending=$externalFilePickerLaunchPending skipRebind=$skipNextResumeSessionRebind")
         super.onStop()
         // 不主动 setActive(false)：
