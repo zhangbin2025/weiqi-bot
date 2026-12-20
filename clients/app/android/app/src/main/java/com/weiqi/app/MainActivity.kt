@@ -106,19 +106,43 @@ class MainActivity : AppCompatActivity(), GeckoViewDelegateCallbacks, GeckoView.
     // 会自行恢复；此时不能再次 release/setSession，否则可能中断页面内 WebRTC。
     private var externalFilePickerLaunchPending = false
     private var skipNextResumeSessionRebind = false
+    private var filePickerPriorityActive = false
+    private var filePickerResultReceived = false
+    private var filePickerActivityResumed = false
 
     fun markExternalFilePickerLaunch(source: String = "unknown"): Unit {
         // 在调用 startActivityForResult 前就设置，不能依赖 onPause/onActivityResult
         // 的相对顺序；部分系统文件选择器会先触发 onResume 再派发结果回调。
         externalFilePickerLaunchPending = true
         skipNextResumeSessionRebind = true
+        filePickerPriorityActive = true
+        filePickerResultReceived = false
+        filePickerActivityResumed = false
+        geckoSession?.setPriorityHint(GeckoSession.PRIORITY_HIGH)
         FilePickerDiagnostics.begin(this, source, geckoSession?.isOpen == true)
+        FilePickerDiagnostics.record("picker.priority.high", "reason=external_picker source=$source")
         Logger.i(TAG, "External file picker launch requested: source=$source")
     }
 
     fun clearExternalFilePickerLaunch(): Unit {
         externalFilePickerLaunchPending = false
         skipNextResumeSessionRebind = false
+        resetFilePickerPriority("launch_failed")
+    }
+
+    private fun finishFilePickerPriorityIfReady() {
+        if (!filePickerPriorityActive || !filePickerResultReceived || !filePickerActivityResumed) return
+        resetFilePickerPriority("picker_returned")
+    }
+
+    private fun resetFilePickerPriority(reason: String) {
+        if (!filePickerPriorityActive) return
+        geckoSession?.setPriorityHint(GeckoSession.PRIORITY_DEFAULT)
+        FilePickerDiagnostics.record("picker.priority.default", "reason=$reason")
+        filePickerPriorityActive = false
+        filePickerResultReceived = false
+        filePickerActivityResumed = false
+        FilePickerDiagnostics.finish(reason)
     }
 
     companion object {
@@ -633,6 +657,10 @@ class MainActivity : AppCompatActivity(), GeckoViewDelegateCallbacks, GeckoView.
         Logger.i(TAG, "Activity result: requestCode=$requestCode resultCode=$resultCode dataPresent=${data != null}")
         super.onActivityResult(requestCode, resultCode, data)
         promptHandler.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == 1001 || requestCode == 1002) {
+            filePickerResultReceived = true
+            finishFilePickerPriorityIfReady()
+        }
         // skipNextResumeSessionRebind 已在启动文件选择器前设置。
         // 不要在结果回调里补设：某些系统可能在 onResume 之后才派发结果，
         // 否则会把标记遗留给下一次普通前后台切换。
@@ -788,6 +816,11 @@ class MainActivity : AppCompatActivity(), GeckoViewDelegateCallbacks, GeckoView.
         // 不在 onResume 时检查调度，定时任务完全由 WorkManager 管理
         // App 启动/恢复只恢复 WorkManager 调度（在 WeiqiApp.onCreate 中已完成）
 
+        if (filePickerPriorityActive) {
+            filePickerActivityResumed = true
+            finishFilePickerPriorityIfReady()
+        }
+
         val session = geckoSession
         val returningFromFilePicker = skipNextResumeSessionRebind
         skipNextResumeSessionRebind = false
@@ -851,6 +884,21 @@ class MainActivity : AppCompatActivity(), GeckoViewDelegateCallbacks, GeckoView.
         Logger.i(TAG, "Activity lifecycle: windowFocus=$hasFocus sessionOpen=${geckoSession?.isOpen} pickerPending=$externalFilePickerLaunchPending")
     }
 
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        val levelName = when (level) {
+            android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_MODERATE -> "running_moderate"
+            android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW -> "running_low"
+            android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL -> "running_critical"
+            android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN -> "ui_hidden"
+            android.content.ComponentCallbacks2.TRIM_MEMORY_BACKGROUND -> "background"
+            android.content.ComponentCallbacks2.TRIM_MEMORY_MODERATE -> "moderate"
+            android.content.ComponentCallbacks2.TRIM_MEMORY_COMPLETE -> "complete"
+            else -> "unknown"
+        }
+        FilePickerDiagnostics.record("memory.trim", "level=$level levelName=$levelName")
+    }
+
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         val urlToSave = AppStateManager.currentUrl ?: lastLoadedUrl
@@ -861,6 +909,7 @@ class MainActivity : AppCompatActivity(), GeckoViewDelegateCallbacks, GeckoView.
 
     override fun onDestroy() {
         FilePickerDiagnostics.record("activity.destroy", "sessionOpen=${geckoSession?.isOpen} changingConfig=$isChangingConfigurations finishing=$isFinishing")
+        resetFilePickerPriority("activity_destroyed")
         isDestroyed = true
         // AssetServer 由 WeiqiApp 单例管理，不在这里 stop
         /* try {
@@ -918,9 +967,13 @@ class MainActivity : AppCompatActivity(), GeckoViewDelegateCallbacks, GeckoView.
     }
 
     override fun setSessionToView(session: GeckoSession) {
+        if (filePickerPriorityActive) {
+            session.setPriorityHint(GeckoSession.PRIORITY_HIGH)
+            FilePickerDiagnostics.record("picker.priority.reapplied", "reason=session_recovery")
+        }
         geckoView.setSession(session)
-            // 设置Activity上下文代理（打印功能需要）
-            geckoView.setActivityContextDelegate(this)
+        // 设置Activity上下文代理（打印功能需要）
+        geckoView.setActivityContextDelegate(this)
     }
 
     override fun jsCallback(fn: String, json: String) {
