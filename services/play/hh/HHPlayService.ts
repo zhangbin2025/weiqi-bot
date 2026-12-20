@@ -87,6 +87,7 @@ export class HHPlayService implements IHHPlayService {
     // 设置 TURN 凭证回调（每次都设置，确保重连时也能收到）
     this.signaling.setCallbacks({
       onConnect: (socketReconnect = false) => {
+        if (this.gameEnded) return;
         // 新建连接与自动重连共用此回调；只有恢复已有对局时才重新登记角色。
         // isReconnect 字段也覆盖 restoreFromDraft 创建全新 SignalingClient 的情况。
         if (!socketReconnect && !this.isReconnect) return;
