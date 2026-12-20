@@ -65,8 +65,15 @@ export class MiniAppP2PSession {
   private readonly pendingIceCandidates: RTCIceCandidateInit[] = [];
   private readonly maxFileSize: number;
 
-  private logP2P(_event: string, _details: Record<string, unknown> = {}): void {
-    // P2P 诊断日志已关闭；保留调用点，避免改动连接与恢复流程。
+  private logP2P(event: string, details: Record<string, unknown> = {}): void {
+    // GeckoView 的 ConsoleHook 会将 console 日志转发到 Android DebugBridge，
+    // 因此 /debug 可以直接导出 P2P 状态变化。这里仅记录状态和诊断字段，
+    // 不记录连接密码、SDP、ICE candidate 或文件内容。
+    try {
+      console.info('[MiniAppP2P]', event, details);
+    } catch {
+      // 诊断日志不能影响信令、连接恢复或文件传输。
+    }
   }
 
   constructor(private readonly options: MiniAppP2POptions) {
