@@ -16,18 +16,23 @@ class MockWebSocket {
   static OPEN = 1;
   static CLOSING = 2;
   static CLOSED = 3;
+  static instances: MockWebSocket[] = [];
 
   readyState = MockWebSocket.OPEN;
+  sent: string[] = [];
   onopen: (() => void) | null = null;
   onclose: (() => void) | null = null;
   onmessage: ((e: { data: string }) => void) | null = null;
   onerror: (() => void) | null = null;
 
   constructor(url: string) {
+    MockWebSocket.instances.push(this);
     setTimeout(() => this.onopen?.(), 0);
   }
 
-  send(data: string): void {}
+  send(data: string): void {
+    this.sent.push(data);
+  }
   close(): void {
     this.readyState = MockWebSocket.CLOSED;
     this.onclose?.();
@@ -104,6 +109,7 @@ describe('HHPlayService', () => {
   let game: Game;
 
   beforeEach(() => {
+    MockWebSocket.instances = [];
     game = new Game();
     service = new HHPlayService(game, createMockConfigProvider());
     callbacks = {
@@ -126,6 +132,22 @@ describe('HHPlayService', () => {
       expect(room.id).toHaveLength(6);
       expect(room.creatorName).toBe('玩家A');
       expect(room.timeLimit).toBe(30);
+    });
+  });
+
+  describe('signaling reconnect', () => {
+    it('re-registers the creator role when the signaling socket reconnects', async () => {
+      await service.createRoom('玩家A', { timeLimit: 30 });
+
+      const signaling = (service as any).signaling as SignalingClient;
+      const socket = MockWebSocket.instances[0]!;
+      const sentBeforeReconnect = socket.sent.length;
+      const onConnect = (signaling as any).callbacks.onConnect as (isReconnect: boolean) => void;
+
+      onConnect(true);
+
+      expect(socket.sent).toHaveLength(sentBeforeReconnect + 1);
+      expect(JSON.parse(socket.sent.at(-1)!).type).toBe('create');
     });
   });
 
