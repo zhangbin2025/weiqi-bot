@@ -12,6 +12,8 @@ import { DRAFT_KEY } from './DraftTypes';
  * @description 管理对局状态的保存、加载和清除
  */
 export class DraftManager {
+  private operationQueue: Promise<void> = Promise.resolve();
+
   constructor(private readonly storage: IKeyValueStorage) {}
 
   /**
@@ -19,7 +21,7 @@ export class DraftManager {
    * @param draft - 草稿数据
    */
   async save(draft: HHPlayDraft): Promise<void> {
-    await this.storage.write(DRAFT_KEY, draft);
+    await this.enqueue(() => this.storage.write(DRAFT_KEY, draft));
   }
 
   /**
@@ -27,6 +29,7 @@ export class DraftManager {
    * @returns 草稿数据，不存在返回 null
    */
   async load(): Promise<HHPlayDraft | null> {
+    await this.operationQueue;
     return await this.storage.read<HHPlayDraft>(DRAFT_KEY);
   }
 
@@ -34,7 +37,14 @@ export class DraftManager {
    * 清除草稿
    */
   async clear(): Promise<void> {
-    await this.storage.delete(DRAFT_KEY);
+    await this.enqueue(() => this.storage.delete(DRAFT_KEY));
+  }
+
+  /** 保证结束时的清除操作排在此前尚未完成的保存操作之后。 */
+  private enqueue(operation: () => Promise<void>): Promise<void> {
+    const result = this.operationQueue.then(operation);
+    this.operationQueue = result.catch(() => {});
+    return result;
   }
 
   /**
