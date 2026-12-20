@@ -718,7 +718,7 @@ export class HHPlayService implements IHHPlayService {
         await this.closeEndedRoom();
         this.callbacks.onGameEnd?.(winner, reason, scoreLead);
       },
-      onRoomEnded: async () => {
+      onRoomEnded: async (result) => {
         if (this.gameEnded) return;
         this.gameEnded = true;
         this.inGame = false;
@@ -727,7 +727,11 @@ export class HHPlayService implements IHHPlayService {
         this.peerConnection?.close();
         this.signaling?.disconnect();
         await this.clearDraft();
-        this.callbacks.onError?.(new Error('棋局已结束，房间已关闭'));
+        if (result) {
+          this.callbacks.onGameEnd?.(result.winner, result.reason, result.scoreLead);
+        } else {
+          this.callbacks.onError?.(new Error('棋局已结束，房间已关闭'));
+        }
       },
       onRoomInfo: (info) => {
         if (this.gameEnded) return;
@@ -846,23 +850,23 @@ export class HHPlayService implements IHHPlayService {
     this.timer?.stop();
     // 先发送对局结果，再销毁信令房间，防止旧会话复活。
     this.peerConnection?.send({ type: 'game-end', winner, reason, scoreLead });
-    const cleanup = this.closeEndedRoom();
+    const cleanup = this.closeEndedRoom({ winner, reason, scoreLead });
     this.callbacks.onGameEnd?.(winner, reason, scoreLead);
     cleanup.catch((error) => console.error('[HHPlayService] 关闭已结束房间失败', error));
   }
 
   /** 结束 HH 房间并通知信令服务器永久关闭该房间。 */
-  async endRoom(): Promise<void> {
+  async endRoom(result?: { winner: PlayerColor | 'draw'; reason: string; scoreLead?: number }): Promise<void> {
     this.gameEnded = true;
     this.inGame = false;
     this.timer?.stop();
-    await this.closeEndedRoom();
+    await this.closeEndedRoom(result);
   }
 
-  private async closeEndedRoom(): Promise<void> {
+  private async closeEndedRoom(result?: { winner: PlayerColor | 'draw'; reason: string; scoreLead?: number }): Promise<void> {
     this.stopHeartbeat();
     // WebSocket 保证同一连接上 end-room 先于随后发出的 close 到达服务端。
-    this.signaling?.send({ type: 'end-room' });
+    this.signaling?.send({ type: 'end-room', ...result });
     this.peerConnection?.close();
     this.signaling?.disconnect();
     await this.clearDraft();
