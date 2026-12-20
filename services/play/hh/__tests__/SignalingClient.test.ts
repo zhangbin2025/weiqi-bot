@@ -57,6 +57,36 @@ describe('SignalingClient', () => {
     client.disconnect();
   });
 
+  it('marks automatic websocket reconnection so callers can re-register their room role', async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal('WebSocket', FakeWebSocket);
+
+    const client = new SignalingClient({
+      url: 'wss://signal.example.test/ws',
+      heartbeatInterval: 60_000,
+      reconnectInterval: 3_000,
+    });
+    const onConnect = vi.fn((isReconnect?: boolean) => {
+      if (isReconnect) client.send({ type: 'create' });
+    });
+    client.setCallbacks({ onConnect });
+
+    const initialConnect = client.connect('ROOM123');
+    const first = FakeWebSocket.instances[0]!;
+    first.open();
+    await initialConnect;
+    expect(onConnect).toHaveBeenLastCalledWith(false);
+
+    first.close();
+    await vi.advanceTimersByTimeAsync(3_000);
+    const reconnected = FakeWebSocket.instances[1]!;
+    reconnected.open();
+
+    expect(onConnect).toHaveBeenLastCalledWith(true);
+    expect(reconnected.send).toHaveBeenCalledWith(JSON.stringify({ type: 'create' }));
+    client.disconnect();
+  });
+
   it('ignores late events from a replaced websocket', async () => {
     vi.useFakeTimers();
     vi.stubGlobal('WebSocket', FakeWebSocket);
