@@ -171,9 +171,10 @@ describe('HHPlayService', () => {
       await service.createRoom('玩家A', { timeLimit: 30 });
       const socket = MockWebSocket.instances[0]!;
 
-      await service.endRoom();
+      await service.endRoom({ winner: 'black', reason: 'timeout' });
 
-      expect(socket.sent.map((message) => JSON.parse(message).type)).toContain('end-room');
+      const endMessage = socket.sent.map((message) => JSON.parse(message)).find((message) => message.type === 'end-room');
+      expect(endMessage).toMatchObject({ type: 'end-room', winner: 'black', reason: 'timeout' });
       expect(socket.readyState).toBe(MockWebSocket.CLOSED);
       expect(service.getState().gameEnded).toBe(true);
       expect(service.getState().inGame).toBe(false);
@@ -186,6 +187,9 @@ describe('HHPlayService', () => {
       await service.leaveRoom();
 
       const state = service.getState();
+      const sentTypes = MockWebSocket.instances[0]!.sent.map((message) => JSON.parse(message).type);
+      expect(sentTypes).toContain('leave');
+      expect(sentTypes).not.toContain('end-room');
       expect(state.room).toBeNull();
       expect(state.inGame).toBe(false);
     });
