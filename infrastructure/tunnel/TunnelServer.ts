@@ -11,10 +11,10 @@
  * 6. 客户端发 auth → 验证密码 → auth-ok
  * 7. rpc-request → 分发到 handler → rpc-response
  * 8. 连接断开 → 回到步骤 3 等待下一次接入
- * 9. 信令断开 → 指数退避重连 → 回步骤 1
+ * 9. 信令断开 → 1 秒间隔快速重连 → 回步骤 1
  */
 
-import { SignalingClient } from '../../services/play/hh/SignalingClient';
+import { SignalingClient, getOrCreateSessionClientId } from '../../services/play/hh/SignalingClient';
 import { PeerConnection } from '../../services/play/hh/PeerConnection';
 import type { IIceServer } from '../../infrastructure/config/schemas/PlayConfigSchema';
 import type {
@@ -43,7 +43,6 @@ const DEFAULT_ICE_SERVERS: IIceServer[] = [
   { urls: 'stun:stun1.l.google.com:19302' },
 ];
 
-/** 最大重连退避时间（毫秒） */
 /** 值守隧道信令短暂中断后快速恢复。 */
 const RECONNECT_DELAY = 1_000;
 
@@ -80,7 +79,7 @@ export class TunnelServer {
   private destroyed = false;
   private authenticated = false;
   private turnCredentials: { urls: string; username: string; credential: string } | null = null;
-  private readonly signalingClientId = 'tunnel-host-' + crypto.randomUUID();
+  private readonly signalingClientId = getOrCreateSessionClientId('weiqi-tunnel-host-client-id', 'tunnel-host-');
 
   // ─── 监控数据 ───
   private startedAt: number = Date.now();
