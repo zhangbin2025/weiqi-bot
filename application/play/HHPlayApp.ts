@@ -202,5 +202,6 @@ export class HHPlayApp {
   /** 清除草稿 */
   clearDraft = (): Promise<void> => this.requirePlay().clearDraft();
   /** 断开连接 */
+  endRoom = (): Promise<void> => this.requirePlay().endRoom();
   disconnect = (): Promise<void> => this.requirePlay().disconnect();
 }
