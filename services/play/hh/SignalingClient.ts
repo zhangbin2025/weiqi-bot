@@ -16,6 +16,26 @@ export interface ISignalingClientConfig {
   maxReconnectAttempts?: number | undefined;
 }
 
+/**
+ * 在同一浏览器标签页内复用逻辑客户端 ID。
+ * 页面路由切换会销毁旧 Tunnel 实例，但 sessionStorage 可让新实例
+ * 在旧 WebSocket close 事件到达前以同一 ID 替换旧连接。
+ */
+export function getOrCreateSessionClientId(storageKey: string, prefix: string): string {
+  try {
+    if (typeof sessionStorage !== 'undefined') {
+      const existing = sessionStorage.getItem(storageKey);
+      if (existing && /^[a-zA-Z0-9_-]{8,80}$/.test(existing)) return existing;
+      const created = prefix + crypto.randomUUID();
+      sessionStorage.setItem(storageKey, created);
+      return created;
+    }
+  } catch {
+    // 隐私模式或受限 WebView 不允许 sessionStorage 时退回实例级 ID。
+  }
+  return prefix + crypto.randomUUID();
+}
+
 /** 信令客户端回调 */
 export interface ISignalingClientCallbacks {
   onConnect?: (isReconnect?: boolean) => void;
