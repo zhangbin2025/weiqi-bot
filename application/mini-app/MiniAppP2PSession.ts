@@ -57,6 +57,8 @@ export class MiniAppP2PSession {
   private remoteClientId: string | null = null;
   private remoteConnectionId: string | null = null;
   private readonly clientId = crypto.randomUUID();
+  private roleRegistrationResolve: (() => void) | null = null;
+  private roleRegistrationReject: ((error: Error) => void) | null = null;
   private readonly transferConnectionWaiters = new Set<() => void>();
   private readonly fileTransfers: MiniAppP2PFileTransferManager;
   private forcePeerReplacement = false;
@@ -119,6 +121,16 @@ export class MiniAppP2PSession {
   async connect(): Promise<void> {
     this.assertActive();
     this.setState('connecting');
+
+    let resolveRole!: () => void;
+    let rejectRole!: (error: Error) => void;
+    const roleRegistration = new Promise<void>((resolve, reject) => {
+      resolveRole = resolve;
+      rejectRole = reject;
+    });
+    this.roleRegistrationResolve = resolveRole;
+    this.roleRegistrationReject = rejectRole;
+
     this.signaling.setCallbacks({
       onConnect: (isReconnect = false) => {
         this.logP2P('signaling.connected', { isReconnect });
@@ -145,11 +157,30 @@ export class MiniAppP2PSession {
         void this.handleSignaling(message).catch((error: unknown) => {
           const messageText = error instanceof Error ? error.message : '信令协商失败';
           this.emit({ type: 'error', message: '连接协商异常：' + messageText });
-          this.requestPeerRecovery('连接协商异常，正在尝试恢复', false, true);
+          this.requestPeerRecovery('连接协商异常，正在恢复网络连接', false, true);
         });
       },
     });
-    await this.signaling.connect(this.options.roomId);
+
+    try {
+      await this.signaling.connect(this.options.roomId);
+      let timeout: ReturnType<typeof setTimeout> | null = null;
+      try {
+        await Promise.race([
+          roleRegistration,
+          new Promise<never>((_, reject) => {
+            timeout = setTimeout(() => reject(new Error(
+              '服务器没有确认房间角色，请检查 weiqi-proxy 是否已部署最新版本。'
+            )), 10000);
+          }),
+        ]);
+      } finally {
+        if (timeout) clearTimeout(timeout);
+      }
+    } finally {
+      this.roleRegistrationResolve = null;
+      this.roleRegistrationReject = null;
+    }
   }
 
   sendMessage(text: string): void {
@@ -220,10 +251,18 @@ export class MiniAppP2PSession {
       this.remoteConnectionId = senderConnectionId;
     }
     switch (message.type) {
+      case 'role-accepted':
+        this.roleRegistrationResolve?.();
+        this.roleRegistrationResolve = null;
+        this.roleRegistrationReject = null;
+        break;
       case 'create-rejected':
       case 'join-rejected': {
         const reason = typeof message['message'] === 'string'
           ? message['message'] : '房间角色冲突，请检查房间号后重试。';
+        this.roleRegistrationReject?.(new Error(reason));
+        this.roleRegistrationResolve = null;
+        this.roleRegistrationReject = null;
         this.signaling.send({ type: 'leave' });
         this.signaling.disconnect();
         this.fail(reason);
