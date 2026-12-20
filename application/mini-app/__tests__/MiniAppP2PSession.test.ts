@@ -179,9 +179,43 @@ describe('MiniAppP2PSession', () => {
     await signaling.callbacks['onMessage']?.({ type: 'disconnected', clientId: 'current-guest', connectionId: 'stale-connection' });
     expect(session.connectionState).toBe('connected');
 
+    const offersBeforeDeparture = signaling.sent.filter((message) => (message as { type?: string }).type === 'offer').length;
     await signaling.callbacks['onMessage']?.({ type: 'disconnected', clientId: 'current-guest', connectionId: 'current-connection' });
     expect(session.connectionState).toBe('reconnecting');
+    expect(signaling.sent.filter((message) => (message as { type?: string }).type === 'offer')).toHaveLength(offersBeforeDeparture);
     expect(signaling.sent).not.toContainEqual({ type: 'leave' });
+  });
+
+  it('clears the old transfer immediately when the peer explicitly leaves', async () => {
+    const session = new MiniAppP2PSession({ role: 'host', roomId: 'ROOM123', secret: 'secret-123' });
+    const events: unknown[] = [];
+    session.on((event) => events.push(event));
+    await session.connect();
+    const signaling = mocks.signaling[0]!;
+    await signaling.callbacks['onMessage']?.({
+      type: 'ready', senderClientId: 'leaving-guest', senderConnectionId: 'leaving-connection',
+    });
+    await signaling.callbacks['onMessage']?.({
+      type: 'join-confirm', senderClientId: 'leaving-guest', senderConnectionId: 'leaving-connection',
+    });
+    const peer = mocks.peers[0]!;
+    peer.callbacks['onOpen']?.();
+    peer.callbacks['onRawData']?.(JSON.stringify({ type: 'auth', secret: 'secret-123' }));
+    peer.callbacks['onRawData']?.(JSON.stringify({
+      type: 'file-start', version: 2, id: 'leaving-file', name: 'leaving.bin',
+      mimeType: 'application/octet-stream', size: 5, chunkSize: 16 * 1024,
+      sha256: '2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824',
+    }));
+
+    await signaling.callbacks['onMessage']?.({
+      type: 'disconnected', clientId: 'leaving-guest', connectionId: 'leaving-connection', intentional: true,
+    });
+
+    expect(events).toContainEqual(expect.objectContaining({
+      type: 'file-transfer', id: 'leaving-file', direction: 'receive', status: 'cancelled',
+      message: '对方已退出，文件传输已结束',
+    }));
+    session.disconnect();
   });
 
   it('ends stale file transfers and replaces the peer when a different client joins', async () => {
