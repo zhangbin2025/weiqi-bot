@@ -627,7 +627,9 @@ class MainActivity : AppCompatActivity(), GeckoViewDelegateCallbacks, GeckoView.
     }
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        FilePickerDiagnostics.record("activity.result", "requestCode=$requestCode resultCode=$resultCode dataPresent=${data != null} sessionOpen=${geckoSession?.isOpen}")
+        if (requestCode == 1001 || requestCode == 1002) {
+            FilePickerDiagnostics.record("activity.result", "requestCode=$requestCode resultCode=$resultCode dataPresent=${data != null} sessionOpen=${geckoSession?.isOpen}")
+        }
         Logger.i(TAG, "Activity result: requestCode=$requestCode resultCode=$resultCode dataPresent=${data != null}")
         super.onActivityResult(requestCode, resultCode, data)
         promptHandler.onActivityResult(requestCode, resultCode, data)
