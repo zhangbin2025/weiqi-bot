@@ -74,8 +74,22 @@ vi.mock('../../../services/play/hh/PeerConnection', () => ({
 
 describe('MiniAppP2PSession', () => {
   beforeEach(() => {
+    vi.restoreAllMocks();
     mocks.signaling.length = 0;
     mocks.peers.length = 0;
+  });
+
+  it('forwards P2P diagnostic events to the platform console', async () => {
+    const logSpy = vi.spyOn(console, 'info').mockImplementation(() => {});
+    const session = new MiniAppP2PSession({ role: 'host', roomId: 'ROOM123', secret: 'secret-123' });
+
+    await session.connect();
+
+    expect(logSpy).toHaveBeenCalledWith('[MiniAppP2P]', 'session.state', expect.objectContaining({
+      previousState: 'connecting', nextState: 'connecting',
+    }));
+    expect(logSpy).toHaveBeenCalledWith('[MiniAppP2P]', 'signaling.connected', { isReconnect: false });
+    session.disconnect();
   });
 
   it('creates a host offer and authenticates the joining peer before allowing messages', async () => {
