@@ -37,6 +37,26 @@ describe('SignalingClient', () => {
     FakeWebSocket.instances = [];
   });
 
+  it('includes a stable clientId in the signaling URL', async () => {
+    vi.stubGlobal('WebSocket', FakeWebSocket);
+
+    const client = new SignalingClient({
+      url: 'wss://signal.example.test/ws?token=abc',
+      clientId: 'tunnel-host-stable_123',
+    });
+    const connected = client.connect('ROOM123');
+    const socket = FakeWebSocket.instances[0]!;
+    const parsed = new URL(socket.url);
+
+    expect(parsed.searchParams.get('room')).toBe('ROOM123');
+    expect(parsed.searchParams.get('clientId')).toBe('tunnel-host-stable_123');
+    expect(parsed.searchParams.get('token')).toBe('abc');
+
+    socket.open();
+    await connected;
+    client.disconnect();
+  });
+
   it('ignores late events from a replaced websocket', async () => {
     vi.useFakeTimers();
     vi.stubGlobal('WebSocket', FakeWebSocket);
