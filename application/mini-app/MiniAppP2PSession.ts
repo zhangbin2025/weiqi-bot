@@ -70,14 +70,8 @@ export class MiniAppP2PSession {
   private readonly pendingIceCandidates: RTCIceCandidateInit[] = [];
   private readonly maxFileSize: number;
 
-  private logP2P(event: string, details: Record<string, unknown> = {}): void {
-    // 文件选择器断连专项诊断：只输出少量连接状态变化，不记录信令消息或文件内容。
-    if (!['signaling.disconnected', 'peer.connectionState', 'peer.iceConnectionState', 'datachannel.state'].includes(event)) return;
-    try {
-      console.warn('[P2P-FP-DIAG]', Math.round(performance.now()), event, JSON.stringify(details));
-    } catch {
-      // 诊断日志不能影响 P2P 会话。
-    }
+  private logP2P(_event: string, _details: Record<string, unknown> = {}): void {
+    // 暂停通过 console/prompt 桥接输出；P2P 诊断改走异步专用通道。
   }
 
   constructor(private readonly options: MiniAppP2POptions) {
