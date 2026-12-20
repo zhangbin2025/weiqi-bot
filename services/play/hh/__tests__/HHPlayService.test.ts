@@ -25,7 +25,7 @@ class MockWebSocket {
   onmessage: ((e: { data: string }) => void) | null = null;
   onerror: (() => void) | null = null;
 
-  constructor(url: string) {
+  constructor(readonly url: string) {
     MockWebSocket.instances.push(this);
     setTimeout(() => this.onopen?.(), 0);
   }
