@@ -208,7 +208,7 @@ export class SignalingClient {
       this.missedHeartbeats++;
       if (this.missedHeartbeats > 3) {
         this.stopHeartbeat();
-        ws.close();
+        ws.close(4000, 'Heartbeat timeout');
         this.callbacks.onHeartbeatTimeout?.();
         return;
       }
