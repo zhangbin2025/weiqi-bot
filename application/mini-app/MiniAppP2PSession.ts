@@ -352,16 +352,16 @@ export class MiniAppP2PSession {
           });
           break;
         }
-        // 对端暂时离线不代表本地会话应该销毁。保留信令连接、聊天记录和房间，
-        // 让对端重新加入时可以重新协商；用户仍可主动点击退出。
+        // 对端离开后先等待其重新加入，不向空房间发送 offer/restart-request。
+        // 明确主动退出时立即结束旧传输；异常断线则保留任务，允许同一 clientId 恢复。
+        const intentional = message['intentional'] === true;
+        if (intentional) this.fileTransfers.cancelAll('对方已退出，文件传输已结束');
         this.remoteClientId = null;
         this.remoteConnectionId = null;
-        // 对端尚未重新加入时不向空房间发起 offer/restart-request。
-        // 关闭旧 Peer 并暂停传输，等同一身份恢复或新身份加入后再协商。
         this.transferConnectionPaused = true;
         this.closePeer('remote peer disconnected');
         this.forcePeerReplacement = true;
-        this.beginRecovery('对方连接暂时中断，保留房间等待恢复');
+        this.setState('reconnecting', intentional ? '对方已退出，等待重新加入' : '对方连接暂时中断，等待恢复');
         break;
       }
     }
