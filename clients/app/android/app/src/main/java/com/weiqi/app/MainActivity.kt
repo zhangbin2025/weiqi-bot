@@ -107,12 +107,16 @@ class MainActivity : AppCompatActivity(), GeckoViewDelegateCallbacks, GeckoView.
     private var skipNextResumeSessionRebind = false
 
     fun markExternalFilePickerLaunch(source: String = "unknown"): Unit {
+        // 在调用 startActivityForResult 前就设置，不能依赖 onPause/onActivityResult
+        // 的相对顺序；部分系统文件选择器会先触发 onResume 再派发结果回调。
         externalFilePickerLaunchPending = true
+        skipNextResumeSessionRebind = true
         Logger.i(TAG, "External file picker launch requested: source=$source")
     }
 
     fun clearExternalFilePickerLaunch(): Unit {
         externalFilePickerLaunchPending = false
+        skipNextResumeSessionRebind = false
     }
 
     companion object {
@@ -624,13 +628,9 @@ class MainActivity : AppCompatActivity(), GeckoViewDelegateCallbacks, GeckoView.
         Logger.i(TAG, "Activity result: requestCode=$requestCode resultCode=$resultCode dataPresent=${data != null}")
         super.onActivityResult(requestCode, resultCode, data)
         promptHandler.onActivityResult(requestCode, resultCode, data)
-        // 部分系统文件选择器返回时可能不触发 onPause；此时也必须跳过
-        // 下一次 onResume 的 GeckoSession 重挂载，避免中断页面内 WebRTC。
-        if (externalFilePickerLaunchPending) {
-            skipNextResumeSessionRebind = true
-            Logger.i(TAG, "File picker result received; preserving GeckoSession on next resume")
-        }
-        // 清理 launch 标记，避免影响后续正常前后台切换。
+        // skipNextResumeSessionRebind 已在启动文件选择器前设置。
+        // 不要在结果回调里补设：某些系统可能在 onResume 之后才派发结果，
+        // 否则会把标记遗留给下一次普通前后台切换。
         externalFilePickerLaunchPending = false
     }
 
