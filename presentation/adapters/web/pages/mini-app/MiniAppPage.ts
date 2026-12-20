@@ -28,7 +28,11 @@ export class MiniAppPage {
   private readonly hostHtmlBackground = document.documentElement.style.backgroundColor;
   private readonly hostBodyBackground = document.body.style.backgroundColor;
   private readonly hostThemeColor = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')?.getAttribute('content') ?? null;
-  private readonly handlePageHide = (): void => this.resetMiniAppTheme();
+  private readonly handlePageHide = (): void => this.closeApp();
+  private readonly handlePageShow = (event: PageTransitionEvent): void => {
+    // 从 BFCache 恢复时，旧 P2P 控制器已在 pagehide 释放；重新加载以创建干净会话。
+    if (event.persisted) window.location.reload();
+  };
 
   constructor(
     private readonly root: HTMLElement,
@@ -58,6 +62,7 @@ export class MiniAppPage {
 
   async init(): Promise<void> {
     window.addEventListener('pagehide', this.handlePageHide);
+    window.addEventListener('pageshow', this.handlePageShow);
     const id = new URLSearchParams(window.location.search).get('id');
     if (!id) {
       this.showNotice('请从助手的「小程序」管理入口打开应用。');
