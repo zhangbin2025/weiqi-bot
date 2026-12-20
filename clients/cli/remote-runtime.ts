@@ -109,7 +109,12 @@ class CliTunnel {
 
     const readyPromise = new Promise<void>((resolve, reject) => {
       const timer = setTimeout(() => reject(new Error('信令连接超时')), 10_000);
-      this.ws.onopen = () => { clearTimeout(timer); this.log('Signaling OPEN'); resolve(); };
+      this.ws.onopen = () => {
+        clearTimeout(timer);
+        this.log('Signaling OPEN; registering as room guest');
+        this.ws.send(JSON.stringify({ type: 'join' }));
+        resolve();
+      };
       this.ws.onerror = () => { clearTimeout(timer); reject(new Error('信令连接错误')); };
       this.ws.onmessage = (ev: any) => this.onSignalMessage(ev.data);
       this.ws.onclose = () => {
@@ -155,6 +160,9 @@ class CliTunnel {
       case 'connected':
         if (msg.turn) (this as any)._turn = msg.turn;
         this.openAt = Date.now();
+        break;
+      case 'join-rejected':
+        this._rejectAuth?.(new Error(msg.message || msg.code || '房间加入失败'));
         break;
       case 'ready':
         this.gotReady = true;
