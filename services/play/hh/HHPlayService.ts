@@ -336,7 +336,7 @@ export class HHPlayService implements IHHPlayService {
     return {
       room: rs.room, me: rs.me, opponent: rs.opponent, board: getBoardState(gs.board), currentPlayer: gs.currentPlayer,
       moveHistory: gs.moveHistory.map(toSimpleMove).filter((m): m is NonNullable<typeof m> => m !== null).map(m => ({ x: m.x, y: m.y, color: m.player })),
-      blackTime: times.blackTime, whiteTime: times.whiteTime, gameEnded: gs.phase === 'ended', inGame: this.inGame,
+      blackTime: times.blackTime, whiteTime: times.whiteTime, gameEnded: this.gameEnded || gs.phase === 'ended', inGame: this.inGame,
     };
   }
 
@@ -1043,7 +1043,7 @@ for (let i = 0; i < result.moves.length; i++) {
       lastMoveTimestamp: this.lastMoveTimestamp,
       lastMoveWasPass: false, // TODO: 从游戏状态获取
       inGame: this.inGame,
-      gameEnded: gs.phase === 'ended',
+      gameEnded: this.gameEnded || gs.phase === 'ended',
     };
   }
 
