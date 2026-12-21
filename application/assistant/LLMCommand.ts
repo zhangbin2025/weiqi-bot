@@ -37,6 +37,7 @@ import {
   normalizePluginMaxAttempts,
 } from '../plugin/PluginConfig';
 import { isLLMProxyEnabled, setLLMProxyEnabled } from '../../infrastructure/llm/LLMProxyUrl';
+import { loadTaskUpgradeThreshold, saveTaskUpgradeThreshold, DEFAULT_TASK_UPGRADE_THRESHOLD, MIN_TASK_UPGRADE_THRESHOLD, MAX_TASK_UPGRADE_THRESHOLD } from '../chat/TaskUpgradeConfig';
 import {
   loadTokenRetentionDays,
   saveTokenRetentionDays,
@@ -83,6 +84,7 @@ function usage(): string {
     '',
     '**Agent 与 Workflow 限制**',
     '- `/llm repairs <1-500>`：设置模型自主决策次数（默认 100）。',
+    '- `/llm task-upgrade <1-500|off>`：设置自动升级为任务的阈值（默认 50 次实质决策）；不带参数查看，`off` 关闭。',
     '- 执行过程中可点击过程卡片上的「升级为任务」按钮：保留当前对话和已完成结果，由模型生成并保存任务计划。',
     '- `/llm workflow-loop <正整数|off>`：设置单循环迭代上限；不带参数查看，使用 `off` 取消限制。',
     '- `/llm workflow-total <正整数|off>`：设置累计循环上限；不带参数查看，使用 `off` 取消限制。',
@@ -101,7 +103,7 @@ function usage(): string {
 
 /** 子命令关键字；model 仅供旧输入格式的脱敏器识别，命令处理层不再支持它。 */
 export const LLM_SUBCOMMANDS = new Set([
-  'configure', 'model', 'status', 'off', 'timeout', 'maxtokens', 'thinking', 'repairs', 'retention', 'trace',
+  'configure', 'model', 'status', 'off', 'timeout', 'maxtokens', 'thinking', 'repairs', 'task-upgrade', 'retention', 'trace',
   'workflow-loop', 'workflow-total', 'workflow-depth', 'proxy',
 ]);
 
@@ -146,6 +148,7 @@ export function buildLLMStatusText(): string | null {
     '',
     '### Agent 执行限制',
     `- **自主决策次数**：${loadPluginMaxAttempts() + 1}（默认 ${DEFAULT_PLUGIN_MAX_ATTEMPTS + 1}，\`/llm repairs <数>\`）`,
+    `- **自动升级为任务**：${loadTaskUpgradeThreshold() === null ? '关闭（off）' : `达到 ${loadTaskUpgradeThreshold()} 次实质决策`}（默认 ${DEFAULT_TASK_UPGRADE_THRESHOLD}，\`/llm task-upgrade <数|off>\`）`,
     `- **单循环迭代上限**：${formatWorkflowLimit(workflowLimits.maxIterationsPerLoop)}（\`/llm workflow-loop <正整数|off>\`）`,
     `- **累计循环上限**：${formatWorkflowLimit(workflowLimits.maxTotalIterations)}（\`/llm workflow-total <正整数|off>\`）`,
     `- **控制块嵌套深度**：${formatWorkflowLimit(workflowLimits.maxNestingDepth)}（\`/llm workflow-depth <正整数|off>\`）`,
@@ -294,6 +297,34 @@ export async function handleLLMCommand(raw: string, deps: LLMCommandDeps): Promi
     return true;
   }
 
+  // /llm task-upgrade <次数|off>：达到实质决策阈值后自动升级为持久化任务
+  if (sub === 'task-upgrade') {
+    const raw = parts[2]?.toLowerCase();
+    if (parts.length > 3) {
+      await deps.renderMessage('❌ 用法：`/llm task-upgrade <1-500|off>`');
+      return true;
+    }
+    const current = loadTaskUpgradeThreshold();
+    if (!raw) {
+      await deps.renderMessage(
+        `ℹ️ 当前自动升级阈值：${current === null ? '关闭（off）' : `达到 ${current} 次实质决策时自动升级`}。\n用法：\`/llm task-upgrade <1-500|off>\`（默认 ${DEFAULT_TASK_UPGRADE_THRESHOLD}；off 关闭自动升级）`,
+      );
+      return true;
+    }
+    if (raw === 'off') {
+      saveTaskUpgradeThreshold(null);
+      await deps.renderMessage('✅ 已关闭自动升级为任务。');
+      return true;
+    }
+    const n = Number(raw);
+    if (!Number.isSafeInteger(n) || n < MIN_TASK_UPGRADE_THRESHOLD || n > MAX_TASK_UPGRADE_THRESHOLD) {
+      await deps.renderMessage(`❌ 阈值必须是 ${MIN_TASK_UPGRADE_THRESHOLD}~${MAX_TASK_UPGRADE_THRESHOLD} 的正整数，或 \`off\`。例如：\`/llm task-upgrade 50\``);
+      return true;
+    }
+    saveTaskUpgradeThreshold(n);
+    await deps.renderMessage(`✅ 自动升级阈值已设为 ${n} 次实质决策；达到阈值后将在当前任务执行过程中自动升级。`);
+    return true;
+  }
   // /llm retention <天数>：token 消耗统计的保留期（业务约束 1~365 天）
   if (sub === 'retention') {
     const raw = parts[2];
