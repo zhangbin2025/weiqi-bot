@@ -82,7 +82,8 @@ function usage(): string {
     '- `/llm proxy on|off|status`：开启代理、关闭代理（直连 LLM 端点）或查看状态；默认开启。',
     '',
     '**Agent 与 Workflow 限制**',
-    '- `/llm repairs <1-500>`：设置模型自主决策次数（默认 100）。',
+    '- `/llm repairs <1-500>`：设置模型自主决策次数（默认 100）。
+    '- 执行过程中可点击过程卡片上的「升级为任务」按钮：保留当前对话和已完成结果，由模型生成并保存任务计划。',',
     '- `/llm workflow-loop <正整数|off>`：设置单循环迭代上限；不带参数查看，使用 `off` 取消限制。',
     '- `/llm workflow-total <正整数|off>`：设置累计循环上限；不带参数查看，使用 `off` 取消限制。',
     '- `/llm workflow-depth <正整数|off>`：设置控制块嵌套深度；不带参数查看，使用 `off` 取消限制。',
