@@ -61,6 +61,7 @@ const BRIDGE_SCRIPT = [
   "      join: (roomId, secret) => sendRequest('p2p.join', { roomId, secret }),",
   "      sendMessage: (sessionId, text) => sendRequest('p2p.message.send', { sessionId, text }),",
   "      sendFile: (sessionId, file, name) => sendRequest('p2p.file.send', { sessionId, file, name: name || file.name || 'file' }),",
+  "      sendAudio: (sessionId, recordId) => sendRequest('p2p.audio.send', { sessionId, recordId }),",
   "      pauseFile: (sessionId, transferId) => sendRequest('p2p.file.pause', { sessionId, transferId }),",
   "      resumeFile: (sessionId, transferId) => sendRequest('p2p.file.resume', { sessionId, transferId }),",
   "      cancelFile: (sessionId, transferId) => sendRequest('p2p.file.cancel', { sessionId, transferId }),",
@@ -308,6 +309,9 @@ export class MiniAppSandbox {
           break;
         case 'p2p.file.send':
           result = await this.hostApi.p2p.sendFile(request.sessionId, request.file, request.name);
+          break;
+        case 'p2p.audio.send':
+          result = await this.hostApi.p2p.sendAudio(request.sessionId, request.recordId);
           break;
         case 'p2p.file.pause':
           await this.hostApi.p2p.pauseFile(request.sessionId, request.transferId);
