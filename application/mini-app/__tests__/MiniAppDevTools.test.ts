@@ -73,7 +73,7 @@ describe('Mini App developer tools', () => {
     expect(p2pHelp.observation).toContain('window.miniapp.p2p.create(roomId)');
     expect(p2pHelp.observation).toContain('sendFile(sessionId, file, name)');
     expect(p2pHelp.observation).toContain('sendAudio(sessionId, recordId)');
-    expect(p2pHelp.observation).toContain('50 MB');
+    expect(p2pHelp.observation).toContain('100 MB');
     expect(p2pHelp.observation).toContain('双方都可以主动发送消息和文件');
     expect(p2pHelp.observation).toContain('getRoomState(roomId)');
     expect(p2pHelp.observation).toContain('putRoomState(roomId, expectedVersion, data)');
