@@ -289,7 +289,10 @@ export class MiniAppP2PSession {
         this.roleRegistrationResolve?.();
         this.roleRegistrationResolve = null;
         this.roleRegistrationReject = null;
-        if (this.state === 'reconnecting' && !this.peer) this.setState('signaling', '房间已确认，继续等待对方加入');
+        if (this.state === 'reconnecting' && !this.peer) {
+          this.clearRecovery();
+          this.setState('signaling', '房间已确认，继续等待对方加入');
+        }
         break;
       case 'create-rejected':
       case 'join-rejected': {
