@@ -93,7 +93,6 @@ function usage(): string {
     '- `/llm trace clear`：清除本地 Agent 执行日志。',
     '',
     '**说明**',
-    '- 自然语言消息交由 LLM 处理；以 `/` 开头的命令仍由本地命令系统处理。',
     '- Base URL 使用 OpenAI 兼容端点，例如 `https://api.example.com/v1`；模型名填写服务商提供的模型 ID。',
     '- 凭据只在配置弹层中填写，不支持通过命令行传入 API Key。',
   ].join('\n');
