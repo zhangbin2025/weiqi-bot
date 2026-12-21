@@ -201,12 +201,7 @@ export class MiniAppP2PSession {
     if (this.fileTransfers.hasOutgoingTransfer) throw new Error('当前已有文件正在发送，请稍后再试');
     const transferId = crypto.randomUUID();
     // 文件传输是后台任务：只等待任务被接收，不等待整个文件发送完成。
-    void this.fileTransfers.sendFile(file, safeName, transferId).catch((error: unknown) => {
-      const message = error instanceof Error ? error.message : String(error);
-      if (/确认超时/.test(message)) {
-        this.requestPeerRecovery('文件传输确认超时，正在尝试恢复网络连接', false, true);
-      }
-    });
+    void this.fileTransfers.sendFile(file, safeName, transferId).catch(() => undefined);
     return transferId;
   }
 
