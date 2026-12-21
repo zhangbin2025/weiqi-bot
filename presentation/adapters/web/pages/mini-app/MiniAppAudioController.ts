@@ -188,9 +188,9 @@ export class MiniAppAudioController implements MiniAppAudioApi {
           this.playbackFinished = null;
           this.closePlayer();
         }
-        // If playback is stopped before the play() promise settles, do not leave
-        // the mini-app bridge request pending indefinitely.
-        if (!started) settleStart(error);
+        // Keep the mini-app play() request pending for the full playback lifetime.
+        // This lets the message control stay in its playing state until ended/stopped.
+        settleStart(error);
       };
       const onEnded = () => cleanup();
       const onError = () => cleanup(new Error('音频播放失败，请尝试打开文件播放'));
