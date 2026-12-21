@@ -54,46 +54,8 @@ describe('WebFileExporter', () => {
     });
   });
 
-  describe('App 文件桥接', () => {
-    it('WeiqiApp 环境通过 file:save 桥接保存 Blob，并保留文件名和 MIME 类型', async () => {
-      vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 WeiqiApp');
-      const promptMock = vi.fn().mockReturnValue(JSON.stringify({ path: 'Downloads/image.png' }));
-      vi.stubGlobal('prompt', promptMock);
-
-      const blob = new Blob(['png-data'], { type: 'image/png' });
-      const result = await exporter.exportBlob(blob, 'image.png');
-
-      expect(result).toEqual({ success: true, path: 'Downloads/image.png' });
-      expect(promptMock).toHaveBeenCalledTimes(1);
-      const request = String(promptMock.mock.calls[0]?.[0]);
-      expect(request.startsWith('file:save:')).toBe(true);
-      const payload = JSON.parse(request.slice('file:save:'.length)) as {
-        filename: string; content: string; mimeType: string;
-      };
-      expect(payload.filename).toBe('image.png');
-      expect(payload.mimeType).toBe('image/png');
-      expect(payload.content).toBe(btoa('png-data'));
-    });
-
-    it('WeiqiApp 环境可通过原生桥接打开 Download/weiqi 目录', async () => {
-      vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 WeiqiApp');
-      const promptMock = vi.fn().mockReturnValue(JSON.stringify({ success: true, path: 'Download/weiqi' }));
-      vi.stubGlobal('prompt', promptMock);
-
-      await expect(exporter.openDownloadsDirectory()).resolves.toEqual({
-        success: true, path: 'Download/weiqi',
-      });
-      expect(promptMock).toHaveBeenCalledWith('file:open-downloads:{}');
-    });
-
-    it('纯 Web 环境说明浏览器不能直接打开本地目录', async () => {
-      vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0');
-      await expect(exporter.openDownloadsDirectory()).resolves.toMatchObject({
-        success: false, error: expect.stringContaining('浏览器下载列表'),
-      });
-    });
-
-    it('WeiqiApp 环境自动保存到 Download 目录，不触发 SAF 选择框', async () => {
+  describe('接收文件桥接', () => {
+    it('Android 环境自动保存到 Download 目录，不触发 SAF 选择框', async () => {
       vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 WeiqiApp');
       const promptMock = vi.fn().mockReturnValue(JSON.stringify({ success: true, path: 'Download/weiqi/report.pdf' }));
       vi.stubGlobal('prompt', promptMock);
@@ -104,8 +66,45 @@ describe('WebFileExporter', () => {
       );
 
       expect(result).toEqual({ success: true, path: 'Download/weiqi/report.pdf' });
-      const request = String(promptMock.mock.calls[0]?.[0]);
-      expect(request.startsWith('file:save-download:')).toBe(true);
+      expect(String(promptMock.mock.calls[0]?.[0]).startsWith('file:save-download:')).toBe(true);
+    });
+
+    it('Android 环境通过原生桥接打开具体文件', async () => {
+      vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 WeiqiApp');
+      const promptMock = vi.fn().mockReturnValue(JSON.stringify({ success: true, path: 'report.pdf' }));
+      vi.stubGlobal('prompt', promptMock);
+
+      await expect(exporter.openDownloadedFile('report.pdf', 'application/pdf')).resolves.toEqual({
+        success: true, path: 'report.pdf',
+      });
+      expect(promptMock).toHaveBeenCalledWith(
+        'file:open-download:' + JSON.stringify({ filename: 'report.pdf', mimeType: 'application/pdf' }),
+      );
+    });
+
+    it('Windows 桌面端通过异步桥接打开具体文件', async () => {
+      const bridgeAsync = vi.fn(async () => JSON.stringify({ success: true, path: 'C:/Users/test/Downloads/weiqi/report.pdf' }));
+      Object.defineProperty(window, 'electronAPI', {
+        configurable: true, value: { isDesktop: true, bridgeAsync },
+      });
+
+      await expect(exporter.openDownloadedFile('report.pdf', 'application/pdf')).resolves.toMatchObject({
+        success: true, path: expect.stringContaining('report.pdf'),
+      });
+      expect(bridgeAsync).toHaveBeenCalledWith(
+        'file:open-download:' + JSON.stringify({ filename: 'report.pdf', mimeType: 'application/pdf' }),
+      );
+      delete (window as Window & { electronAPI?: unknown }).electronAPI;
+    });
+
+    it('纯 Web 环境不弹保存对话框，文件由 IndexedDB 管理', async () => {
+      vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0');
+      await expect(exporter.exportBlobToDownloads(new Blob(['web']), 'report.pdf')).resolves.toMatchObject({
+        success: false, error: expect.stringContaining('IndexedDB'),
+      });
+      await expect(exporter.openDownloadedFile('report.pdf', 'application/pdf')).resolves.toMatchObject({
+        success: false, error: expect.stringContaining('另存为'),
+      });
     });
   });
 
