@@ -163,24 +163,24 @@ export class MiniAppAudioController implements MiniAppAudioApi {
     audio.dataset['recordId'] = id;
     this.playerUrl = url;
     this.player = audio;
+
     return new Promise<void>((resolve, reject) => {
       let settled = false;
-      const cleanup = () => {
+      const finish = (error?: Error) => {
         if (settled) return;
         settled = true;
         audio.removeEventListener('ended', onEnded);
         audio.removeEventListener('error', onError);
         if (this.player === audio) this.closePlayer();
+        if (error) reject(error);
+        else resolve();
       };
-      const onEnded = () => { cleanup(); resolve(); };
-      const onError = () => { cleanup(); reject(new Error('音频播放失败，请尝试打开文件播放')); };
-      this.playbackFinished = () => { cleanup(); resolve(); };
+      const onEnded = () => finish();
+      const onError = () => finish(new Error('音频播放失败，请尝试打开文件播放'));
+      this.playbackFinished = () => finish();
       audio.addEventListener('ended', onEnded, { once: true });
       audio.addEventListener('error', onError, { once: true });
-      void audio.play().catch(error => {
-        cleanup();
-        reject(error instanceof Error ? error : new Error('音频播放失败'));
-      });
+      void audio.play().catch(error => finish(error instanceof Error ? error : new Error('音频播放失败')));
     });
   }
   async pause(): Promise<void> { this.player?.pause(); }
