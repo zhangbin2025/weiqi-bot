@@ -29,7 +29,7 @@ export class FileHandler {
 
   private safeFilename(value: unknown): string {
     if (typeof value !== 'string') throw new Error('文件名无效');
-    const filename = path.basename(value.trim()).replace(/[\\\\/:*?"<>|\\x00-\\x1f]/g, '_').replace(/^\\.+/, '').slice(0, 120);
+    const filename = path.basename(value.trim()).replace(/[\\/:*?"<>|]/g, '_').replace(/[\u0000-\u001f]/g, '_').replace(/^\.+/, '').slice(0, 120);
     if (!filename) throw new Error('文件名无效');
     return filename;
   }
