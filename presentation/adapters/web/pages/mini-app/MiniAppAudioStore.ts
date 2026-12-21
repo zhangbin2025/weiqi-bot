@@ -80,6 +80,9 @@ export async function saveMiniAppReceivedAudio(
     throw new Error('收到的文件不是支持的音频格式');
   }
   if (!blob.size) throw new Error('语音文件为空');
+  if (typeof navigator !== 'undefined' && navigator.storage?.persist) {
+    try { await navigator.storage.persist(); } catch { /* Continue with IndexedDB even if persistence is not granted. */ }
+  }
   const createdAt = Date.now();
   const record: StoredAudio = {
     id: appId + ':' + createdAt + ':' + crypto.randomUUID(),
