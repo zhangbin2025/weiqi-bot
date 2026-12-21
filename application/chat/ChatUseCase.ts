@@ -698,10 +698,15 @@ export class ChatUseCase {
         ...(onToolCallProgress ? { onToolCallProgress } : {}),
         onToolResult: taskGuard.onToolResult,
         isTaskUpgradeRequested: () => isTaskUpgradeRequested?.() === true,
-        onTaskUpgrade: async () => {
-          // 宿主只确认用户授权并保留当前上下文；完整计划必须由模型结合上下文生成并通过 task_plan_save 保存。
+        onTaskUpgrade: async (trigger = 'user') => {
+          // 宿主保留当前上下文；完整计划必须由模型结合上下文生成并通过 task_plan_save 保存。
           const notice = getActivePromptManager().render('chat.task-plan.upgrade-notice', {});
-          return notice.trim() || '【宿主通知：用户已明确授权升级为任务】请结合当前对话、已完成的工具结果和剩余工作，先生成完整任务计划并调用 task_plan_save 保存；保存成功后再继续执行，不要重放已完成的工具调用。';
+          const fallback = '【宿主通知：当前请求已获准升级为任务】请结合当前对话、已完成的工具结果和剩余工作，先生成完整任务计划并调用 task_plan_save 保存；保存成功后再继续执行，不要重放已完成的工具调用。';
+          const content = notice.trim() || fallback;
+          return trigger === 'automatic'
+            ? content.replace('用户已明确授权升级为任务', '已达到自动升级阈值，宿主已自动启动任务升级')
+              .replace('当前请求已获准升级为任务', '已达到自动升级阈值，宿主已自动启动任务升级')
+            : content;
         },
         ...(onTextReset ? { onTextReset } : {}),
         ...(signal ? { signal } : {}),
