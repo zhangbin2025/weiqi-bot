@@ -1,6 +1,7 @@
 package com.weiqi.app.bridge
 
 import android.app.Activity
+import android.content.ClipData
 import android.content.ContentValues
 import android.content.Intent
 import android.net.Uri
@@ -8,6 +9,10 @@ import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
 import android.provider.DocumentsContract
+import android.content.ActivityNotFoundException
+import android.content.pm.PackageManager
+import android.webkit.MimeTypeMap
+import androidx.core.content.FileProvider
 import com.weiqi.app.util.Logger
 import android.widget.Toast
 import androidx.lifecycle.LifecycleCoroutineScope
@@ -26,7 +31,7 @@ import org.mozilla.geckoview.GeckoSession
  * 目前支持：
  * - file:save - 通过 SAF (Storage Access Framework) 保存文件
  * - file:save-download - 自动保存到 Download/weiqi，不弹出文件选择器
- * - file:open-downloads - 打开自动下载目录
+ * - file:open-download - 打开 Download/weiqi 中的指定文件
  *
  * 代码来源：从 backup-master-20260625 的 PromptHandler.handleFilePrompt() 搬移。
  */
@@ -80,7 +85,7 @@ class FileBridgeHandler(
             return when (action) {
                 "save" -> handleSave(prompt, jsonStr)
                 "save-download" -> handleSaveToDownloads(prompt, jsonStr)
-                "open-downloads" -> handleOpenDownloads(prompt)
+                "open-download" -> handleOpenDownloadedFile(prompt, jsonStr)
                 else -> {
                     Logger.w(TAG, "Unknown file action: $action")
                     GeckoResult.fromValue(prompt.confirm("{\"error\":\"Unknown action: $action\"}"))
@@ -125,43 +130,69 @@ class FileBridgeHandler(
         return result
     }
 
-    /** 打开公共 Download/weiqi 目录；不重新请求存储权限，也不触发文件保存流程。 */
-    private fun handleOpenDownloads(
-        prompt: GeckoSession.PromptDelegate.TextPrompt
+    /** 打开 Download/weiqi 中的具体文件，并向目标应用授予临时读取权限。 */
+    private fun handleOpenDownloadedFile(
+        prompt: GeckoSession.PromptDelegate.TextPrompt,
+        jsonStr: String
     ): GeckoResult<GeckoSession.PromptDelegate.PromptResponse> {
         return try {
-            val documentId = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                "primary:Download/weiqi"
-            } else {
-                "primary:Android/data/${activity.packageName}/files/Download/weiqi"
-            }
-            val directoryUri = DocumentsContract.buildDocumentUri(
-                "com.android.externalstorage.documents",
-                documentId
-            )
-            val viewIntent = Intent(Intent.ACTION_VIEW).apply {
-                setDataAndType(directoryUri, DocumentsContract.Document.MIME_TYPE_DIR)
-                addCategory(Intent.CATEGORY_DEFAULT)
-                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            }
-            if (viewIntent.resolveActivity(activity.packageManager) != null) {
-                activity.startActivity(viewIntent)
-            } else {
-                val pickerIntent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply {
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                        putExtra(DocumentsContract.EXTRA_INITIAL_URI, directoryUri)
-                    }
+            val json = JSONObject(jsonStr)
+            val filename = json.getString("filename").trim()
+                .replace(Regex("[\\\\/:*?\\\"<>|\\u0000-\\u001F]"), "_")
+                .take(120)
+                .ifBlank { throw IllegalArgumentException("文件名无效") }
+            val requestedMime = json.optString("mimeType", "application/octet-stream")
+            val extension = filename.substringAfterLast('.', "")
+            val mimeType = if (requestedMime.isBlank() || requestedMime == "application/octet-stream") {
+                MimeTypeMap.getSingleton().getMimeTypeFromExtension(extension.lowercase()) ?: "application/octet-stream"
+            } else requestedMime
+
+            val uri = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                val projection = arrayOf(MediaStore.Downloads._ID)
+                val relativePath = Environment.DIRECTORY_DOWNLOADS + "/weiqi/"
+                val cursor = activity.contentResolver.query(
+                    MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+                    projection,
+                    "${MediaStore.MediaColumns.DISPLAY_NAME}=? AND ${MediaStore.MediaColumns.RELATIVE_PATH}=?",
+                    arrayOf(filename, relativePath),
+                    null
+                )
+                val fileUri = cursor?.use {
+                    if (it.moveToFirst()) Uri.withAppendedPath(
+                        MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+                        it.getLong(it.getColumnIndexOrThrow(MediaStore.Downloads._ID)).toString()
+                    ) else null
                 }
-                activity.startActivity(pickerIntent)
+                fileUri ?: throw IllegalStateException("下载目录中找不到文件：$filename")
+            } else {
+                val directory = File(
+                    activity.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: activity.filesDir,
+                    "weiqi"
+                )
+                val file = File(directory, filename).canonicalFile
+                if (file.parentFile != directory.canonicalFile || !file.isFile) {
+                    throw IllegalStateException("下载目录中找不到文件：$filename")
+                }
+                FileProvider.getUriForFile(activity, "${activity.packageName}.fileprovider", file)
             }
+
+            val viewIntent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, mimeType)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                clipData = ClipData.newUri(activity.contentResolver, filename, uri)
+            }
+            if (activity.packageManager.queryIntentActivities(viewIntent, PackageManager.MATCH_DEFAULT_ONLY).isEmpty()) {
+                throw ActivityNotFoundException("没有可打开此文件类型的应用（$mimeType）")
+            }
+            activity.startActivity(Intent.createChooser(viewIntent, "打开文件"))
             GeckoResult.fromValue(prompt.confirm(
-                JSONObject().put("success", true).put("path", "Download/weiqi").toString()
+                JSONObject().put("success", true).put("path", filename).toString()
             ))
         } catch (error: Exception) {
-            Logger.e(TAG, "Failed to open downloads directory", error)
+            Logger.e(TAG, "Failed to open received file", error)
             GeckoResult.fromValue(prompt.confirm(
                 JSONObject().put("success", false)
-                    .put("error", error.message ?: "无法打开下载目录").toString()
+                    .put("error", error.message ?: "无法打开文件").toString()
             ))
         }
     }
@@ -174,8 +205,9 @@ class FileBridgeHandler(
         val bytes = android.util.Base64.decode(base64Content, android.util.Base64.DEFAULT)
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val uniqueName = uniqueMediaStoreName(safeName)
             val values = ContentValues().apply {
-                put(MediaStore.MediaColumns.DISPLAY_NAME, safeName)
+                put(MediaStore.MediaColumns.DISPLAY_NAME, uniqueName)
                 put(MediaStore.MediaColumns.MIME_TYPE, mimeType)
                 put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/weiqi")
                 put(MediaStore.MediaColumns.IS_PENDING, 1)
@@ -187,7 +219,7 @@ class FileBridgeHandler(
                     ?: throw IllegalStateException("无法写入下载文件")
                 val completed = ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }
                 activity.contentResolver.update(uri, completed, null, null)
-                return ExportResult(true, path = "Download/weiqi/$safeName")
+                return ExportResult(true, path = "Download/weiqi/$uniqueName")
             } catch (error: Exception) {
                 activity.contentResolver.delete(uri, null, null)
                 throw error
@@ -196,10 +228,43 @@ class FileBridgeHandler(
 
         val directory = File(activity.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: activity.filesDir, "weiqi")
         if (!directory.exists() && !directory.mkdirs()) throw IllegalStateException("无法创建下载目录")
-        val destination = File(directory, safeName)
+        val destination = File(uniqueFileName(directory, safeName))
         destination.writeBytes(bytes)
         return ExportResult(true, path = destination.absolutePath)
     }
+    private fun uniqueMediaStoreName(filename: String): String {
+        val extension = filename.substringAfterLast('.', "").let { if (it.isEmpty()) "" else ".$it" }
+        val stem = if (extension.isEmpty()) filename else filename.dropLast(extension.length)
+        var candidate = filename
+        var suffix = 1
+        val relativePath = Environment.DIRECTORY_DOWNLOADS + "/weiqi/"
+        while (true) {
+            val cursor = activity.contentResolver.query(
+                MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+                arrayOf(MediaStore.Downloads._ID),
+                "${MediaStore.MediaColumns.DISPLAY_NAME}=? AND ${MediaStore.MediaColumns.RELATIVE_PATH}=?",
+                arrayOf(candidate, relativePath),
+                null
+            )
+            val exists = cursor?.use { it.moveToFirst() } ?: false
+            if (!exists) return candidate
+            candidate = "$stem ($suffix)$extension"
+            suffix++
+        }
+    }
+
+    private fun uniqueFileName(directory: File, filename: String): String {
+        val extension = filename.substringAfterLast('.', "").let { if (it.isEmpty()) "" else ".$it" }
+        val stem = if (extension.isEmpty()) filename else filename.dropLast(extension.length)
+        var candidate = File(directory, filename)
+        var suffix = 1
+        while (candidate.exists()) {
+            candidate = File(directory, "$stem ($suffix)$extension")
+            suffix++
+        }
+        return candidate.absolutePath
+    }
+
     /**
      * 处理 file:save — 通过 SAF 保存文件
      *
