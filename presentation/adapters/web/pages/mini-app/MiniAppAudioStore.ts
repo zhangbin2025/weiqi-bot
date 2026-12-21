@@ -23,6 +23,13 @@ const extensionByMime: Record<string, string> = {
 function openDatabase(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
     const request = indexedDB.open('weiqi-miniapp-audio', 1);
+    request.onupgradeneeded = () => {
+      const db = request.result;
+      if (!db.objectStoreNames.contains('recordings')) {
+        const store = db.createObjectStore('recordings', { keyPath: 'id' });
+        store.createIndex('appId', 'appId', { unique: false });
+      }
+    };
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error || new Error('录音历史数据库不可用'));
   });
