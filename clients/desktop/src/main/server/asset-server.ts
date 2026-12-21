@@ -578,7 +578,9 @@ export class AssetServer {
       const referer = req.headers['x-referer'];
       if (referer) headers['Referer'] = referer as string;
 
-      const cookie = req.headers['x-cookie'] || req.headers['cookie'];
+      // 只转发调用方显式指定的目标 Cookie。浏览器自动附带的本地宿主 Cookie
+      //（例如 127.0.0.1 的会话 Cookie）绝不能泄漏给第三方站点。
+      const cookie = req.headers['x-cookie'];
       if (sameOrigin && cookie) headers['Cookie'] = cookie as string;
 
       const contentType = req.headers['content-type'];
@@ -594,6 +596,20 @@ export class AssetServer {
         if (!sameOrigin && credentialHeaders.has(h)) continue;
         const value = req.headers[h];
         if (value) headers[h] = value as string;
+      }
+
+      // 浏览器不能直接设置的请求头由 WebFetchTool 封装为
+      // X-Target-Header-<原始头名>。这里按原始名称还原，避免逐个增加白名单。
+      const targetHeaderPrefix = 'x-target-header-';
+      for (const [name, value] of Object.entries(req.headers)) {
+        if (!name.startsWith(targetHeaderPrefix) || typeof value !== 'string') continue;
+        const targetName = name.slice(targetHeaderPrefix.length);
+        if (!targetName || targetName.startsWith('proxy-')
+          || ['host', 'connection', 'content-length', 'transfer-encoding', 'upgrade',
+            'keep-alive', 'te', 'trailer', 'cookie', 'authorization'].includes(targetName)) {
+          continue;
+        }
+        headers[targetName] = value;
       }
 
       if (sameOrigin && upstreamCookies) {
