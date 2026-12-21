@@ -9,6 +9,9 @@ import {
 import {
   loadWorkflowLimits, resetWorkflowLimitsForTest,
 } from '../../skill/WorkflowConfig';
+import {
+  DEFAULT_TASK_UPGRADE_THRESHOLD, loadTaskUpgradeThreshold, resetTaskUpgradeThresholdForTest,
+} from '../../chat/TaskUpgradeConfig';
 
 const workflowCommands = ['workflow-loop', 'workflow-total', 'workflow-depth'] as const;
 
@@ -89,6 +92,7 @@ describe('/llm 帮助信息与配置入口', () => {
     expect(shown).not.toContain('/llm model');
     expect(shown).toContain('/llm timeout');
     expect(shown).toContain('/llm repairs');
+    expect(shown).toContain('/llm task-upgrade');
     expect(shown).toContain('/llm proxy on|off|status');
     expect(shown).toContain('/llm trace');
     expect(shown).toContain('/llm trace clear');
@@ -99,7 +103,7 @@ describe('/llm 帮助信息与配置入口', () => {
     expect(shown).toContain('升级为任务');
     expect(shown).toContain('保留当前对话和已完成结果');
     expect(shown).toContain('生成并保存任务计划');
-    expect(shown).not.toContain('/llm task-upgrade');
+    expect(shown).toContain('/llm task-upgrade');
   });
 
   it('configure 打开弹层，不把凭据作为命令参数', async () => {
@@ -229,6 +233,41 @@ describe('/llm workflow-*（Workflow 资源预算，默认有限经验值）', (
     let shown = '';
     await handleLLMCommand('/llm status', { renderMessage: async (c) => { shown = c; } });
     expect(shown).toBe('ℹ️ 尚未配置 LLM。使用 `/llm configure` 接入。');
+  });
+});
+
+describe('/llm task-upgrade（自动升级阈值）', () => {
+  it('默认阈值为 50 次实质决策，无参数可查询', async () => {
+    resetTaskUpgradeThresholdForTest();
+    let shown = '';
+    await handleLLMCommand('/llm task-upgrade', { renderMessage: async (c) => { shown = c; } });
+    expect(loadTaskUpgradeThreshold()).toBe(DEFAULT_TASK_UPGRADE_THRESHOLD);
+    expect(shown).toContain('50');
+    expect(shown).toContain('实质决策');
+    resetTaskUpgradeThresholdForTest();
+  });
+
+  it('可设置阈值并通过 off 关闭', async () => {
+    resetTaskUpgradeThresholdForTest();
+    let shown = '';
+    await handleLLMCommand('/llm task-upgrade 80', { renderMessage: async (c) => { shown = c; } });
+    expect(loadTaskUpgradeThreshold()).toBe(80);
+    expect(shown).toContain('80');
+    await handleLLMCommand('/llm task-upgrade off', { renderMessage: async (c) => { shown = c; } });
+    expect(loadTaskUpgradeThreshold()).toBe(null);
+    expect(shown).toContain('关闭');
+    resetTaskUpgradeThresholdForTest();
+  });
+
+  it('拒绝越界、非整数和多余参数', async () => {
+    resetTaskUpgradeThresholdForTest();
+    let shown = '';
+    for (const command of ['/llm task-upgrade 0', '/llm task-upgrade 501', '/llm task-upgrade 1.5', '/llm task-upgrade abc', '/llm task-upgrade 20 extra']) {
+      await handleLLMCommand(command, { renderMessage: async (c) => { shown = c; } });
+      expect(shown).toContain('❌');
+    }
+    expect(loadTaskUpgradeThreshold()).toBe(DEFAULT_TASK_UPGRADE_THRESHOLD);
+    resetTaskUpgradeThresholdForTest();
   });
 });
 
