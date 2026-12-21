@@ -90,7 +90,7 @@ export async function saveMiniAppReceivedAudio(
     name: name.trim() || '语音消息',
     mimeType: mimeType || blob.type || 'application/octet-stream',
     size: blob.size,
-    durationMs: Number(name.match(/-(\\d+)ms\\./i)?.[1]) || 0,
+    durationMs: Number(name.match(/-(\d+)ms\./i)?.[1]) || 0,
     createdAt,
     blob,
   };
