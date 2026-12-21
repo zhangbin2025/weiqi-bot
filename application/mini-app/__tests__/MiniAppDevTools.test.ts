@@ -65,12 +65,14 @@ describe('Mini App developer tools', () => {
     expect(audioHelp.ok).toBe(true);
     expect(audioHelp.observation).toContain('window.miniapp.audio.record.start()');
     expect(audioHelp.observation).toContain('window.miniapp.audio.list()');
+    expect(audioHelp.observation).toContain('p2p.sendAudio(sessionId, recordId)');
     expect(audioHelp.observation).toContain('宿主播放器');
     expect(audioHelp.observation).toContain('iframe sandbox');
     const p2pHelp = await kit.executors['miniapp_help']!(JSON.stringify({ topic: 'p2p' }));
     expect(p2pHelp.ok).toBe(true);
     expect(p2pHelp.observation).toContain('window.miniapp.p2p.create(roomId)');
     expect(p2pHelp.observation).toContain('sendFile(sessionId, file, name)');
+    expect(p2pHelp.observation).toContain('sendAudio(sessionId, recordId)');
     expect(p2pHelp.observation).toContain('50 MB');
     expect(p2pHelp.observation).toContain('双方都可以主动发送消息和文件');
     expect(p2pHelp.observation).toContain('getRoomState(roomId)');
