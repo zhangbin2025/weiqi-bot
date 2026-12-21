@@ -60,7 +60,7 @@ export async function handleProxyCommand(raw: string, deps: ProxyCommandDeps): P
   const isApp = typeof navigator !== 'undefined' && navigator.userAgent.includes('WeiqiApp');
   const isDesktop = typeof window !== 'undefined' &&
     !!(window as Window & { electronAPI?: { isDesktop?: boolean } }).electronAPI?.isDesktop;
-  if (isApp || isDesktop) return true;
+  if (isApp || isDesktop) return false;
 
   const sub = parts[1];
 
