@@ -24,6 +24,7 @@ function normalize(value: number | null): number | null {
 }
 
 export function loadTaskUpgradeThreshold(): number | null {
+  if (memoryValue !== undefined) return memoryValue;
   const s = storage();
   if (!s) return memoryValue === undefined ? DEFAULT_TASK_UPGRADE_THRESHOLD : memoryValue;
   try {
