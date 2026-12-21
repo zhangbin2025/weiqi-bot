@@ -77,12 +77,40 @@ vi.mock('../../../services/play/hh/PeerConnection', () => ({
 }));
 
 describe('MiniAppP2PSession', () => {
-  afterEach(() => vi.unstubAllGlobals());
+  afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
 
   beforeEach(() => {
     mocks.autoRoleAck = true;
     mocks.signaling.length = 0;
     mocks.peers.length = 0;
+  });
+
+  it('keeps waiting after role registration timeout and retries until the room accepts it', async () => {
+    vi.useFakeTimers();
+    mocks.autoRoleAck = false;
+    const session = new MiniAppP2PSession({ role: 'host', roomId: 'ROOM123', secret: 'secret-123' });
+    const connecting = session.connect();
+    const signaling = mocks.signaling[0]!;
+
+    await vi.advanceTimersByTimeAsync(10000);
+    await connecting;
+    expect(session.connectionState).toBe('reconnecting');
+    expect(signaling.sent.filter(message => (message as { type?: string }).type === 'create')).toHaveLength(1);
+    expect(signaling.sent).not.toContainEqual({ type: 'leave' });
+
+    await signaling.callbacks['onMessage']?.({
+      type: 'create-rejected',
+      message: '房间暂时不可用',
+    });
+    expect(session.connectionState).toBe('reconnecting');
+    expect(signaling.sent).not.toContainEqual({ type: 'leave' });
+
+    await vi.advanceTimersByTimeAsync(15000);
+    expect(signaling.sent.filter(message => (message as { type?: string }).type === 'create')).toHaveLength(2);
+
+    await signaling.callbacks['onMessage']?.({ type: 'role-accepted' });
+    expect(session.connectionState).toBe('signaling');
+    session.disconnect();
   });
 
   it('rejects connect when the server denies room creation', async () => {
