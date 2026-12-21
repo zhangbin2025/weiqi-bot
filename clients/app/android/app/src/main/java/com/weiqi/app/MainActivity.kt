@@ -814,7 +814,6 @@ class MainActivity : AppCompatActivity(), GeckoViewDelegateCallbacks, GeckoView.
         if (session != null && session.isOpen && returningFromFilePicker) {
             // 系统文件选择器返回：保留当前 GeckoSession 与 WebRTC 页面上下文。
             // SurfaceView 自身负责 surfaceDestroyed/surfaceCreated 的 compositor 恢复。
-            Logger.i(TAG, "Returned from system file picker; skipped GeckoView session rebind")
         } else if (session != null && session.isOpen) {
             // 切回前台时强制重建 compositor 绑定。
             //
@@ -847,7 +846,7 @@ class MainActivity : AppCompatActivity(), GeckoViewDelegateCallbacks, GeckoView.
 
         if (externalFilePickerLaunchPending) {
             skipNextResumeSessionRebind = true
-            }
+        }
         AppStateManager.setForeground(false)
     }
 
