@@ -173,22 +173,36 @@ export class MiniAppAudioController implements MiniAppAudioApi {
     this.player = audio;
 
     return new Promise<void>((resolve, reject) => {
+      let started = false;
       let settled = false;
-      const finish = (error?: Error) => {
+      const settleStart = (error?: Error) => {
         if (settled) return;
         settled = true;
-        audio.removeEventListener('ended', onEnded);
-        audio.removeEventListener('error', onError);
-        if (this.player === audio) this.closePlayer();
         if (error) reject(error);
         else resolve();
       };
-      const onEnded = () => finish();
-      const onError = () => finish(new Error('音频播放失败，请尝试打开文件播放'));
-      this.playbackFinished = () => finish();
+      const cleanup = (error?: Error) => {
+        audio.removeEventListener('ended', onEnded);
+        audio.removeEventListener('error', onError);
+        if (this.player === audio) {
+          this.playbackFinished = null;
+          this.closePlayer();
+        }
+        // If playback is stopped before the play() promise settles, do not leave
+        // the mini-app bridge request pending indefinitely.
+        if (!started) settleStart(error);
+      };
+      const onEnded = () => cleanup();
+      const onError = () => cleanup(new Error('音频播放失败，请尝试打开文件播放'));
+      this.playbackFinished = () => cleanup();
       audio.addEventListener('ended', onEnded, { once: true });
       audio.addEventListener('error', onError, { once: true });
-      void audio.play().catch(error => finish(error instanceof Error ? error : new Error('音频播放失败')));
+      // Resolve once playback has actually started. Waiting for "ended" here
+      // blocks the mini-app UI from switching its control to the pause state.
+      void audio.play().then(() => {
+        started = true;
+        settleStart();
+      }, error => cleanup(error instanceof Error ? error : new Error('音频播放失败')));
     });
   }
   async pause(): Promise<void> { this.player?.pause(); }
