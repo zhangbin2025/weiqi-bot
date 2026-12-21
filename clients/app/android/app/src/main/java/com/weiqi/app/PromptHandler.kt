@@ -278,7 +278,7 @@ class PromptHandler(
         }
         
         try {
-            (activity as? MainActivity)?.markExternalFilePickerLaunch("upload")
+            (activity as? MainActivity)?.markExternalFilePickerLaunch()
             activity.startActivityForResult(intent, FILE_CHOOSER_REQUEST_CODE)
         } catch (e: Exception) {
             (activity as? MainActivity)?.clearExternalFilePickerLaunch()

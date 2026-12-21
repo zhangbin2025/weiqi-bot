@@ -109,7 +109,7 @@ class MainActivity : AppCompatActivity(), GeckoViewDelegateCallbacks, GeckoView.
     private var filePickerResultReceived = false
     private var filePickerActivityResumed = false
 
-    fun markExternalFilePickerLaunch(source: String = "unknown"): Unit {
+    fun markExternalFilePickerLaunch(): Unit {
         // 在调用 startActivityForResult 前就设置，不能依赖 onPause/onActivityResult
         // 的相对顺序；部分系统文件选择器会先触发 onResume 再派发结果回调。
         externalFilePickerLaunchPending = true
@@ -118,21 +118,20 @@ class MainActivity : AppCompatActivity(), GeckoViewDelegateCallbacks, GeckoView.
         filePickerResultReceived = false
         filePickerActivityResumed = false
         geckoSession?.setPriorityHint(GeckoSession.PRIORITY_HIGH)
-        Logger.i(TAG, "External file picker launch requested: source=$source")
     }
 
     fun clearExternalFilePickerLaunch(): Unit {
         externalFilePickerLaunchPending = false
         skipNextResumeSessionRebind = false
-        resetFilePickerPriority("launch_failed")
+        resetFilePickerPriority()
     }
 
     private fun finishFilePickerPriorityIfReady() {
         if (!filePickerPriorityActive || !filePickerResultReceived || !filePickerActivityResumed) return
-        resetFilePickerPriority("picker_returned")
+        resetFilePickerPriority()
     }
 
-    private fun resetFilePickerPriority(reason: String) {
+    private fun resetFilePickerPriority() {
         if (!filePickerPriorityActive) return
         geckoSession?.setPriorityHint(GeckoSession.PRIORITY_DEFAULT)
         filePickerPriorityActive = false
@@ -646,9 +645,6 @@ class MainActivity : AppCompatActivity(), GeckoViewDelegateCallbacks, GeckoView.
     }
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        if (requestCode == 1001 || requestCode == 1002) {
-        }
-        Logger.i(TAG, "Activity result: requestCode=$requestCode resultCode=$resultCode dataPresent=${data != null}")
         super.onActivityResult(requestCode, resultCode, data)
         promptHandler.onActivityResult(requestCode, resultCode, data)
         if (requestCode == 1001 || requestCode == 1002) {
@@ -776,7 +772,6 @@ class MainActivity : AppCompatActivity(), GeckoViewDelegateCallbacks, GeckoView.
      */
     override fun onStart() {
         super.onStart()
-        Logger.i(TAG, "Activity lifecycle: onStart sessionOpen=${geckoSession?.isOpen} pickerPending=$externalFilePickerLaunchPending skipRebind=$skipNextResumeSessionRebind")
 
         val session = geckoSession
         val runtime = geckoRuntime
@@ -801,7 +796,6 @@ class MainActivity : AppCompatActivity(), GeckoViewDelegateCallbacks, GeckoView.
 
     override fun onResume() {
         super.onResume()
-        Logger.i(TAG, "Activity lifecycle: onResume sessionOpen=${geckoSession?.isOpen} pickerPending=$externalFilePickerLaunchPending skipRebind=$skipNextResumeSessionRebind")
 
         AppStateManager.setForeground(true)
 
@@ -849,28 +843,12 @@ class MainActivity : AppCompatActivity(), GeckoViewDelegateCallbacks, GeckoView.
     }
 
     override fun onPause() {
-        Logger.i(TAG, "Activity lifecycle: onPause sessionOpen=${geckoSession?.isOpen} pickerPending=$externalFilePickerLaunchPending changingConfig=$isChangingConfigurations")
         super.onPause()
 
         if (externalFilePickerLaunchPending) {
             skipNextResumeSessionRebind = true
-            Logger.i(TAG, "System file picker opened; will preserve GeckoView session on return")
-        }
+            }
         AppStateManager.setForeground(false)
-    }
-
-    override fun onStop() {
-        Logger.i(TAG, "Activity lifecycle: onStop sessionOpen=${geckoSession?.isOpen} pickerPending=$externalFilePickerLaunchPending skipRebind=$skipNextResumeSessionRebind")
-        super.onStop()
-        // 不主动 setActive(false)：
-        // GeckoView 的 SurfaceView 会在 surfaceDestroyed 回调中自动暂停 compositor，
-        // 回前台时 surfaceCreated 自动恢复。手动 setActive(false) 会比 SurfaceView
-        // 回调更早释放 compositor，导致回前台时 Surface 尚未重建、compositor 无 Surface 可用 → 黑屏。
-    }
-
-    override fun onWindowFocusChanged(hasFocus: Boolean) {
-        super.onWindowFocusChanged(hasFocus)
-        Logger.i(TAG, "Activity lifecycle: windowFocus=$hasFocus sessionOpen=${geckoSession?.isOpen} pickerPending=$externalFilePickerLaunchPending")
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -882,7 +860,7 @@ class MainActivity : AppCompatActivity(), GeckoViewDelegateCallbacks, GeckoView.
     }
 
     override fun onDestroy() {
-        resetFilePickerPriority("activity_destroyed")
+        resetFilePickerPriority()
         isDestroyed = true
         // AssetServer 由 WeiqiApp 单例管理，不在这里 stop
         /* try {
