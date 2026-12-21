@@ -441,19 +441,15 @@ export class MiniAppAudioController implements MiniAppAudioApi {
       active.finish(null);
     }
   }
-
   private stopTracks(active: ActiveRecording): void {
     active.stream.getTracks().forEach(track => track.stop());
   }
-
   private selectMimeType(): string {
     return ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4']
       .find(type => MediaRecorder.isTypeSupported(type)) || '';
   }
-
   private database(): Promise<IDBDatabase> {
     if (this.dbPromise) return this.dbPromise;
-
     const opening: Promise<IDBDatabase> = new Promise<IDBDatabase>((resolve, reject) => {
       const request = indexedDB.open('weiqi-miniapp-audio', 1);
       request.onupgradeneeded = () => {
@@ -472,18 +468,15 @@ export class MiniAppAudioController implements MiniAppAudioApi {
       this.dbPromise = null;
       throw error;
     });
-
     this.dbPromise = opening;
     return opening;
   }
-
   private request<T>(request: IDBRequest<T>): Promise<T> {
     return new Promise((resolve, reject) => {
       request.onsuccess = () => resolve(request.result);
       request.onerror = () => reject(request.error || new Error('录音数据读取失败'));
     });
   }
-
   private transactionDone(tx: IDBTransaction): Promise<void> {
     return new Promise((resolve, reject) => {
       tx.oncomplete = () => resolve();
@@ -491,7 +484,6 @@ export class MiniAppAudioController implements MiniAppAudioApi {
       tx.onabort = () => reject(tx.error || new Error('录音数据保存已取消'));
     });
   }
-
   private closePlayer(): void {
     if (this.playerProgressTimer !== null) window.clearInterval(this.playerProgressTimer);
     this.playerProgressTimer = null;
