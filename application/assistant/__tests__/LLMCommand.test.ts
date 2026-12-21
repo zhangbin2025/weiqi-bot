@@ -99,7 +99,7 @@ describe('/llm 帮助信息与配置入口', () => {
     expect(shown).toContain('/llm workflow-depth');
     expect(shown).toContain('/llm retention');
     expect(shown).not.toContain('| 命令 |');
-    // Task 升级不是 /llm 子命令，而是执行过程卡片上的用户主动操作。
+    // 自动阈值命令与过程卡片上的用户主动升级入口都应显示。
     expect(shown).toContain('升级为任务');
     expect(shown).toContain('保留当前对话和已完成结果');
     expect(shown).toContain('生成并保存任务计划');
