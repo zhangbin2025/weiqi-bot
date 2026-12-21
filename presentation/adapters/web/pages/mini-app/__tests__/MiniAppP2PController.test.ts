@@ -5,6 +5,26 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+describe('MiniAppP2PController voice messages', () => {
+  it('loads an app-owned recording and sends its Blob through the existing file transport', async () => {
+    const blob = new Blob(['voice-data'], { type: 'audio/webm' });
+    const audio = {
+      getRecordingForTransfer: vi.fn(async () => ({
+        blob, name: 'voice-123.webm', mimeType: 'audio/webm', durationMs: 1200,
+      })),
+    };
+    const controller = new MiniAppP2PController(audio as never);
+    const sendFile = vi.fn(async (_blob: Blob, _name: string) => 'voice-transfer-1');
+    (controller as unknown as { sessions: Map<string, { sendFile: typeof sendFile }> }).sessions
+      .set('session-1', { sendFile });
+
+    await expect(controller.createApi().sendAudio('session-1', 'record-1')).resolves.toBe('voice-transfer-1');
+    expect(audio.getRecordingForTransfer).toHaveBeenCalledWith('record-1');
+    expect(sendFile).toHaveBeenCalledWith(blob, 'voice-123.webm');
+    controller.dispose();
+  });
+});
+
 describe('MiniAppP2PController persistent room state', () => {
   it('uses the host signaling service origin and disables caching/credentials', async () => {
     const fetchMock = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) => new Response(JSON.stringify({
