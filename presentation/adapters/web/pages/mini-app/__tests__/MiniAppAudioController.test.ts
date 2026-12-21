@@ -133,9 +133,15 @@ describe('MiniAppAudioController', () => {
     expect(audioConstructor).toHaveBeenCalledOnce();
     expect(player.preload).toBe('auto');
     expect(player.dataset['recordId']).toBe(saved.id);
-    player.dispatchEvent(new Event('ended'));
+    // play() resolves when playback starts, so the mini-app can switch its
+    // control to "pause" without waiting for the entire recording to finish.
     await playing;
+    await appA.pause();
     expect(player.pause).toHaveBeenCalledOnce();
+    await appA.resume();
+    expect(player.play).toHaveBeenCalledTimes(2);
+    player.dispatchEvent(new Event('ended'));
+    expect(player.pause).toHaveBeenCalledTimes(2);
     expect(player.removeAttribute).toHaveBeenCalledWith('src');
     expect(player.load).toHaveBeenCalledOnce();
     expect(revokeUrl).toHaveBeenCalledOnce();
