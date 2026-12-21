@@ -280,13 +280,11 @@ export class ManagementService implements IManagementService {
   getAvailableCommands(): ManagementCommand[] {
     const env = this.checkEnvironment();
 
-    if (env.isApp) {
-      // App 环境：所有命令可用
-      return [...COMMANDS];
-    } else {
-      // Web 环境：只返回非 App 专属命令
-      return COMMANDS.filter(cmd => !cmd.appOnly);
-    }
+    const isPureWeb = !env.isApp && !this.isDesktopEnvironment();
+    return COMMANDS.filter(cmd => {
+      if (cmd.command === '/proxy') return isPureWeb;
+      return env.isApp || !cmd.appOnly;
+    });
   }
 
   /**
@@ -297,6 +295,12 @@ export class ManagementService implements IManagementService {
       return false;
     }
     return navigator.userAgent.includes('WeiqiApp');
+  }
+
+  /** 检查是否为 Electron 桌面端 */
+  private isDesktopEnvironment(): boolean {
+    return typeof window !== 'undefined' &&
+      !!(window as Window & { electronAPI?: { isDesktop?: boolean } }).electronAPI?.isDesktop;
   }
 
   /**
