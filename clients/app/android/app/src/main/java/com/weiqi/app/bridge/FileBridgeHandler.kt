@@ -7,6 +7,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
+import android.provider.DocumentsContract
 import com.weiqi.app.util.Logger
 import android.widget.Toast
 import androidx.lifecycle.LifecycleCoroutineScope
@@ -78,6 +79,7 @@ class FileBridgeHandler(
             return when (action) {
                 "save" -> handleSave(prompt, jsonStr)
                 "save-download" -> handleSaveToDownloads(prompt, jsonStr)
+                "open-downloads" -> handleOpenDownloads(prompt)
                 else -> {
                     Logger.w(TAG, "Unknown file action: $action")
                     GeckoResult.fromValue(prompt.confirm("{\"error\":\"Unknown action: $action\"}"))
@@ -120,6 +122,42 @@ class FileBridgeHandler(
             result.complete(prompt.confirm(response.toString()))
         }
         return result
+    }
+
+    /** 打开公共 Download/weiqi 目录；不重新请求存储权限，也不触发文件保存流程。 */
+    private fun handleOpenDownloads(
+        prompt: GeckoSession.PromptDelegate.TextPrompt
+    ): GeckoResult<GeckoSession.PromptDelegate.PromptResponse> {
+        return try {
+            val directoryUri = DocumentsContract.buildDocumentUri(
+                "com.android.externalstorage.documents",
+                "primary:Download/weiqi"
+            )
+            val viewIntent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(directoryUri, DocumentsContract.Document.MIME_TYPE_DIR)
+                addCategory(Intent.CATEGORY_DEFAULT)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            if (viewIntent.resolveActivity(activity.packageManager) != null) {
+                activity.startActivity(viewIntent)
+            } else {
+                val pickerIntent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                        putExtra(DocumentsContract.EXTRA_INITIAL_URI, directoryUri)
+                    }
+                }
+                activity.startActivity(pickerIntent)
+            }
+            GeckoResult.fromValue(prompt.confirm(
+                JSONObject().put("success", true).put("path", "Download/weiqi").toString()
+            ))
+        } catch (error: Exception) {
+            Logger.e(TAG, "Failed to open downloads directory", error)
+            GeckoResult.fromValue(prompt.confirm(
+                JSONObject().put("success", false)
+                    .put("error", error.message ?: "无法打开下载目录").toString()
+            ))
+        }
     }
 
     private fun writeToDownloads(filename: String, base64Content: String, mimeType: String): ExportResult {
