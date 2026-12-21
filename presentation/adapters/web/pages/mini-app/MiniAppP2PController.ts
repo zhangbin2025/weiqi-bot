@@ -49,9 +49,9 @@ export class MiniAppP2PController {
       resumeFile: async (sessionId, transferId) => this.getSession(sessionId).resumeFile(transferId),
       cancelFile: async (sessionId, transferId) => this.getSession(sessionId).cancelFile(transferId),
       download: async (fileId) => this.download(fileId),
-      openDownloadsDirectory: async () => {
-        const result = await this.fileExporter.openDownloadsDirectory();
-        if (!result.success) throw new Error(result.error || '无法打开下载目录');
+      openFile: async (filename, mimeType) => {
+        const result = await this.fileExporter.openDownloadedFile(filename, mimeType);
+        if (!result.success) throw new Error(result.error || '无法打开文件');
       },
       disconnect: async (sessionId) => this.closeSession(sessionId),
       onEvent: (listener) => {
