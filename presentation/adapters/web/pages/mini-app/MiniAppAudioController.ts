@@ -1,5 +1,6 @@
 import type { MiniAppAudioApi, MiniAppAudioRecord } from '../../../../../application/mini-app/MiniAppTypes';
 import { downloadMiniAppAudio } from './MiniAppAudioDownload';
+import { WebFileExporter } from '../../../../../infrastructure/utils/export/WebFileExporter';
 import { getMiniAppAudioTransferFile, saveMiniAppReceivedAudio, type MiniAppAudioTransferFile } from './MiniAppAudioStore';
 
 interface StoredRecording extends MiniAppAudioRecord {
@@ -24,6 +25,7 @@ export class MiniAppAudioController implements MiniAppAudioApi {
   private disposed = false;
   private player: HTMLAudioElement | null = null;
   private playerUrl: string | null = null;
+  private readonly fileExporter = new WebFileExporter();
   private playbackFinished: (() => void) | null = null;
   private permissionPanel: HTMLElement | null = null;
   private rejectPermission: ((error: Error) => void) | null = null;
