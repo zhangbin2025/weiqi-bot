@@ -11,6 +11,7 @@
 
 import * as http from 'http';
 import * as https from 'https';
+import * as tls from 'tls';
 import * as path from 'path';
 import * as fs from 'fs';
 import * as url from 'url';
@@ -734,6 +735,44 @@ export class AssetServer {
         }
 
         relayFinal(proxyRes);
+      });
+
+      // 只观察 TLS 握手结果，不设置 TLS 参数、不改变请求或证书校验行为。
+      // secureConnect 对新连接触发；连接池复用的已握手 socket 则立即读取现有状态。
+      proxyReq.on('socket', (rawSocket) => {
+        if (!(rawSocket instanceof tls.TLSSocket)) return;
+        const socket = rawSocket;
+        const logTls = (): void => {
+          try {
+            const cipher = socket.getCipher();
+            const certificate = socket.getPeerCertificate();
+            const tlsInfo = {
+              remote: socket.remoteAddress || '-',
+              servername: socket.servername || currentUrl.hostname,
+              protocol: socket.getProtocol(),
+              alpn: socket.alpnProtocol || 'none',
+              cipher: cipher?.standardName || cipher?.name || '-',
+              authorized: socket.authorized,
+              authorizationError: socket.authorizationError || undefined,
+              openssl: process.versions.openssl || '-',
+              certificate: certificate && Object.keys(certificate).length > 0 ? {
+                subjectCN: certificate.subject?.CN || '-',
+                issuerCN: certificate.issuer?.CN || '-',
+                validTo: certificate.valid_to || '-',
+                fingerprint256: certificate.fingerprint256 || '-',
+              } : undefined,
+            };
+            console.log(`[AssetServer][ProxyDiag:${diagnosticId}] tls ${JSON.stringify(tlsInfo)}`);
+          } catch (err) {
+            // 诊断失败绝不能影响代理请求。
+            console.warn(`[AssetServer][ProxyDiag:${diagnosticId}] tls diagnostics unavailable:`, err);
+          }
+        };
+        if (socket.getProtocol() && socket.getProtocol() !== 'unknown') {
+          logTls();
+        } else {
+          socket.once('secureConnect', logTls);
+        }
       });
 
       proxyReq.on('error', (err) => {
