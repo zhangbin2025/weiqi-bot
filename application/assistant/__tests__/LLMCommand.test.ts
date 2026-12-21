@@ -237,13 +237,14 @@ describe('/llm workflow-*（Workflow 资源预算，默认有限经验值）', (
 });
 
 describe('/llm task-upgrade（自动升级阈值）', () => {
-  it('默认阈值为 50 次实质决策，无参数可查询', async () => {
+  it('默认关闭自动升级，无参数可查询', async () => {
     resetTaskUpgradeThresholdForTest();
     let shown = '';
     await handleLLMCommand('/llm task-upgrade', { renderMessage: async (c) => { shown = c; } });
-    expect(loadTaskUpgradeThreshold()).toBe(DEFAULT_TASK_UPGRADE_THRESHOLD);
-    expect(shown).toContain('50');
-    expect(shown).toContain('实质决策');
+    expect(DEFAULT_TASK_UPGRADE_THRESHOLD).toBe(null);
+    expect(loadTaskUpgradeThreshold()).toBe(null);
+    expect(shown).toContain('关闭（off）');
+    expect(shown).toContain('默认 off');
     resetTaskUpgradeThresholdForTest();
   });
 
@@ -266,7 +267,7 @@ describe('/llm task-upgrade（自动升级阈值）', () => {
       await handleLLMCommand(command, { renderMessage: async (c) => { shown = c; } });
       expect(shown).toContain('❌');
     }
-    expect(loadTaskUpgradeThreshold()).toBe(DEFAULT_TASK_UPGRADE_THRESHOLD);
+    expect(loadTaskUpgradeThreshold()).toBe(null);
     resetTaskUpgradeThresholdForTest();
   });
 });
