@@ -20,6 +20,7 @@ interface OutgoingTransfer {
   completedByReceiver: boolean;
   paused: boolean;
   cancelled: boolean;
+  cancelMessage?: string;
 }
 
 interface IncomingTransfer {
@@ -208,7 +209,8 @@ export class MiniAppP2PFileTransferManager {
       this.callbacks.onProgress(id, 'send', blob.size, blob.size);
       this.callbacks.onTransfer(id, 'send', 'completed');
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
+      const message = transfer.cancelled && transfer.cancelMessage
+        ? transfer.cancelMessage : error instanceof Error ? error.message : String(error);
       this.callbacks.onTransfer(id, 'send', transfer.cancelled ? 'cancelled' : 'failed', message);
       throw error;
     } finally {
@@ -560,6 +562,7 @@ export class MiniAppP2PFileTransferManager {
     const transfer = this.outgoing;
     if (!transfer) return;
     transfer.cancelled = true;
+    transfer.cancelMessage = message;
     transfer.abortController.abort();
     for (const resolve of this.pauseWaiters) resolve();
     this.pauseWaiters.clear();
