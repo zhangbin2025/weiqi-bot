@@ -150,16 +150,16 @@ export function buildLLMStatusText(): string | null {
     `- **模型**：\`${model}\``,
     '',
     '### 请求参数',
-    `- **请求超时**：${(config.timeoutMs ?? DEFAULT_LLM_TIMEOUT_MS) / 1000} 秒（`/llm timeout <秒>`）`,
-    `- **最大输出 Token**：${config.maxTokens ?? DEFAULT_LLM_MAX_TOKENS}（`/llm maxtokens <数>`）`,
-    `- **思考过程**：${normalizeDisableThinking(config.disableThinking) ? '关闭' : '开启'}（`/llm thinking on|off`）`,
-    `- **请求代理**：${isLLMProxyEnabled() ? '🟢 启用' : '⚪ 直连'}（`/llm proxy on|off|status`）`,
+    `- **请求超时**：${(config.timeoutMs ?? DEFAULT_LLM_TIMEOUT_MS) / 1000} 秒（\`/llm timeout <秒>\`）`,
+    `- **最大输出 Token**：${config.maxTokens ?? DEFAULT_LLM_MAX_TOKENS}（\`/llm maxtokens <数>\`）`,
+    `- **思考过程**：${normalizeDisableThinking(config.disableThinking) ? '关闭' : '开启'}（\`/llm thinking on|off\`）`,
+    `- **请求代理**：${isLLMProxyEnabled() ? '🟢 启用' : '⚪ 直连'}（\`/llm proxy on|off|status\`）`,
     '',
     '### Agent 执行限制',
-    `- **自主决策次数**：${loadPluginMaxAttempts() + 1}（默认 ${DEFAULT_PLUGIN_MAX_ATTEMPTS + 1}，`/llm repairs <数>`）`,
-    `- **单循环迭代上限**：${formatWorkflowLimit(workflowLimits.maxIterationsPerLoop)}（`/llm workflow-loop <正整数|off>`）`,
-    `- **累计循环上限**：${formatWorkflowLimit(workflowLimits.maxTotalIterations)}（`/llm workflow-total <正整数|off>`）`,
-    `- **控制块嵌套深度**：${formatWorkflowLimit(workflowLimits.maxNestingDepth)}（`/llm workflow-depth <正整数|off>`）`,
+    `- **自主决策次数**：${loadPluginMaxAttempts() + 1}（默认 ${DEFAULT_PLUGIN_MAX_ATTEMPTS + 1}，\`/llm repairs <数>\`）`,
+    `- **单循环迭代上限**：${formatWorkflowLimit(workflowLimits.maxIterationsPerLoop)}（\`/llm workflow-loop <正整数|off>\`）`,
+    `- **累计循环上限**：${formatWorkflowLimit(workflowLimits.maxTotalIterations)}（\`/llm workflow-total <正整数|off>\`）`,
+    `- **控制块嵌套深度**：${formatWorkflowLimit(workflowLimits.maxNestingDepth)}（\`/llm workflow-depth <正整数|off>\`）`,
     '',
     '### 统计与安全',
     `- **Token 统计保留**：${loadTokenRetentionDays()} 天（\`/llm retention <天数>\`）`,
@@ -254,9 +254,9 @@ export async function handleLLMCommand(raw: string, deps: LLMCommandDeps): Promi
       const enabled = action === 'on';
       setLLMProxyEnabled(enabled);
       await deps.renderMessage(
-        `✅ LLM 请求代理已${enabled ? '开启' : '关闭'}。${enabled
-          ? '后续 LLM 请求恢复经过当前环境代理。'
-          : '后续 LLM 请求将直接请求配置的端点；web_fetch 和其它业务代理不受影响。'}`,
+        `✅ **LLM 请求代理已${enabled ? '开启' : '关闭'}**。\n\n${enabled
+          ? '- 后续 LLM 请求将经过当前环境代理。'
+          : '- 后续 LLM 请求将直连配置的端点。\n- web_fetch 和其它业务代理不受影响。'}`,
       );
     } catch (error) {
       await deps.renderMessage(`❌ 保存 LLM 代理设置失败：${error instanceof Error ? error.message : String(error)}`);
