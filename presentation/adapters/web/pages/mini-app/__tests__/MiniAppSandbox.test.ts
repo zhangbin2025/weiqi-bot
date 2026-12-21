@@ -134,6 +134,8 @@ describe('MiniAppSandbox execution progress visibility', () => {
     const file = new Blob(['hello'], { type: 'text/plain' });
     send({ id: 'p2p-file', type: 'p2p.file.send', sessionId: 'session-1', name: 'hello.txt', file });
     await vi.waitFor(() => expect(api.p2p.sendFile).toHaveBeenCalledWith('session-1', file, 'hello.txt'));
+    send({ id: 'p2p-audio-send', type: 'p2p.audio.send', sessionId: 'session-1', recordId: 'record-1' });
+    await vi.waitFor(() => expect(api.p2p.sendAudio).toHaveBeenCalledWith('session-1', 'record-1'));
     send({ id: 'p2p-pause', type: 'p2p.file.pause', sessionId: 'session-1', transferId: 'transfer-1' });
     await vi.waitFor(() => expect(api.p2p.pauseFile).toHaveBeenCalledWith('session-1', 'transfer-1'));
     send({ id: 'p2p-resume', type: 'p2p.file.resume', sessionId: 'session-1', transferId: 'transfer-1' });
