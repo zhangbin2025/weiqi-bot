@@ -24,6 +24,13 @@
     
     <!-- 系统启动监听（用于恢复定时任务） -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:mimeType="*/*" />
+        </intent>
+    </queries>
+
     <application
         android:name=".WeiqiApp"
         android:allowBackup="true"
