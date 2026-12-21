@@ -62,6 +62,8 @@ export class MiniAppP2PSession {
   private readonly clientId = crypto.randomUUID();
   private roleRegistrationResolve: (() => void) | null = null;
   private roleRegistrationReject: ((error: Error) => void) | null = null;
+  private roleRegistrationRetryTimer: ReturnType<typeof setTimeout> | null = null;
+  private roleRegistrationTimedOut = false;
   private readonly transferConnectionWaiters = new Set<() => void>();
   private readonly fileTransfers: MiniAppP2PFileTransferManager;
   private forcePeerReplacement = false;
@@ -141,10 +143,12 @@ export class MiniAppP2PSession {
           this.beginRecovery('信令已恢复，正在确认 P2P 会话');
           // 重连时重新声明角色；服务端按稳定 clientId 恢复原有房间席位。
           this.signaling.send({ type: this.options.role === 'host' ? 'create' : 'join' });
+          this.scheduleRoleRegistrationRetry();
           return;
         }
         this.setState('signaling');
         this.signaling.send({ type: this.options.role === 'host' ? 'create' : 'join' });
+        this.scheduleRoleRegistrationRetry();
       },
       onDisconnect: () => {
         this.logP2P('signaling.disconnected', { disposed: this.disposed });
@@ -168,21 +172,22 @@ export class MiniAppP2PSession {
     try {
       await this.signaling.connect(this.options.roomId);
       let timeout: ReturnType<typeof setTimeout> | null = null;
-      try {
-        await Promise.race([
-          roleRegistration,
-          new Promise<never>((_, reject) => {
-            timeout = setTimeout(() => reject(new Error(
-              '服务器没有确认房间角色，请检查 weiqi-proxy 是否已部署最新版本。'
-            )), 10000);
-          }),
-        ]);
-      } finally {
-        if (timeout) clearTimeout(timeout);
-      }
-    } finally {
-      this.roleRegistrationResolve = null;
-      this.roleRegistrationReject = null;
+      await Promise.race([
+        roleRegistration,
+        new Promise<void>((resolve) => {
+          timeout = setTimeout(() => {
+            this.roleRegistrationTimedOut = true;
+            if (!this.disposed) {
+              const message = '服务器暂未确认房间角色，仍保留当前页面并继续等待恢复。';
+              this.emit({ type: 'error', message });
+              this.setState('reconnecting', message);
+              this.scheduleRoleRegistrationRetry();
+            }
+            resolve();
+          }, 10000);
+        }),
+      ]);
+      if (timeout) clearTimeout(timeout);
     }
   }
 
@@ -225,6 +230,7 @@ export class MiniAppP2PSession {
     this.disposed = true;
     this.transferConnectionPaused = true;
     this.clearRecovery();
+    this.clearRoleRegistrationRetry();
     this.remoteClientId = null;
     this.remoteConnectionId = null;
     this.signaling.send({ type: 'leave' });
@@ -265,20 +271,32 @@ export class MiniAppP2PSession {
     }
     switch (message.type) {
       case 'role-accepted':
+        this.clearRoleRegistrationRetry();
+        this.roleRegistrationTimedOut = false;
         this.roleRegistrationResolve?.();
         this.roleRegistrationResolve = null;
         this.roleRegistrationReject = null;
+        if (this.state === 'reconnecting' && !this.peer) this.setState('signaling', '房间已确认，继续等待对方加入');
         break;
       case 'create-rejected':
       case 'join-rejected': {
         const reason = typeof message['message'] === 'string'
           ? message['message'] : '房间角色冲突，请检查房间号后重试。';
-        this.roleRegistrationReject?.(new Error(reason));
-        this.roleRegistrationResolve = null;
-        this.roleRegistrationReject = null;
-        this.signaling.send({ type: 'leave' });
-        this.signaling.disconnect();
-        this.fail(reason);
+        if (this.roleRegistrationTimedOut) {
+          // 超时后收到的拒绝可能只是对端暂时占用房间；保留信令会话，低频重试，
+          // 让房间释放或对端上线后可以自动恢复，不把用户踢回入口。
+          this.emit({ type: 'error', message: reason + '；仍在后台等待房间可用。' });
+          this.setState('reconnecting', reason + '；仍在后台等待房间可用');
+          this.scheduleRoleRegistrationRetry();
+        } else {
+          this.clearRoleRegistrationRetry();
+          this.roleRegistrationReject?.(new Error(reason));
+          this.roleRegistrationResolve = null;
+          this.roleRegistrationReject = null;
+          this.signaling.send({ type: 'leave' });
+          this.signaling.disconnect();
+          this.fail(reason);
+        }
         break;
       }
       case 'ready':
@@ -436,6 +454,23 @@ export class MiniAppP2PSession {
         ...(preserveActiveTransfers ? { preserveTransfers: true } : {}),
       });
     }
+  }
+
+  private scheduleRoleRegistrationRetry(): void {
+    if (this.disposed || this.roleRegistrationRetryTimer) return;
+    this.roleRegistrationRetryTimer = setTimeout(() => {
+      this.roleRegistrationRetryTimer = null;
+      if (this.disposed) return;
+      if (this.signaling.isConnected) {
+        this.signaling.send({ type: this.options.role === 'host' ? 'create' : 'join' });
+      }
+      this.scheduleRoleRegistrationRetry();
+    }, 15000);
+  }
+
+  private clearRoleRegistrationRetry(): void {
+    if (this.roleRegistrationRetryTimer) clearTimeout(this.roleRegistrationRetryTimer);
+    this.roleRegistrationRetryTimer = null;
   }
 
   private beginRecovery(message: string): void {
