@@ -43,6 +43,10 @@ describe('MiniAppP2PFileTransferManager', () => {
     expect(files[0]?.name).toBe('hello.txt');
     expect(await files[0]?.blob.text()).toBe('hello');
     expect(controls.at(-1)).toEqual({ type: 'file-complete', id: 'transfer-1', sha256: digest });
+
+    // 完成确认丢失后，发送端重复 file-end，接收端必须幂等地重发完成确认。
+    manager.handleControl({ type: 'file-end', id: 'transfer-1', sha256: digest });
+    expect(controls.at(-1)).toEqual({ type: 'file-complete', id: 'transfer-1', sha256: digest });
   });
 
   it('does not append a retransmitted chunk twice when its acknowledgement was lost', async () => {

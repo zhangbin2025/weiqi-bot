@@ -272,13 +272,20 @@ export class MiniAppP2PFileTransferManager {
       case 'file-resume':
         this.handleAck(id, message['receivedOffset']);
         return true;
-      case 'file-end':
+      case 'file-end': {
+        const completedDigest = this.completed.get(id);
+        if (completedDigest) {
+          if (message['sha256'] !== completedDigest) throw new Error('已完成文件的校验信息不一致');
+          this.sendControlSafely({ type: 'file-complete', id, sha256: completedDigest });
+          return true;
+        }
         void this.finishIncoming(id, message['sha256']).catch((error: unknown) => {
           const failure = error instanceof Error ? error : new Error(String(error));
           this.failTransfer(id, failure.message);
           this.callbacks.onError(failure);
         });
         return true;
+      }
       case 'file-complete':
         if (this.outgoing?.id === id && message['sha256'] === this.outgoing.sha256) {
           this.outgoing.completedByReceiver = true;
