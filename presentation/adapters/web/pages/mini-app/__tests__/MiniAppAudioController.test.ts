@@ -1,5 +1,6 @@
 import 'fake-indexeddb/auto';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { Blob as NodeBlob } from 'node:buffer';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MiniAppAudioController } from '../MiniAppAudioController';
 
 const originalMediaDevices = Object.getOwnPropertyDescriptor(navigator, 'mediaDevices');
@@ -22,6 +23,12 @@ class FakeMediaRecorder extends EventTarget {
 }
 
 describe('MiniAppAudioController', () => {
+  beforeEach(() => {
+    // jsdom Blob is not preserved by fake-indexeddb's structured cloning.
+    // Use Node's native Blob so persisted recordings retain their binary type.
+    vi.stubGlobal('Blob', NodeBlob);
+  });
+
   afterEach(async () => {
     controllers.splice(0).forEach(controller => controller.dispose());
     vi.restoreAllMocks();
