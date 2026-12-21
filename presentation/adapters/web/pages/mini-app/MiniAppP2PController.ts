@@ -233,7 +233,7 @@ export class MiniAppP2PController {
         if (result.success) {
           saved = true;
           if (result.path) {
-            const normalizedPath = result.path.replace(/\\\\/g, '/');
+            const normalizedPath = result.path.replace(/\\/g, '/');
             savedName = normalizedPath.slice(normalizedPath.lastIndexOf('/') + 1) || file.name;
           }
         } else if (!audioRecordId) {
