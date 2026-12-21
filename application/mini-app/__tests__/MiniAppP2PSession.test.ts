@@ -3,6 +3,7 @@ import { MiniAppP2PSession } from '../MiniAppP2PSession';
 
 const mocks = vi.hoisted(() => ({
   autoRoleAck: true,
+  connectFailure: false,
   signaling: [] as Array<{
     callbacks: Record<string, (value?: any) => void>;
     sent: unknown[];
@@ -39,6 +40,10 @@ vi.mock('../../../services/play/hh/SignalingClient', () => ({
     constructor() { mocks.signaling.push(this as any); }
     setCallbacks(value: Record<string, (value?: any) => void>) { this.callbacks = value; }
     async connect() {
+      if (mocks.connectFailure) {
+        this.callbacks['onDisconnect']?.();
+        throw new Error('WebSocket 连接错误');
+      }
       this.callbacks['onConnect']?.();
       if (mocks.autoRoleAck) this.callbacks['onMessage']?.({ type: 'role-accepted' });
     }
@@ -81,8 +86,23 @@ describe('MiniAppP2PSession', () => {
 
   beforeEach(() => {
     mocks.autoRoleAck = true;
+    mocks.connectFailure = false;
     mocks.signaling.length = 0;
     mocks.peers.length = 0;
+  });
+
+  it('retains the session when the first signaling connection fails', async () => {
+    mocks.connectFailure = true;
+    const session = new MiniAppP2PSession({ role: 'guest', roomId: 'ROOM123', secret: 'secret-123' });
+    await expect(session.connect()).resolves.toBeUndefined();
+    const signaling = mocks.signaling[0]!;
+    expect(session.connectionState).toBe('reconnecting');
+    expect(signaling.sent).not.toContainEqual({ type: 'leave' });
+
+    signaling.callbacks['onConnect']?.(true);
+    await signaling.callbacks['onMessage']?.({ type: 'role-accepted' });
+    expect(session.connectionState).toBe('signaling');
+    session.disconnect();
   });
 
   it('keeps waiting after role registration timeout and retries until the room accepts it', async () => {
