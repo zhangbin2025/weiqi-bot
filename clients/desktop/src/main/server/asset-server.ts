@@ -11,7 +11,6 @@
 
 import * as http from 'http';
 import * as https from 'https';
-import * as tls from 'tls';
 import * as path from 'path';
 import * as fs from 'fs';
 import * as url from 'url';
@@ -529,16 +528,6 @@ export class AssetServer {
       return;
     }
 
-    const diagnosticId = randomUUID().slice(0, 8);
-    let diagnosticTarget: URL;
-    try {
-      diagnosticTarget = new URL(targetUrl);
-    } catch {
-      diagnosticTarget = new URL('http://invalid.local/');
-    }
-    // 诊断日志不输出完整 query、Cookie 或鉴权值，避免把临时票据写入日志。
-    console.log(`[AssetServer][ProxyDiag:${diagnosticId}] start ${req.method || 'GET'} ${diagnosticTarget.origin}${diagnosticTarget.pathname} queryKeys=${[...diagnosticTarget.searchParams.keys()].join(',') || '-'}`);
-
     /** 明确的 JSON 错误（只发一次），不把半成品 3xx 静默丢给前端。 */
     const fail = (status: number, error: string, detail?: string): void => {
       if (res.headersSent) { res.end(); return; }
@@ -643,34 +632,6 @@ export class AssetServer {
       if (setCookies) headers['X-Set-Cookie'] = setCookies.join('; ');
 
       const status = proxyRes.statusCode || 200;
-      const responseHeaderNames = [
-        'content-type', 'server', 'via', 'date', 'location',
-        'www-authenticate', 'cf-ray', 'x-cache', 'x-request-id',
-      ];
-      const responseHeaders: Record<string, string | string[] | undefined> = {};
-      for (const name of responseHeaderNames) {
-        const value = proxyRes.headers[name];
-        if (value !== undefined) responseHeaders[name] = value;
-      }
-      if (proxyRes.headers['set-cookie']) responseHeaders['set-cookie'] = '[redacted]';
-      console.log(`[AssetServer][ProxyDiag:${diagnosticId}] final status=${status} remote=${proxyRes.socket.remoteAddress || '-'} headers=${JSON.stringify(responseHeaders)}`);
-
-      // 旁路观察响应正文前 2KB，不改变原始流转发；只用于定位上游拒绝原因。
-      const diagnosticChunks: Buffer[] = [];
-      let diagnosticBytes = 0;
-      proxyRes.on('data', (chunk: Buffer) => {
-        if (diagnosticBytes >= 2048) return;
-        const remaining = 2048 - diagnosticBytes;
-        const sample = chunk.length > remaining ? chunk.subarray(0, remaining) : chunk;
-        diagnosticChunks.push(sample);
-        diagnosticBytes += sample.length;
-      });
-      proxyRes.on('end', () => {
-        const sample = Buffer.concat(diagnosticChunks).toString('utf8')
-          .replace(/[\\x00-\\x08\\x0B\\x0C\\x0E-\\x1F]/g, ' ');
-        console.log(`[AssetServer][ProxyDiag:${diagnosticId}] bodySample=${JSON.stringify(sample)} capturedBytes=${diagnosticBytes} truncated=${!proxyRes.complete || diagnosticBytes >= 2048}`);
-      });
-
       res.writeHead(status, headers);
       proxyRes.pipe(res);
     };
@@ -687,14 +648,6 @@ export class AssetServer {
 
       const client = currentUrl.protocol === 'https:' ? https : http;
       const forwardHeaders = buildForwardHeaders(currentUrl);
-      const safeHeaders: Record<string, string> = {};
-      for (const [name, value] of Object.entries(forwardHeaders)) {
-        safeHeaders[name] = /^(cookie|authorization|proxy-authorization|x-api-key)$/i.test(name)
-          ? '[redacted]'
-          : String(value);
-      }
-      console.log(`[AssetServer][ProxyDiag:${diagnosticId}] hop=${redirects} request=${req.method || 'GET'} ${currentUrl.origin}${currentUrl.pathname} headers=${JSON.stringify(safeHeaders)}`);
-
       const options: https.RequestOptions = {
         hostname: currentUrl.hostname,
         port: currentUrl.port || (currentUrl.protocol === 'https:' ? 443 : 80),
@@ -735,44 +688,6 @@ export class AssetServer {
         }
 
         relayFinal(proxyRes);
-      });
-
-      // 只观察 TLS 握手结果，不设置 TLS 参数、不改变请求或证书校验行为。
-      // secureConnect 对新连接触发；连接池复用的已握手 socket 则立即读取现有状态。
-      proxyReq.on('socket', (rawSocket) => {
-        if (!(rawSocket instanceof tls.TLSSocket)) return;
-        const socket = rawSocket;
-        const logTls = (): void => {
-          try {
-            const cipher = socket.getCipher();
-            const certificate = socket.getPeerCertificate();
-            const tlsInfo = {
-              remote: socket.remoteAddress || '-',
-              servername: socket.servername || currentUrl.hostname,
-              protocol: socket.getProtocol(),
-              alpn: socket.alpnProtocol || 'none',
-              cipher: cipher?.standardName || cipher?.name || '-',
-              authorized: socket.authorized,
-              authorizationError: socket.authorizationError || undefined,
-              openssl: process.versions.openssl || '-',
-              certificate: certificate && Object.keys(certificate).length > 0 ? {
-                subjectCN: certificate.subject?.CN || '-',
-                issuerCN: certificate.issuer?.CN || '-',
-                validTo: certificate.valid_to || '-',
-                fingerprint256: certificate.fingerprint256 || '-',
-              } : undefined,
-            };
-            console.log(`[AssetServer][ProxyDiag:${diagnosticId}] tls ${JSON.stringify(tlsInfo)}`);
-          } catch (err) {
-            // 诊断失败绝不能影响代理请求。
-            console.warn(`[AssetServer][ProxyDiag:${diagnosticId}] tls diagnostics unavailable:`, err);
-          }
-        };
-        if (socket.getProtocol() && socket.getProtocol() !== 'unknown') {
-          logTls();
-        } else {
-          socket.once('secureConnect', logTls);
-        }
       });
 
       proxyReq.on('error', (err) => {
