@@ -217,7 +217,7 @@ export class MiniAppSandbox {
           result = await this.hostApi.input.request();
           break;
         case 'clipboard.write':
-          if (typeof request.text !== 'string' || !request.text || request.text.length > 1000) throw new Error('复制内容无效');
+          if (typeof request.text !== 'string' || !request.text) throw new Error('复制内容无效');
           result = await this.copyText(request.text);
           break;
         case 'output.show':
