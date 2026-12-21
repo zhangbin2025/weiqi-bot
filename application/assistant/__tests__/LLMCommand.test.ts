@@ -36,6 +36,7 @@ describe('buildLLMStatusText', () => {
       expect(status).toContain('### 接入信息');
       expect(status).toContain('### 请求参数');
       expect(status).toContain('### Agent 执行限制');
+      expect(status).toContain('自动升级为任务');
       expect(status).toContain('### 统计与安全');
       expect(status).toContain('- **请求超时**：');
       expect(status).toContain('- **最大输出 Token**：');
@@ -103,7 +104,6 @@ describe('/llm 帮助信息与配置入口', () => {
     expect(shown).toContain('升级为任务');
     expect(shown).toContain('保留当前对话和已完成结果');
     expect(shown).toContain('生成并保存任务计划');
-    expect(shown).toContain('/llm task-upgrade');
   });
 
   it('configure 打开弹层，不把凭据作为命令参数', async () => {
