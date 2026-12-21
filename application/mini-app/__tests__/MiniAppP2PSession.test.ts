@@ -133,6 +133,30 @@ describe('MiniAppP2PSession', () => {
     session.disconnect();
   });
 
+  it('keeps a guest waiting when the room is not available yet', async () => {
+    vi.useFakeTimers();
+    mocks.autoRoleAck = false;
+    const session = new MiniAppP2PSession({ role: 'guest', roomId: 'ROOM123', secret: 'secret-123' });
+    const connecting = session.connect();
+    const signaling = mocks.signaling[0]!;
+
+    await signaling.callbacks['onMessage']?.({
+      type: 'join-rejected',
+      message: '房间尚未创建',
+    });
+    expect(session.connectionState).toBe('reconnecting');
+    expect(signaling.sent).not.toContainEqual({ type: 'leave' });
+
+    await vi.advanceTimersByTimeAsync(10000);
+    await connecting;
+    await vi.advanceTimersByTimeAsync(15000);
+    expect(signaling.sent.filter(message => (message as { type?: string }).type === 'join')).toHaveLength(2);
+
+    await signaling.callbacks['onMessage']?.({ type: 'role-accepted' });
+    expect(session.connectionState).toBe('signaling');
+    session.disconnect();
+  });
+
   it('rejects connect when the server denies room creation', async () => {
     mocks.autoRoleAck = false;
     const session = new MiniAppP2PSession({ role: 'host', roomId: 'ROOM123', secret: 'secret-123' });
