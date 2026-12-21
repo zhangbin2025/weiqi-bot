@@ -42,6 +42,7 @@ import type { PluginTraceStep } from '@domain/plugin/types';
 import type { ChatAttachment } from './ChatAttachment';
 import { CONTEXT_LIMITS } from './ConversationPrompt';
 import { DEFAULT_PLUGIN_MAX_ATTEMPTS } from '../plugin/PluginConfig';
+import { loadTaskUpgradeThreshold } from './TaskUpgradeConfig';
 import { beginLLMTrace, appendLLMTrace, finishLLMTrace } from './ToolLoopTraceStore';
 
 /** 一次工具执行的统一形状。失败一律变成 observation 回喂，不抛给 loop。 */
@@ -134,7 +135,7 @@ export interface ToolLoopRequest {
   /** 工具真实执行完成后回调；可用于持久化任务执行记录。 */
   onToolResult?: (name: string, argumentsJson: string, outcome: ToolOutcome) => Promise<void> | void;
   /** 用户明确点击升级后，由宿主创建持久化任务；返回注入给模型的说明。 */
-  onTaskUpgrade?: () => Promise<string | void> | string | void;
+  onTaskUpgrade?: (trigger?: 'user' | 'automatic') => Promise<string | void> | string | void;
   /** 查询用户是否已点击当前访问过程的升级按钮。 */
   isTaskUpgradeRequested?: () => boolean;
   /** 当前模型响应最终转为工具调用时，撤销该轮可能已输出的临时文本。 */
@@ -334,25 +335,28 @@ export async function runToolLoop(
       ...(actionLink ? { actionLink } : {}),
       ...(displayMarkdown ? { displayMarkdown } : {}) });
 
-  const upgradeByUserRequest = async (attempt: number): Promise<boolean> => {
-    if (taskUpgradeAttempted || req.isTaskUpgradeRequested?.() !== true || !req.onTaskUpgrade) return false;
+  const upgradeTask = async (attempt: number, trigger: 'user' | 'automatic'): Promise<boolean> => {
+    if (taskUpgradeAttempted || !req.onTaskUpgrade) return false;
+    if (trigger === 'user' && req.isTaskUpgradeRequested?.() !== true) return false;
     taskUpgradeAttempted = true;
     let notice: string | void;
     try {
-      notice = await req.onTaskUpgrade();
+      notice = await req.onTaskUpgrade(trigger);
     } catch (error) {
       const reason = error instanceof Error ? error.message : String(error);
-      appendLLMTrace(traceId, { type: 'user_task_upgrade', modelCalls, decisions, upgraded: false, error: reason });
+      appendLLMTrace(traceId, { type: trigger === 'automatic' ? 'automatic_task_upgrade' : 'user_task_upgrade', modelCalls, decisions, upgraded: false, error: reason });
       push(attempt, 'observe', false, `任务升级失败，继续当前执行：${reason}`);
       return false;
     }
     if (!notice?.trim()) return false;
     messages.push({ role: 'user', content: notice });
-    appendLLMTrace(traceId, { type: 'user_task_upgrade', modelCalls, decisions, upgraded: true });
+    appendLLMTrace(traceId, { type: trigger === 'automatic' ? 'automatic_task_upgrade' : 'user_task_upgrade', modelCalls, decisions, upgraded: true, threshold: trigger === 'automatic' ? taskUpgradeThreshold : undefined });
     const alreadyInTaskMode = notice.includes('当前请求已经处于任务模式');
     push(attempt, 'observe', true, alreadyInTaskMode
       ? '当前请求已经处于任务模式，无需重复升级'
-      : '用户已授权升级，等待模型查看任务帮助并保存完整计划');
+      : trigger === 'automatic'
+        ? `已达到自动升级阈值（${taskUpgradeThreshold} 次实质决策），等待模型生成并保存任务计划`
+        : '用户已授权升级，等待模型查看任务帮助并保存完整计划');
     return true;
   };
 
@@ -369,6 +373,7 @@ export async function runToolLoop(
   let lastSuccessfulTool: { signature: string; observationSignature: string; observation: string; repeats: number } | undefined;
   let repeatGuardPending: string | undefined;
   let taskUpgradeAttempted = false;
+  const taskUpgradeThreshold = loadTaskUpgradeThreshold();
 
   while (decisions < maxTurns) {
     throwIfAborted();
@@ -444,7 +449,7 @@ export async function runToolLoop(
     if (calls.length === 0) {
       if (!taskUpgradeAttempted && req.isTaskUpgradeRequested?.() === true && req.onTaskUpgrade) {
         if (result.text?.trim()) messages.push({ role: 'assistant', content: result.text });
-        if (await upgradeByUserRequest(decisionNo)) {
+        if (await upgradeTask(decisionNo, 'user')) {
           if (decisions >= maxTurns) decisions = maxTurns - 1;
           continue;
         }
@@ -579,7 +584,7 @@ export async function runToolLoop(
     }
 
     // 用户点击升级后，只在整批 tool_call 及其观察消息完整回填后切换任务。
-    const upgradedByUser = await upgradeByUserRequest(decisionNo);
+    const upgradedByUser = await upgradeTask(decisionNo, 'user');
     // 等本批次所有 tool_call 都收到对应 tool 观察后，再追加控制消息，保持协议消息顺序合法。
     if (duplicateReplanRequired) {
       messages.push({
@@ -588,6 +593,9 @@ export async function runToolLoop(
       });
     }
     if (!allContinuation) decisions++;
+    if (!taskUpgradeAttempted && taskUpgradeThreshold !== null && decisions >= taskUpgradeThreshold && decisions < maxTurns) {
+      await upgradeTask(decisionNo, 'automatic');
+    }
     if (upgradedByUser && decisions >= maxTurns) decisions = maxTurns - 1;
     appendLLMTrace(traceId, { type: 'decision_accounting', modelCall: modelCalls, decision: decisionNo, counted: !allContinuation, decisionsAfter: decisions, continuationReason: allContinuation ? 'all_tools_are_repair_or_preparatory' : 'at_least_one_substantive_tool' });
     // 任务模式只由用户明确指令或点击过程块触发，不由决策轮数自动触发。
