@@ -245,7 +245,11 @@ describe('MiniAppSandbox execution progress visibility', () => {
 
   it('通过宿主剪贴板桥接复制文本', async () => {
     const { api } = createHostApi();
-    const execCommand = vi.fn(() => true);
+    let copiedText = '';
+    const execCommand = vi.fn(() => {
+      copiedText = (document.activeElement as HTMLTextAreaElement | null)?.value ?? '';
+      return true;
+    });
     Object.defineProperty(document, 'execCommand', { configurable: true, value: execCommand });
     const sandbox = new MiniAppSandbox(api);
     const container = document.createElement('div');
@@ -262,6 +266,18 @@ describe('MiniAppSandbox execution progress visibility', () => {
     }));
     await vi.waitFor(() => expect(execCommand).toHaveBeenCalledWith('copy'));
     expect(document.querySelector('textarea')).toBeNull();
+
+    const longText = '通信小程序长消息内容。'.repeat(500);
+    window.dispatchEvent(new MessageEvent('message', {
+      source: frame.contentWindow,
+      data: {
+        channel: 'weiqi-mini-app:request',
+        payload: { id: 'clipboard-long', type: 'clipboard.write', text: longText },
+      },
+    }));
+    await vi.waitFor(() => expect(execCommand).toHaveBeenCalledTimes(2));
+    expect(copiedText).toBe(longText);
+    expect(copiedText.length).toBeGreaterThan(1000);
     sandbox.unmount();
     container.remove();
     delete (document as Document & { execCommand?: (command: string) => boolean }).execCommand;
