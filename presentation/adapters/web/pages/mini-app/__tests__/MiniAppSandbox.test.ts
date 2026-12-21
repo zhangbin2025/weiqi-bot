@@ -23,7 +23,7 @@ function createHostApi() {
       resumeFile: vi.fn(async () => {}),
       cancelFile: vi.fn(async () => {}),
       download: vi.fn(async () => {}),
-      openDownloadsDirectory: vi.fn(async () => {}),
+      openFile: vi.fn(async () => {}),
       disconnect: vi.fn(async () => {}),
       onEvent: vi.fn(() => () => {}),
     },
@@ -141,8 +141,8 @@ describe('MiniAppSandbox execution progress visibility', () => {
     await vi.waitFor(() => expect(api.p2p.cancelFile).toHaveBeenCalledWith('session-1', 'transfer-1'));
     send({ id: 'p2p-download', type: 'p2p.file.download', fileId: 'file-1' });
     await vi.waitFor(() => expect(api.p2p.download).toHaveBeenCalledWith('file-1'));
-    send({ id: 'p2p-open-downloads', type: 'p2p.file.open-downloads' });
-    await vi.waitFor(() => expect(api.p2p.openDownloadsDirectory).toHaveBeenCalledTimes(1));
+    send({ id: 'p2p-open-file', type: 'p2p.file.open', filename: 'report.pdf', mimeType: 'application/pdf' });
+    await vi.waitFor(() => expect(api.p2p.openFile).toHaveBeenCalledWith('report.pdf', 'application/pdf'));
     send({ id: 'p2p-disconnect', type: 'p2p.disconnect', sessionId: 'session-1' });
     await vi.waitFor(() => expect(api.p2p.disconnect).toHaveBeenCalledWith('session-1'));
     sandbox.unmount();
