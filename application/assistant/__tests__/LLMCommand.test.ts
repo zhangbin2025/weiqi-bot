@@ -34,7 +34,9 @@ describe('buildLLMStatusText', () => {
       expect(status).toContain('### 请求参数');
       expect(status).toContain('### Agent 执行限制');
       expect(status).toContain('### 统计与安全');
-      expect(status).toContain('| 参数 | 当前值 | 快捷调整 |');
+      expect(status).toContain('- **请求超时**：');
+      expect(status).toContain('- **最大输出 Token**：');
+      expect(status).toContain('- **请求代理**：');
     } finally {
       vi.unstubAllGlobals();
     }
@@ -93,8 +95,11 @@ describe('/llm 帮助信息与配置入口', () => {
     expect(shown).toContain('/llm workflow-depth');
     expect(shown).toContain('/llm retention');
     expect(shown).not.toContain('| 命令 |');
-    // task-upgrade 当前并非 main 分支支持的子命令，不应出现在帮助里。
-    expect(shown).not.toContain('task-upgrade');
+    // Task 升级不是 /llm 子命令，而是执行过程卡片上的用户主动操作。
+    expect(shown).toContain('升级为任务');
+    expect(shown).toContain('保留当前对话和已完成结果');
+    expect(shown).toContain('生成并保存任务计划');
+    expect(shown).not.toContain('/llm task-upgrade');
   });
 
   it('configure 打开弹层，不把凭据作为命令参数', async () => {
