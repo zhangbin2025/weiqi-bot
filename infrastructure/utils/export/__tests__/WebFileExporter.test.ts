@@ -100,7 +100,7 @@ describe('WebFileExporter', () => {
     it('纯 Web 环境不弹保存对话框，文件由 IndexedDB 管理', async () => {
       vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0');
       await expect(exporter.exportBlobToDownloads(new Blob(['web']), 'report.pdf')).resolves.toMatchObject({
-        success: false, error: expect.stringContaining('IndexedDB'),
+        success: false, error: expect.stringContaining('本地文件库'),
       });
       await expect(exporter.openDownloadedFile('report.pdf', 'application/pdf')).resolves.toMatchObject({
         success: false, error: expect.stringContaining('另存为'),
