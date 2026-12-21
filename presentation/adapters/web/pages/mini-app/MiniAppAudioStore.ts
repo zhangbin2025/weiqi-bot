@@ -62,7 +62,7 @@ export async function getMiniAppAudioTransferFile(appId: string, recordId: strin
     const extension = extensionByMime[mimeType] || 'audio';
     return {
       blob: item.blob,
-      name: `voice-${item.createdAt}.${extension}`,
+      name: `voice-${item.createdAt}-${item.durationMs}ms.${extension}`,
       mimeType: item.mimeType,
       durationMs: item.durationMs,
     };
@@ -90,7 +90,7 @@ export async function saveMiniAppReceivedAudio(
     name: name.trim() || '语音消息',
     mimeType: mimeType || blob.type || 'application/octet-stream',
     size: blob.size,
-    durationMs: 0,
+    durationMs: Number(name.match(/-(\\d+)ms\\./i)?.[1]) || 0,
     createdAt,
     blob,
   };
