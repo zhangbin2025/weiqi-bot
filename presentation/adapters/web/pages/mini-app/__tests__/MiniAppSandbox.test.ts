@@ -38,6 +38,7 @@ function createHostApi() {
       delete: vi.fn(async () => {}),
       rename: vi.fn(async () => ({ id: 'record-1', name: '会议记录', mimeType: 'audio/webm', size: 10, durationMs: 1000, createdAt: 1 })),
       download: vi.fn(async () => {}),
+      open: vi.fn(async () => {}),
       play: vi.fn(async () => {}),
       pause: vi.fn(async () => {}),
       resume: vi.fn(async () => {}),
@@ -146,6 +147,8 @@ describe('MiniAppSandbox execution progress visibility', () => {
     await vi.waitFor(() => expect(api.p2p.download).toHaveBeenCalledWith('file-1'));
     send({ id: 'p2p-open-file', type: 'p2p.file.open', filename: 'report.pdf', mimeType: 'application/pdf' });
     await vi.waitFor(() => expect(api.p2p.openFile).toHaveBeenCalledWith('report.pdf', 'application/pdf'));
+    send({ id: 'audio-open', type: 'audio.open', recordId: 'record-1', filename: 'voice.webm' });
+    await vi.waitFor(() => expect(api.audio.open).toHaveBeenCalledWith('record-1', 'voice.webm'));
     send({ id: 'p2p-disconnect', type: 'p2p.disconnect', sessionId: 'session-1' });
     await vi.waitFor(() => expect(api.p2p.disconnect).toHaveBeenCalledWith('session-1'));
     sandbox.unmount();
