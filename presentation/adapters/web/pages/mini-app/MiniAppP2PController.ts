@@ -4,6 +4,48 @@ import { WebFileExporter } from '../../../../../infrastructure/utils/export/WebF
 
 const MAX_STORED_FILES = 20;
 const MAX_STORED_BYTES = 100 * 1024 * 1024;
+const RECEIVED_FILE_DB = 'weiqi-mini-app-p2p-files';
+const RECEIVED_FILE_STORE = 'files';
+interface PersistedReceivedFile { id: string; blob: Blob; name: string; mimeType: string; }
+
+function openReceivedFileDb(): Promise<IDBDatabase> {
+  if (typeof indexedDB === 'undefined') return Promise.reject(new Error('当前浏览器不支持本地文件库'));
+  return new Promise((resolve, reject) => {
+    const request = indexedDB.open(RECEIVED_FILE_DB, 1);
+    request.onupgradeneeded = () => {
+      if (!request.result.objectStoreNames.contains(RECEIVED_FILE_STORE)) {
+        request.result.createObjectStore(RECEIVED_FILE_STORE, { keyPath: 'id' });
+      }
+    };
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error || new Error('无法打开本地文件库'));
+    request.onblocked = () => reject(new Error('本地文件库正在被其他页面占用'));
+  });
+}
+
+async function persistReceivedFile(file: PersistedReceivedFile): Promise<void> {
+  const db = await openReceivedFileDb();
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const transaction = db.transaction(RECEIVED_FILE_STORE, 'readwrite');
+      transaction.objectStore(RECEIVED_FILE_STORE).put(file);
+      transaction.oncomplete = () => resolve();
+      transaction.onerror = () => reject(transaction.error || new Error('文件写入本地文件库失败'));
+      transaction.onabort = () => reject(transaction.error || new Error('文件写入本地文件库已中止'));
+    });
+  } finally { db.close(); }
+}
+
+async function readReceivedFile(id: string): Promise<PersistedReceivedFile | null> {
+  const db = await openReceivedFileDb();
+  try {
+    return await new Promise((resolve, reject) => {
+      const request = db.transaction(RECEIVED_FILE_STORE, 'readonly').objectStore(RECEIVED_FILE_STORE).get(id);
+      request.onsuccess = () => resolve((request.result as PersistedReceivedFile | undefined) ?? null);
+      request.onerror = () => reject(request.error || new Error('读取本地文件失败'));
+    });
+  } finally { db.close(); }
+}
 
 /** 小程序专属 P2P 会话和临时接收文件管理器。 */
 export class MiniAppP2PController {
