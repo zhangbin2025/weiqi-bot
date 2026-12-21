@@ -418,8 +418,8 @@ export class MiniAppP2PSession {
 
   private requestPeerRecovery(message: string, forceNewPeer = false, preserveTransfers = true): void {
     const preserveActiveTransfers = preserveTransfers || this.fileTransfers.hasActiveTransfer;
-    if (forceNewPeer) this.transferConnectionPaused = true;
-    if (forceNewPeer || (!preserveActiveTransfers && this.fileTransfers.hasActiveTransfer)) {
+    if (forceNewPeer) {
+      this.transferConnectionPaused = true;
       this.forcePeerReplacement = true;
     }
     this.logP2P('peer.recovery.requested', {
