@@ -133,18 +133,32 @@ export class MiniAppP2PController {
   private forwardEvent(sessionId: string, event: SessionEvent): void {
     if (this.disposed) return;
     if (event.type === 'file') {
-      const fileId = crypto.randomUUID();
-      if (!this.storeFile(fileId, event.file)) {
-        this.emit({ type: 'error', sessionId, message: '接收文件暂存空间已满，请先下载或刷新页面' });
-        return;
-      }
-      this.emit({
-        type: 'file', sessionId, fileId,
-        name: event.file.name, mimeType: event.file.mimeType, size: event.file.size,
-      });
+      void this.saveReceivedFile(sessionId, event.file);
       return;
     }
     this.emit({ ...event, sessionId } as MiniAppP2PEvent);
+  }
+
+  private async saveReceivedFile(sessionId: string, file: MiniAppP2PFile): Promise<void> {
+    const fileId = crypto.randomUUID();
+    let saved = false;
+    let saveError: string | undefined;
+    try {
+      const result = await this.fileExporter.exportBlobToDownloads(file.blob, file.name);
+      saved = result.success;
+      if (!saved) saveError = result.error || '文件保存失败';
+    } catch (error) {
+      saveError = error instanceof Error ? error.message : String(error);
+    }
+    if (this.disposed) return;
+    if (!saved && !this.storeFile(fileId, file)) {
+      saveError = (saveError ? saveError + '；' : '') + '接收文件暂存空间已满';
+    }
+    this.emit({
+      type: 'file', sessionId, ...(saved ? {} : { fileId }),
+      name: file.name, mimeType: file.mimeType, size: file.size, saved,
+      ...(saveError ? { saveError } : {}),
+    });
   }
 
   private storeFile(fileId: string, file: MiniAppP2PFile): boolean {

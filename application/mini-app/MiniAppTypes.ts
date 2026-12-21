@@ -158,7 +158,7 @@ export interface MiniAppAudioApi {
 export type MiniAppP2PEvent =
   | { type: 'state'; sessionId: string; state: string; message?: string }
   | { type: 'message'; sessionId: string; text: string; receivedAt: number }
-  | { type: 'file'; sessionId: string; fileId: string; name: string; mimeType: string; size: number }
+  | { type: 'file'; sessionId: string; fileId?: string; name: string; mimeType: string; size: number; saved: boolean; saveError?: string }
   | { type: 'file-progress'; sessionId: string; id: string; direction: 'send' | 'receive'; transferred: number; total: number }
   | { type: 'file-transfer'; sessionId: string; id: string; direction: 'send' | 'receive'; status: 'started' | 'completed' | 'cancelled' | 'failed' | 'paused' | 'resumed'; message?: string }
   | { type: 'error'; sessionId: string; message: string };

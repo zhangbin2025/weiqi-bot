@@ -1,13 +1,20 @@
 package com.weiqi.app.bridge
 
 import android.app.Activity
+import android.content.ContentValues
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
 import com.weiqi.app.util.Logger
 import android.widget.Toast
 import androidx.lifecycle.LifecycleCoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.json.JSONObject
+import java.io.File
 import org.mozilla.geckoview.GeckoResult
 import org.mozilla.geckoview.GeckoSession
 
@@ -67,18 +74,87 @@ class FileBridgeHandler(
             val action = parts[1]
             val jsonStr = parts[2]
 
-            if (action != "save") {
-                Logger.w(TAG, "Unknown file action: $action")
-                return GeckoResult.fromValue(prompt.confirm("{\"error\":\"Unknown action: $action\"}"))
+            return when (action) {
+                "save" -> handleSave(prompt, jsonStr)
+                "save-download" -> handleSaveToDownloads(prompt, jsonStr)
+                else -> {
+                    Logger.w(TAG, "Unknown file action: $action")
+                    GeckoResult.fromValue(prompt.confirm("{\"error\":\"Unknown action: $action\"}"))
+                }
             }
-
-            return handleSave(prompt, jsonStr)
         } catch (e: Exception) {
             Logger.e(TAG, "Failed to handle file prompt", e)
             return GeckoResult.fromValue(prompt.confirm("{\"error\":\"${e.message}\"}"))
         }
     }
 
+    /**
+     * 无交互地保存到公共 Download/weiqi，不启动 SAF 文件选择器。
+     * Android 10+ 使用 MediaStore；旧版退回应用专属 Download/weiqi 目录。
+     */
+    private fun handleSaveToDownloads(
+        prompt: GeckoSession.PromptDelegate.TextPrompt,
+        jsonStr: String
+    ): GeckoResult<GeckoSession.PromptDelegate.PromptResponse> {
+        val json = JSONObject(jsonStr)
+        val filename = json.getString("filename")
+        val content = json.getString("content")
+        val mimeType = json.optString("mimeType", "application/octet-stream")
+        val result = GeckoResult<GeckoSession.PromptDelegate.PromptResponse>()
+
+        lifecycleScope.launch {
+            val exportResult = try {
+                withContext(Dispatchers.IO) { writeToDownloads(filename, content, mimeType) }
+            } catch (error: Exception) {
+                ExportResult(false, error = error.message ?: "文件保存失败")
+            }
+            if (exportResult.success) {
+                Toast.makeText(activity, "已保存到 ${exportResult.path}", Toast.LENGTH_SHORT).show()
+            }
+            val response = JSONObject().apply {
+                put("success", exportResult.success)
+                if (exportResult.path != null) put("path", exportResult.path)
+                if (exportResult.error != null) put("error", exportResult.error)
+            }
+            result.complete(prompt.confirm(response.toString()))
+        }
+        return result
+    }
+
+    private fun writeToDownloads(filename: String, base64Content: String, mimeType: String): ExportResult {
+        val safeName = filename.trim()
+            .replace(Regex("[\\\\/:*?\\\"<>|\\u0000-\\u001F]"), "_")
+            .take(120)
+            .ifBlank { "download" }
+        val bytes = android.util.Base64.decode(base64Content, android.util.Base64.DEFAULT)
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val values = ContentValues().apply {
+                put(MediaStore.MediaColumns.DISPLAY_NAME, safeName)
+                put(MediaStore.MediaColumns.MIME_TYPE, mimeType)
+                put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/weiqi")
+                put(MediaStore.MediaColumns.IS_PENDING, 1)
+            }
+            val uri = activity.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                ?: throw IllegalStateException("无法创建下载文件")
+            try {
+                activity.contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
+                    ?: throw IllegalStateException("无法写入下载文件")
+                val completed = ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }
+                activity.contentResolver.update(uri, completed, null, null)
+                return ExportResult(true, path = "Download/weiqi/$safeName")
+            } catch (error: Exception) {
+                activity.contentResolver.delete(uri, null, null)
+                throw error
+            }
+        }
+
+        val directory = File(activity.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: activity.filesDir, "weiqi")
+        if (!directory.exists() && !directory.mkdirs()) throw IllegalStateException("无法创建下载目录")
+        val destination = File(directory, safeName)
+        destination.writeBytes(bytes)
+        return ExportResult(true, path = destination.absolutePath)
+    }
     /**
      * 处理 file:save — 通过 SAF 保存文件
      *

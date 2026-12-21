@@ -12,6 +12,16 @@ export class WebFileExporter implements IFileExporter {
     return this.exportBlob(blob, filename, options);
   }
 
+  async exportBlobToDownloads(data: Blob | ArrayBuffer, filename: string): Promise<ExportResult> {
+    try {
+      const blob = data instanceof ArrayBuffer ? new Blob([data]) : data;
+      if (this.isAppEnvironment()) return this.exportViaBridge(blob, filename, 'save-download');
+      return this.legacyDownload(blob, filename);
+    } catch (error) {
+      return { success: false, error: error instanceof Error ? error.message : '文件保存失败' };
+    }
+  }
+
   async exportBlob(data: Blob | ArrayBuffer, filename: string, _options?: ExportOptions): Promise<ExportResult> {
     try {
       const blob = data instanceof ArrayBuffer ? new Blob([data]) : data;
@@ -71,7 +81,7 @@ export class WebFileExporter implements IFileExporter {
   /**
    * 通过 prompt 桥接调用原生保存
    */
-  private async exportViaBridge(blob: Blob, filename: string): Promise<ExportResult> {
+  private async exportViaBridge(blob: Blob, filename: string, action: 'save' | 'save-download' = 'save'): Promise<ExportResult> {
     try {
       // 将 Blob 转换为 Base64
       const base64 = await this.blobToBase64(blob);
@@ -82,7 +92,7 @@ export class WebFileExporter implements IFileExporter {
         content: base64,
         mimeType: blob.type || 'application/octet-stream',
       });
-      const response = prompt(`file:save:${request}`);
+      const response = prompt(`file:${action}:${request}`);
 
       if (!response) {
         return { success: false, error: '导出取消' };

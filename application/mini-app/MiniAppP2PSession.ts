@@ -198,7 +198,6 @@ export class MiniAppP2PSession {
       throw new Error('文件为空或超过 ' + Math.floor(this.maxFileSize / (1024 * 1024)) + ' MB 限制');
     }
     const safeName = this.safeFileName(name);
-    this.assertConnected();
     if (this.fileTransfers.hasOutgoingTransfer) throw new Error('当前已有文件正在发送，请稍后再试');
     const transferId = crypto.randomUUID();
     // 文件传输是后台任务：只等待任务被接收，不等待整个文件发送完成。
@@ -316,7 +315,11 @@ export class MiniAppP2PSession {
         break;
       case 'restart-request':
         if (this.options.role === 'host') {
-          this.requestPeerRecovery('对端请求恢复 P2P 连接', message['forceReset'] === true, message['preserveTransfers'] === true);
+          this.requestPeerRecovery(
+            '对端请求恢复 P2P 连接',
+            message['forceReset'] === true,
+            message['preserveTransfers'] === true || this.fileTransfers.hasActiveTransfer,
+          );
         }
         break;
       case 'resume-confirm':
@@ -413,18 +416,16 @@ export class MiniAppP2PSession {
     await this.createOffer();
   }
 
-  private requestPeerRecovery(message: string, forceNewPeer = false, preserveTransfers = false): void {
+  private requestPeerRecovery(message: string, forceNewPeer = false, preserveTransfers = true): void {
+    const preserveActiveTransfers = preserveTransfers || this.fileTransfers.hasActiveTransfer;
     if (forceNewPeer) this.transferConnectionPaused = true;
-    if (forceNewPeer || (!preserveTransfers && this.fileTransfers.hasActiveTransfer)) {
+    if (forceNewPeer || (!preserveActiveTransfers && this.fileTransfers.hasActiveTransfer)) {
       this.forcePeerReplacement = true;
     }
     this.logP2P('peer.recovery.requested', {
       message, forceNewPeer, preserveTransfers, activeTransfer: this.fileTransfers.hasActiveTransfer,
       peerRecoveryInFlight: this.peerRecoveryInFlight,
     });
-    if (!preserveTransfers) {
-      this.fileTransfers.cancelAll('连接中断，文件传输已取消');
-    }
     this.beginRecovery(message);
     if (!this.signaling.isConnected || this.peerRecoveryInFlight) return;
     this.peerRecoveryInFlight = true;
@@ -437,7 +438,7 @@ export class MiniAppP2PSession {
       this.signaling.send({
         type: 'restart-request',
         ...(this.forcePeerReplacement ? { forceReset: true } : {}),
-        ...(preserveTransfers ? { preserveTransfers: true } : {}),
+        ...(preserveActiveTransfers ? { preserveTransfers: true } : {}),
       });
     }
   }

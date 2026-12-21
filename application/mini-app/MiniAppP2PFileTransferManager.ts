@@ -188,7 +188,6 @@ export class MiniAppP2PFileTransferManager {
 
       let completed = false;
       let completion: Promise<void> | null = null;
-      let completionAttempts = 0;
       while (!completed) {
         await this.waitUntilResumed(transfer);
         await this.callbacks.waitForConnection(transfer.abortController.signal);
@@ -208,9 +207,6 @@ export class MiniAppP2PFileTransferManager {
           });
         });
         if (!completed) {
-          completionAttempts += 1;
-          if (completionAttempts >= 10) throw new Error('等待接收端完成确认超时');
-          announcedEpoch = -1;
         }
       }
       this.callbacks.onProgress(id, 'send', blob.size, blob.size);
@@ -519,9 +515,7 @@ export class MiniAppP2PFileTransferManager {
     if (transfer.abortController.signal.aborted) return Promise.reject(new Error('文件传输已取消'));
     return new Promise((resolve, reject) => {
       const signal = transfer.abortController.signal;
-      let timer: ReturnType<typeof setTimeout> | null = null;
       const cleanup = (): void => {
-        if (timer) clearTimeout(timer);
         signal.removeEventListener('abort', onAbort);
         this.ackWaiters.delete(onAck);
       };
@@ -538,10 +532,6 @@ export class MiniAppP2PFileTransferManager {
           resolve('reconnect');
         }
       };
-      timer = setTimeout(() => {
-        cleanup();
-        reject(new Error('等待文件分片确认超时'));
-      }, 45_000);
       this.ackWaiters.add(onAck);
       signal.addEventListener('abort', onAbort, { once: true });
       if (signal.aborted) onAbort();

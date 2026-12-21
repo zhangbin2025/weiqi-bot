@@ -76,6 +76,21 @@ describe('WebFileExporter', () => {
     });
   });
 
+    it('WeiqiApp 环境自动保存到 Download 目录，不触发 SAF 选择框', async () => {
+      vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 WeiqiApp');
+      const promptMock = vi.fn().mockReturnValue(JSON.stringify({ success: true, path: 'Download/weiqi/report.pdf' }));
+      vi.stubGlobal('prompt', promptMock);
+
+      const result = await exporter.exportBlobToDownloads(
+        new Blob(['pdf-data'], { type: 'application/pdf' }),
+        'report.pdf',
+      );
+
+      expect(result).toEqual({ success: true, path: 'Download/weiqi/report.pdf' });
+      const request = String(promptMock.mock.calls[0]?.[0]);
+      expect(request.startsWith('file:save-download:')).toBe(true);
+    });
+
   describe('exportBase64', () => {
     it('应导出 Base64 数据', async () => {
       const base64 = 'SGVsbG8sIFdvcmxkIQ=='; // "Hello, World!"
