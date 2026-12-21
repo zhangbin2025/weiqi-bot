@@ -17,8 +17,6 @@ interface OutgoingTransfer {
   nextOffset: number;
   highestSentOffset: number;
   abortController: AbortController;
-  complete?: () => void;
-  rejectComplete?: (error: Error) => void;
   completedByReceiver: boolean;
   paused: boolean;
   cancelled: boolean;
@@ -186,28 +184,26 @@ export class MiniAppP2PFileTransferManager {
         }
       }
 
-      let completed = false;
-      let completion: Promise<void> | null = null;
-      while (!completed) {
+      while (!transfer.completedByReceiver) {
         await this.waitUntilResumed(transfer);
         await this.callbacks.waitForConnection(transfer.abortController.signal);
         if (announcedEpoch !== this.connectionEpoch) {
           try { this.sendStart(transfer); }
-          catch (error) { this.callbacks.onError(error instanceof Error ? error : new Error(String(error))); await this.callbacks.waitForConnection(transfer.abortController.signal); continue; }
+          catch (error) {
+            this.callbacks.onError(error instanceof Error ? error : new Error(String(error)));
+            await this.callbacks.waitForConnection(transfer.abortController.signal);
+            continue;
+          }
           announcedEpoch = this.connectionEpoch;
         }
-        const completionPromise = completion ??= this.waitForComplete(transfer);
+        if (transfer.completedByReceiver) break;
         try { this.callbacks.sendControl({ type: 'file-end', id, sha256: transfer.sha256 }); }
-        catch (error) { this.callbacks.onError(error instanceof Error ? error : new Error(String(error))); announcedEpoch = -1; continue; }
-        completed = await new Promise<boolean>((resolve, reject) => {
-          const timer = setTimeout(() => resolve(false), 3_000);
-          completionPromise.then(() => { clearTimeout(timer); resolve(true); }, (error: unknown) => {
-            clearTimeout(timer);
-            reject(error);
-          });
-        });
-        if (!completed) {
+        catch (error) {
+          this.callbacks.onError(error instanceof Error ? error : new Error(String(error)));
+          announcedEpoch = -1;
+          continue;
         }
+        if (!transfer.completedByReceiver) await this.waitBeforeCompletionRetry(transfer);
       }
       this.callbacks.onProgress(id, 'send', blob.size, blob.size);
       this.callbacks.onTransfer(id, 'send', 'completed');
@@ -284,7 +280,6 @@ export class MiniAppP2PFileTransferManager {
       case 'file-complete':
         if (this.outgoing?.id === id && message['sha256'] === this.outgoing.sha256) {
           this.outgoing.completedByReceiver = true;
-          this.outgoing.complete?.();
         }
         return true;
       case 'file-pause':
@@ -540,12 +535,24 @@ export class MiniAppP2PFileTransferManager {
     });
   }
 
-  private waitForComplete(transfer: OutgoingTransfer): Promise<void> {
-    if (transfer.completedByReceiver) return Promise.resolve();
+  private waitBeforeCompletionRetry(transfer: OutgoingTransfer): Promise<void> {
     return new Promise((resolve, reject) => {
-      transfer.complete = resolve;
-      transfer.rejectComplete = reject;
-      transfer.abortController.signal.addEventListener('abort', () => reject(new Error('文件传输已取消')), { once: true });
+      const signal = transfer.abortController.signal;
+      let timer: ReturnType<typeof setTimeout>;
+      const cleanup = (): void => {
+        clearTimeout(timer);
+        signal.removeEventListener('abort', onAbort);
+      };
+      const onAbort = (): void => {
+        cleanup();
+        reject(new Error('文件传输已取消'));
+      };
+      timer = setTimeout(() => {
+        cleanup();
+        resolve();
+      }, 3_000);
+      signal.addEventListener('abort', onAbort, { once: true });
+      if (signal.aborted) onAbort();
     });
   }
 
@@ -554,7 +561,6 @@ export class MiniAppP2PFileTransferManager {
     if (!transfer) return;
     transfer.cancelled = true;
     transfer.abortController.abort();
-    transfer.rejectComplete?.(new Error(message));
     for (const resolve of this.pauseWaiters) resolve();
     this.pauseWaiters.clear();
     this.outgoing = null;
