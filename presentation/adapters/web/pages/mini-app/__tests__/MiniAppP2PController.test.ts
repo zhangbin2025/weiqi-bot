@@ -40,8 +40,9 @@ describe('MiniAppP2PController voice messages', () => {
     };
     const controller = new MiniAppP2PController(audio as never);
     const sendFile = vi.fn(async (_blob: Blob, _name: string) => 'voice-transfer-1');
-    (controller as unknown as { sessions: Map<string, { sendFile: typeof sendFile }> }).sessions
-      .set('session-1', { sendFile });
+    const disconnect = vi.fn();
+    (controller as unknown as { sessions: Map<string, { sendFile: typeof sendFile; disconnect: typeof disconnect }> }).sessions
+      .set('session-1', { sendFile, disconnect });
 
     await expect(controller.createApi().sendAudio('session-1', 'record-1')).resolves.toBe('voice-transfer-1');
     expect(audio.getRecordingForTransfer).toHaveBeenCalledWith('record-1');
