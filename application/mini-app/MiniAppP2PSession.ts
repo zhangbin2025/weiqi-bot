@@ -64,6 +64,7 @@ export class MiniAppP2PSession {
   private roleRegistrationReject: ((error: Error) => void) | null = null;
   private roleRegistrationRetryTimer: ReturnType<typeof setTimeout> | null = null;
   private roleRegistrationTimedOut = false;
+  private roleRegistered = false;
   private readonly transferConnectionWaiters = new Set<() => void>();
   private readonly fileTransfers: MiniAppP2PFileTransferManager;
   private forcePeerReplacement = false;
@@ -273,6 +274,7 @@ export class MiniAppP2PSession {
       case 'role-accepted':
         this.clearRoleRegistrationRetry();
         this.roleRegistrationTimedOut = false;
+        this.roleRegistered = true;
         this.roleRegistrationResolve?.();
         this.roleRegistrationResolve = null;
         this.roleRegistrationReject = null;
@@ -282,7 +284,7 @@ export class MiniAppP2PSession {
       case 'join-rejected': {
         const reason = typeof message['message'] === 'string'
           ? message['message'] : '房间角色冲突，请检查房间号后重试。';
-        if (this.roleRegistrationTimedOut) {
+        if (this.roleRegistrationTimedOut || this.roleRegistered || this.options.role === 'guest') {
           // 超时后收到的拒绝可能只是对端暂时占用房间；保留信令会话，低频重试，
           // 让房间释放或对端上线后可以自动恢复，不把用户踢回入口。
           this.emit({ type: 'error', message: reason + '；仍在后台等待房间可用。' });
