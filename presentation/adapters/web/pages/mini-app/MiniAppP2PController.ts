@@ -232,13 +232,16 @@ export class MiniAppP2PController {
 
   private async download(fileId: string): Promise<void> {
     this.assertActive();
-    const item = this.fileBlobs.get(fileId);
-    if (!item) throw new Error('文件不存在或页面已关闭');
-    // 与 Chat 页附件导出共用 WebFileExporter：Android 走 file:save → SAF，Web 走浏览器下载。
+    const persisted = await readReceivedFile(fileId).catch(() => null);
+    const item = persisted ?? this.fileBlobs.get(fileId);
+    if (!item) throw new Error('文件不存在或本地文件库中已不可用');
     const result = await this.fileExporter.exportBlob(item.blob, item.name);
-    if (!result.success) throw new Error(result.error || '文件保存失败');
-    this.storedBytes -= item.blob.size;
-    this.fileBlobs.delete(fileId);
+    if (!result.success) throw new Error(result.error || '文件另存为失败');
+    // IndexedDB 中的原件独立于聊天消息，另存为后仍保留。
+    if (!persisted) {
+      this.storedBytes -= item.blob.size;
+      this.fileBlobs.delete(fileId);
+    }
   }
 
   private closeSession(sessionId: string): void {
