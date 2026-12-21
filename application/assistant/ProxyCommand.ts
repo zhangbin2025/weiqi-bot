@@ -46,9 +46,7 @@ function usage(): string {
     '| `/proxy <url>` | 设置并持久化代理 |',
     '| `/proxy reset` | 清除覆盖值，回落环境默认 |',
     '',
-    '- 只支持 http/https 的完整地址，例如 `https://api.weiqi.lol`',
-    '- 设置后一直生效（存 localStorage），只有 `/proxy reset` 或清浏览器数据才回落',
-    '- 仅纯 Web 生效；App / 桌面仍走本地代理；在线真人对弈固定 api.weiqi.lol',
+    '- CORS 跨站访问代理；地址使用完整的 http/https URL',
   ].join('\n');
 }
 
@@ -58,14 +56,11 @@ export async function handleProxyCommand(raw: string, deps: ProxyCommandDeps): P
   const main = parts[0]?.toLowerCase();
   if (main !== '/proxy') return false;
 
-  // 只支持纯 Web：App / 桌面固定走本地代理。必须在这里拦住，否则命令会
-  // 直接 installLLMProxy 绕过 resolveProxyUrl，把当前页 LLM 代理改掉。
-  if (typeof navigator !== 'undefined' && navigator.userAgent.includes('WeiqiApp')) {
-    await deps.renderMessage(
-      'ℹ️ /proxy 仅用于纯 Web 浏览器环境；App / 桌面客户端固定走本地代理，不受此设置影响。',
-    );
-    return true;
-  }
+  // 非纯 Web 环境按不存在该命令处理，不提示，也不修改代理。
+  const isApp = typeof navigator !== 'undefined' && navigator.userAgent.includes('WeiqiApp');
+  const isDesktop = typeof window !== 'undefined' &&
+    !!(window as Window & { electronAPI?: { isDesktop?: boolean } }).electronAPI?.isDesktop;
+  if (isApp || isDesktop) return true;
 
   const sub = parts[1];
 
