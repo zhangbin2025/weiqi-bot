@@ -172,24 +172,35 @@ export class MiniAppP2PSession {
 
     try {
       await this.signaling.connect(this.options.roomId);
-      let timeout: ReturnType<typeof setTimeout> | null = null;
-      await Promise.race([
-        roleRegistration,
-        new Promise<void>((resolve) => {
-          timeout = setTimeout(() => {
-            this.roleRegistrationTimedOut = true;
-            if (!this.disposed) {
-              const message = '服务器暂未确认房间角色，仍保留当前页面并继续等待恢复。';
-              this.emit({ type: 'error', message });
-              this.setState('reconnecting', message);
-              this.scheduleRoleRegistrationRetry();
-            }
-            resolve();
-          }, 10000);
-        }),
-      ]);
-      if (timeout) clearTimeout(timeout);
+    } catch (error) {
+      // 首次 WebSocket 建连失败时 SignalingClient 已安排后台重连；
+      // 不能把这个暂时错误抛给 Controller，否则它会销毁仍可恢复的会话。
+      if (this.disposed) throw error;
+      this.roleRegistrationTimedOut = true;
+      const message = '信令服务暂时无法连接，仍保留当前页面并在后台持续重试。';
+      this.emit({ type: 'error', message });
+      this.setState('reconnecting', message);
+      this.scheduleRoleRegistrationRetry();
+      return;
     }
+
+    let timeout: ReturnType<typeof setTimeout> | null = null;
+    await Promise.race([
+      roleRegistration,
+      new Promise<void>((resolve) => {
+        timeout = setTimeout(() => {
+          this.roleRegistrationTimedOut = true;
+          if (!this.disposed) {
+            const message = '服务器暂未确认房间角色，仍保留当前页面并继续等待恢复。';
+            this.emit({ type: 'error', message });
+            this.setState('reconnecting', message);
+            this.scheduleRoleRegistrationRetry();
+          }
+          resolve();
+        }, 10000);
+      }),
+    ]);
+    if (timeout) clearTimeout(timeout);
   }
 
   sendMessage(text: string): void {
