@@ -1,6 +1,7 @@
 import { MiniAppP2PSession, MINI_APP_SIGNALING_URL, type MiniAppP2PSessionEvent as SessionEvent, type MiniAppP2PFile } from '../../../../../application/mini-app/MiniAppP2PSession';
 import type { MiniAppP2PApi, MiniAppP2PEvent, MiniAppRoomState } from '../../../../../application/mini-app/MiniAppTypes';
 import { WebFileExporter } from '../../../../../infrastructure/utils/export/WebFileExporter';
+import type { MiniAppAudioController } from './MiniAppAudioController';
 
 const MAX_STORED_FILES = 20;
 const MAX_STORED_BYTES = 100 * 1024 * 1024;
@@ -60,6 +61,8 @@ export class MiniAppP2PController {
   private storedBytes = 0;
   private disposed = false;
 
+  constructor(private readonly audio?: MiniAppAudioController) {}
+
   createApi(): MiniAppP2PApi {
     return {
       getRoomState: async (roomId) => this.requestRoomState(roomId, 'GET'),
@@ -90,6 +93,11 @@ export class MiniAppP2PController {
       sendFile: async (sessionId, file, name) => {
         if (!(file instanceof Blob)) throw new Error('发送内容必须是文件');
         return this.getSession(sessionId).sendFile(file, name);
+      },
+      sendAudio: async (sessionId, recordId) => {
+        if (!this.audio) throw new Error('宿主未提供语音发送能力');
+        const recording = await this.audio.getRecordingForTransfer(recordId);
+        return this.getSession(sessionId).sendFile(recording.blob, recording.name);
       },
       pauseFile: async (sessionId, transferId) => this.getSession(sessionId).pauseFile(transferId),
       resumeFile: async (sessionId, transferId) => this.getSession(sessionId).resumeFile(transferId),
@@ -192,22 +200,40 @@ export class MiniAppP2PController {
   private async saveReceivedFile(sessionId: string, file: MiniAppP2PFile): Promise<void> {
     const fileId = crypto.randomUUID();
     const nativeHost = this.fileExporter.isNativeEnvironment();
+    const isAudio = file.mimeType.toLowerCase().startsWith('audio/')
+      || file.blob.type.toLowerCase().startsWith('audio/')
+      || /\\.(webm|m4a|mp3|wav|ogg|aac|opus)$/i.test(file.name);
+    let audioRecordId: string | undefined;
     let saved = false;
     let savedName = file.name;
     let saveError: string | undefined;
-    if (nativeHost) {
+
+    if (isAudio && this.audio) {
       try {
-        const result = await this.fileExporter.exportBlobToDownloads(file.blob, file.name);
-        saved = result.success;
-        if (saved && result.path) {
-          const normalizedPath = result.path.replace(/\\\\/g, '/');
-          savedName = normalizedPath.slice(normalizedPath.lastIndexOf('/') + 1) || file.name;
-        }
-        if (!saved) saveError = result.error || '文件保存失败';
+        const record = await this.audio.importReceivedFile(file.blob, file.name, file.mimeType || file.blob.type);
+        audioRecordId = record.id;
+        saved = true;
       } catch (error) {
         saveError = error instanceof Error ? error.message : String(error);
       }
-    } else {
+    }
+
+    if (nativeHost) {
+      try {
+        const result = await this.fileExporter.exportBlobToDownloads(file.blob, file.name);
+        if (result.success) {
+          saved = true;
+          if (result.path) {
+            const normalizedPath = result.path.replace(/\\\\/g, '/');
+            savedName = normalizedPath.slice(normalizedPath.lastIndexOf('/') + 1) || file.name;
+          }
+        } else if (!audioRecordId) {
+          saveError = result.error || '文件保存失败';
+        }
+      } catch (error) {
+        if (!audioRecordId) saveError = error instanceof Error ? error.message : String(error);
+      }
+    } else if (!audioRecordId && !saved) {
       try {
         await persistReceivedFile({ id: fileId, blob: file.blob, name: file.name, mimeType: file.mimeType });
         saved = true;
@@ -215,14 +241,17 @@ export class MiniAppP2PController {
         saveError = error instanceof Error ? error.message : String(error);
       }
     }
+
     if (this.disposed) return;
-    let fileAvailable = !nativeHost && saved;
+    let fileAvailable = !nativeHost && saved && !audioRecordId;
     if (!saved) {
       fileAvailable = this.storeFile(fileId, file);
       if (!fileAvailable) saveError = (saveError ? saveError + '；' : '') + '接收文件暂存空间已满';
     }
     this.emit({
-      type: 'file', sessionId, ...(fileAvailable ? { fileId } : {}),
+      type: 'file', sessionId,
+      ...(fileAvailable ? { fileId } : {}),
+      ...(audioRecordId ? { audioRecordId } : {}),
       name: savedName, mimeType: file.mimeType, size: file.size, saved,
       ...(saveError ? { saveError } : {}),
     });
