@@ -75,6 +75,24 @@ describe('WebFileExporter', () => {
       expect(payload.content).toBe(btoa('png-data'));
     });
 
+    it('WeiqiApp 环境可通过原生桥接打开 Download/weiqi 目录', async () => {
+      vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 WeiqiApp');
+      const promptMock = vi.fn().mockReturnValue(JSON.stringify({ success: true, path: 'Download/weiqi' }));
+      vi.stubGlobal('prompt', promptMock);
+
+      await expect(exporter.openDownloadsDirectory()).resolves.toEqual({
+        success: true, path: 'Download/weiqi',
+      });
+      expect(promptMock).toHaveBeenCalledWith('file:open-downloads:{}');
+    });
+
+    it('纯 Web 环境说明浏览器不能直接打开本地目录', async () => {
+      vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0');
+      await expect(exporter.openDownloadsDirectory()).resolves.toMatchObject({
+        success: false, error: expect.stringContaining('浏览器下载列表'),
+      });
+    });
+
     it('WeiqiApp 环境自动保存到 Download 目录，不触发 SAF 选择框', async () => {
       vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 WeiqiApp');
       const promptMock = vi.fn().mockReturnValue(JSON.stringify({ success: true, path: 'Download/weiqi/report.pdf' }));
