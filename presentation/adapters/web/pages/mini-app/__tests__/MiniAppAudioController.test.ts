@@ -116,29 +116,29 @@ describe('MiniAppAudioController', () => {
       writeTx.onerror = () => reject(writeTx.error);
     });
     db.close();
-    const playSpy = vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue(undefined);
+    const player = new EventTarget() as HTMLAudioElement;
+    Object.assign(player, {
+      dataset: {} as DOMStringMap,
+      preload: '',
+      pause: vi.fn(),
+      play: vi.fn().mockResolvedValue(undefined),
+      removeAttribute: vi.fn(),
+      load: vi.fn(),
+    });
+    const audioConstructor = vi.fn(function AudioMock(_url: string) { return player; });
+    vi.stubGlobal('Audio', audioConstructor);
+    const revokeUrl = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined);
     const playing = appA.play(saved.id);
-    await vi.waitFor(() => expect(playSpy).toHaveBeenCalledOnce());
-    const player = document.querySelector<HTMLAudioElement>('[aria-label="录音播放"] audio')!;
-    Object.defineProperty(player, 'currentTime', { configurable: true, writable: true, value: 15 });
-    player.dispatchEvent(new Event('timeupdate'));
-    const progress = document.querySelector<HTMLElement>('[aria-label="录音播放进度"]')!;
-    expect(progress.getAttribute('aria-valuenow')).toBe('15');
-    expect(progress.getAttribute('aria-valuemax')).toBe('60');
-    expect(document.querySelector('[aria-label="录音播放"]')?.textContent).toContain('1:00');
-    expect(document.querySelector<HTMLButtonElement>('[aria-label="播放录音"]')?.style.padding).toBe('0px');
-    expect(document.querySelectorAll('[aria-label="录音播放"] [role="slider"]')).toHaveLength(1);
-    expect(document.querySelectorAll('[aria-label="录音播放"] input[type="range"]')).toHaveLength(0);
-    expect(player.controls).toBe(false);
-    const playButton = document.querySelector<HTMLButtonElement>('[aria-label="播放录音"]');
-    expect(playButton?.querySelector('svg')).not.toBeNull();
-    expect(progress.style.transform).toBe('translateY(10px)');
-    const closeButton = document.querySelector<HTMLButtonElement>('[aria-label="录音播放"] button:last-child');
-    expect(closeButton?.style.color).toBe('rgb(51, 65, 85)');
-    expect(document.querySelector('[aria-label="录音播放"]')?.textContent).toContain('0:15');
-    expect(document.querySelector('[aria-label="录音播放"]')?.textContent).toContain('1:00');
+    await vi.waitFor(() => expect(player.play).toHaveBeenCalledOnce());
+    expect(audioConstructor).toHaveBeenCalledOnce();
+    expect(player.preload).toBe('auto');
+    expect(player.dataset['recordId']).toBe(saved.id);
     player.dispatchEvent(new Event('ended'));
     await playing;
+    expect(player.pause).toHaveBeenCalledOnce();
+    expect(player.removeAttribute).toHaveBeenCalledWith('src');
+    expect(player.load).toHaveBeenCalledOnce();
+    expect(revokeUrl).toHaveBeenCalledOnce();
 
     await appA.delete(saved.id);
     await appA.delete(imported.id);
