@@ -10,7 +10,7 @@ describe('MiniAppP2PController voice messages', () => {
     const audio = {
       importReceivedFile: vi.fn(async () => ({
         id: 'voice-record-2', name: 'voice-123.webm', mimeType: 'audio/webm',
-        size: 12, durationMs: 0, createdAt: 123,
+        size: 12, durationMs: 2345, createdAt: 123,
       })),
     };
     const controller = new MiniAppP2PController(audio as never);
@@ -26,7 +26,7 @@ describe('MiniAppP2PController voice messages', () => {
     await vi.waitFor(() => expect(events).toHaveLength(1));
     expect(audio.importReceivedFile).toHaveBeenCalledOnce();
     expect(events[0]).toMatchObject({
-      type: 'file', sessionId: 'session-1', audioRecordId: 'voice-record-2', saved: true,
+      type: 'file', sessionId: 'session-1', audioRecordId: 'voice-record-2', durationMs: 2345, saved: true,
     });
     controller.dispose();
   });
