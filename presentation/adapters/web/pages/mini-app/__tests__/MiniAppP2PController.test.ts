@@ -6,6 +6,31 @@ afterEach(() => {
 });
 
 describe('MiniAppP2PController voice messages', () => {
+  it('stores received audio in the app audio library and emits a playable record ID', async () => {
+    const audio = {
+      importReceivedFile: vi.fn(async () => ({
+        id: 'voice-record-2', name: 'voice-123.webm', mimeType: 'audio/webm',
+        size: 12, durationMs: 0, createdAt: 123,
+      })),
+    };
+    const controller = new MiniAppP2PController(audio as never);
+    const events: unknown[] = [];
+    controller.createApi().onEvent(event => events.push(event));
+    const forward = (controller as unknown as {
+      forwardEvent(sessionId: string, event: unknown): void;
+    }).forwardEvent.bind(controller);
+    forward('session-1', {
+      type: 'file',
+      file: { name: 'voice-123.webm', mimeType: 'audio/webm', size: 12, blob: new Blob(['voice'], { type: 'audio/webm' }) },
+    });
+    await vi.waitFor(() => expect(events).toHaveLength(1));
+    expect(audio.importReceivedFile).toHaveBeenCalledOnce();
+    expect(events[0]).toMatchObject({
+      type: 'file', sessionId: 'session-1', audioRecordId: 'voice-record-2', saved: true,
+    });
+    controller.dispose();
+  });
+
   it('loads an app-owned recording and sends its Blob through the existing file transport', async () => {
     const blob = new Blob(['voice-data'], { type: 'audio/webm' });
     const audio = {
