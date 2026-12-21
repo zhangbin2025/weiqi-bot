@@ -216,12 +216,13 @@ export class MiniAppP2PController {
       }
     }
     if (this.disposed) return;
-    const needsFileId = !nativeHost || !saved;
-    if (!saved && !this.storeFile(fileId, file)) {
-      saveError = (saveError ? saveError + '；' : '') + '接收文件暂存空间已满';
+    let fileAvailable = !nativeHost && saved;
+    if (!saved) {
+      fileAvailable = this.storeFile(fileId, file);
+      if (!fileAvailable) saveError = (saveError ? saveError + '；' : '') + '接收文件暂存空间已满';
     }
     this.emit({
-      type: 'file', sessionId, ...(needsFileId ? { fileId } : {}),
+      type: 'file', sessionId, ...(fileAvailable ? { fileId } : {}),
       name: savedName, mimeType: file.mimeType, size: file.size, saved,
       ...(saveError ? { saveError } : {}),
     });
