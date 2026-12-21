@@ -162,7 +162,7 @@ export class WebFileExporter implements IFileExporter {
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
-    URL.revokeObjectURL(url);
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 
     return { success: true, path: filename };
   }
