@@ -59,7 +59,7 @@ describe('MiniAppAudioController', () => {
     const saved = await appA.record.stop();
     const transferFile = await appA.getRecordingForTransfer(saved.id);
     expect(transferFile.blob).toBeInstanceOf(Blob);
-    expect(transferFile.name).toMatch(/^voice-\\d+\\.webm$/);
+    expect(transferFile.name).toMatch(/^voice-\d+\.webm$/);
     expect(transferFile.mimeType).toBe('audio/webm');
     const imported = await appA.importReceivedFile(
       new Blob(['received-audio'], { type: 'audio/webm' }), 'voice-received.webm', 'audio/webm',
@@ -71,11 +71,11 @@ describe('MiniAppAudioController', () => {
     expect(saved.mimeType).toBe('audio/webm');
     expect(saved.size).toBeGreaterThan(0);
     expect(track.stop).toHaveBeenCalledOnce();
-    expect(await appA.list()).toHaveLength(1);
+    expect(await appA.list()).toHaveLength(2);
     expect(await appB.list()).toHaveLength(0);
     const renamed = await appA.rename(saved.id, '  会议记录  ');
     expect(renamed.name).toBe('会议记录');
-    expect((await appA.list())[0]?.name).toBe('会议记录');
+    expect((await appA.list()).find(record => record.id === saved.id)?.name).toBe('会议记录');
     await expect(appA.rename(saved.id, '   ')).rejects.toThrow('不能为空');
     await expect(appB.rename(saved.id, '越权改名')).rejects.toThrow('录音不存在');
 
@@ -131,6 +131,7 @@ describe('MiniAppAudioController', () => {
     expect(document.querySelector('[aria-label="录音播放"]')?.textContent).toContain('1:00');
 
     await appA.delete(saved.id);
+    await appA.delete(imported.id);
     expect(await appA.list()).toHaveLength(0);
     appA.dispose();
     appB.dispose();
