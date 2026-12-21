@@ -184,6 +184,7 @@ describe('MiniAppStore', () => {
       resumeFile: vi.fn(async () => {}),
       cancelFile: vi.fn(async () => {}),
       download: vi.fn(async () => {}),
+      openFile: vi.fn(async () => {}),
       disconnect: vi.fn(async () => {}),
       onEvent: vi.fn(() => () => {}),
     };
