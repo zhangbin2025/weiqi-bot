@@ -2,9 +2,9 @@
  * Agent 自动升级为任务的阈值配置。
  *
  * 统计 ToolLoop 中已完成的实质决策次数；repairable / preparatory 观察不计数。
- * 默认达到 50 次时自动升级一次。设置为 off 可关闭自动升级。
+ * 默认关闭自动升级；用户可显式设置阈值开启。
  */
-export const DEFAULT_TASK_UPGRADE_THRESHOLD = 50;
+export const DEFAULT_TASK_UPGRADE_THRESHOLD: number | null = null;
 export const MIN_TASK_UPGRADE_THRESHOLD = 1;
 export const MAX_TASK_UPGRADE_THRESHOLD = 500;
 
