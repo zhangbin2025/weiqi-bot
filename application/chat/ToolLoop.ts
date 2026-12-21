@@ -134,7 +134,7 @@ export interface ToolLoopRequest {
   onToolCallProgress?: (name: string, argumentsSoFar: string) => void;
   /** 工具真实执行完成后回调；可用于持久化任务执行记录。 */
   onToolResult?: (name: string, argumentsJson: string, outcome: ToolOutcome) => Promise<void> | void;
-  /** 用户明确点击升级后，由宿主创建持久化任务；返回注入给模型的说明。 */
+  /** 用户主动或阈值自动触发升级时，由宿主准备任务升级说明。 */
   onTaskUpgrade?: (trigger?: 'user' | 'automatic') => Promise<string | void> | string | void;
   /** 查询用户是否已点击当前访问过程的升级按钮。 */
   isTaskUpgradeRequested?: () => boolean;
@@ -598,7 +598,7 @@ export async function runToolLoop(
     }
     if (upgradedByUser && decisions >= maxTurns) decisions = maxTurns - 1;
     appendLLMTrace(traceId, { type: 'decision_accounting', modelCall: modelCalls, decision: decisionNo, counted: !allContinuation, decisionsAfter: decisions, continuationReason: allContinuation ? 'all_tools_are_repair_or_preparatory' : 'at_least_one_substantive_tool' });
-    // 任务模式只由用户明确指令或点击过程块触发，不由决策轮数自动触发。
+    // 达到配置阈值后只自动升级一次；用户点击升级仍可提前触发。
     // 延续轮：decisions 不动，观察已回填，下一轮模型可继续调工具或给最终答复。
   }
 
