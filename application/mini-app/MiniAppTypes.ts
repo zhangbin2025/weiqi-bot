@@ -109,6 +109,7 @@ export type MiniAppRequest =
   | { id: string; type: 'p2p.join'; roomId: string; secret: string }
   | { id: string; type: 'p2p.message.send'; sessionId: string; text: string }
   | { id: string; type: 'p2p.file.send'; sessionId: string; name: string; file: Blob }
+  | { id: string; type: 'p2p.audio.send'; sessionId: string; recordId: string }
   | { id: string; type: 'p2p.file.pause' | 'p2p.file.resume' | 'p2p.file.cancel'; sessionId: string; transferId: string }
   | { id: string; type: 'p2p.file.download'; fileId: string }
   | { id: string; type: 'p2p.file.open'; filename: string; mimeType: string }
@@ -159,7 +160,7 @@ export interface MiniAppAudioApi {
 export type MiniAppP2PEvent =
   | { type: 'state'; sessionId: string; state: string; message?: string }
   | { type: 'message'; sessionId: string; text: string; receivedAt: number }
-  | { type: 'file'; sessionId: string; fileId?: string; name: string; mimeType: string; size: number; saved: boolean; saveError?: string }
+  | { type: 'file'; sessionId: string; fileId?: string; audioRecordId?: string; name: string; mimeType: string; size: number; saved: boolean; saveError?: string }
   | { type: 'file-progress'; sessionId: string; id: string; direction: 'send' | 'receive'; transferred: number; total: number }
   | { type: 'file-transfer'; sessionId: string; id: string; direction: 'send' | 'receive'; status: 'started' | 'completed' | 'cancelled' | 'failed' | 'paused' | 'resumed'; message?: string }
   | { type: 'error'; sessionId: string; message: string };
@@ -185,6 +186,7 @@ export interface MiniAppP2PApi {
   cancelFile(sessionId: string, transferId: string): Promise<void>;
   download(fileId: string): Promise<void>;
   openFile(filename: string, mimeType: string): Promise<void>;
+  sendAudio(sessionId: string, recordId: string): Promise<string>;
   disconnect(sessionId: string): Promise<void>;
   onEvent(listener: (event: MiniAppP2PEvent) => void): () => void;
 }
