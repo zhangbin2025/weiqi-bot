@@ -82,6 +82,7 @@ export class MiniAppHostBridge {
         join: async (roomId, secret) => { await assertInstalled(); if (!p2p) throw new Error('宿主未提供 P2P 能力'); return p2p.join(roomId, secret); },
         sendMessage: async (sessionId, text) => { await assertInstalled(); if (!p2p) throw new Error('宿主未提供 P2P 能力'); return p2p.sendMessage(sessionId, text); },
         sendFile: async (sessionId, file, name) => { await assertInstalled(); if (!p2p) throw new Error('宿主未提供 P2P 能力'); return p2p.sendFile(sessionId, file, name); },
+        sendAudio: async (sessionId, recordId) => { await assertInstalled(); if (!p2p) throw new Error('宿主未提供 P2P 能力'); return p2p.sendAudio(sessionId, recordId); },
         pauseFile: async (sessionId, transferId) => { await assertInstalled(); if (!p2p) throw new Error('宿主未提供 P2P 能力'); return p2p.pauseFile(sessionId, transferId); },
         resumeFile: async (sessionId, transferId) => { await assertInstalled(); if (!p2p) throw new Error('宿主未提供 P2P 能力'); return p2p.resumeFile(sessionId, transferId); },
         cancelFile: async (sessionId, transferId) => { await assertInstalled(); if (!p2p) throw new Error('宿主未提供 P2P 能力'); return p2p.cancelFile(sessionId, transferId); },
