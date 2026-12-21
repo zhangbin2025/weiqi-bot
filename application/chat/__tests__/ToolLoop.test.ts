@@ -113,6 +113,23 @@ describe('runToolLoop 实时工具进度', () => {
 });
 
 describe('runToolLoop 自动升级为任务', () => {
+  it('设置为 off 后不会自动升级', async () => {
+    resetTaskUpgradeThresholdForTest();
+    saveTaskUpgradeThreshold(null);
+    const onTaskUpgrade = vi.fn(async () => '不应触发');
+    const gw = gatewayWith([
+      { text: '', truncated: false, toolCalls: [{ id: 'a', name: 'echo', arguments: '{"text":"继续"}' }] },
+      { text: '完成', truncated: false },
+    ]);
+    await runToolLoop({ gateway: gw, ...echoKit(), maxTurns: 3 }, {
+      messages: baseMessages(),
+      isTaskUpgradeRequested: () => false,
+      onTaskUpgrade,
+    });
+    expect(onTaskUpgrade).not.toHaveBeenCalled();
+    resetTaskUpgradeThresholdForTest();
+  });
+
   it('达到可配置的实质决策阈值后自动调用任务升级回调', async () => {
     resetTaskUpgradeThresholdForTest();
     saveTaskUpgradeThreshold(1);
