@@ -41,7 +41,7 @@ describe('handleProxyCommand', () => {
     expect(await handleProxyCommand('/help', deps)).toBe(false);
   });
 
-  it('Android App 环境静默忽略：不写覆盖值、不改 LLM 代理', async () => {
+  it('Android App 环境按未知命令处理', async () => {
     vi.stubGlobal('navigator', { userAgent: 'Mozilla WeiqiApp/1.0' });
     const { rendered, deps } = makeDeps();
     expect(await handleProxyCommand('/proxy https://x.com', deps)).toBe(false);
@@ -51,10 +51,10 @@ describe('handleProxyCommand', () => {
     expect(await resolveLLMRequestUrl(endpoint)).toBe(endpoint);
   });
 
-  it('Windows 桌面环境静默忽略', async () => {
+  it('Windows 桌面环境按未知命令处理', async () => {
     vi.stubGlobal('window', { electronAPI: { isDesktop: true } });
     const { rendered, deps } = makeDeps();
-    expect(await handleProxyCommand('/proxy https://x.com', deps)).toBe(true);
+    expect(await handleProxyCommand('/proxy https://x.com', deps)).toBe(false);
     expect(loadWebProxyOverride()).toBeNull();
     expect(rendered).toEqual([]);
   });
