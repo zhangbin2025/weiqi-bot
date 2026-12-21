@@ -2,8 +2,8 @@ import type { IFileExporter, ExportResult, ExportOptions, ExportCapabilities } f
 
 /**
  * Web 端文件导出器
- * - Web 环境：使用 `<a>` 标签触发下载
- * - App 普通导出：通过 file:save 使用 SAF；P2P 接收：通过 file:save-download 自动保存到 Download/weiqi
+ * - Web 环境：普通导出触发下载；P2P 接收文件由宿主持久化到 IndexedDB
+ * - Android / Windows：P2P 接收文件自动保存到 Download/weiqi，并可打开指定文件
  */
 export class WebFileExporter implements IFileExporter {
   async exportText(content: string, filename: string, options?: ExportOptions): Promise<ExportResult> {
@@ -15,25 +15,31 @@ export class WebFileExporter implements IFileExporter {
   async exportBlobToDownloads(data: Blob | ArrayBuffer, filename: string): Promise<ExportResult> {
     try {
       const blob = data instanceof ArrayBuffer ? new Blob([data]) : data;
-      if (this.isAppEnvironment()) return this.exportViaBridge(blob, filename, 'save-download');
-      return this.legacyDownload(blob, filename);
+      if (this.isNativeEnvironment()) return this.exportViaBridge(blob, filename, 'save-download');
+      return { success: false, error: '纯 Web 接收文件应保存到浏览器本地文件库' };
     } catch (error) {
       return { success: false, error: error instanceof Error ? error.message : '文件保存失败' };
     }
   }
 
-  async openDownloadsDirectory(): Promise<ExportResult> {
-    if (!this.isAppEnvironment()) {
-      return { success: false, error: '浏览器不允许网页直接打开本地下载目录，请在浏览器下载列表中查看文件。' };
+  async openDownloadedFile(filename: string, mimeType: string): Promise<ExportResult> {
+    if (!this.isNativeEnvironment()) {
+      return { success: false, error: '浏览器不支持直接打开本地文件，请使用“另存为”' };
     }
     try {
-      const response = prompt('file:open-downloads:{}');
-      if (!response) return { success: false, error: '无法打开下载目录' };
+      const payload = JSON.stringify({ filename, mimeType: mimeType || 'application/octet-stream' });
+      const electronApi = typeof window !== 'undefined'
+        ? (window as Window & { electronAPI?: { isDesktop?: boolean; bridgeAsync?: (message: string) => Promise<string> } }).electronAPI
+        : undefined;
+      const response = electronApi?.isDesktop && electronApi.bridgeAsync
+        ? await electronApi.bridgeAsync('file:open-download:' + payload)
+        : prompt('file:open-download:' + payload);
+      if (!response) return { success: false, error: '无法打开文件' };
       const result = JSON.parse(response) as { success?: boolean; path?: string; error?: string };
-      if (result.success !== true) return { success: false, error: result.error || '无法打开下载目录' };
-      return { success: true, path: result.path || 'Download/weiqi' };
+      if (result.success !== true) return { success: false, error: result.error || '无法打开文件' };
+      return { success: true, path: result.path || filename };
     } catch (error) {
-      return { success: false, error: error instanceof Error ? error.message : '打开下载目录失败' };
+      return { success: false, error: error instanceof Error ? error.message : '打开文件失败' };
     }
   }
 
@@ -42,7 +48,7 @@ export class WebFileExporter implements IFileExporter {
       const blob = data instanceof ArrayBuffer ? new Blob([data]) : data;
 
       // 检测是否在 App 环境
-      if (this.isAppEnvironment()) {
+      if (this.isNativeEnvironment()) {
         return this.exportViaBridge(blob, filename);
       }
 
@@ -79,7 +85,7 @@ export class WebFileExporter implements IFileExporter {
       text: true,
       binary: true,
       share: typeof navigator.share === 'function',
-      pickLocation: this.isAppEnvironment(), // App 环境支持 SAF 选择位置
+      pickLocation: this.isNativeEnvironment(), // 原生宿主支持 SAF 选择位置
       maxFileSize: 1024 * 1024 * 500, // ~500MB
     };
   }
@@ -89,8 +95,10 @@ export class WebFileExporter implements IFileExporter {
   /**
    * 检测是否在 App 环境
    */
-  private isAppEnvironment(): boolean {
-    return typeof navigator !== 'undefined' && navigator.userAgent.includes('WeiqiApp');
+  isNativeEnvironment(): boolean {
+    const desktop = typeof window !== 'undefined'
+      && !!(window as Window & { electronAPI?: { isDesktop?: boolean } }).electronAPI?.isDesktop;
+    return desktop || (typeof navigator !== 'undefined' && navigator.userAgent.includes('WeiqiApp'));
   }
 
   /**
