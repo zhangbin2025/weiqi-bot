@@ -99,7 +99,7 @@ export class MiniAppPage {
       this.outputDialog = new HostMarkdownOutputDialog(this.root);
       const audio = new MiniAppAudioController(id);
       this.audio = audio;
-      const p2p = new MiniAppP2PController();
+      const p2p = new MiniAppP2PController(audio);
       this.p2p = p2p;
       const p2pApi = p2p.createApi();
       p2pApi.onEvent((event) => this.sandbox?.emitP2PEvent(event));
