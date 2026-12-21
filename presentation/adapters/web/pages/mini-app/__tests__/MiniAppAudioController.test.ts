@@ -59,7 +59,7 @@ describe('MiniAppAudioController', () => {
     const saved = await appA.record.stop();
     const transferFile = await appA.getRecordingForTransfer(saved.id);
     expect(transferFile.blob).toBeInstanceOf(Blob);
-    expect(transferFile.name).toMatch(/^voice-\d+\.webm$/);
+    expect(transferFile.name).toMatch(/^voice-\d+-\d+ms\.webm$/);
     expect(transferFile.mimeType).toBe('audio/webm');
     const imported = await appA.importReceivedFile(
       new Blob(['received-audio'], { type: 'audio/webm' }), 'voice-received.webm', 'audio/webm',
