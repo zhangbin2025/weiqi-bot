@@ -5,7 +5,6 @@ import android.util.Log
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
-import org.mozilla.geckoview.GeckoResult
 import org.mozilla.geckoview.StorageController
 
 /**
@@ -19,20 +18,20 @@ class DebugBridge(private val context: Context) {
     companion object {
         private const val TAG = "DebugBridge"
         private const val MAX_LOGS = 5000
-        
+
         // 日志存储（最简单的 List）
         private val logs = mutableListOf<String>()
-        
+
         // GeckoRuntime 引用（用于管理 GeckoView 存储）
         private var geckoRuntime: org.mozilla.geckoview.GeckoRuntime? = null
-        
+
         /**
          * 设置 GeckoRuntime 引用
          */
         fun setGeckoRuntime(runtime: org.mozilla.geckoview.GeckoRuntime) {
             geckoRuntime = runtime
         }
-        
+
         /**
          * 记录日志（全局方法）
          */
@@ -44,7 +43,7 @@ class DebugBridge(private val context: Context) {
                 // 格式: timestamp|level|tag|message
                 logs.add("${System.currentTimeMillis()}|$level|$tag|$message")
             }
-            
+
             // 输出到 logcat
             when (level) {
                 "ERROR" -> Log.e(tag, message)
@@ -56,30 +55,28 @@ class DebugBridge(private val context: Context) {
     }
 
     // ========== 日志接口 ==========
-    
+
     fun getLogs(): String {
         val snapshot = synchronized(logs) { logs.toMutableList() }
-        snapshot.addAll(FilePickerDiagnostics.snapshot())
         return JSONArray(snapshot).toString()
     }
-    
+
     fun clearLogs() {
         synchronized(logs) {
             logs.clear()
         }
-        FilePickerDiagnostics.clear()
     }
 
     // ========== 存储接口 ==========
-    
+
     fun getFilesDir(): String {
         return context.filesDir.absolutePath
     }
-    
+
     fun getCacheDir(): String {
         return context.cacheDir.absolutePath
     }
-    
+
     fun getFileSize(path: String): Long {
         val file = File(path)
         return if (file.exists()) {
@@ -88,16 +85,16 @@ class DebugBridge(private val context: Context) {
             0
         }
     }
-    
+
     fun listFiles(path: String): String {
         val dir = File(path)
         if (!dir.exists() || !dir.isDirectory) {
             return "[]"
         }
-        
+
         val files = dir.listFiles() ?: return "[]"
         val json = JSONArray()
-        
+
         files.forEach { file ->
             json.put(JSONObject().apply {
                 put("name", file.name)
@@ -107,10 +104,10 @@ class DebugBridge(private val context: Context) {
                 put("lastModified", file.lastModified())
             })
         }
-        
+
         return json.toString()
     }
-    
+
     fun deleteFile(path: String): Boolean {
         val file = File(path)
         return if (file.exists()) {
@@ -121,25 +118,25 @@ class DebugBridge(private val context: Context) {
     }
 
     // ========== 性能接口 ==========
-    
+
     fun getMaxMemory(): Long {
         return Runtime.getRuntime().maxMemory()
     }
-    
+
     fun getTotalMemory(): Long {
         return Runtime.getRuntime().totalMemory()
     }
-    
+
     fun getFreeMemory(): Long {
         return Runtime.getRuntime().freeMemory()
     }
-    
+
     fun getCurrentTime(): Long {
         return System.currentTimeMillis()
     }
 
     // ========== App 信息接口 ==========
-    
+
     fun getAppVersion(): String {
         return try {
             val pm = context.packageManager
@@ -149,23 +146,23 @@ class DebugBridge(private val context: Context) {
             "unknown"
         }
     }
-    
+
     fun getDeviceModel(): String {
         return android.os.Build.MODEL
     }
-    
+
     fun getAndroidVersion(): String {
         return android.os.Build.VERSION.RELEASE
     }
 
     // ========== WebSocket 抓包接口（已废弃）==========
-    
+
     fun getRunningSnifferSessions(): String {
         return "[]"
     }
-    
+
     // ========== 存储管理接口 ==========
-    
+
     fun clearCache(): Boolean {
         try {
             // 1. 清空应用缓存目录
@@ -173,17 +170,17 @@ class DebugBridge(private val context: Context) {
             if (cacheDir.exists()) {
                 cacheDir.listFiles()?.forEach { it.deleteRecursively() }
             }
-            
+
             // 2. 清空 GeckoView 数据
             geckoRuntime?.storageController?.clearData(StorageController.ClearFlags.ALL)
-            
+
             return true
         } catch (e: Exception) {
             Log.e(TAG, "Failed to clear cache: ${e.message}")
             return false
         }
     }
-    
+
     fun getGeckoStorageSize(): Long {
         // GeckoView 没有直接提供获取存储大小的 API
         // 这里返回 0，因为 GeckoView 数据存储在应用缓存目录中
@@ -192,7 +189,7 @@ class DebugBridge(private val context: Context) {
     }
 
     // ========== 私有辅助方法 ==========
-    
+
     private fun calculateDirSize(dir: File): Long {
         return dir.walkTopDown()
             .filter { it.isFile }
