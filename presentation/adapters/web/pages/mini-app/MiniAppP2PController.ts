@@ -187,22 +187,38 @@ export class MiniAppP2PController {
 
   private async saveReceivedFile(sessionId: string, file: MiniAppP2PFile): Promise<void> {
     const fileId = crypto.randomUUID();
+    const nativeHost = this.fileExporter.isNativeEnvironment();
     let saved = false;
+    let savedName = file.name;
     let saveError: string | undefined;
-    try {
-      const result = await this.fileExporter.exportBlobToDownloads(file.blob, file.name);
-      saved = result.success;
-      if (!saved) saveError = result.error || '文件保存失败';
-    } catch (error) {
-      saveError = error instanceof Error ? error.message : String(error);
+    if (nativeHost) {
+      try {
+        const result = await this.fileExporter.exportBlobToDownloads(file.blob, file.name);
+        saved = result.success;
+        if (saved && result.path) {
+          const normalizedPath = result.path.replace(/\\\\/g, '/');
+          savedName = normalizedPath.slice(normalizedPath.lastIndexOf('/') + 1) || file.name;
+        }
+        if (!saved) saveError = result.error || '文件保存失败';
+      } catch (error) {
+        saveError = error instanceof Error ? error.message : String(error);
+      }
+    } else {
+      try {
+        await persistReceivedFile({ id: fileId, blob: file.blob, name: file.name, mimeType: file.mimeType });
+        saved = true;
+      } catch (error) {
+        saveError = error instanceof Error ? error.message : String(error);
+      }
     }
     if (this.disposed) return;
+    const needsFileId = !nativeHost || !saved;
     if (!saved && !this.storeFile(fileId, file)) {
       saveError = (saveError ? saveError + '；' : '') + '接收文件暂存空间已满';
     }
     this.emit({
-      type: 'file', sessionId, ...(saved ? {} : { fileId }),
-      name: file.name, mimeType: file.mimeType, size: file.size, saved,
+      type: 'file', sessionId, ...(needsFileId ? { fileId } : {}),
+      name: savedName, mimeType: file.mimeType, size: file.size, saved,
       ...(saveError ? { saveError } : {}),
     });
   }
