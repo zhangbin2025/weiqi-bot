@@ -13,6 +13,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { runToolLoop, type ToolKit } from '../ToolLoop';
 import { CONTEXT_LIMITS } from '../ConversationPrompt';
 import { DEFAULT_PLUGIN_MAX_ATTEMPTS } from '../../plugin/PluginConfig';
+import { resetTaskUpgradeThresholdForTest, saveTaskUpgradeThreshold } from '../TaskUpgradeConfig';
 import type { IModelGateway, ModelResult, ModelMessage } from '../../model/IModelGateway';
 
 function gatewayWith(steps: ModelResult[]): IModelGateway & { calls: unknown[] } {
@@ -108,6 +109,53 @@ describe('runToolLoop 实时工具进度', () => {
     const result = await running;
     expect(result.turns).toBe(2);
     expect(events.filter((event) => event.detail.includes('写入完成'))).toHaveLength(2);
+  });
+});
+
+describe('runToolLoop 自动升级为任务', () => {
+  it('达到可配置的实质决策阈值后自动调用任务升级回调', async () => {
+    resetTaskUpgradeThresholdForTest();
+    saveTaskUpgradeThreshold(1);
+    const savePlan = vi.fn(async () => ({ observation: '任务计划已保存', ok: true, detail: '保存任务计划' }));
+    const onTaskUpgrade = vi.fn(async (trigger?: 'user' | 'automatic') =>
+      trigger === 'automatic' ? '【宿主通知：已达到自动升级阈值】请生成并保存任务计划。' : '用户升级');
+    const gw = gatewayWith([
+      { text: '', truncated: false, toolCalls: [{ id: 'a', name: 'echo', arguments: '{"text":"开始工作"}' }] },
+      { text: '', truncated: false, toolCalls: [{ id: 'h', name: 'help', arguments: '{"module":"task"}' }] },
+      { text: '', truncated: false, toolCalls: [{ id: 'p', name: 'task_plan_save', arguments: '{"title":"自动升级任务"}' }] },
+      { text: '任务计划已保存，继续执行。', truncated: false },
+    ]);
+    const result = await runToolLoop({
+      gateway: gw,
+      source: 'plugin',
+      maxTurns: 5,
+      tools: [
+        { name: 'echo', description: '回显', parameters: { type: 'object' } },
+        { name: 'help', description: '查看模块规则', parameters: { type: 'object' } },
+      ],
+      executors: {
+        echo: async () => ({ observation: '已完成一次实质动作', ok: true, detail: '实质动作完成' }),
+        help: async () => ({
+          observation: '任务规则：结合上下文生成计划。',
+          ok: true,
+          detail: '查看任务规则',
+          preparatory: true,
+          activateTools: [{ name: 'task_plan_save', description: '保存任务计划', parameters: { type: 'object' } }],
+        }),
+        task_plan_save: savePlan,
+      },
+    }, {
+      messages: baseMessages(),
+      isTaskUpgradeRequested: () => false,
+      onTaskUpgrade,
+    });
+
+    expect(onTaskUpgrade).toHaveBeenCalledTimes(1);
+    expect(onTaskUpgrade).toHaveBeenCalledWith('automatic');
+    expect(savePlan).toHaveBeenCalledTimes(1);
+    expect(result.reply).toContain('继续执行');
+    expect(result.trace.some((step) => step.detail.includes('自动升级阈值'))).toBe(true);
+    resetTaskUpgradeThresholdForTest();
   });
 });
 
