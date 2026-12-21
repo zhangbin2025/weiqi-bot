@@ -189,6 +189,44 @@ describe('AssetServer.handleProxy 内部跟随重定向', () => {
     expect(seen2[0]['referer']).toBe('https://mp.weixin.qq.com/');
   });
 
+  it('通用目标头会还原，且不会泄漏浏览器自动携带的本地 Cookie', async () => {
+    const seen: Array<http.IncomingHttpHeaders> = [];
+    handler = (req, res) => {
+      seen.push({ ...req.headers });
+      res.writeHead(200, { 'Content-Type': 'text/plain' });
+      res.end('ok');
+    };
+
+    const { status } = await requestProxy(`${upstreamBase}/target-headers`, {
+      cookie: '__bid_n=local-session',
+      'x-user-agent': 'Mozilla/5.0',
+      'x-referer': 'https://news.10jqka.com.cn/',
+      'x-target-header-x-requested-with': 'XMLHttpRequest',
+    });
+
+    expect(status).toBe(200);
+    expect(seen).toHaveLength(1);
+    expect(seen[0]['user-agent']).toBe('Mozilla/5.0');
+    expect(seen[0]['referer']).toBe('https://news.10jqka.com.cn/');
+    expect(seen[0]['x-requested-with']).toBe('XMLHttpRequest');
+    expect(seen[0]['cookie']).toBeUndefined();
+  });
+
+  it('显式 x-cookie 仍会作为目标 Cookie 转发', async () => {
+    const seen: Array<http.IncomingHttpHeaders> = [];
+    handler = (req, res) => {
+      seen.push({ ...req.headers });
+      res.writeHead(200, { 'Content-Type': 'text/plain' });
+      res.end('ok');
+    };
+
+    await requestProxy(`${upstreamBase}/explicit-cookie`, {
+      cookie: '__bid_n=local-session',
+      'x-cookie': 'target_sid=abc',
+    });
+    expect(seen[0]['cookie']).toBe('target_sid=abc');
+  });
+
   it('自定义头在每一跳都保留（x-user-agent / x-referer / x-cookie / 签名头）', async () => {
     const seen: Array<http.IncomingHttpHeaders> = [];
     handler = (req, res) => {
