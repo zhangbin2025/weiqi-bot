@@ -358,7 +358,7 @@ export class MiniAppAudioController implements MiniAppAudioApi {
       title.textContent = '允许使用麦克风？';
       title.style.cssText = 'margin:0 0 10px;font-size:18px';
       const detail = document.createElement('p');
-      detail.textContent = '此小程序请求开始录音。录音仅保存在本机，不会自动上传。';
+      detail.textContent = '此小程序请求开始录音。录音会先保存在本机；只有在小程序明确发起发送操作后才会传给对方。';
       detail.style.cssText = 'margin:0 0 18px;line-height:1.6;color:#687789';
       const actions = document.createElement('div');
       actions.style.cssText = 'display:flex;justify-content:flex-end;gap:8px';
