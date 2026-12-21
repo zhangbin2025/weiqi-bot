@@ -8,7 +8,6 @@ import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
-import android.provider.DocumentsContract
 import android.content.ActivityNotFoundException
 import android.content.pm.PackageManager
 import android.webkit.MimeTypeMap
