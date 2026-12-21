@@ -3,7 +3,7 @@ import type { IFileExporter, ExportResult, ExportOptions, ExportCapabilities } f
 /**
  * Web 端文件导出器
  * - Web 环境：使用 `<a>` 标签触发下载
- * - App 环境：通过 prompt('file:save:...') 桥接调用原生 SAF 保存
+ * - App 普通导出：通过 file:save 使用 SAF；P2P 接收：通过 file:save-download 自动保存到 Download/weiqi
  */
 export class WebFileExporter implements IFileExporter {
   async exportText(content: string, filename: string, options?: ExportOptions): Promise<ExportResult> {

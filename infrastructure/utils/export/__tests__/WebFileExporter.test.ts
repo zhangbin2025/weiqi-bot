@@ -74,7 +74,6 @@ describe('WebFileExporter', () => {
       expect(payload.mimeType).toBe('image/png');
       expect(payload.content).toBe(btoa('png-data'));
     });
-  });
 
     it('WeiqiApp 环境自动保存到 Download 目录，不触发 SAF 选择框', async () => {
       vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 WeiqiApp');
@@ -90,6 +89,7 @@ describe('WebFileExporter', () => {
       const request = String(promptMock.mock.calls[0]?.[0]);
       expect(request.startsWith('file:save-download:')).toBe(true);
     });
+  });
 
   describe('exportBase64', () => {
     it('应导出 Base64 数据', async () => {

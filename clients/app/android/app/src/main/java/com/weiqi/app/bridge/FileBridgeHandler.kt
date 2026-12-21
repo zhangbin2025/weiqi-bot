@@ -24,6 +24,7 @@ import org.mozilla.geckoview.GeckoSession
  * 处理 file:* 前缀的桥接消息，提供原生文件保存能力。
  * 目前支持：
  * - file:save - 通过 SAF (Storage Access Framework) 保存文件
+ * - file:save-download - 自动保存到 Download/weiqi，不弹出文件选择器
  *
  * 代码来源：从 backup-master-20260625 的 PromptHandler.handleFilePrompt() 搬移。
  */
