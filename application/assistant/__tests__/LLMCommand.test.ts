@@ -292,7 +292,9 @@ describe('/llm proxy（LLM 请求代理 bypass）', () => {
     await handleLLMCommand('/llm proxy on', { renderMessage: async (content) => { shown = content; } });
     expect(isLLMProxyEnabled()).toBe(true);
     expect(storage.get('weiqi.llm.proxy.enabled')).toBe('true');
-    expect(shown).toContain('已开启');
+    expect(shown).toContain('**LLM 请求代理已开启**');
+    expect(shown).toContain('- 后续 LLM 请求将经过当前环境代理。');
+    expect(shown).not.toContain('\\\\|');
   });
 
   it('status 显示当前代理状态，且不要求先配置 LLM', async () => {
