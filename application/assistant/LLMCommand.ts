@@ -8,7 +8,7 @@
  * 2. 只对命令关键字做大小写不敏感比较；Base URL、API Key、Model 由配置弹层处理。
  *
  * 用法与完整参数说明由 usage() 统一维护，包含 configure、status、off、timeout、
- * maxtokens、thinking、proxy、repairs、workflow-*、retention 和 trace 子命令。
+ * maxtokens、thinking、proxy、repairs、task-upgrade、workflow-*、retention 和 trace 子命令。
  */
 
 import {
