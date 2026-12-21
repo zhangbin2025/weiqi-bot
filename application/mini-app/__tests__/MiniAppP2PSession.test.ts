@@ -296,6 +296,36 @@ describe('MiniAppP2PSession', () => {
     session.disconnect();
   });
 
+  it('preserves an active receive task when a temporary peer restart is requested', async () => {
+    const session = new MiniAppP2PSession({ role: 'host', roomId: 'ROOM123', secret: 'secret-123' });
+    const events: unknown[] = [];
+    session.on((event) => events.push(event));
+    await session.connect();
+    const signaling = mocks.signaling[0]!;
+    await signaling.callbacks['onMessage']?.({ type: 'ready' });
+    await signaling.callbacks['onMessage']?.({ type: 'join-confirm' });
+    const peer = mocks.peers[0]!;
+    peer.callbacks['onOpen']?.();
+    peer.callbacks['onRawData']?.(JSON.stringify({ type: 'auth', secret: 'secret-123' }));
+    peer.callbacks['onRawData']?.(JSON.stringify({
+      type: 'file-start', version: 2, id: 'temporary-restart-file', name: 'large.bin',
+      mimeType: 'application/octet-stream', size: 5, chunkSize: 16 * 1024,
+      sha256: '2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824',
+    }));
+
+    await signaling.callbacks['onMessage']?.({
+      type: 'restart-request', forceReset: true, preserveTransfers: false,
+    });
+
+    expect(events).toContainEqual(expect.objectContaining({
+      type: 'file-transfer', id: 'temporary-restart-file', direction: 'receive', status: 'started',
+    }));
+    expect(events).not.toContainEqual(expect.objectContaining({
+      type: 'file-transfer', id: 'temporary-restart-file', status: 'cancelled',
+    }));
+    session.disconnect();
+  });
+
   it('uses ICE restart before replacing a healthy data channel after ICE failure', async () => {
     const session = new MiniAppP2PSession({ role: 'host', roomId: 'ROOM123', secret: 'secret-123' });
     await session.connect();
