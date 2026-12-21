@@ -44,7 +44,7 @@ describe('handleProxyCommand', () => {
   it('Android App 环境静默忽略：不写覆盖值、不改 LLM 代理', async () => {
     vi.stubGlobal('navigator', { userAgent: 'Mozilla WeiqiApp/1.0' });
     const { rendered, deps } = makeDeps();
-    expect(await handleProxyCommand('/proxy https://x.com', deps)).toBe(true);
+    expect(await handleProxyCommand('/proxy https://x.com', deps)).toBe(false);
     expect(loadWebProxyOverride()).toBeNull();
     expect(rendered).toEqual([]);
     const endpoint = 'https://llm.example/v1/chat/completions';
