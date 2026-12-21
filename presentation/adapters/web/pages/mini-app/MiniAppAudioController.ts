@@ -143,9 +143,17 @@ export class MiniAppAudioController implements MiniAppAudioApi {
     const db = await this.database();
     const item = await this.request<StoredRecording | undefined>(db.transaction('recordings').objectStore('recordings').get(id));
     if (!item || item.appId !== this.appId) throw new Error('录音不存在');
+    this.closePlayer();
     if (this.fileExporter.isNativeEnvironment()) {
-      if (!filename) throw new Error('缺少已保存的音频文件名');
-      const result = await this.fileExporter.openDownloadedFile(filename, item.mimeType);
+      let targetName = filename;
+      if (!targetName) {
+        const recording = await getMiniAppAudioTransferFile(this.appId, id);
+        const saved = await this.fileExporter.exportBlobToDownloads(recording.blob, recording.name);
+        if (!saved.success) throw new Error(saved.error || '语音文件保存失败');
+        const normalizedPath = (saved.path || recording.name).replace(/\\/g, '/');
+        targetName = normalizedPath.slice(normalizedPath.lastIndexOf('/') + 1) || recording.name;
+      }
+      const result = await this.fileExporter.openDownloadedFile(targetName, item.mimeType);
       if (!result.success) throw new Error(result.error || '无法打开语音文件');
       return;
     }
