@@ -205,10 +205,12 @@ describe('MiniAppStore', () => {
     expect(p2p.deleteRoomState).toHaveBeenCalledWith('ROOM123', 1);
     await api.p2p.sendMessage('s1', 'hello');
     await api.p2p.sendFile('s1', new Blob(['hello']), 'hello.txt');
+    await api.p2p.sendAudio('s1', 'record-1');
     await api.p2p.download('file-1');
     await api.p2p.disconnect('s1');
     expect(p2p.sendMessage).toHaveBeenCalledWith('s1', 'hello');
     expect(p2p.sendFile).toHaveBeenCalledWith('s1', expect.any(Blob), 'hello.txt');
+    expect(p2p.sendAudio).toHaveBeenCalledWith('s1', 'record-1');
     expect(p2p.download).toHaveBeenCalledWith('file-1');
     expect(p2p.disconnect).toHaveBeenCalledWith('s1');
     await store.delete('go-qa');
