@@ -26,6 +26,7 @@ import org.mozilla.geckoview.GeckoSession
  * 目前支持：
  * - file:save - 通过 SAF (Storage Access Framework) 保存文件
  * - file:save-download - 自动保存到 Download/weiqi，不弹出文件选择器
+ * - file:open-downloads - 打开自动下载目录
  *
  * 代码来源：从 backup-master-20260625 的 PromptHandler.handleFilePrompt() 搬移。
  */
@@ -129,9 +130,14 @@ class FileBridgeHandler(
         prompt: GeckoSession.PromptDelegate.TextPrompt
     ): GeckoResult<GeckoSession.PromptDelegate.PromptResponse> {
         return try {
+            val documentId = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                "primary:Download/weiqi"
+            } else {
+                "primary:Android/data/${activity.packageName}/files/Download/weiqi"
+            }
             val directoryUri = DocumentsContract.buildDocumentUri(
                 "com.android.externalstorage.documents",
-                "primary:Download/weiqi"
+                documentId
             )
             val viewIntent = Intent(Intent.ACTION_VIEW).apply {
                 setDataAndType(directoryUri, DocumentsContract.Document.MIME_TYPE_DIR)
