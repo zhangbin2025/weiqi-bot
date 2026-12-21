@@ -211,6 +211,7 @@ export class MiniAppP2PController {
         : extensionMimeTypes[extension] || '';
     const isAudio = !!audioMimeType;
     let audioRecordId: string | undefined;
+    let audioDurationMs: number | undefined;
     let saved = false;
     let savedName = file.name;
     let saveError: string | undefined;
@@ -219,6 +220,7 @@ export class MiniAppP2PController {
       try {
         const record = await this.audio.importReceivedFile(file.blob, file.name, audioMimeType);
         audioRecordId = record.id;
+        audioDurationMs = record.durationMs;
         saved = true;
       } catch (error) {
         saveError = error instanceof Error ? error.message : String(error);
@@ -259,6 +261,7 @@ export class MiniAppP2PController {
       type: 'file', sessionId,
       ...(fileAvailable ? { fileId } : {}),
       ...(audioRecordId ? { audioRecordId } : {}),
+      ...(audioDurationMs !== undefined ? { durationMs: audioDurationMs } : {}),
       name: savedName, mimeType: audioMimeType || file.mimeType, size: file.size, saved,
       ...(saveError ? { saveError } : {}),
     });
