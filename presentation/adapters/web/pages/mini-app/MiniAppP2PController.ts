@@ -200,9 +200,16 @@ export class MiniAppP2PController {
   private async saveReceivedFile(sessionId: string, file: MiniAppP2PFile): Promise<void> {
     const fileId = crypto.randomUUID();
     const nativeHost = this.fileExporter.isNativeEnvironment();
-    const isAudio = file.mimeType.toLowerCase().startsWith('audio/')
-      || file.blob.type.toLowerCase().startsWith('audio/')
-      || /\\.(webm|m4a|mp3|wav|ogg|aac|opus)$/i.test(file.name);
+    const extensionMimeTypes: Record<string, string> = {
+      webm: 'audio/webm', m4a: 'audio/mp4', mp3: 'audio/mpeg',
+      wav: 'audio/wav', ogg: 'audio/ogg', oga: 'audio/ogg',
+      aac: 'audio/aac', opus: 'audio/opus',
+    };
+    const extension = file.name.split('.').pop()?.toLowerCase() || '';
+    const audioMimeType = file.mimeType.toLowerCase().startsWith('audio/') ? file.mimeType
+      : file.blob.type.toLowerCase().startsWith('audio/') ? file.blob.type
+        : extensionMimeTypes[extension] || '';
+    const isAudio = !!audioMimeType;
     let audioRecordId: string | undefined;
     let saved = false;
     let savedName = file.name;
@@ -210,7 +217,7 @@ export class MiniAppP2PController {
 
     if (isAudio && this.audio) {
       try {
-        const record = await this.audio.importReceivedFile(file.blob, file.name, file.mimeType || file.blob.type);
+        const record = await this.audio.importReceivedFile(file.blob, file.name, audioMimeType);
         audioRecordId = record.id;
         saved = true;
       } catch (error) {
@@ -252,7 +259,7 @@ export class MiniAppP2PController {
       type: 'file', sessionId,
       ...(fileAvailable ? { fileId } : {}),
       ...(audioRecordId ? { audioRecordId } : {}),
-      name: savedName, mimeType: file.mimeType, size: file.size, saved,
+      name: savedName, mimeType: audioMimeType || file.mimeType, size: file.size, saved,
       ...(saveError ? { saveError } : {}),
     });
   }
