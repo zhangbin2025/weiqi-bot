@@ -24,6 +24,10 @@ function openReceivedFileDb(): Promise<IDBDatabase> {
 }
 
 async function persistReceivedFile(file: PersistedReceivedFile): Promise<void> {
+  // 请求浏览器尽可能保留此站点的本地文件数据；即使未获持久化授权，仍继续写入 IndexedDB。
+  if (typeof navigator !== 'undefined' && navigator.storage?.persist) {
+    try { await navigator.storage.persist(); } catch { /* IndexedDB 写入仍会继续 */ }
+  }
   const db = await openReceivedFileDb();
   try {
     await new Promise<void>((resolve, reject) => {
