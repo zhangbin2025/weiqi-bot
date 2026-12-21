@@ -117,8 +117,8 @@ describe('MiniAppAudioController', () => {
     });
     db.close();
     const playSpy = vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue(undefined);
-    await appA.play(saved.id);
-    expect(playSpy).toHaveBeenCalledOnce();
+    const playing = appA.play(saved.id);
+    await vi.waitFor(() => expect(playSpy).toHaveBeenCalledOnce());
     const player = document.querySelector<HTMLAudioElement>('[aria-label="录音播放"] audio')!;
     Object.defineProperty(player, 'currentTime', { configurable: true, writable: true, value: 15 });
     player.dispatchEvent(new Event('timeupdate'));
@@ -137,6 +137,8 @@ describe('MiniAppAudioController', () => {
     expect(closeButton?.style.color).toBe('rgb(51, 65, 85)');
     expect(document.querySelector('[aria-label="录音播放"]')?.textContent).toContain('0:15');
     expect(document.querySelector('[aria-label="录音播放"]')?.textContent).toContain('1:00');
+    player.dispatchEvent(new Event('ended'));
+    await playing;
 
     await appA.delete(saved.id);
     await appA.delete(imported.id);
