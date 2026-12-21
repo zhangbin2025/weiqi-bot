@@ -24,8 +24,7 @@ export class MiniAppAudioController implements MiniAppAudioApi {
   private disposed = false;
   private player: HTMLAudioElement | null = null;
   private playerUrl: string | null = null;
-  private playerPanel: HTMLElement | null = null;
-  private playerProgressTimer: number | null = null;
+  private playbackFinished: (() => void) | null = null;
   private permissionPanel: HTMLElement | null = null;
   private rejectPermission: ((error: Error) => void) | null = null;
   private dbPromise: Promise<IDBDatabase> | null = null;
@@ -123,8 +122,6 @@ export class MiniAppAudioController implements MiniAppAudioApi {
     const updated = { ...item, name: normalized };
     store.put(updated);
     await this.transactionDone(tx);
-    const heading = this.playerPanel?.querySelector<HTMLElement>('[data-role="player-title"]');
-    if (this.player?.dataset['recordId'] === id && heading) heading.textContent = normalized;
     const { blob: _blob, appId: _appId, ...record } = updated;
     return record;
   }
@@ -140,178 +137,48 @@ export class MiniAppAudioController implements MiniAppAudioApi {
     return saveMiniAppReceivedAudio(this.appId, blob, name, mimeType);
   }
 
+  async open(id: string, filename?: string): Promise<void> {
+    const db = await this.database();
+    const item = await this.request<StoredRecording | undefined>(db.transaction('recordings').objectStore('recordings').get(id));
+    if (!item || item.appId !== this.appId) throw new Error('录音不存在');
+    if (this.fileExporter.isNativeEnvironment()) {
+      if (!filename) throw new Error('缺少已保存的音频文件名');
+      const result = await this.fileExporter.openDownloadedFile(filename, item.mimeType);
+      if (!result.success) throw new Error(result.error || '无法打开语音文件');
+      return;
+    }
+    await downloadMiniAppAudio(db, this.appId, id);
+  }
+
   async play(id: string): Promise<void> {
     const db = await this.database();
     const item = await this.request<StoredRecording | undefined>(db.transaction('recordings').objectStore('recordings').get(id));
     if (!item || item.appId !== this.appId) throw new Error('录音不存在');
     this.closePlayer();
-    this.playerUrl = URL.createObjectURL(item.blob);
-    const panel = document.createElement('section');
-    panel.setAttribute('role', 'dialog');
-    panel.setAttribute('aria-label', '录音播放');
-    Object.assign(panel.style, {
-      position: 'fixed', zIndex: '2147483000', left: '12px', right: '12px', bottom: '12px',
-      maxWidth: '560px', margin: '0 auto', padding: '16px', borderRadius: '14px',
-      background: '#fff', color: '#263445', boxShadow: '0 8px 36px #0004',
-      font: '14px system-ui, sans-serif',
-    });
-    const heading = document.createElement('div');
-    heading.textContent = item.name;
-    heading.dataset['role'] = 'player-title';
-    heading.style.cssText = 'font-weight:600;margin-bottom:10px';
-    const audio = document.createElement('audio');
-    audio.controls = false;
+    const url = URL.createObjectURL(item.blob);
+    const audio = new Audio(url);
     audio.preload = 'auto';
-    audio.src = this.playerUrl;
     audio.dataset['recordId'] = id;
-    audio.style.display = 'none';
-
-    // Draw the timeline ourselves: native range controls differ significantly across Web and GeckoView.
-    const controls = document.createElement('div');
-    controls.style.cssText = 'display:grid;grid-template-columns:42px minmax(0,1fr);align-items:center;gap:12px;margin-top:14px';
-    const toggle = document.createElement('button');
-    toggle.type = 'button';
-    toggle.setAttribute('aria-label', '播放录音');
-    toggle.style.cssText = 'display:grid;place-items:center;box-sizing:border-box;width:42px;height:42px;padding:0;line-height:0;border:0;border-radius:50%;background:#1769e0;color:#fff;cursor:pointer;box-shadow:0 2px 8px #1769e044';
-    const playIcon = '<svg viewBox="0 0 24 24" width="19" height="19" style="display:block;transform:translateX(-1px)" aria-hidden="true"><path fill="currentColor" d="M8 5.8c0-.8.9-1.3 1.6-.9l9.1 5.4a1 1 0 0 1 0 1.7l-9.1 5.4c-.7.4-1.6-.1-1.6-.9z"/></svg>';
-    const pauseIcon = '<svg viewBox="0 0 24 24" width="19" height="19" style="display:block" aria-hidden="true"><path fill="currentColor" d="M7 5.5A1.5 1.5 0 0 1 8.5 4h1A1.5 1.5 0 0 1 11 5.5v13A1.5 1.5 0 0 1 9.5 20h-1A1.5 1.5 0 0 1 7 18.5zm6 0A1.5 1.5 0 0 1 14.5 4h1A1.5 1.5 0 0 1 17 5.5v13a1.5 1.5 0 0 1-1.5 1.5h-1a1.5 1.5 0 0 1-1.5-1.5z"/></svg>';
-    toggle.innerHTML = playIcon;
-    const timeline = document.createElement('div');
-    timeline.style.cssText = 'min-width:0;display:grid;gap:9px;padding:4px 0';
-    const track = document.createElement('div');
-    track.setAttribute('role', 'slider');
-    track.setAttribute('tabindex', '0');
-    track.setAttribute('aria-label', '录音播放进度');
-    track.setAttribute('aria-valuemin', '0');
-    track.setAttribute('aria-valuemax', '0');
-    track.setAttribute('aria-valuenow', '0');
-    track.style.cssText = 'position:relative;height:22px;display:flex;align-items:center;cursor:pointer;touch-action:pan-y;outline:none;transform:translateY(10px)';
-    const rail = document.createElement('div');
-    rail.style.cssText = 'position:absolute;left:0;right:0;height:5px;border-radius:99px;background:#e4eaf2;overflow:hidden';
-    const fill = document.createElement('div');
-    fill.style.cssText = 'width:0;height:100%;border-radius:99px;background:linear-gradient(90deg,#2878ed,#54a2ff)';
-    rail.append(fill);
-    const thumb = document.createElement('div');
-    thumb.style.cssText = 'position:absolute;left:0;top:50%;width:13px;height:13px;border:2px solid #fff;border-radius:50%;background:#1769e0;box-shadow:0 1px 5px #16365a55;transform:translate(-50%,-50%);pointer-events:none';
-    track.append(rail, thumb);
-    const timeRow = document.createElement('div');
-    timeRow.style.cssText = 'display:flex;justify-content:space-between;gap:8px;color:#78869a;font:500 11px ui-monospace,monospace;font-variant-numeric:tabular-nums';
-    const elapsed = document.createElement('span');
-    const duration = document.createElement('span');
-    elapsed.textContent = '0:00';
-    duration.textContent = Math.floor(item.durationMs / 60_000) + ':' + String(Math.floor(item.durationMs / 1000) % 60).padStart(2, '0');
-    timeRow.append(elapsed, duration);
-    timeline.append(track, timeRow);
-    controls.append(toggle, timeline);
-
-    const formatTime = (seconds: number): string => {
-      if (!Number.isFinite(seconds) || seconds < 0) return '--:--';
-      const value = Math.floor(seconds);
-      return Math.floor(value / 60) + ':' + String(value % 60).padStart(2, '0');
-    };
-    let dragging = false;
-    // MediaRecorder WebM blobs may not expose duration until late in playback because
-    // their duration metadata is missing. The capture duration is known and persisted.
-    const recordedDuration = Math.max(0, item.durationMs / 1000);
-    const durationSeconds = () => Number.isFinite(audio.duration) && audio.duration > 0
-      ? audio.duration : recordedDuration;
-    const updateProgress = () => {
-      const total = durationSeconds();
-      const current = Number.isFinite(audio.currentTime) ? Math.max(0, audio.currentTime) : 0;
-      const ratio = total > 0 ? Math.max(0, Math.min(1, current / total)) : 0;
-      if (!dragging) {
-        fill.style.width = (ratio * 100) + '%';
-        thumb.style.left = (ratio * 100) + '%';
-      }
-      track.setAttribute('aria-valuemax', String(total));
-      track.setAttribute('aria-valuenow', String(current));
-      elapsed.textContent = formatTime(current);
-      duration.textContent = formatTime(total);
-      toggle.innerHTML = audio.paused ? playIcon : pauseIcon;
-      toggle.setAttribute('aria-label', audio.paused ? '播放录音' : '暂停录音');
-    };
-    const seekAt = (clientX: number) => {
-      const total = durationSeconds();
-      if (!total) return;
-      const bounds = track.getBoundingClientRect();
-      if (!bounds.width) return;
-      const ratio = Math.max(0, Math.min(1, (clientX - bounds.left) / bounds.width));
-      const target = ratio * total;
-      audio.currentTime = target;
-      fill.style.width = (ratio * 100) + '%';
-      thumb.style.left = (ratio * 100) + '%';
-      elapsed.textContent = formatTime(target);
-      track.setAttribute('aria-valuenow', String(target));
-    };
-    track.addEventListener('pointerdown', event => {
-      if (!durationSeconds()) return;
-      dragging = true;
-      track.setPointerCapture(event.pointerId);
-      seekAt(event.clientX);
-    });
-    track.addEventListener('pointermove', event => {
-      if (dragging) seekAt(event.clientX);
-    });
-    const finishSeeking = (event: PointerEvent) => {
-      if (!dragging) return;
-      seekAt(event.clientX);
-      dragging = false;
-      updateProgress();
-    };
-    track.addEventListener('pointerup', finishSeeking);
-    track.addEventListener('pointercancel', () => { dragging = false; updateProgress(); });
-    track.addEventListener('keydown', event => {
-      const total = durationSeconds();
-      if (!total) return;
-      const step = event.shiftKey ? 10 : 5;
-      if (event.key === 'ArrowLeft' || event.key === 'ArrowRight' || event.key === 'Home' || event.key === 'End') {
-        event.preventDefault();
-        const target = event.key === 'Home' ? 0 : event.key === 'End' ? total
-          : audio.currentTime + (event.key === 'ArrowRight' ? step : -step);
-        audio.currentTime = Math.max(0, Math.min(total, target));
-        updateProgress();
-      }
-    });
-    toggle.addEventListener('click', () => {
-      if (audio.paused) void audio.play().catch(() => {
-        toggle.setAttribute('aria-label', '播放失败，请重试');
-      });
-      else audio.pause();
-    });
-    audio.addEventListener('loadedmetadata', updateProgress);
-    audio.addEventListener('durationchange', updateProgress);
-    audio.addEventListener('timeupdate', updateProgress);
-    audio.addEventListener('seeked', updateProgress);
-    audio.addEventListener('play', () => {
-      if (this.playerProgressTimer !== null) window.clearInterval(this.playerProgressTimer);
-      this.playerProgressTimer = window.setInterval(updateProgress, 100);
-      updateProgress();
-    });
-    audio.addEventListener('pause', () => {
-      if (this.playerProgressTimer !== null) window.clearInterval(this.playerProgressTimer);
-      this.playerProgressTimer = null;
-      updateProgress();
-    });
-    audio.addEventListener('ended', () => {
-      if (this.playerProgressTimer !== null) window.clearInterval(this.playerProgressTimer);
-      this.playerProgressTimer = null;
-      updateProgress();
-    });
-    updateProgress();
-
-    const close = document.createElement('button');
-    close.type = 'button';
-    close.textContent = '关闭播放器';
-    close.style.cssText = 'margin-top:10px;padding:8px 12px;border:0;border-radius:8px;background:#edf1f6;color:#334155;font:600 13px system-ui,sans-serif;cursor:pointer';
-    close.addEventListener('click', () => this.closePlayer());
-    panel.append(heading, audio, controls, close);
-    document.body.append(panel);
+    this.playerUrl = url;
     this.player = audio;
-    this.playerPanel = panel;
-    // Start playback as soon as the host player is mounted. If browser autoplay
-    // policy blocks it, keep the visible play button available as a fallback.
-    void audio.play().catch(() => {
-      toggle.setAttribute('aria-label', '自动播放受限，请点击播放');
+    return new Promise<void>((resolve, reject) => {
+      let settled = false;
+      const cleanup = () => {
+        if (settled) return;
+        settled = true;
+        audio.removeEventListener('ended', onEnded);
+        audio.removeEventListener('error', onError);
+        if (this.player === audio) this.closePlayer();
+      };
+      const onEnded = () => { cleanup(); resolve(); };
+      const onError = () => { cleanup(); reject(new Error('音频播放失败，请尝试打开文件播放')); };
+      this.playbackFinished = () => { cleanup(); resolve(); };
+      audio.addEventListener('ended', onEnded, { once: true });
+      audio.addEventListener('error', onError, { once: true });
+      void audio.play().catch(error => {
+        cleanup();
+        reject(error instanceof Error ? error : new Error('音频播放失败'));
+      });
     });
   }
   async pause(): Promise<void> { this.player?.pause(); }
@@ -321,12 +188,7 @@ export class MiniAppAudioController implements MiniAppAudioApi {
       throw new Error('浏览器要求用户手动操作，请在宿主播放器中点击播放按钮');
     }
   }
-  async stop(): Promise<void> {
-    if (this.player) {
-      this.player.pause();
-      this.player.currentTime = 0;
-    }
-  }
+  async stop(): Promise<void> { this.closePlayer(); }
   dispose(): void {
     this.disposed = true;
     if (this.active) void this.record.cancel();
@@ -485,15 +347,17 @@ export class MiniAppAudioController implements MiniAppAudioApi {
     });
   }
   private closePlayer(): void {
-    if (this.playerProgressTimer !== null) window.clearInterval(this.playerProgressTimer);
-    this.playerProgressTimer = null;
-    this.player?.pause();
-    this.player?.removeAttribute('src');
-    this.player?.load();
-    this.playerPanel?.remove();
+    const finish = this.playbackFinished;
+    this.playbackFinished = null;
+    const player = this.player;
     this.player = null;
-    this.playerPanel = null;
+    if (player) {
+      player.pause();
+      player.removeAttribute('src');
+      player.load();
+    }
     if (this.playerUrl) URL.revokeObjectURL(this.playerUrl);
     this.playerUrl = null;
+    finish?.();
   }
 }
