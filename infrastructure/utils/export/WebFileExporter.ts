@@ -22,6 +22,21 @@ export class WebFileExporter implements IFileExporter {
     }
   }
 
+  async openDownloadsDirectory(): Promise<ExportResult> {
+    if (!this.isAppEnvironment()) {
+      return { success: false, error: '浏览器不允许网页直接打开本地下载目录，请在浏览器下载列表中查看文件。' };
+    }
+    try {
+      const response = prompt('file:open-downloads:{}');
+      if (!response) return { success: false, error: '无法打开下载目录' };
+      const result = JSON.parse(response) as { success?: boolean; path?: string; error?: string };
+      if (result.success !== true) return { success: false, error: result.error || '无法打开下载目录' };
+      return { success: true, path: result.path || 'Download/weiqi' };
+    } catch (error) {
+      return { success: false, error: error instanceof Error ? error.message : '打开下载目录失败' };
+    }
+  }
+
   async exportBlob(data: Blob | ArrayBuffer, filename: string, _options?: ExportOptions): Promise<ExportResult> {
     try {
       const blob = data instanceof ArrayBuffer ? new Blob([data]) : data;
