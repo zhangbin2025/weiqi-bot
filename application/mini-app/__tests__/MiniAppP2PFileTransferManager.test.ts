@@ -217,6 +217,51 @@ describe('MiniAppP2PFileTransferManager', () => {
     expect(binaryCount).toBe(5);
   });
 
+  it('keeps waiting through a long ACK gap and resumes after the connection returns', async () => {
+    vi.useFakeTimers();
+    try {
+      let manager: MiniAppP2PFileTransferManager;
+      let startCount = 0;
+      let binaryCount = 0;
+      let digest = '';
+      manager = new MiniAppP2PFileTransferManager({
+        sendControl: (message) => {
+          if (message['type'] === 'file-start') {
+            startCount += 1;
+            digest = String(message['sha256']);
+            manager.handleControl({
+              type: 'file-ack', id: message['id'], receivedOffset: startCount === 1 ? 0 : 5,
+            });
+          } else if (message['type'] === 'file-end') {
+            manager.handleControl({ type: 'file-complete', id: message['id'], sha256: digest });
+          }
+        },
+        sendBinary: () => { binaryCount += 1; },
+        waitForConnection: async () => {},
+        waitForWritable: async () => {},
+        onProgress: () => {},
+        onTransfer: () => {},
+        onFile: () => {},
+        onError: (error) => { throw error; },
+      }, 1024);
+      manager.notifyConnectionReady();
+
+      let settled = false;
+      const pending = manager.sendFile(new Blob(['hello']), 'hello.txt', 'long-ack-gap')
+        .finally(() => { settled = true; });
+      await vi.waitFor(() => expect(binaryCount).toBe(1));
+      await vi.advanceTimersByTimeAsync(46_000);
+      expect(settled).toBe(false);
+
+      manager.notifyConnectionReady();
+      await pending;
+      expect(startCount).toBe(2);
+      expect(binaryCount).toBe(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('pauses before sending the next chunk and resumes the same transfer', async () => {
     let manager: MiniAppP2PFileTransferManager;
     let releaseWritable: (() => void) | null = null;

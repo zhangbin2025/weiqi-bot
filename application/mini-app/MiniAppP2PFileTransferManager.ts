@@ -512,6 +512,7 @@ export class MiniAppP2PFileTransferManager {
 
   private waitForAck(transfer: OutgoingTransfer, target: number, epoch: number): Promise<'ack' | 'reconnect'> {
     if (transfer.acknowledgedOffset >= target) return Promise.resolve('ack');
+    if (this.connectionEpoch !== epoch) return Promise.resolve('reconnect');
     if (transfer.abortController.signal.aborted) return Promise.reject(new Error('文件传输已取消'));
     return new Promise((resolve, reject) => {
       const signal = transfer.abortController.signal;
@@ -535,6 +536,7 @@ export class MiniAppP2PFileTransferManager {
       this.ackWaiters.add(onAck);
       signal.addEventListener('abort', onAbort, { once: true });
       if (signal.aborted) onAbort();
+      else onAck();
     });
   }
 
