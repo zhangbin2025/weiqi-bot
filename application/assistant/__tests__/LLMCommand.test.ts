@@ -87,6 +87,13 @@ describe('/llm 帮助信息与配置入口', () => {
     expect(shown).not.toContain('/llm model');
     expect(shown).toContain('/llm timeout');
     expect(shown).toContain('/llm repairs');
+    expect(shown).toContain('/llm proxy on|off|status');
+    expect(shown).toContain('/llm trace');
+    expect(shown).toContain('/llm trace clear');
+    expect(shown).toContain('/llm workflow-depth');
+    expect(shown).toContain('/llm retention');
+    expect(shown).not.toContain('| 命令 |');
+    // task-upgrade 当前并非 main 分支支持的子命令，不应出现在帮助里。
     expect(shown).not.toContain('task-upgrade');
   });
 
