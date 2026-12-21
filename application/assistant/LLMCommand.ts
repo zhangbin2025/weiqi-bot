@@ -7,19 +7,8 @@
  *    必须先脱敏，避免明文进入 IndexedDB 或 exportHistory。
  * 2. 只对命令关键字做大小写不敏感比较；Base URL、API Key、Model 由配置弹层处理。
  *
- * 用法:
- *   /llm configure                   打开图形化配置弹层
- *   /llm timeout <秒>                 调整请求超时（5~300 秒）
- *   /llm maxtokens <数>               调整 token 预算（512~16384，默认 4096）
- *   /llm thinking on|off              开启/关闭推理模型的思考过程（默认关闭）
- *   /llm repairs <1-500>            模型自主决策次数（默认 100）
- *   /llm retention <1-365>           token 消耗统计保留天数（默认 30）
- *   /llm workflow-loop <正整数|off>  单循环迭代上限（默认经验值，off 不限制）
- *   /llm workflow-total <正整数|off> 累计循环上限（默认经验值，off 不限制）
- *   /llm workflow-depth <正整数|off> 控制块嵌套深度（默认经验值，off 不限制）
- *   /llm status                      查看当前配置（脱敏）
- *   /llm off                         关闭并清除凭据
- *   /llm                             显示用法
+ * 用法与完整参数说明由 usage() 统一维护，包含 configure、status、off、timeout、
+ * maxtokens、thinking、proxy、repairs、workflow-*、retention 和 trace 子命令。
  */
 
 import {
