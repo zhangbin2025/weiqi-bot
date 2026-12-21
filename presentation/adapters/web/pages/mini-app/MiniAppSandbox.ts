@@ -65,7 +65,7 @@ const BRIDGE_SCRIPT = [
   "      resumeFile: (sessionId, transferId) => sendRequest('p2p.file.resume', { sessionId, transferId }),",
   "      cancelFile: (sessionId, transferId) => sendRequest('p2p.file.cancel', { sessionId, transferId }),",
   "      download: (fileId) => sendRequest('p2p.file.download', { fileId }),",
-  "      openDownloadsDirectory: () => sendRequest('p2p.file.open-downloads', {}),",
+  "      openFile: (filename, mimeType) => sendRequest('p2p.file.open', { filename, mimeType }),",
   "      disconnect: (sessionId) => sendRequest('p2p.disconnect', { sessionId }),",
   "      onEvent: (listener) => { if (typeof listener !== 'function') throw new Error('事件监听器必须是函数'); p2pListeners.add(listener); return () => p2pListeners.delete(listener); },",
   '    }),',
@@ -325,8 +325,8 @@ export class MiniAppSandbox {
           await this.hostApi.p2p.download(request.fileId);
           result = true;
           break;
-        case 'p2p.file.open-downloads':
-          await this.hostApi.p2p.openDownloadsDirectory();
+        case 'p2p.file.open':
+          await this.hostApi.p2p.openFile(request.filename, request.mimeType);
           result = true;
           break;
         case 'p2p.disconnect':
