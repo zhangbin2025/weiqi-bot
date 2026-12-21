@@ -79,26 +79,34 @@ export function isLLMCommand(raw: string): boolean {
 
 function usage(): string {
   return [
-    '🤖 **LLM 接入**',
+    '🤖 **LLM 命令帮助**',
     '',
-    '| 命令 | 说明 |',
-    '|---|---|',
-    '| /llm configure | 打开配置弹层，填写 Base URL、API Key、Model |',
-    '| `/llm timeout <秒>` | 请求超时（默认 300s） |',
-    '| `/llm maxtokens <数>` | token 预算（默认 4096） |',
-    '| `/llm thinking on\\\\|off` | 思考开关（默认 off） |',
-    '| `/llm repairs <1-500>` | 模型自主决策次数（默认 100） |',
-    '| `/llm retention <1-365>` | Token 统计保留天数（默认 30） |',
-    '| `/llm workflow-loop <正整数\\|off>` | 单循环迭代上限（经验值） |',
-    '| `/llm workflow-total <正整数\\|off>` | 累计循环上限（经验值） |',
-    '| `/llm workflow-depth <正整数\\|off>` | 控制块嵌套深度（经验值） |',
-    '| `/llm proxy on\\\\|off\\|status` | LLM 请求代理开关（默认 on） |',
-    '| `/llm status` | 查看配置 |',
-    '| `/llm off` | 关闭并清除凭据 |',
+    '**接入与状态**',
+    '- `/llm configure`：打开配置弹层，设置 Base URL、API Key 和 Model。',
+    '- `/llm status`：查看当前 LLM 配置、代理状态和执行限制。',
+    '- `/llm off`：关闭 LLM 并清除本地凭据。',
     '',
-    '- OpenAI 兼容端点，如 `https://api.x.com/v1`',
-    '- 模型名按各家 ID 填：lkeap `tc-code-latest`、OpenAI `gpt-4o-mini`',
-    '- 启用后自然语言交 LLM，`/` 命令仍本地处理',
+    '**请求参数**',
+    '- `/llm timeout <秒>`：设置请求超时（5～300 秒，默认 300 秒）。不带参数可查看当前值。',
+    '- `/llm maxtokens <数>`：设置最大输出 Token（512～16384，默认 4096）。不带参数可查看当前值。',
+    '- `/llm thinking on|off`：开启或关闭推理模型的思考过程；默认关闭。',
+    '- `/llm proxy on|off|status`：开启代理、关闭代理（直连 LLM 端点）或查看状态；默认开启。',
+    '',
+    '**Agent 与 Workflow 限制**',
+    '- `/llm repairs <1-500>`：设置模型自主决策次数（默认 100）。',
+    '- `/llm workflow-loop <正整数|off>`：设置单循环迭代上限；不带参数查看，使用 `off` 取消限制。',
+    '- `/llm workflow-total <正整数|off>`：设置累计循环上限；不带参数查看，使用 `off` 取消限制。',
+    '- `/llm workflow-depth <正整数|off>`：设置控制块嵌套深度；不带参数查看，使用 `off` 取消限制。',
+    '',
+    '**统计与诊断**',
+    '- `/llm retention <1-365>`：设置 Token 统计保留天数（默认 30 天）。不带参数可查看当前值。',
+    '- `/llm trace`：导出最近一次 Agent 执行日志为 JSON 文件。',
+    '- `/llm trace clear`：清除本地 Agent 执行日志。',
+    '',
+    '**说明**',
+    '- 自然语言消息交由 LLM 处理；以 `/` 开头的命令仍由本地命令系统处理。',
+    '- Base URL 使用 OpenAI 兼容端点，例如 `https://api.example.com/v1`；模型名填写服务商提供的模型 ID。',
+    '- 凭据只在配置弹层中填写，不支持通过命令行传入 API Key。',
   ].join('\n');
 }
 
@@ -142,20 +150,16 @@ export function buildLLMStatusText(): string | null {
     `- **模型**：\`${model}\``,
     '',
     '### 请求参数',
-    '| 参数 | 当前值 | 快捷调整 |',
-    '|---|---:|---|',
-    `| 请求超时 | ${(config.timeoutMs ?? DEFAULT_LLM_TIMEOUT_MS) / 1000} 秒 | \`/llm timeout <秒>\` |`,
-    `| 最大输出 Token | ${config.maxTokens ?? DEFAULT_LLM_MAX_TOKENS} | \`/llm maxtokens <数>\` |`,
-    `| 思考过程 | ${normalizeDisableThinking(config.disableThinking) ? '关闭' : '开启'} | \`/llm thinking on\\|off\` |`,
-    `| 请求代理 | ${isLLMProxyEnabled() ? '🟢 启用' : '⚪ 直连'} | \`/llm proxy on\\|off\` |`,
+    `- **请求超时**：${(config.timeoutMs ?? DEFAULT_LLM_TIMEOUT_MS) / 1000} 秒（`/llm timeout <秒>`）`,
+    `- **最大输出 Token**：${config.maxTokens ?? DEFAULT_LLM_MAX_TOKENS}（`/llm maxtokens <数>`）`,
+    `- **思考过程**：${normalizeDisableThinking(config.disableThinking) ? '关闭' : '开启'}（`/llm thinking on|off`）`,
+    `- **请求代理**：${isLLMProxyEnabled() ? '🟢 启用' : '⚪ 直连'}（`/llm proxy on|off|status`）`,
     '',
     '### Agent 执行限制',
-    '| 参数 | 当前值 | 快捷调整 |',
-    '|---|---:|---|',
-    `| 自主决策次数 | ${loadPluginMaxAttempts() + 1}（默认 ${DEFAULT_PLUGIN_MAX_ATTEMPTS + 1}） | \`/llm repairs <数>\` |`,
-    `| 单循环迭代上限 | ${formatWorkflowLimit(workflowLimits.maxIterationsPerLoop)} | \`/llm workflow-loop <正整数\\|off>\` |`,
-    `| 累计循环上限 | ${formatWorkflowLimit(workflowLimits.maxTotalIterations)} | \`/llm workflow-total <正整数\\|off>\` |`,
-    `| 控制块嵌套深度 | ${formatWorkflowLimit(workflowLimits.maxNestingDepth)} | \`/llm workflow-depth <正整数\\|off>\` |`,
+    `- **自主决策次数**：${loadPluginMaxAttempts() + 1}（默认 ${DEFAULT_PLUGIN_MAX_ATTEMPTS + 1}，`/llm repairs <数>`）`,
+    `- **单循环迭代上限**：${formatWorkflowLimit(workflowLimits.maxIterationsPerLoop)}（`/llm workflow-loop <正整数|off>`）`,
+    `- **累计循环上限**：${formatWorkflowLimit(workflowLimits.maxTotalIterations)}（`/llm workflow-total <正整数|off>`）`,
+    `- **控制块嵌套深度**：${formatWorkflowLimit(workflowLimits.maxNestingDepth)}（`/llm workflow-depth <正整数|off>`）`,
     '',
     '### 统计与安全',
     `- **Token 统计保留**：${loadTokenRetentionDays()} 天（\`/llm retention <天数>\`）`,
@@ -240,8 +244,9 @@ export async function handleLLMCommand(raw: string, deps: LLMCommandDeps): Promi
     }
     if (action === 'status') {
       await deps.renderMessage(
-        `ℹ️ LLM 请求代理当前${isLLMProxyEnabled() ? '已启用（走当前环境代理）' : '已关闭（直连配置的 LLM 端点）'}。\n` +
-        '用法：`/llm proxy off` 直连；`/llm proxy on` 恢复代理。',
+        `**LLM 请求代理**：${isLLMProxyEnabled() ? '🟢 已启用（走当前环境代理）' : '⚪ 已关闭（直连配置的 LLM 端点）'}。\n\n` +
+        '- 关闭代理：`/llm proxy off`\n' +
+        '- 恢复代理：`/llm proxy on`',
       );
       return true;
     }
