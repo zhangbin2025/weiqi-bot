@@ -111,6 +111,7 @@ export type MiniAppRequest =
   | { id: string; type: 'p2p.file.send'; sessionId: string; name: string; file: Blob }
   | { id: string; type: 'p2p.file.pause' | 'p2p.file.resume' | 'p2p.file.cancel'; sessionId: string; transferId: string }
   | { id: string; type: 'p2p.file.download'; fileId: string }
+  | { id: string; type: 'p2p.file.open-downloads' }
   | { id: string; type: 'p2p.disconnect'; sessionId: string };
 
 export interface MiniAppNetworkResponse {
@@ -183,6 +184,7 @@ export interface MiniAppP2PApi {
   resumeFile(sessionId: string, transferId: string): Promise<void>;
   cancelFile(sessionId: string, transferId: string): Promise<void>;
   download(fileId: string): Promise<void>;
+  openDownloadsDirectory(): Promise<void>;
   disconnect(sessionId: string): Promise<void>;
   onEvent(listener: (event: MiniAppP2PEvent) => void): () => void;
 }
