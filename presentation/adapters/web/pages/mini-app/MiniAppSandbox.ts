@@ -47,7 +47,8 @@ const BRIDGE_SCRIPT = [
   '  });',
   '  const sendRequest = (type, payload, onEvent) => new Promise((resolve, reject) => {',
   '    const id = String(++sequence);',
-  "    const timer = window.setTimeout(() => { pending.delete(id); reject(new Error('宿主 API 调用超时')); report('error', 'api', 'api.timeout', type + ' 调用超时'); }, 120000);",
+  "    const timeoutMs = type === 'audio.play' ? 24 * 60 * 60 * 1000 : 120000;
+    const timer = window.setTimeout(() => { pending.delete(id); reject(new Error('宿主 API 调用超时')); report('error', 'api', 'api.timeout', type + ' 调用超时'); }, timeoutMs);",
   '    pending.set(id, { resolve, reject, onEvent, timer });',
   "    window.parent.postMessage({ channel: 'weiqi-mini-app:request', payload: { id, type, ...payload } }, '*');",
   '  });',
@@ -81,7 +82,8 @@ const BRIDGE_SCRIPT = [
   "      list: () => sendRequest('audio.list', {}),",
   "      delete: (id) => sendRequest('audio.delete', { recordId: id }),",
   "      rename: (id, name) => sendRequest('audio.rename', { recordId: id, name }),",
-  "      download: (id) => sendRequest('audio.download', { recordId: id }),",
+  "      download: (id) => sendRequest('audio.download', { recordId: id }),
+  "      open: (id, filename) => sendRequest('audio.open', { recordId: id, filename }),",
   "      play: (id) => sendRequest('audio.play', { recordId: id }),",
   "      pause: () => sendRequest('audio.pause', {}),",
   "      resume: () => sendRequest('audio.resume', {}),",
@@ -269,6 +271,11 @@ export class MiniAppSandbox {
         case 'audio.download':
           if (!request.recordId) throw new Error('录音 ID 无效');
           await this.hostApi.audio.download(request.recordId);
+          result = true;
+          break;
+        case 'audio.open':
+          if (!request.recordId) throw new Error('录音 ID 无效');
+          await this.hostApi.audio.open(request.recordId, request.filename);
           result = true;
           break;
         case 'audio.play':
