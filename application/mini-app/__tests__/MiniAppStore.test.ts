@@ -180,6 +180,7 @@ describe('MiniAppStore', () => {
       join: vi.fn(async () => ({ sessionId: 's2' })),
       sendMessage: vi.fn(async () => {}),
       sendFile: vi.fn(async () => 'transfer-1'),
+      sendAudio: vi.fn(async () => 'voice-transfer-1'),
       pauseFile: vi.fn(async () => {}),
       resumeFile: vi.fn(async () => {}),
       cancelFile: vi.fn(async () => {}),
