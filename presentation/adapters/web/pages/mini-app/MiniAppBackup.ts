@@ -74,7 +74,11 @@ export async function exportMiniAppBackup(
   if (!result.success) throw new Error(result.error || '导出备份失败');
 }
 
-export async function importMiniAppBackup(store: MiniAppStore, file: File): Promise<string> {
+export async function importMiniAppBackup(
+  store: MiniAppStore,
+  file: File,
+  confirmReplace: (name: string, id: string) => boolean,
+): Promise<string> {
   let parsed: unknown;
   try { parsed = JSON.parse(await file.text()) as unknown; }
   catch { throw new Error('备份文件不是有效的 JSON'); }
@@ -126,7 +130,10 @@ export async function importMiniAppBackup(store: MiniAppStore, file: File): Prom
     return { ...record, blob } as MiniAppAudioBackupRecord;
   });
 
-  // 工程和运行数据先由 Store 完成契约校验；录音数据也在写入前全部解码校验。
+  const existing = await store.get(appId);
+  if (existing && !confirmReplace(existing.manifest.name, appId)) throw new Error('已取消恢复');
+
+  // 所有备份内容完成格式、路径、大小和二进制校验后，才开始写入本地存储。
   const saved = await store.save(manifest, files);
   await store.restoreData(saved.manifest.id, data);
   await restoreMiniAppAudio(saved.manifest.id, recordings);
