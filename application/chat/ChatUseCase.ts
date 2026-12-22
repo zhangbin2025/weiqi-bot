@@ -27,7 +27,7 @@
 import type { IModelGateway, ModelMessage } from '../model/IModelGateway';
 import { getActivePromptManager } from '../prompt/PromptManager';
 import type { ChatHistoryManager } from '../assistant/ChatHistoryManager';
-import type { IMessageRenderer } from '../assistant/IMessageRenderer';
+import type { IMessageRenderer, TraceKnowledgeSaveResult } from '../assistant/IMessageRenderer';
 import type { ChatAttachment } from './ChatAttachment';
 import { prepareLocalFiles, type LocalFileInput } from './ChatInputPreparer';
 export type { LocalFileInput } from './ChatInputPreparer';
@@ -386,7 +386,7 @@ export class ChatUseCase {
       traceReadyResolved = true;
       resolveTraceReady();
     };
-    const saveKnowledge = async (): Promise<string> => {
+    const saveKnowledge = async (): Promise<TraceKnowledgeSaveResult> => {
       if (!turnSessionId || !this.saveSessionKnowledge) throw new Error('记忆服务尚未就绪');
       await traceReady;
       const trace = traceId ? getLLMTrace(traceId) : null;
@@ -406,13 +406,19 @@ export class ChatUseCase {
       await this.saveSessionKnowledge(turnSessionId, modules, project);
       if (projectError) {
         console.warn('[memory] Trace 项目知识总结失败，工具知识已保存：', projectError);
-        return '工具知识已保存，但项目知识未能总结';
       }
-      return modules.length && project
-        ? '工具知识和项目知识已保存，可在附加记忆列表中查看'
-        : modules.length
-          ? '工具知识已保存，可在附加记忆列表中查看'
-          : '项目知识已保存，可在附加记忆列表中查看';
+      const message = projectError
+        ? '工具知识已保存，但项目知识未能总结'
+        : modules.length && project
+          ? '工具知识和项目知识已保存，可在附加记忆列表中查看'
+          : modules.length
+            ? '工具知识已保存，可在附加记忆列表中查看'
+            : '项目知识已保存，可在附加记忆列表中查看';
+      const content = [
+        modules.length ? '### 工具知识\\n' + modules.map((module) => '- ' + module).join('\\n') : '',
+        project?.content.trim() ? '### ' + project.title + '\\n\\n' + project.content : '',
+      ].filter(Boolean).join('\\n\\n');
+      return { message, content };
     };
     const traceLifecycle = createChatTraceLifecycle(
       this.renderer,
