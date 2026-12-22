@@ -92,7 +92,7 @@ export function appendLLMTrace(id: string, event: Record<string, unknown>): void
 
 export function finishLLMTrace(id: string, summary: Record<string, unknown>): void {
   if (!id || !storage()) return;
-  const record = activeRecord?.id === id ? activeRecord : read();
+  const record = activeRecord?.id === id ? activeRecord : read(id);
   if (!record || record.id !== id) return;
   record.summary = sanitizeTraceValue(summary) as Record<string, unknown>;
   record.updatedAt = new Date().toISOString();
