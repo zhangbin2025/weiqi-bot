@@ -68,7 +68,6 @@ function write(record: LLMTraceRecord): void {
       serialized = JSON.stringify(record);
     }
     s.setItem(RECORD_PREFIX + record.id, serialized);
-    s.setItem(LATEST_KEY, record.id);
   } catch { /* 日志失败不能影响 Agent 主流程 */ }
 }
 
@@ -78,6 +77,7 @@ export function beginLLMTrace(metadata: Record<string, unknown>): string {
   const record: LLMTraceRecord = { id, startedAt: new Date().toISOString(), updatedAt: new Date().toISOString(), metadata: sanitizeTraceValue(metadata) as Record<string, unknown>, events: [], helpModules: [] };
   activeRecord = record;
   write(record);
+  try { storage()?.setItem(LATEST_KEY, id); } catch { /* Trace 持久化失败不能影响执行 */ }
   return id;
 }
 
