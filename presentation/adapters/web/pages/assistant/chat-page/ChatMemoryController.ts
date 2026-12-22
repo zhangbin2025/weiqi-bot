@@ -172,7 +172,7 @@ export class ChatMemoryController {
     const matches = query === '*'
       ? entries.filter((entry) => !excludedIds.has(entry.id))
       : entries.filter((entry) => !excludedIds.has(entry.id)
-        && (query.match(/[\\p{Script=Han}]{2,}|[a-z0-9_-]{3,}/giu) ?? [query])
+        && (query.match(/[\p{Script=Han}]{2,}|[a-z0-9_-]{3,}/giu) ?? [query])
           .some((term) => `${entry.title} ${entry.summary}`.toLocaleLowerCase().includes(term)));
     return { entries, matches };
   }
