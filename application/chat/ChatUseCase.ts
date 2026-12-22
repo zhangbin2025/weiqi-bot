@@ -467,6 +467,7 @@ export class ChatUseCase {
         onTrace, onText, onTextReset, onToolCallProgress, turnSessionId, options?.signal,
         () => taskUpgradeRequested,
         (id) => { traceId = id; },
+        userText,
       );
       if (!isTurnActive()) return;
       // 工具这一轮读到的资源落进用户消息，下一轮追问能重放。
@@ -613,6 +614,7 @@ export class ChatUseCase {
     signal?: AbortSignal,
     isTaskUpgradeRequested?: () => boolean,
     onTraceId?: (traceId: string) => void,
+    traceUserInput?: string,
   ): Promise<ToolLoopResult> {
     const history = this.history as ChatHistoryManager & {
       getSessionMessages?: (sessionId?: string) => Promise<ReturnType<ChatHistoryManager['getMessages']>>;
@@ -667,6 +669,7 @@ export class ChatUseCase {
           messages,
           ...(onTrace ? { onTrace } : {}),
           ...(onTraceId ? { onTraceId } : {}),
+          ...(traceUserInput ? { traceUserInput } : {}),
           ...(onText ? { onText } : {}),
           ...(signal ? { signal } : {}),
         },
@@ -753,6 +756,7 @@ export class ChatUseCase {
         messages,
         ...(onTrace ? { onTrace } : {}),
         ...(onTraceId ? { onTraceId } : {}),
+        ...(traceUserInput ? { traceUserInput } : {}),
         ...(onText ? { onText } : {}),
         ...(onToolCallProgress ? { onToolCallProgress } : {}),
         onToolResult: taskGuard.onToolResult,
