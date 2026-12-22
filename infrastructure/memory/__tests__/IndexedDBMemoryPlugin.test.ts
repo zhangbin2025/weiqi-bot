@@ -96,7 +96,7 @@ describe('IndexedDBMemoryPlugin', () => {
   });
 
   it('deletes the only remaining entry and removes the memory document', async () => {
-    await plugin.write('# Only entry\\n\\nContent');
+    await plugin.write('# Only entry\n\nContent');
     const [entry] = await plugin.listEntries();
     await plugin.deleteEntry(entry!.id);
     expect(await plugin.listEntries()).toEqual([]);
