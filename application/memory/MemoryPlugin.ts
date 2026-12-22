@@ -1,4 +1,4 @@
-/** 记忆插件的宿主契约。记忆内容由用户决定，宿主不自动读写。 */
+/** 记忆插件的宿主契约；普通记忆遵循用户指令，结构化知识由宿主按会话绑定管理。 */
 export type MemoryWriteMode = 'append' | 'replace';
 
 export type MemoryEntryKind = 'note' | 'tool-module' | 'project';
