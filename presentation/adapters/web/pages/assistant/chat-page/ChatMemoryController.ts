@@ -1,7 +1,7 @@
 /**
  * 会话记忆上下文、推荐、搜索、绑定面板与导入导出。
  */
-import type { MemoryPlugin } from '../../../../../../application/memory/MemoryPlugin';
+import type { MemoryPlugin, SessionMemoryContext } from '../../../../../../application/memory/MemoryPlugin';
 import type { ChatHistoryManager } from '../../../../../../application/assistant/ChatHistoryManager';
 import type { ChatUseCase } from '../../../../../../application/chat/ChatUseCase';
 import type { MemorySessionBindingStore } from '../../../../../../infrastructure/memory/MemorySessionBindingStore';
@@ -27,13 +27,47 @@ export class ChatMemoryController {
   constructor(private readonly deps: ChatMemoryControllerDeps) {}
 
   /** 内置记忆插件卡片：负责导入/导出；条目浏览与会话绑定由 Chat 页记忆弹层管理。 */
-  async loadBoundMemoryContext(sessionId: string): Promise<string> {
+  async loadBoundMemoryContext(sessionId: string): Promise<SessionMemoryContext> {
     const memory = this.deps.getMemoryPlugin();
     const bindings = this.deps.getMemoryBindings();
-    if (!memory || !bindings) return '';
+    if (!memory || !bindings) return { projectContext: '', toolModules: [] };
     const ids = await bindings.list(sessionId);
     const entries = await memory.readEntries(ids);
-    return entries.map((entry) => entry.content).join('\n\n');
+    return {
+      projectContext: entries.filter((entry) => entry.kind === 'project').map((entry) => entry.content).join('\n\n'),
+      toolModules: [...new Set(entries.filter((entry) => entry.kind === 'tool-module')
+        .map((entry) => entry.moduleId).filter((id): id is string => Boolean(id)))],
+    };
+  }
+
+  /** 将本轮 Trace 的确定事实与项目总结写入统一记忆库，并绑定回原会话。 */
+  async saveTraceKnowledge(sessionId: string, modules: readonly string[], project?: { title: string; summary: string; content: string }): Promise<void> {
+    const memory = this.deps.getMemoryPlugin();
+    const bindings = this.deps.getMemoryBindings();
+    if (!memory || !bindings) throw new Error('记忆服务尚未就绪');
+    const ids: string[] = [];
+    for (const moduleId of [...new Set(modules)]) {
+      const entry = await memory.writeEntry({
+        kind: 'tool-module',
+        moduleId,
+        sourceSessionId: sessionId,
+        title: '工具知识：' + moduleId,
+        summary: '本会话已成功加载模块 ' + moduleId,
+        content: '模块 ID：' + moduleId,
+      });
+      ids.push(entry.id);
+    }
+    if (project?.content.trim()) {
+      const entry = await memory.writeEntry({
+        kind: 'project',
+        sourceSessionId: sessionId,
+        title: project.title || '项目知识',
+        summary: project.summary || '当前会话项目知识',
+        content: project.content,
+      });
+      ids.push(entry.id);
+    }
+    if (ids.length) await bindings.bind(sessionId, ids);
   }
 
   /** 为当前会话创建显式记忆读取工具；读取成功后只绑定命中的条目。 */
