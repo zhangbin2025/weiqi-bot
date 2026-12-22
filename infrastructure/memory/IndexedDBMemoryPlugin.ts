@@ -94,7 +94,7 @@ export class IndexedDBMemoryPlugin implements MemoryPlugin {
     const marker = '<!-- weiqi-memory-entry:' + JSON.stringify(metadata) + ' -->';
     const title = entry.title.trim().replace(/[\r\n]+/g, ' ');
     const summary = entry.summary.trim().replace(/[\r\n]+/g, ' ');
-    const body = entry.content.trim().replace(/^# (?=\\S)/gm, '## ');
+    const body = entry.content.trim().replace(/^# (?=\S)/gm, '## ');
     const section = ['# ' + title, marker, '> ' + summary, body].join('\n\n');
     const index = sections.findIndex((value) => {
       const current = readEntryMetadata(value);
