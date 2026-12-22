@@ -208,19 +208,13 @@ export class MiniAppHostBridge {
       ),
       systemSuffix: '',
     };
-    const scopedSkills: SkillDeps | undefined = this.skills
-      ? {
-        ...this.skills,
-        primitives: new Map([...this.skills.primitives.entries()].filter(([, primitive]) =>
-          !primitive.name.startsWith('kv_') && !primitive.name.startsWith('auth_')
-          && !primitive.name.startsWith('browser_capture'),
-        )),
-      }
-      : undefined;
+    // 小程序的业务 prompt 由调用方直接提交，不经过普通 Chat 的技能路由。
+    // 否则每次生成前都会先调用一次 skill.route，得到 {"skillIds":[]}；
+    // 这只是技能筛选结果，不是小程序要求的业务 JSON，也没有必要消耗一次模型调用。
     const kit = await buildChatToolKit({
       gateway: this.gateway,
       webTools: this.webTools,
-      skills: scopedSkills,
+      skills: undefined,
       kvKit: scopedKvKit,
       operatorRegistry: this.operatorRegistry,
       getPreviousSkillIds: () => this.previousSkillIds.get(appId) ?? [],
