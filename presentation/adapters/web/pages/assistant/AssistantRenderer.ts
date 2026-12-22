@@ -2,7 +2,7 @@
  * 消息渲染器
  * @module presentation/adapters/web/pages/assistant/AssistantRenderer
  */
-import type { IMessageRenderer } from '../../../../../application/assistant/IMessageRenderer';
+import type { IMessageRenderer, TraceKnowledgeSaveResult } from '../../../../../application/assistant/IMessageRenderer';
 import type { PluginTraceStep } from '../../../../../domain/plugin/types';
 import { PluginTraceRenderer } from './PluginTraceRenderer';
 import { MessageContentRenderer } from './MessageContentRenderer';
@@ -445,8 +445,8 @@ export class AssistantRenderer implements IMessageRenderer {
     return `${date.getFullYear()}年${date.getMonth() + 1}月${date.getDate()}日 ${timeStr}`;
   }
 
-  beginPluginTrace(title?: string, onTaskUpgrade?: () => void): boolean {
-    return this.pluginTraceRenderer.beginPluginTrace(title, onTaskUpgrade);
+  beginPluginTrace(title?: string, onTaskUpgrade?: () => void, onSaveKnowledge?: () => Promise<TraceKnowledgeSaveResult | string | void>): boolean {
+    return this.pluginTraceRenderer.beginPluginTrace(title, onTaskUpgrade, onSaveKnowledge);
   }
 
   setPluginTraceTaskMode(): void {

@@ -40,6 +40,7 @@ const makeController = (options: {
     getMemoryPlugin: () => memory,
     getMemoryBindings: () => bindings,
     getHistory: () => history,
+    isSessionListView: () => false,
     getUseCase: () => ({} as ChatUseCase),
     dialog: {} as WebDialog,
     exporter: {} as WebFileExporter,
@@ -77,6 +78,74 @@ describe('ChatMemoryController memory entries', () => {
     ]);
   });
 
+  it('loads project and note content while returning tool module IDs separately', async () => {
+    const memory = {
+      readEntries: vi.fn(async () => [
+        { ...makeEntry('tool'), kind: 'tool-module', moduleId: 'github' },
+        { ...makeEntry('project'), kind: 'project', content: '项目背景' },
+        { ...makeEntry('note'), kind: 'note', content: '手动附加的普通记忆' },
+      ]),
+    } as unknown as MemoryPlugin;
+    const bindings = { list: vi.fn(async () => ['tool', 'project', 'note']) } as unknown as MemorySessionBindingStore;
+    const controller = new ChatMemoryController({
+      getMemoryPlugin: () => memory,
+      getMemoryBindings: () => bindings,
+      getHistory: () => ({} as ChatHistoryManager),
+      isSessionListView: () => false,
+      getUseCase: () => ({} as ChatUseCase),
+      dialog: {} as WebDialog,
+      exporter: {} as WebFileExporter,
+      formatTime: String,
+      escapeHtml: (value) => value,
+    });
+
+    await expect(controller.loadBoundMemoryContext('session-a')).resolves.toEqual({
+      projectContext: '项目背景\n\n手动附加的普通记忆',
+      toolModules: ['github'],
+    });
+  });
+
+  it('writes structured tool and project knowledge to the shared library and binds it to the source session', async () => {
+    const memory = {
+      writeEntry: vi.fn(async (entry: { kind: string; moduleId?: string }) => ({
+        ...entry,
+        id: entry.kind === 'tool-module' ? 'tool-github' : 'project-entry',
+        title: entry.kind,
+        summary: '',
+        content: '',
+        characterCount: 0,
+        kind: entry.kind,
+      })),
+    } as unknown as MemoryPlugin;
+    const bindings = { bind: vi.fn(async () => undefined) } as unknown as MemorySessionBindingStore;
+    const controller = new ChatMemoryController({
+      getMemoryPlugin: () => memory,
+      getMemoryBindings: () => bindings,
+      getHistory: () => ({} as ChatHistoryManager),
+      isSessionListView: () => false,
+      getUseCase: () => ({} as ChatUseCase),
+      dialog: {} as WebDialog,
+      exporter: {} as WebFileExporter,
+      formatTime: String,
+      escapeHtml: (value) => value,
+    });
+
+    await controller.saveTraceKnowledge('session-a', ['github', 'github'], {
+      title: '项目架构',
+      summary: '模块化开发约束',
+      content: '项目采用清晰的模块边界。',
+    });
+
+    expect(memory.writeEntry).toHaveBeenCalledTimes(2);
+    expect(memory.writeEntry).toHaveBeenNthCalledWith(1, expect.objectContaining({
+      kind: 'tool-module', moduleId: 'github', sourceSessionId: 'session-a',
+    }));
+    expect(memory.writeEntry).toHaveBeenNthCalledWith(2, expect.objectContaining({
+      kind: 'project', sourceSessionId: 'session-a', title: '项目架构',
+    }));
+    expect(bindings.bind).toHaveBeenCalledWith('session-a', ['tool-github', 'project-entry']);
+  });
+
   it('returns an empty list when no other valid session has usable memories', async () => {
     const { controller } = makeController({
       bindings: [
@@ -101,6 +170,19 @@ describe('ChatMemoryController memory entries', () => {
     expect(second.matches.map((entry) => entry.id)).toEqual(['new']);
     expect(second.entries.map((entry) => entry.id)).toContain('bound');
     expect(memory.listEntries).toHaveBeenCalledTimes(2);
+  });
+
+  it('lists every memory entry when searching with * and respects excluded ids', async () => {
+    const entries = Array.from({ length: 15 }, (_, index) => makeEntry(`memory-${index + 1}`));
+    const { controller } = makeController({ bindings: [], sessions: [], entries });
+
+    const all = await controller.searchMemoryEntries('*', new Set());
+    expect(all.matches).toHaveLength(15);
+    expect(all.matches.map((entry) => entry.id)).toEqual(entries.map((entry) => entry.id));
+
+    const excluding = await controller.searchMemoryEntries('*', new Set(['memory-2']));
+    expect(excluding.matches).toHaveLength(14);
+    expect(excluding.matches.some((entry) => entry.id === 'memory-2')).toBe(false);
   });
 
   it('binds only entries matched by an explicit memory read, and binds all entries for *', async () => {

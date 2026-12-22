@@ -31,9 +31,10 @@ export interface ChatPageUseCaseDeps {
   captureDeps: BrowserCaptureDeps | undefined;
   remoteToolKitProvider: (() => Promise<ToolKit>) | undefined;
   memoryToolKit: ToolKit | undefined;
-  loadSessionMemoryContext(sessionId: string): Promise<string>;
+  loadSessionMemoryContext(sessionId: string): Promise<import('../../../../../../application/memory/MemoryPlugin').SessionMemoryContext>;
   createSessionMemoryToolKit: ((sessionId: string) => ToolKit) | undefined;
   githubToolKitProvider: (() => Promise<ToolKit | undefined>) | undefined;
+  saveSessionKnowledge?: ((sessionId: string, modules: readonly string[], project?: { title: string; summary: string; content: string }) => Promise<void>) | undefined;
 }
 
 /** 集中维护 ChatUseCase 的构造参数顺序，页面只负责提供依赖。 */
@@ -60,6 +61,7 @@ export function createChatPageUseCase(deps: ChatPageUseCaseDeps): ChatUseCase {
     deps.createSessionMemoryToolKit,
     deps.githubToolKitProvider,
     localResourceToolKit,
+    deps.saveSessionKnowledge,
   );
 }
 

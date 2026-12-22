@@ -1,7 +1,7 @@
 /**
  * 会话记忆上下文、推荐、搜索、绑定面板与导入导出。
  */
-import type { MemoryPlugin } from '../../../../../../application/memory/MemoryPlugin';
+import type { MemoryPlugin, SessionMemoryContext } from '../../../../../../application/memory/MemoryPlugin';
 import type { ChatHistoryManager } from '../../../../../../application/assistant/ChatHistoryManager';
 import type { ChatUseCase } from '../../../../../../application/chat/ChatUseCase';
 import type { MemorySessionBindingStore } from '../../../../../../infrastructure/memory/MemorySessionBindingStore';
@@ -14,6 +14,7 @@ export interface ChatMemoryControllerDeps {
   getMemoryPlugin: () => MemoryPlugin | undefined;
   getMemoryBindings: () => MemorySessionBindingStore | undefined;
   getHistory: () => ChatHistoryManager;
+  isSessionListView: () => boolean;
   getUseCase: () => ChatUseCase;
   dialog: WebDialog;
   exporter: WebFileExporter;
@@ -27,13 +28,47 @@ export class ChatMemoryController {
   constructor(private readonly deps: ChatMemoryControllerDeps) {}
 
   /** 内置记忆插件卡片：负责导入/导出；条目浏览与会话绑定由 Chat 页记忆弹层管理。 */
-  async loadBoundMemoryContext(sessionId: string): Promise<string> {
+  async loadBoundMemoryContext(sessionId: string): Promise<SessionMemoryContext> {
     const memory = this.deps.getMemoryPlugin();
     const bindings = this.deps.getMemoryBindings();
-    if (!memory || !bindings) return '';
+    if (!memory || !bindings) return { projectContext: '', toolModules: [] };
     const ids = await bindings.list(sessionId);
     const entries = await memory.readEntries(ids);
-    return entries.map((entry) => entry.content).join('\n\n');
+    return {
+      projectContext: entries.filter((entry) => entry.kind !== 'tool-module').map((entry) => entry.content).join('\n\n'),
+      toolModules: [...new Set(entries.filter((entry) => entry.kind === 'tool-module')
+        .map((entry) => entry.moduleId).filter((id): id is string => Boolean(id)))],
+    };
+  }
+
+  /** 将本轮 Trace 的确定事实与项目总结写入统一记忆库，并绑定回原会话。 */
+  async saveTraceKnowledge(sessionId: string, modules: readonly string[], project?: { title: string; summary: string; content: string }): Promise<void> {
+    const memory = this.deps.getMemoryPlugin();
+    const bindings = this.deps.getMemoryBindings();
+    if (!memory || !bindings) throw new Error('记忆服务尚未就绪');
+    const ids: string[] = [];
+    for (const moduleId of [...new Set(modules)]) {
+      const entry = await memory.writeEntry({
+        kind: 'tool-module',
+        moduleId,
+        sourceSessionId: sessionId,
+        title: '工具知识：' + moduleId,
+        summary: '本会话已成功加载模块 ' + moduleId,
+        content: '模块 ID：' + moduleId,
+      });
+      ids.push(entry.id);
+    }
+    if (project?.content.trim()) {
+      const entry = await memory.writeEntry({
+        kind: 'project',
+        sourceSessionId: sessionId,
+        title: project.title || '项目知识',
+        summary: project.summary || '当前会话项目知识',
+        content: project.content,
+      });
+      ids.push(entry.id);
+    }
+    if (ids.length) await bindings.bind(sessionId, ids);
   }
 
   /** 为当前会话创建显式记忆读取工具；读取成功后只绑定命中的条目。 */
@@ -108,11 +143,15 @@ export class ChatMemoryController {
       return { entry, score };
     }).filter((item) => item.score > 0).sort((a, b) => b.score - a.score).slice(0, 20);
 
-    const recommendations = new Map(scored.map(({ entry }) => [entry.id, entry]));
+    const recommendations = new Map(scored.map(({ entry }) => [entry.id, {
+      id: entry.id, title: entry.title, summary: entry.summary, characterCount: entry.characterCount,
+    }]));
     // 最近使用过的记忆也作为候选，适合用户开新会话继续此前话题；只推荐，不自动绑定。
     if (query) {
       const recent = await this.recentMemoryEntries(sessionId);
-      for (const { id, title, summary, characterCount } of recent) recommendations.set(id, { id, title, summary, characterCount, content: summary });
+      for (const { id, title, summary, characterCount } of recent) {
+        recommendations.set(id, { id, title, summary, characterCount });
+      }
     }
     const candidates = [...recommendations.values()].slice(0, 30);
     const candidateIds = await this.deps.getUseCase().recommendMemoryIds(query, candidates.map(({ id, title, summary }) => ({ id, title, summary })));
@@ -130,15 +169,19 @@ export class ChatMemoryController {
     const memory = this.deps.getMemoryPlugin();
     if (!memory) return { entries: [], matches: [] };
     const entries = await memory.listEntries();
-    const searchTerms = query.match(/[\p{Script=Han}]{2,}|[a-z0-9_-]{3,}/giu) ?? [query];
-    const matches = entries.filter((entry) => !excludedIds.has(entry.id)
-      && searchTerms.some((term) => `${entry.title} ${entry.summary}`.toLocaleLowerCase().includes(term)));
+    const matches = query === '*'
+      ? entries.filter((entry) => !excludedIds.has(entry.id))
+      : entries.filter((entry) => !excludedIds.has(entry.id)
+        && (query.match(/[\p{Script=Han}]{2,}|[a-z0-9_-]{3,}/giu) ?? [query])
+          .some((term) => `${entry.title} ${entry.summary}`.toLocaleLowerCase().includes(term)));
     return { entries, matches };
   }
 
   async showMemoryPanel(): Promise<void> {
     const panelSeq = ++this.memoryPanelSeq;
-    const sessionId = this.deps.getHistory().getCurrentSession()?.sessionId ?? '__chat_pending_attachments__';
+    // 列表视图代表新会话；HistoryManager 暂时保留旧会话指针供已取消请求收尾，不能把它当作当前绑定。
+    const activeSessionId = this.deps.isSessionListView() ? null : this.deps.getHistory().getCurrentSession()?.sessionId ?? null;
+    const sessionId = activeSessionId ?? '__chat_pending_attachments__';
     const memory = this.deps.getMemoryPlugin();
     const memoryBindings = this.deps.getMemoryBindings();
     if (!memory || !memoryBindings) {
@@ -165,7 +208,7 @@ export class ChatMemoryController {
     let candidates: Array<{ id: string; title: string; summary: string; characterCount: number }> = [];
 
     const renderEntry = (entry: { id: string; title: string; summary: string; characterCount: number }, kind: 'bound' | 'candidate', meta?: string): string => {
-      const wrapper = kind === 'candidate' ? 'label' : 'div';
+      const wrapper = 'div';
       const isBound = boundSet.has(entry.id);
       return `
       <${wrapper} class="memory-entry">
@@ -173,8 +216,31 @@ export class ChatMemoryController {
         <span class="memory-entry__body"><strong>${this.deps.escapeHtml(entry.title)}</strong>
         <span class="memory-entry__summary">${this.deps.escapeHtml(entry.summary)}</span>
         <span class="memory-entry__count">${entry.characterCount.toLocaleString('zh-CN')} 字符${meta ? ` · ${this.deps.escapeHtml(meta)}` : ''}${isBound ? ' · 已绑定' : ''}</span></span>
+        <button type="button" class="memory-open" data-memory-id="${this.deps.escapeHtml(entry.id)}">查看</button>
         ${kind === 'bound' ? `<button type="button" class="memory-unbind" data-memory-id="${this.deps.escapeHtml(entry.id)}">解绑</button>` : ''}
       </${wrapper}>`;
+    };
+
+    const openEntry = async (id: string): Promise<void> => {
+      const entry = (await memory.readEntries([id]))[0];
+      if (!entry) {
+        await this.deps.dialog.show({ type: 'alert', title: '记忆不可用', content: '这条记忆可能已被删除。' });
+        return;
+      }
+      await this.deps.dialog.show({
+        type: 'custom',
+        title: entry.title,
+        content: `<article class="memory-detail"><p>${this.deps.escapeHtml(entry.summary)}</p><pre>${this.deps.escapeHtml(entry.content)}</pre></article>`,
+        buttons: [{ id: 'close', text: '关闭' }],
+      });
+    };
+    const bindOpenButtons = (root: ParentNode): void => {
+      root.querySelectorAll<HTMLButtonElement>('.memory-open').forEach((button) => {
+        button.addEventListener('click', () => {
+          const id = button.dataset['memoryId'];
+          if (id) void openEntry(id);
+        });
+      });
     };
 
     const defaultTab = this.defaultMemoryTab(bound.length);
@@ -199,11 +265,13 @@ export class ChatMemoryController {
         <div id="memory-recommendations"><p class="memory-empty">正在分析当前会话，查找相关记忆…</p></div>
       </section>
       <section class="memory-tab-panel" data-memory-panel="library" role="tabpanel">
-        <input id="memory-search" type="search" placeholder="输入项目名、主题或关键词"><div id="memory-search-results"></div>
+        <input id="memory-search" type="search" placeholder="输入关键词搜索，输入 * 查看全部记忆"><div id="memory-search-results"></div>
       </section>
       <div class="memory-total">已选择 <span id="memory-selected-count">0</span> 条 · <span id="memory-selected-chars">0</span> 字符</div>
     </div>`;
-    void this.deps.dialog.show({ type: 'custom', title: '会话记忆', content: this.deps.getHistory().getCurrentSession() ? content : content.replace('当前会话还没有绑定记忆','新会话尚未创建；确认绑定后将在开始新对话时自动关联'), buttons: [{ id: 'close', text: '关闭' }, { id: 'bind', text: '确认绑定' }] });
+    void this.deps.dialog.show({ type: 'custom', title: '会话记忆', content: activeSessionId ? content : content.replace('当前会话还没有绑定记忆','新会话尚未创建；确认绑定后将在开始新对话时自动关联'), buttons: [{ id: 'close', text: '关闭' }, { id: 'bind', text: '确认绑定' }] });
+    const memoryPanel = document.querySelector<HTMLElement>('.memory-panel');
+    if (memoryPanel) bindOpenButtons(memoryPanel);
     document.querySelectorAll<HTMLButtonElement>('.memory-tab').forEach((tab) => tab.addEventListener('click', () => {
       const selectedTab = tab.dataset['memoryTab'];
       document.querySelectorAll<HTMLButtonElement>('.memory-tab').forEach((item) => {
@@ -251,8 +319,8 @@ export class ChatMemoryController {
         if (currentSeq !== searchSeq || !results.isConnected) return;
         byId.clear();
         latestEntries.forEach((entry) => byId.set(entry.id, entry));
-        for (const entry of matches.slice(0, 12)) {
-          const label = document.createElement('label');
+        for (const entry of matches) {
+          const label = document.createElement('div');
           label.className = 'memory-entry memory-entry--search';
           const checkbox = document.createElement('input'); checkbox.type = 'checkbox'; checkbox.className = 'memory-select'; checkbox.value = entry.id;
           const isBound = boundSet.has(entry.id); checkbox.disabled = isBound;
@@ -261,7 +329,32 @@ export class ChatMemoryController {
           const title = document.createElement('strong'); title.textContent = entry.title;
           const summary = document.createElement('span'); summary.className = 'memory-entry__summary'; summary.textContent = entry.summary;
           const count = document.createElement('span'); count.className = 'memory-entry__count'; count.textContent = `${entry.characterCount.toLocaleString('zh-CN')} 字符${isBound ? ' · 已绑定' : ''}`;
-          body.append(title, summary, count); label.append(checkbox, body); results.append(label);
+          body.append(title, summary, count);
+          const open = document.createElement('button');
+          open.type = 'button'; open.className = 'memory-open'; open.textContent = '查看';
+          open.addEventListener('click', () => { void openEntry(entry.id); });
+          const remove = document.createElement('button');
+          remove.type = 'button'; remove.className = 'memory-delete'; remove.textContent = '删除';
+          remove.title = '从记忆库永久删除，并清理所有会话绑定';
+          remove.addEventListener('click', () => {
+            void (async () => {
+              remove.disabled = true;
+              try {
+                await memory.deleteEntry(entry.id);
+                await memoryBindings.removeMemoryId(entry.id);
+                byId.delete(entry.id);
+                label.remove();
+                updateTotal();
+              } catch (error) {
+                remove.disabled = false;
+                await this.deps.dialog.show({
+                  type: 'alert', title: '删除失败',
+                  content: error instanceof Error ? error.message : '无法删除这条记忆。',
+                });
+              }
+            })();
+          });
+          label.append(checkbox, body, open, remove); results.append(label);
         }
         updateTotal();
       }).catch((error: unknown) => {
@@ -293,12 +386,14 @@ export class ChatMemoryController {
     recentContainer.innerHTML = recent.length
       ? recent.map((entry) => renderEntry(entry, 'candidate', `${entry.sourceTitle} · ${this.deps.formatTime(entry.updatedAt)}`)).join('')
       : '<p class="memory-empty">暂无其他会话最近使用过的记忆</p>';
+    bindOpenButtons(recentContainer);
     recentContainer.querySelectorAll<HTMLInputElement>('.memory-select').forEach((input) => input.addEventListener('change', updateTotal));
     // 推荐列表优先展示未绑定条目；已绑定条目仍保留在列表中。
     candidates = [...recommendations].sort((a, b) => Number(boundSet.has(a.id)) - Number(boundSet.has(b.id)));
     recommendationContainer.innerHTML = candidates.length
       ? candidates.map((entry) => renderEntry(entry, 'candidate')).join('')
       : '<p class="memory-empty">暂未找到明显相关的记忆</p>';
+    bindOpenButtons(recommendationContainer);
     recommendationContainer.querySelectorAll<HTMLInputElement>('.memory-select').forEach((input) => input.addEventListener('change', updateTotal));
     updateTotal();
   }
@@ -318,7 +413,7 @@ export class ChatMemoryController {
     card.appendChild(heading);
 
     const description = document.createElement('p');
-    description.textContent = '由用户指令控制读取与保存。记忆保存在当前浏览器，不会自动加载；可导出备份或从 JSON 文件导入。';
+    description.textContent = '普通记忆按用户指令读写；当前会话绑定的记忆会自动加载，其他会话的记忆需手动附加。记忆保存在当前浏览器，可导出备份或从 JSON 文件导入。';
     description.style.cssText = 'margin:8px 0 12px;color:#777;font-size:12px;line-height:1.6;';
     card.appendChild(description);
 

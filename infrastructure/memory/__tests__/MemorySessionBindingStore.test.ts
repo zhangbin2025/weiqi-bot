@@ -37,6 +37,16 @@ describe('MemorySessionBindingStore', () => {
     expect(await store.list('session-a')).toEqual([]);
   });
 
+  it('removes a deleted memory ID from every session binding', async () => {
+    await store.bind('session-a', ['m1', 'm2']);
+    await store.bind('session-b', ['m1']);
+    await store.bind('session-c', ['m3', 'm1']);
+    await store.removeMemoryId('m1');
+    expect(await store.list('session-a')).toEqual(['m2']);
+    expect(await store.list('session-b')).toEqual([]);
+    expect(await store.list('session-c')).toEqual(['m3']);
+  });
+
   it('lists non-empty bindings ordered by most recently used time', async () => {
     await store.bind('session-a', ['m1']);
     now = Date.parse('2026-01-01T00:00:01Z');

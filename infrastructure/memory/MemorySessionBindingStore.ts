@@ -45,6 +45,17 @@ export class MemorySessionBindingStore {
     await this.storage.delete(sessionId);
   }
 
+  /** 从所有会话绑定中清除已删除的记忆 ID。 */
+  async removeMemoryId(memoryId: string): Promise<void> {
+    const records = await this.storage.find();
+    await Promise.all(records.map(async (record) => {
+      if (!record.memoryIds.includes(memoryId)) return;
+      const memoryIds = record.memoryIds.filter((id) => id !== memoryId);
+      if (memoryIds.length) await this.storage.update(record.id, { memoryIds, updatedAt: Date.now() });
+      else await this.storage.delete(record.id);
+    }));
+  }
+
   async unbind(sessionId: string, memoryId: string): Promise<void> {
     const existing = await this.storage.findById(sessionId);
     if (!existing) return;

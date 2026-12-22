@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   appendLLMTrace, beginLLMTrace, clearLatestLLMTrace, finishLLMTrace, getLatestLLMTrace,
-  sanitizeTraceValue, serializeLatestLLMTrace,
+  sanitizeTraceValue, serializeLatestLLMTrace, getLLMTrace, recordLLMTraceHelpModule,
 } from '../ToolLoopTraceStore';
 
 const values = new Map<string, string>();
@@ -28,6 +28,21 @@ describe('ToolLoopTraceStore', () => {
     const trace = getLatestLLMTrace();
     expect(trace?.events).toHaveLength(1);
     expect(JSON.parse(serializeLatestLLMTrace()!).events[0].type).toBe('model_response');
+  });
+
+  it('keeps records isolated by execution id and records help modules structurally', () => {
+    const first = beginLLMTrace({ source: 'plugin' });
+    appendLLMTrace(first, { type: 'model_request', messagesDelta: [{ role: 'user', content: 'first run' }] });
+    const second = beginLLMTrace({ source: 'web' });
+    appendLLMTrace(second, { type: 'final', reply: 'second run' });
+
+    recordLLMTraceHelpModule(first, 'github');
+    finishLLMTrace(first, { reply: 'first complete' });
+
+    expect(getLLMTrace(first)?.helpModules).toEqual(['github']);
+    expect(getLLMTrace(first)?.summary?.reply).toBe('first complete');
+    expect(getLLMTrace(second)?.helpModules).toEqual([]);
+    expect(getLatestLLMTrace()?.id).toBe(second);
   });
 
   it('redacts credentials and omits image/PDF base64 payloads', () => {

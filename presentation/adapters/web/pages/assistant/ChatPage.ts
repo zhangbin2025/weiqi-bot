@@ -216,6 +216,7 @@ export class ChatPage {
       getMemoryPlugin: () => this.memoryPlugin,
       getMemoryBindings: () => this.memoryBindings,
       getHistory: () => this.history,
+      isSessionListView: () => this.sessions.isListView(),
       getUseCase: () => this.useCase,
       dialog: this.dialog,
       exporter: this.exporter,
@@ -406,6 +407,10 @@ export class ChatPage {
         : undefined,
       memoryToolKit: this.memoryToolKit,
       loadSessionMemoryContext: (sessionId) => this.memory.loadBoundMemoryContext(sessionId),
+      ...(this.memoryPlugin ? {
+        saveSessionKnowledge: (sessionId: string, modules: readonly string[], project?: { title: string; summary: string; content: string }) =>
+          this.memory.saveTraceKnowledge(sessionId, modules, project),
+      } : {}),
       createSessionMemoryToolKit: this.memoryPlugin
         ? (sessionId) => this.memory.createSessionMemoryToolKit(sessionId)
         : undefined,

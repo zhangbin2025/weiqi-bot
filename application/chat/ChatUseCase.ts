@@ -27,7 +27,7 @@
 import type { IModelGateway, ModelMessage } from '../model/IModelGateway';
 import { getActivePromptManager } from '../prompt/PromptManager';
 import type { ChatHistoryManager } from '../assistant/ChatHistoryManager';
-import type { IMessageRenderer } from '../assistant/IMessageRenderer';
+import type { IMessageRenderer, TraceKnowledgeSaveResult } from '../assistant/IMessageRenderer';
 import type { ChatAttachment } from './ChatAttachment';
 import { prepareLocalFiles, type LocalFileInput } from './ChatInputPreparer';
 export type { LocalFileInput } from './ChatInputPreparer';
@@ -61,6 +61,9 @@ import type { SkillPrimitive, SkillRecipe } from '../skill/SkillTypes';
 import type { SkillDevKit } from '../skill/dev/SkillDevTools';
 import type { SkillRouteInput } from '../skill/SkillRouter';
 import { beginUserTurn } from '../skill/SkillTurn';
+import type { SessionMemoryContext } from '../memory/MemoryPlugin';
+import { getLLMTrace, recordLLMTraceHelpModule } from './ToolLoopTraceStore';
+import { distillTraceProjectKnowledge } from './TraceKnowledgeService';
 
 /** 拦截「/」开头：chat 页零命令体系，配置请回功能助手 */
 export const SLASH_COMMAND_HINT = '对话页不支持命令，模型配置请回到功能助手操作。';
@@ -199,13 +202,15 @@ export class ChatUseCase {
     /** 用户明确提出记忆操作时才动态挂载的记忆工具集。 */
     private readonly memoryToolKit?: ToolKit,
     /** 当前会话显式绑定的记忆；每轮按 sessionId 读取，未绑定时不产生额外上下文。 */
-    private readonly loadSessionMemoryContext?: (sessionId: string) => Promise<string>,
+    private readonly loadSessionMemoryContext?: (sessionId: string) => Promise<SessionMemoryContext>,
     /** 为本轮所属会话创建记忆工具，确保显式读取绑定到发起请求的会话而非当前页面焦点。 */
     private readonly createSessionMemoryToolKit?: (sessionId: string) => ToolKit,
     /** 启用的 GitHub 插件：所有角色共享，工具仅在 help(github) 后开放。 */
     private readonly githubToolKitProvider?: () => Promise<ToolKit | undefined>,
     /** 仅远程角色装配的本地自建资源只读工具。 */
     private readonly localResourceToolKit?: ToolKit,
+    /** 将宿主沉淀的结构化知识写入统一记忆库。 */
+    private readonly saveSessionKnowledge?: (sessionId: string, modules: readonly string[], project?: { title: string; summary: string; content: string }) => Promise<void>,
   ) {}
 
   isReady(): boolean {
@@ -372,13 +377,66 @@ export class ChatUseCase {
     let taskUpgradeRequested = false;
     const traceTitle = remoteMode ? REMOTE_TRACE_TITLE : usePlugin ? PLUGIN_TRACE_TITLE : WEB_TRACE_TITLE;
     const isTurnActive = (): boolean => !options?.signal?.aborted && isSessionVisible();
+    let traceId: string | undefined;
+    let resolveTraceReady!: () => void;
+    let traceReadyResolved = false;
+    const traceReady = new Promise<void>((resolve) => { resolveTraceReady = resolve; });
+    const markTraceReady = (): void => {
+      if (traceReadyResolved) return;
+      traceReadyResolved = true;
+      resolveTraceReady();
+    };
+    const saveKnowledge = async (): Promise<TraceKnowledgeSaveResult> => {
+      if (!turnSessionId || !this.saveSessionKnowledge) throw new Error('记忆服务尚未就绪');
+      await traceReady;
+      const trace = traceId ? getLLMTrace(traceId) : null;
+      if (!trace || trace.events.length === 0) throw new Error('当前执行的 Trace 已不可用，未保存任何记忆');
+      const modules = [...new Set(trace.helpModules ?? [])];
+      let project: { title: string; summary: string; content: string } | undefined;
+      let projectError: unknown;
+      try {
+        project = await distillTraceProjectKnowledge(this.gateway, trace);
+      } catch (error) {
+        projectError = error;
+      }
+      if (!modules.length && !project?.content.trim()) {
+        if (projectError) throw projectError;
+        throw new Error('本次执行没有可沉淀的工具知识或项目知识');
+      }
+      await this.saveSessionKnowledge(turnSessionId, modules, project);
+      if (projectError) {
+        console.warn('[memory] Trace 项目知识总结失败，工具知识已保存：', projectError);
+      }
+      const message = projectError
+        ? '工具知识已保存，但项目知识未能总结'
+        : modules.length && project
+          ? '工具知识和项目知识已保存，可在附加记忆列表中查看'
+          : modules.length
+            ? '工具知识已保存，可在附加记忆列表中查看'
+            : '项目知识已保存，可在附加记忆列表中查看';
+      const content = [
+        modules.length ? '### 工具知识\n' + modules.map((module) => '- ' + module).join('\n') : '',
+        project?.content.trim() ? '### ' + project.title + '\n\n' + project.content : '',
+      ].filter(Boolean).join('\n\n');
+      return { message, content };
+    };
     const traceLifecycle = createChatTraceLifecycle(
       this.renderer,
       traceTitle,
       isTurnActive,
       () => { taskUpgradeRequested = true; },
+      this.saveSessionKnowledge ? saveKnowledge : undefined,
     );
-    const onTrace = traceLifecycle.onTrace;
+    const onTrace = (step: PluginTraceStep): void => {
+      // 从本轮宿主结构化观察记录成功 help，不依赖最终模型是否正常收敛。
+      if (step.phase === 'observe' && step.status !== 'running' && step.toolName === 'help' && step.ok) {
+        try {
+          const args = JSON.parse(step.arguments ?? '') as { module?: unknown };
+          if (typeof args.module === 'string' && traceId) recordLLMTraceHelpModule(traceId, args.module);
+        } catch { /* malformed arguments cannot create a module record */ }
+      }
+      traceLifecycle.onTrace?.(step);
+    };
 
     this.renderer.showTyping();
     const outputService = this.kvKit?.outputService;
@@ -414,6 +472,8 @@ export class ChatUseCase {
         usePlugin, devMode, remoteMode, local.attachments.length > 0,
         onTrace, onText, onTextReset, onToolCallProgress, turnSessionId, options?.signal,
         () => taskUpgradeRequested,
+        (id) => { traceId = id; },
+        userText,
       );
       if (!isTurnActive()) return;
       // 工具这一轮读到的资源落进用户消息，下一轮追问能重放。
@@ -534,6 +594,7 @@ export class ChatUseCase {
         ? CONTEXT_CAPACITY_NOTICE
         : `❌ 对话失败：${message}`);
     } finally {
+      markTraceReady();
       if (supportsOutputProgress) outputService.setProgressListener(undefined);
       if (isSessionVisible()) this.renderer.hideOutputProgress?.();
       // 实时块统一收尾：标题定稿、折叠回去；异常路径也不会一直挂「进行中…」
@@ -558,6 +619,8 @@ export class ChatUseCase {
     turnSessionId?: string,
     signal?: AbortSignal,
     isTaskUpgradeRequested?: () => boolean,
+    onTraceId?: (traceId: string) => void,
+    traceUserInput?: string,
   ): Promise<ToolLoopResult> {
     const history = this.history as ChatHistoryManager & {
       getSessionMessages?: (sessionId?: string) => Promise<ReturnType<ChatHistoryManager['getMessages']>>;
@@ -587,7 +650,7 @@ export class ChatUseCase {
         ? { loadSessionMemoryContext: (sessionId: string) => this.loadSessionMemoryContext!(sessionId) }
         : {}),
     }, turnSessionId);
-    const { messages, currentTaskPlan, taskPlan, readCurrentTaskPlan } = context;
+    const { messages, currentTaskPlan, taskPlan, readCurrentTaskPlan, restoredToolModules } = context;
     if (taskPlan) {
       // 本轮已明确绑定并恢复当前任务：过程块应显示已升级状态，而不是再次邀请升级。
       onTrace?.({
@@ -611,6 +674,8 @@ export class ChatUseCase {
         {
           messages,
           ...(onTrace ? { onTrace } : {}),
+          ...(onTraceId ? { onTraceId } : {}),
+          ...(traceUserInput ? { traceUserInput } : {}),
           ...(onText ? { onText } : {}),
           ...(signal ? { signal } : {}),
         },
@@ -656,6 +721,8 @@ export class ChatUseCase {
       taskResources,
       sessionMemoryTools,
       githubKit,
+      restoredToolModules,
+      baseSystemPrompt: typeof messages[0]?.content === 'string' ? messages[0].content : '',
     });
     const source: PluginTraceStep['source'] = (usePlugin || remoteMode) ? 'plugin' : 'web';
     console.info('[wf-diag] runTurn() final kit -> ToolLoop', {
@@ -694,6 +761,8 @@ export class ChatUseCase {
       {
         messages,
         ...(onTrace ? { onTrace } : {}),
+        ...(onTraceId ? { onTraceId } : {}),
+        ...(traceUserInput ? { traceUserInput } : {}),
         ...(onText ? { onText } : {}),
         ...(onToolCallProgress ? { onToolCallProgress } : {}),
         onToolResult: taskGuard.onToolResult,

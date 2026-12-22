@@ -4,6 +4,7 @@ import { isChatAttachmentRef, type ChatAttachmentEntry } from './ChatAttachmentS
 import { getActivePromptManager } from '../prompt/PromptManager';
 import { buildConversationMessages } from './ConversationPrompt';
 import type { ChatAttachment } from './ChatAttachment';
+import type { SessionMemoryContext } from '../memory/MemoryPlugin';
 import { buildTaskResourcesContext, isResumableTaskPlan, type TaskPlan } from './TaskPlan';
 
 export interface ChatTurnContextDeps {
@@ -13,7 +14,7 @@ export interface ChatTurnContextDeps {
   getCurrentTaskPlan?: ((sessionId?: string) => Promise<TaskPlan | null>) | undefined;
   getSessionTaskPlans?: ((sessionId: string) => Promise<TaskPlan[]>) | undefined;
   setCurrentTaskPlanStatus?: ((status: TaskPlan['status'], sessionId?: string) => Promise<TaskPlan | null>) | undefined;
-  loadSessionMemoryContext?: ((sessionId: string) => Promise<string>) | undefined;
+  loadSessionMemoryContext?: ((sessionId: string) => Promise<SessionMemoryContext>) | undefined;
 }
 
 export interface ChatTurnContext {
@@ -21,6 +22,7 @@ export interface ChatTurnContext {
   currentTaskPlan: TaskPlan | null;
   taskPlan: TaskPlan | null;
   readCurrentTaskPlan(): Promise<TaskPlan | null>;
+  restoredToolModules: string[];
 }
 
 /** 读取本轮会话历史、解析附件，并注入会话级记忆与任务资源上下文。 */
@@ -46,12 +48,14 @@ export async function buildChatTurnContext(
   }));
   const messages = buildConversationMessages(conversationHistory);
 
+  let restoredToolModules: string[] = [];
   if (sessionId && deps.loadSessionMemoryContext) {
-    const memoryContext = await deps.loadSessionMemoryContext(sessionId);
-    if (memoryContext.trim()) {
+    const memory = await deps.loadSessionMemoryContext(sessionId);
+    restoredToolModules = memory.toolModules;
+    if (memory.projectContext.trim()) {
       messages.splice(1, 0, {
         role: 'system',
-        content: getActivePromptManager().render('memory.session.context', { memoryContext }),
+        content: getActivePromptManager().render('memory.session.context', { memoryContext: memory.projectContext }),
       });
     }
   }
@@ -74,5 +78,5 @@ export async function buildChatTurnContext(
     taskPlan = await deps.setCurrentTaskPlanStatus('running', sessionId) ?? taskPlan;
   }
 
-  return { messages, currentTaskPlan, taskPlan, readCurrentTaskPlan };
+  return { messages, currentTaskPlan, taskPlan, readCurrentTaskPlan, restoredToolModules };
 }

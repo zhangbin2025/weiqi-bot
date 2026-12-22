@@ -110,7 +110,7 @@ function make(opts: {
   history?: ReturnType<typeof makeHistory>;
   renderer?: ReturnType<typeof makeRenderer>;
   webTools?: boolean;
-  loadSessionMemoryContext?: (sessionId: string) => Promise<string>;
+  loadSessionMemoryContext?: (sessionId: string) => Promise<{ projectContext: string; toolModules: string[] }>;
 }) {
   const renderer = opts.renderer ?? makeRenderer();
   const history = opts.history ?? makeHistory();
@@ -189,7 +189,9 @@ describe('ChatUseCase.send — 基础设施（两个角色共通）', () => {
 
   it('只把当前会话显式绑定的记忆注入后续模型请求', async () => {
     const loadSessionMemoryContext = vi.fn(async (sessionId: string) =>
-      sessionId === 's1' ? '# 项目约定\n\n本地修改并运行测试' : '',
+      sessionId === 's1'
+        ? { projectContext: '# 项目约定\n\n本地修改并运行测试', toolModules: [] }
+        : { projectContext: '', toolModules: [] },
     );
     const h = make({ loadSessionMemoryContext });
     await h.useCase.send('继续处理项目');
@@ -765,6 +767,87 @@ describe('ChatUseCase.send — 技能开发角色（闲聊超集）', () => {
     expect(sys.startsWith(getPromptText('chat.conversation.system'))).toBe(true);
     expect(sys).not.toContain('做题练习');
     expect(sys).not.toContain('【技能开发能力】测试片段');
+  });
+});
+
+describe('ChatUseCase trace knowledge save', () => {
+  it('keeps successful help records when a later model request fails', async () => {
+    const gateway = makeGateway();
+    gateway.execute
+      .mockResolvedValueOnce({
+        text: '', truncated: false,
+        toolCalls: [{ id: 'help-custom', name: 'help', arguments: '{"module":"custom"}' }],
+      } as ModelResult)
+      .mockRejectedValueOnce(new Error('model request failed'))
+      .mockRejectedValueOnce(new Error('project distillation failed'));
+    const renderer = makeRenderer();
+    let saveKnowledge: (() => Promise<string | void>) | undefined;
+    renderer.beginPluginTrace.mockImplementation((_title: string, _upgrade: () => void, save?: () => Promise<string | void>) => {
+      saveKnowledge = save;
+      return true;
+    });
+    const saveSessionKnowledge = vi.fn(async () => undefined);
+    const kit = makePluginKit({
+      helpModules: { custom: { content: '自定义模块说明', tools: [] } },
+    });
+    const useCase = new ChatUseCase(
+      gateway, makeHistory(), renderer, kit, role('dev'),
+      undefined, undefined, undefined, undefined, undefined, undefined, undefined,
+      undefined, undefined, undefined, undefined, saveSessionKnowledge,
+    );
+
+    await useCase.send('执行一项工作');
+    const feedback = await saveKnowledge!();
+
+    expect(saveSessionKnowledge).toHaveBeenCalledTimes(1);
+    expect(saveSessionKnowledge).toHaveBeenCalledWith('s1', ['custom']);
+    expect(feedback).toContain('工具知识已保存');
+  });
+
+  it('saves successful help modules before distilling project knowledge', async () => {
+    const gateway = makeGateway();
+    gateway.execute
+      .mockResolvedValueOnce({
+        text: '', truncated: false,
+        toolCalls: [{ id: 'help-custom', name: 'help', arguments: '{"module":"custom"}' }],
+      } as ModelResult)
+      .mockResolvedValueOnce({ text: '已完成。', truncated: false } as ModelResult)
+      .mockResolvedValueOnce({
+        text: '{"title":"项目约定","summary":"保持模块职责清晰","content":"项目优先采用小模块设计。"}',
+        truncated: false,
+      } as ModelResult);
+    const renderer = makeRenderer();
+    let saveKnowledge: (() => Promise<void>) | undefined;
+    renderer.beginPluginTrace.mockImplementation((_title: string, _upgrade: () => void, save?: () => Promise<string | void>) => {
+      saveKnowledge = save;
+      return true;
+    });
+    const saveSessionKnowledge = vi.fn(async () => undefined);
+    const history = makeHistory();
+    const kit = makePluginKit({
+      helpModules: {
+        custom: {
+          content: '自定义模块说明',
+          tools: [{ name: 'custom_read', description: '读取', parameters: { type: 'object' } }],
+        },
+      },
+    });
+    const useCase = new ChatUseCase(
+      gateway, history, renderer, kit, role('dev'),
+      undefined, undefined, undefined, undefined, undefined, undefined, undefined,
+      undefined, undefined, undefined, undefined, saveSessionKnowledge,
+    );
+
+    await useCase.send('完成一项项目工作');
+    expect(saveKnowledge).toBeTypeOf('function');
+    await saveKnowledge!();
+
+    expect(saveSessionKnowledge).toHaveBeenNthCalledWith(1, 's1', ['custom']);
+    expect(saveSessionKnowledge).toHaveBeenNthCalledWith(2, 's1', [], {
+      title: '项目约定',
+      summary: '保持模块职责清晰',
+      content: '项目优先采用小模块设计。',
+    });
   });
 });
 
