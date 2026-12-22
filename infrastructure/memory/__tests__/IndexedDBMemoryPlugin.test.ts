@@ -87,7 +87,7 @@ describe('IndexedDBMemoryPlugin', () => {
   });
 
   it('deletes one entry without affecting neighboring entries', async () => {
-    await plugin.write('# First\\n\\nKeep this\\n\\n# Second\\n\\nDelete this\\n\\n# Third\\n\\nKeep this too');
+    await plugin.write('# First\n\nKeep this\n\n# Second\n\nDelete this\n\n# Third\n\nKeep this too');
     const entries = await plugin.listEntries();
     await plugin.deleteEntry(entries[1]!.id);
     expect((await plugin.listEntries()).map((entry) => entry.title)).toEqual(['First', 'Third']);
