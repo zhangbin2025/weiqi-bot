@@ -1,4 +1,4 @@
-import type { IMessageRenderer } from '../assistant/IMessageRenderer';
+import type { IMessageRenderer, TraceKnowledgeSaveResult } from '../assistant/IMessageRenderer';
 import type { PluginTraceStep } from '@domain/plugin/types';
 
 export interface ChatTraceLifecycle {
@@ -14,7 +14,7 @@ export function createChatTraceLifecycle(
   title: string,
   isTurnActive: () => boolean,
   onTaskUpgrade: () => void,
-  onSaveKnowledge?: () => Promise<string | void>,
+  onSaveKnowledge?: () => Promise<TraceKnowledgeSaveResult | string | void>,
 ): ChatTraceLifecycle {
   let realtime = false;
   let started = false;
