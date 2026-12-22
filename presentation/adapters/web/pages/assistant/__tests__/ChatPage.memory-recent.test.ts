@@ -77,6 +77,46 @@ describe('ChatMemoryController memory entries', () => {
     ]);
   });
 
+  it('writes structured tool and project knowledge to the shared library and binds it to the source session', async () => {
+    const memory = {
+      writeEntry: vi.fn(async (entry: { kind: string; moduleId?: string }) => ({
+        ...entry,
+        id: entry.kind === 'tool-module' ? 'tool-github' : 'project-entry',
+        title: entry.kind,
+        summary: '',
+        content: '',
+        characterCount: 0,
+        kind: entry.kind,
+      })),
+    } as unknown as MemoryPlugin;
+    const bindings = { bind: vi.fn(async () => undefined) } as unknown as MemorySessionBindingStore;
+    const controller = new ChatMemoryController({
+      getMemoryPlugin: () => memory,
+      getMemoryBindings: () => bindings,
+      getHistory: () => ({} as ChatHistoryManager),
+      getUseCase: () => ({} as ChatUseCase),
+      dialog: {} as WebDialog,
+      exporter: {} as WebFileExporter,
+      formatTime: String,
+      escapeHtml: (value) => value,
+    });
+
+    await controller.saveTraceKnowledge('session-a', ['github', 'github'], {
+      title: '项目架构',
+      summary: '模块化开发约束',
+      content: '项目采用清晰的模块边界。',
+    });
+
+    expect(memory.writeEntry).toHaveBeenCalledTimes(2);
+    expect(memory.writeEntry).toHaveBeenNthCalledWith(1, expect.objectContaining({
+      kind: 'tool-module', moduleId: 'github', sourceSessionId: 'session-a',
+    }));
+    expect(memory.writeEntry).toHaveBeenNthCalledWith(2, expect.objectContaining({
+      kind: 'project', sourceSessionId: 'session-a', title: '项目架构',
+    }));
+    expect(bindings.bind).toHaveBeenCalledWith('session-a', ['tool-github', 'project-entry']);
+  });
+
   it('returns an empty list when no other valid session has usable memories', async () => {
     const { controller } = makeController({
       bindings: [
