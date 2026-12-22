@@ -38,7 +38,13 @@ export class IndexedDBMemoryPlugin implements MemoryPlugin {
       occurrences.set(baseId, occurrence);
       const id = occurrence === 1 ? baseId : `${baseId}-${occurrence}`;
       const plain = content.replace(/^#{1,6}\s+/gm, '').replace(/[`*_>\[\]()-]/g, ' ').replace(/\s+/g, ' ').trim();
-      return { id, title, summary: plain.slice(0, 180), content, characterCount: Array.from(content).length };
+      const summaryLine = content.split(/\\r?\\n/).find((line) => /^>\\s+/.test(line));
+      return {
+        id, title, summary: (summaryLine?.replace(/^>\\s+/, '') || plain).slice(0, 180),
+        content, characterCount: Array.from(content).length,
+        kind: metadata.kind, ...(metadata.moduleId ? { moduleId: metadata.moduleId } : {}),
+        ...(metadata.sourceSessionId ? { sourceSessionId: metadata.sourceSessionId } : {}),
+      };
     });
   }
 
@@ -79,6 +85,34 @@ export class IndexedDBMemoryPlugin implements MemoryPlugin {
     };
     if (existing) await this.storage.update(DOCUMENT_ID, document);
     else await this.storage.insert(document);
+  }
+
+  async writeEntry(entry: Omit<MemoryEntry, 'id' | 'characterCount'>): Promise<MemoryEntry> {
+    if (!entry.title.trim() || !entry.content.trim()) throw new Error('记忆标题和内容不能为空');
+    const document = await this.storage.findById(DOCUMENT_ID);
+    const sections = splitMarkdownSections(document?.content ?? '');
+    const metadata = {
+      kind: entry.kind,
+      ...(entry.moduleId ? { moduleId: entry.moduleId } : {}),
+      ...(entry.sourceSessionId ? { sourceSessionId: entry.sourceSessionId } : {}),
+    };
+    const marker = `<!-- weiqi-memory-entry:${JSON.stringify(metadata)} -->`;
+    const section = [`# ${entry.title.trim()}`, marker, `> ${entry.summary.trim()}`, entry.content.trim()].join('\\n\\n');
+    const index = sections.findIndex((value) => {
+      const current = readEntryMetadata(value);
+      return current.kind === entry.kind
+        && current.moduleId === entry.moduleId
+        && current.sourceSessionId === entry.sourceSessionId;
+    });
+    if (index >= 0) sections[index] = section;
+    else sections.push(section);
+    const nextContent = sections.join('\\n\\n');
+    if (document) await this.storage.update(DOCUMENT_ID, { ...document, content: nextContent, updatedAt: Date.now() });
+    else await this.storage.insert({ id: DOCUMENT_ID, content: nextContent, updatedAt: Date.now() });
+    const saved = (await this.listEntries()).find((value) => value.kind === entry.kind
+      && value.moduleId === entry.moduleId && value.sourceSessionId === entry.sourceSessionId);
+    if (!saved) throw new Error('记忆条目保存后无法读取');
+    return saved;
   }
 
   async clear(): Promise<void> {
@@ -125,6 +159,25 @@ export class IndexedDBMemoryPlugin implements MemoryPlugin {
 /** 按一级 Markdown 标题切分独立记忆；二级/三级标题保留在同一份研究文档内。查询只返回命中的文档，不会在未命中时回退为全部内容。 */
 function slug(value: string): string {
   return value.toLocaleLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '').slice(0, 48) || 'memory';
+}
+
+function readEntryMetadata(content: string): { kind: MemoryEntry['kind']; moduleId?: string; sourceSessionId?: string } {
+  const marker = content.match(/^<!-- weiqi-memory-entry:(\\{.*\\}) -->$/m);
+  if (!marker) return { kind: 'note' };
+  try {
+    const value = JSON.parse(marker[1]!) as Record<string, unknown>;
+    const kind = value['kind'];
+    if (kind !== 'tool-module' && kind !== 'project') return { kind: 'note' };
+    return {
+      kind,
+      ...(typeof value['moduleId'] === 'string' ? { moduleId: value['moduleId'] } : {}),
+      ...(typeof value['sourceSessionId'] === 'string' ? { sourceSessionId: value['sourceSessionId'] } : {}),
+    };
+  } catch { return { kind: 'note' }; }
+}
+
+function stripEntryMetadata(content: string): string {
+  return content.replace(/^<!-- weiqi-memory-entry:\\{.*\\} -->\\r?\\n?/m, '').trim();
 }
 
 function splitMarkdownSections(content: string): string[] {
