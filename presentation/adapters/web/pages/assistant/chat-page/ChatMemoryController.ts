@@ -169,9 +169,11 @@ export class ChatMemoryController {
     const memory = this.deps.getMemoryPlugin();
     if (!memory) return { entries: [], matches: [] };
     const entries = await memory.listEntries();
-    const searchTerms = query.match(/[\p{Script=Han}]{2,}|[a-z0-9_-]{3,}/giu) ?? [query];
-    const matches = entries.filter((entry) => !excludedIds.has(entry.id)
-      && searchTerms.some((term) => `${entry.title} ${entry.summary}`.toLocaleLowerCase().includes(term)));
+    const matches = query === '*'
+      ? entries.filter((entry) => !excludedIds.has(entry.id))
+      : entries.filter((entry) => !excludedIds.has(entry.id)
+        && (query.match(/[\\p{Script=Han}]{2,}|[a-z0-9_-]{3,}/giu) ?? [query])
+          .some((term) => `${entry.title} ${entry.summary}`.toLocaleLowerCase().includes(term)));
     return { entries, matches };
   }
 
@@ -263,7 +265,7 @@ export class ChatMemoryController {
         <div id="memory-recommendations"><p class="memory-empty">正在分析当前会话，查找相关记忆…</p></div>
       </section>
       <section class="memory-tab-panel" data-memory-panel="library" role="tabpanel">
-        <input id="memory-search" type="search" placeholder="输入项目名、主题或关键词"><div id="memory-search-results"></div>
+        <input id="memory-search" type="search" placeholder="输入关键词搜索，输入 * 查看全部记忆"><div id="memory-search-results"></div>
       </section>
       <div class="memory-total">已选择 <span id="memory-selected-count">0</span> 条 · <span id="memory-selected-chars">0</span> 字符</div>
     </div>`;
@@ -317,7 +319,7 @@ export class ChatMemoryController {
         if (currentSeq !== searchSeq || !results.isConnected) return;
         byId.clear();
         latestEntries.forEach((entry) => byId.set(entry.id, entry));
-        for (const entry of matches.slice(0, 12)) {
+        for (const entry of matches) {
           const label = document.createElement('div');
           label.className = 'memory-entry memory-entry--search';
           const checkbox = document.createElement('input'); checkbox.type = 'checkbox'; checkbox.className = 'memory-select'; checkbox.value = entry.id;
