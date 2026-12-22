@@ -113,6 +113,18 @@ export class IndexedDBMemoryPlugin implements MemoryPlugin {
     return saved;
   }
 
+  async deleteEntry(id: string): Promise<void> {
+    const existing = await this.storage.findById(DOCUMENT_ID);
+    if (!existing) return;
+    const [entries, sections] = await Promise.all([this.listEntries(), Promise.resolve(splitMarkdownSections(existing.content))]);
+    const index = entries.findIndex((entry) => entry.id === id);
+    if (index < 0) return;
+    sections.splice(index, 1);
+    const content = sections.join('\\n\\n');
+    if (content.trim()) await this.storage.update(DOCUMENT_ID, { ...existing, content, updatedAt: Date.now() });
+    else await this.storage.delete(DOCUMENT_ID);
+  }
+
   async clear(): Promise<void> { await this.storage.clear(); }
 
   async exportData(): Promise<MemoryExportData> {
