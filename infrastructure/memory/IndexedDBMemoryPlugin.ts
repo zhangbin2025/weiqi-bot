@@ -120,7 +120,7 @@ export class IndexedDBMemoryPlugin implements MemoryPlugin {
     const index = entries.findIndex((entry) => entry.id === id);
     if (index < 0) return;
     sections.splice(index, 1);
-    const content = sections.join('\\n\\n');
+    const content = sections.join('\n\n');
     if (content.trim()) await this.storage.update(DOCUMENT_ID, { ...existing, content, updatedAt: Date.now() });
     else await this.storage.delete(DOCUMENT_ID);
   }
