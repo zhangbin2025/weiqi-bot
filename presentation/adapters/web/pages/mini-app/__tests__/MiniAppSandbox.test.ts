@@ -52,7 +52,7 @@ function createHostApi() {
   return { api, execute };
 }
 
-async function sendLLMRequest(frame: HTMLIFrameElement, showProgress?: boolean): Promise<void> {
+async function sendLLMRequest(frame: HTMLIFrameElement, showProgress?: boolean, timeoutMs?: number): Promise<void> {
   window.dispatchEvent(new MessageEvent('message', {
     source: frame.contentWindow,
     data: {
@@ -61,7 +61,7 @@ async function sendLLMRequest(frame: HTMLIFrameElement, showProgress?: boolean):
         id: 'execution-1',
         type: 'llm.execute',
         request: { prompt: '请回答' },
-        ...(showProgress !== undefined ? { options: { showProgress } } : {}),
+        ...(showProgress !== undefined || timeoutMs !== undefined ? { options: { ...(showProgress !== undefined ? { showProgress } : {}), ...(timeoutMs !== undefined ? { timeoutMs } : {}) } } : {}),
       },
     },
   }));
@@ -86,6 +86,35 @@ describe('MiniAppSandbox execution progress visibility', () => {
       { prompt: '请回答' },
       expect.objectContaining({ onEvent: expect.any(Function) }),
     );
+    sandbox.unmount();
+    container.remove();
+  });
+
+  it('未指定超时时间时不为宿主 API 设置默认计时器', () => {
+    const { api } = createHostApi();
+    const sandbox = new MiniAppSandbox(api);
+    const container = document.createElement('div');
+    document.body.append(container);
+    sandbox.mount(container, '<!doctype html><html><body></body></html>');
+    const frame = container.querySelector('iframe')!;
+    expect(frame.srcdoc).toContain('const timer = timeoutMs === undefined ? undefined : window.setTimeout');
+    expect(frame.srcdoc).not.toContain('120000');
+    expect(frame.srcdoc).not.toContain('24 * 60 * 60 * 1000');
+    sandbox.unmount();
+    container.remove();
+  });
+
+  it('llm.execute 可以为单次调用显式指定超时', async () => {
+    const { api, execute } = createHostApi();
+    const sandbox = new MiniAppSandbox(api);
+    const container = document.createElement('div');
+    document.body.append(container);
+    sandbox.mount(container, '<!doctype html><html><body></body></html>');
+    await sendLLMRequest(container.querySelector('iframe')!, undefined, 600000);
+    await vi.waitFor(() => expect(execute).toHaveBeenCalledWith(
+      { prompt: '请回答' },
+      expect.objectContaining({ timeoutMs: 600000, onEvent: expect.any(Function) }),
+    ));
     sandbox.unmount();
     container.remove();
   });
