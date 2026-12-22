@@ -406,7 +406,10 @@ export class ChatPage {
         : undefined,
       memoryToolKit: this.memoryToolKit,
       loadSessionMemoryContext: (sessionId) => this.memory.loadBoundMemoryContext(sessionId),
-      saveSessionKnowledge: (sessionId, modules, project) => this.memory.saveTraceKnowledge(sessionId, modules, project),
+      ...(this.memoryPlugin ? {
+        saveSessionKnowledge: (sessionId: string, modules: readonly string[], project?: { title: string; summary: string; content: string }) =>
+          this.memory.saveTraceKnowledge(sessionId, modules, project),
+      } : {}),
       createSessionMemoryToolKit: this.memoryPlugin
         ? (sessionId) => this.memory.createSessionMemoryToolKit(sessionId)
         : undefined,
