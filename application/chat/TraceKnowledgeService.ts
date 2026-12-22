@@ -36,26 +36,23 @@ export function compactExecutionTrace(trace: LLMTraceRecord): string {
     if (type === 'final') return [{ type, reply: clip(event['reply'], 2_500) }];
     return [];
   });
-  const payload = {
+  const firstRequest = events.find((event) => 'messages' in event);
+  let recent = events.filter((event) => !('messages' in event)).slice(-24);
+  let payload = {
     source: trace.metadata['source'] ?? 'unknown',
     helpModules: [...new Set(trace.helpModules ?? [])],
     traceTruncated: trace.metadata['truncated'] === true,
-    events,
+    events: [...(firstRequest ? [firstRequest] : []), ...recent],
+    evidenceReduced: events.length > (firstRequest ? 1 : 0) + recent.length,
   };
   let serialized = JSON.stringify(payload);
-  if (serialized.length <= MAX_TRACE_CHARS) return serialized;
+  while (serialized.length > MAX_TRACE_CHARS && recent.length > 1) {
+    recent = recent.slice(Math.ceil(recent.length / 2));
+    payload = { ...payload, events: [...(firstRequest ? [firstRequest] : []), ...recent], evidenceReduced: true };
+    serialized = JSON.stringify(payload);
+  }
+  return serialized;
 
-  // 保留首个用户目标和最新证据；明确标注缩减，不伪装成完整 Trace。
-  const firstRequest = events.find((event) => 'messages' in event);
-  const recent = events.filter((event) => !('messages' in event)).slice(-24);
-  serialized = JSON.stringify({
-    ...payload,
-    events: [...(firstRequest ? [firstRequest] : []), ...recent],
-    evidenceReduced: true,
-  });
-  return serialized.length <= MAX_TRACE_CHARS
-    ? serialized
-    : serialized.slice(0, MAX_TRACE_CHARS - 80) + '…[Trace 内容达到沉淀输入上限]';
 }
 
 function parseModelJson(text: string): unknown {
