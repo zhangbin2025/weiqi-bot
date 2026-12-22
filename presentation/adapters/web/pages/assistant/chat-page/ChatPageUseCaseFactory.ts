@@ -34,7 +34,7 @@ export interface ChatPageUseCaseDeps {
   loadSessionMemoryContext(sessionId: string): Promise<import('../../../../../../application/memory/MemoryPlugin').SessionMemoryContext>;
   createSessionMemoryToolKit: ((sessionId: string) => ToolKit) | undefined;
   githubToolKitProvider: (() => Promise<ToolKit | undefined>) | undefined;
-  saveSessionKnowledge(sessionId: string, modules: readonly string[], project?: { title: string; summary: string; content: string }): Promise<void>;
+  saveSessionKnowledge?: ((sessionId: string, modules: readonly string[], project?: { title: string; summary: string; content: string }) => Promise<void>) | undefined;
 }
 
 /** 集中维护 ChatUseCase 的构造参数顺序，页面只负责提供依赖。 */
