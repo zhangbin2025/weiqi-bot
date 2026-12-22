@@ -311,7 +311,7 @@ export class ChatMemoryController {
         byId.clear();
         latestEntries.forEach((entry) => byId.set(entry.id, entry));
         for (const entry of matches.slice(0, 12)) {
-          const label = document.createElement('label');
+          const label = document.createElement('div');
           label.className = 'memory-entry memory-entry--search';
           const checkbox = document.createElement('input'); checkbox.type = 'checkbox'; checkbox.className = 'memory-select'; checkbox.value = entry.id;
           const isBound = boundSet.has(entry.id); checkbox.disabled = isBound;
@@ -383,7 +383,7 @@ export class ChatMemoryController {
     card.appendChild(heading);
 
     const description = document.createElement('p');
-    description.textContent = '由用户指令控制读取与保存。记忆保存在当前浏览器，不会自动加载；可导出备份或从 JSON 文件导入。';
+    description.textContent = '普通记忆按用户指令读写；当前会话绑定的记忆会自动加载，其他会话的记忆需手动附加。记忆保存在当前浏览器，可导出备份或从 JSON 文件导入。';
     description.style.cssText = 'margin:8px 0 12px;color:#777;font-size:12px;line-height:1.6;';
     card.appendChild(description);
 
