@@ -415,18 +415,23 @@ export class ChatUseCase {
       traceReadyResolved = true;
       resolveTraceReady();
     };
-    const saveKnowledge = async (): Promise<void> => {
+    const saveKnowledge = async (): Promise<string> => {
       if (!turnSessionId || !this.saveSessionKnowledge) throw new Error('记忆服务尚未就绪');
       await traceReady;
       // 工具知识先落库；项目总结即使失败也不会影响工具知识。
       await this.saveSessionKnowledge(turnSessionId, traceHelpModules);
       try {
         const project = await this.distillProjectKnowledge(turnSessionId);
-        if (project) await this.saveSessionKnowledge(turnSessionId, [], project);
-        else if (!traceHelpModules.length) throw new Error('本次会话没有可沉淀的项目知识');
+        if (project) {
+          await this.saveSessionKnowledge(turnSessionId, [], project);
+          return '工具知识和项目知识已保存，可在附加记忆列表中查看';
+        }
+        if (!traceHelpModules.length) throw new Error('本次会话没有可沉淀的项目知识');
+        return '工具知识已保存，本次没有新的项目知识';
       } catch (error) {
         if (!traceHelpModules.length) throw error;
         console.warn('[memory] 项目知识总结失败，工具知识已保存：', error);
+        return '工具知识已保存，但项目知识总结失败';
       }
     };
     const traceLifecycle = createChatTraceLifecycle(
