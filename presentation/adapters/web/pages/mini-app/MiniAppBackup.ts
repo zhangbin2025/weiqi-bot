@@ -92,6 +92,22 @@ export async function importMiniAppBackup(store: MiniAppStore, file: File): Prom
     || !Object.values(files).every((value) => typeof value === 'string')) {
     throw new Error('备份中的工程文件或运行数据格式无效');
   }
+  const appId = manifest['id'];
+  if (typeof appId !== 'string' || !/^[a-z][a-z0-9-]{1,47}$/.test(appId)) {
+    throw new Error('备份中的小程序 ID 无效');
+  }
+  const dataKeys = new Set<string>();
+  for (const entry of data) {
+    if (!/^[A-Za-z0-9_.-]{1,78}$/.test(entry.key) || dataKeys.has(entry.key)) {
+      throw new Error('备份中的运行数据键无效或重复');
+    }
+    dataKeys.add(entry.key);
+    let serialized: string | undefined;
+    try { serialized = JSON.stringify(entry.value); } catch { /* checked below */ }
+    if (serialized === undefined || serialized.length > 100_000) {
+      throw new Error(`运行数据 ${entry.key} 不合法或超过 100000 个字符`);
+    }
+  }
   const recordings: MiniAppAudioBackupRecord[] = parsed['recordings'].map((raw) => {
     if (!isRecord(raw) || typeof raw['id'] !== 'string' || typeof raw['name'] !== 'string'
       || typeof raw['mimeType'] !== 'string' || typeof raw['size'] !== 'number'
@@ -99,8 +115,14 @@ export async function importMiniAppBackup(store: MiniAppStore, file: File): Prom
       || typeof raw['data'] !== 'string') {
       throw new Error('备份中的录音记录格式无效');
     }
-    const { data: encoded, ...record } = raw;
-    const blob = base64ToBlob(encoded, record['mimeType']);
+    const encoded = raw['data'];
+    const mimeType = raw['mimeType'];
+    const { data: _data, ...record } = raw;
+    if (typeof record['id'] !== 'string' || !record['id'].startsWith(appId + ':')) {
+      throw new Error('备份中的录音不属于该小程序');
+    }
+    const blob = base64ToBlob(encoded, mimeType);
+    if (blob.size !== record['size']) throw new Error('备份中的录音数据长度不匹配');
     return { ...record, blob } as MiniAppAudioBackupRecord;
   });
 
