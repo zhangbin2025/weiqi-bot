@@ -77,7 +77,7 @@ describe('IndexedDBMemoryPlugin', () => {
       kind: 'tool-module',
       moduleId: 'github',
       sourceSessionId: 'session-a',
-      title: '工具知识：github',
+      title: 'GitHub 工具知识',
       summary: 'GitHub 模块已成功加载',
       content: '模块 ID：github',
     });
