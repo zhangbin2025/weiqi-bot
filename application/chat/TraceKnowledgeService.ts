@@ -13,13 +13,14 @@ function clip(value: unknown, limit: number): string {
 
 /** 只把本次执行的用户请求、真实工具结果和最终答复交给 LLM。 */
 export function compactExecutionTrace(trace: LLMTraceRecord): string {
-  const events = trace.events.flatMap((event) => {
+  const events: Array<Record<string, unknown>> = trace.events.flatMap((event): Array<Record<string, unknown>> => {
     const type = event['type'];
     if (type === 'model_request') {
       const messages = Array.isArray(event['messagesDelta'])
         ? event['messagesDelta']
             .filter((message): message is Record<string, unknown> =>
               Boolean(message && typeof message === 'object' && message['role'] === 'user'))
+            .slice(-8)
             .map((message) => ({ content: clip(message['content'], 3_000) }))
         : [];
       return messages.length ? [{ type, messages }] : [];
@@ -52,7 +53,6 @@ export function compactExecutionTrace(trace: LLMTraceRecord): string {
     serialized = JSON.stringify(payload);
   }
   return serialized;
-
 }
 
 function parseModelJson(text: string): unknown {
