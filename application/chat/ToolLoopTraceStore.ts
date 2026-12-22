@@ -87,7 +87,7 @@ export function appendLLMTrace(id: string, event: Record<string, unknown>): void
   if (!record || record.id !== id) return;
   record.events.push({ at: new Date().toISOString(), ...sanitizeTraceValue(event) as Record<string, unknown> });
   record.updatedAt = new Date().toISOString();
-  if (record.events.length % 4 === 0) write(record);
+  write(record);
 }
 
 export function finishLLMTrace(id: string, summary: Record<string, unknown>): void {
@@ -104,7 +104,7 @@ export function getLatestLLMTrace(): LLMTraceRecord | null { return read(); }
 /** 按执行实例 ID 读取 Trace；绝不把其它执行的最新记录当成本次记录。 */
 export function getLLMTrace(id: string): LLMTraceRecord | null {
   if (!id) return null;
-  return read(id);
+  return activeRecord?.id === id ? activeRecord : read(id);
 }
 
 /** 宿主从成功的 help 调用中记录确定的模块身份，不交给 LLM 推断。 */
