@@ -770,6 +770,54 @@ describe('ChatUseCase.send — 技能开发角色（闲聊超集）', () => {
   });
 });
 
+describe('ChatUseCase trace knowledge save', () => {
+  it('saves successful help modules before distilling project knowledge', async () => {
+    const gateway = makeGateway();
+    gateway.execute
+      .mockResolvedValueOnce({
+        text: '', truncated: false,
+        toolCalls: [{ id: 'help-custom', name: 'help', arguments: '{"module":"custom"}' }],
+      } as ModelResult)
+      .mockResolvedValueOnce({ text: '已完成。', truncated: false } as ModelResult)
+      .mockResolvedValueOnce({
+        text: '{"title":"项目约定","summary":"保持模块职责清晰","content":"项目优先采用小模块设计。"}',
+        truncated: false,
+      } as ModelResult);
+    const renderer = makeRenderer();
+    let saveKnowledge: (() => Promise<void>) | undefined;
+    renderer.beginPluginTrace.mockImplementation((_title: string, _upgrade: () => void, save?: () => Promise<void>) => {
+      saveKnowledge = save;
+      return true;
+    });
+    const saveSessionKnowledge = vi.fn(async () => undefined);
+    const history = makeHistory();
+    const kit = makePluginKit({
+      helpModules: {
+        custom: {
+          content: '自定义模块说明',
+          tools: [{ name: 'custom_read', description: '读取', parameters: { type: 'object' } }],
+        },
+      },
+    });
+    const useCase = new ChatUseCase(
+      gateway, history, renderer, kit, role('dev'),
+      undefined, undefined, undefined, undefined, undefined, undefined, undefined,
+      undefined, undefined, undefined, undefined, saveSessionKnowledge,
+    );
+
+    await useCase.send('完成一项项目工作');
+    expect(saveKnowledge).toBeTypeOf('function');
+    await saveKnowledge!();
+
+    expect(saveSessionKnowledge).toHaveBeenNthCalledWith(1, 's1', ['custom']);
+    expect(saveSessionKnowledge).toHaveBeenNthCalledWith(2, 's1', [], {
+      title: '项目约定',
+      summary: '保持模块职责清晰',
+      content: '项目优先采用小模块设计。',
+    });
+  });
+});
+
 describe('ChatUseCase.send — 上下文溢出处理', () => {
   it('端点报告上下文超限时不缩窗重试，提示新建会话并保留完整历史', async () => {
     const store = Array.from({ length: 30 }, (_, i) => ({
