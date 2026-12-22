@@ -489,7 +489,6 @@ export class ChatUseCase {
         onTrace, onText, onTextReset, onToolCallProgress, turnSessionId, options?.signal,
         () => taskUpgradeRequested,
       );
-      for (const moduleId of result.helpModules ?? []) traceHelpModules.add(moduleId);
       if (!isTurnActive()) return;
       // 工具这一轮读到的资源落进用户消息，下一轮追问能重放。
       // 用 duck typing 兼容旧实现 / 测试替身：没有该方法就跳过，不抛错。
