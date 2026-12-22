@@ -217,7 +217,16 @@ export class PluginTraceRenderer {
     canceled = false,
   ): void {
     const state = running ? ' · 进行中' : canceled ? ' · 已结束' : (view.failed ? '' : ' · 完成');
-    view.summaryText.textContent = `${view.title} · ✓${view.count - view.failed} ✕${view.failed}${state}`;
+    const success = document.createElement('span');
+    success.className = 'plugin-trace__flag';
+    success.textContent = `✓${view.count - view.failed}`;
+    const failed = document.createElement('span');
+    failed.className = 'plugin-trace__step--fail';
+    const failedFlag = document.createElement('span');
+    failedFlag.className = 'plugin-trace__flag';
+    failedFlag.textContent = `✗${view.failed}`;
+    failed.appendChild(failedFlag);
+    view.summaryText.replaceChildren(document.createTextNode(`${view.title} · `), success, document.createTextNode(' '), failed, document.createTextNode(state));
   }
 
   /** 再次点击已沉淀图标时，展示本次保存的知识正文。 */
