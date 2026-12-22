@@ -129,6 +129,8 @@ export interface ToolLoopRequest {
   /** 已含 system + 历史 + 当前句的完整消息数组 */
   messages: ModelMessage[];
   onTrace?: (step: PluginTraceStep) => void;
+  /** 当前 ToolLoop 执行实例的 Trace ID；用于将过程卡片与唯一 Trace 绑定。 */
+  onTraceId?: (traceId: string) => void;
   /** 模型流式文本增量；只用于前台聊天回复。 */
   onText?: (delta: string) => void;
   onToolCallProgress?: (name: string, argumentsSoFar: string) => void;
@@ -367,6 +369,7 @@ export async function runToolLoop(
   let decisions = 0;
   let modelCalls = 0;
   const traceId = beginLLMTrace({ source, maxTurns, maxModelCalls: maxTurns * maxTurns, startedAt: new Date().toISOString(), tools: activeTools.map((tool) => tool.name) });
+  try { req.onTraceId?.(traceId); } catch { /* 纯展示回调不能影响执行 */ }
   // 每次只记录自上次模型请求以来新增的消息；按顺序拼接即可还原完整上下文，避免重复存储整段历史。
   let traceMessageCursor = 0;
   // 只熔断同一轮内连续、成功且结果完全相同的重复调用。
