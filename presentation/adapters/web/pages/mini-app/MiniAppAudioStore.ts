@@ -50,6 +50,50 @@ function transactionDone(tx: IDBTransaction): Promise<void> {
   });
 }
 
+export interface MiniAppAudioBackupRecord extends MiniAppAudioRecord {
+  blob: Blob;
+}
+
+/** Read all binary recordings owned by one mini-app for its backup. */
+export async function exportMiniAppAudio(appId: string): Promise<MiniAppAudioBackupRecord[]> {
+  const db = await openDatabase();
+  try {
+    const records = await requestResult<StoredAudio[]>(
+      db.transaction('recordings').objectStore('recordings').index('appId').getAll(appId),
+    );
+    return records.map(({ appId: _appId, ...record }) => record);
+  } finally { db.close(); }
+}
+
+/** Replace one mini-app's recordings in a single IndexedDB write transaction. */
+export async function restoreMiniAppAudio(
+  appId: string,
+  records: readonly MiniAppAudioBackupRecord[],
+): Promise<void> {
+  const ids = new Set<string>();
+  for (const record of records) {
+    if (!record || typeof record.id !== 'string' || !record.id.startsWith(appId + ':')
+      || ids.has(record.id) || !(record.blob instanceof Blob)
+      || record.blob.size !== record.size || !Number.isFinite(record.createdAt)
+      || !Number.isFinite(record.durationMs) || typeof record.name !== 'string'
+      || typeof record.mimeType !== 'string') {
+      throw new Error('备份中的录音记录无效');
+    }
+    ids.add(record.id);
+  }
+  const db = await openDatabase();
+  try {
+    const existing = await requestResult<StoredAudio[]>(
+      db.transaction('recordings').objectStore('recordings').index('appId').getAll(appId),
+    );
+    const tx = db.transaction('recordings', 'readwrite');
+    const store = tx.objectStore('recordings');
+    for (const item of existing) store.delete(item.id);
+    for (const record of records) store.put({ ...record, appId } satisfies StoredAudio);
+    await transactionDone(tx);
+  } finally { db.close(); }
+}
+
 /** Read an app-owned recording as a Blob without exposing binary data to the mini-app iframe. */
 export async function getMiniAppAudioTransferFile(appId: string, recordId: string): Promise<MiniAppAudioTransferFile> {
   const db = await openDatabase();
