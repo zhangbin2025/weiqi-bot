@@ -14,7 +14,7 @@ export function createChatTraceLifecycle(
   title: string,
   isTurnActive: () => boolean,
   onTaskUpgrade: () => void,
-  onSaveKnowledge?: () => Promise<void>,
+  onSaveKnowledge?: () => Promise<string | void>,
 ): ChatTraceLifecycle {
   let realtime = false;
   let started = false;
