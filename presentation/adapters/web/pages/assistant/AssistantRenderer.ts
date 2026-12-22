@@ -445,7 +445,7 @@ export class AssistantRenderer implements IMessageRenderer {
     return `${date.getFullYear()}年${date.getMonth() + 1}月${date.getDate()}日 ${timeStr}`;
   }
 
-  beginPluginTrace(title?: string, onTaskUpgrade?: () => void, onSaveKnowledge?: () => Promise<void>): boolean {
+  beginPluginTrace(title?: string, onTaskUpgrade?: () => void, onSaveKnowledge?: () => Promise<string | void>): boolean {
     return this.pluginTraceRenderer.beginPluginTrace(title, onTaskUpgrade, onSaveKnowledge);
   }
 
