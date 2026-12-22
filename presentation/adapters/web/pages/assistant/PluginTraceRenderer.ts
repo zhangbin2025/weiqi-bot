@@ -216,9 +216,8 @@ export class PluginTraceRenderer {
     running: boolean,
     canceled = false,
   ): void {
-    const failedPart = view.failed ? `，${view.failed} 步失败` : '';
-    const state = running ? ' · 进行中…' : canceled ? ' · 已结束' : (view.failed ? '' : ' · 完成');
-    view.summaryText.textContent = `${view.title}（${view.count} 步${failedPart}${state}）`;
+    const state = running ? ' · 进行中' : canceled ? ' · 已结束' : (view.failed ? '' : ' · 完成');
+    view.summaryText.textContent = `${view.title} · ✓${view.count - view.failed} ✕${view.failed}${state}`;
   }
 
   /** 再次点击已沉淀图标时，展示本次保存的知识正文。 */
