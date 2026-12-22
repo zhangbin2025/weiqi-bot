@@ -27,15 +27,22 @@ export function compactExecutionTrace(trace: LLMTraceRecord): string {
     if (type === 'final') return [{ type, reply: clip(event['reply'], 2_500) }];
     return [];
   });
-  const payload = {
+  let selectedEvents = events.slice(-12);
+  let payload = {
     source: trace.metadata['source'] ?? 'unknown',
     userRequest: clip(trace.metadata['userRequest'], 4_000),
     helpModules: [...new Set(trace.helpModules ?? [])],
     traceTruncated: trace.metadata['truncated'] === true,
-    events: events.slice(-24),
-    evidenceReduced: events.length > 24,
+    events: selectedEvents,
+    evidenceReduced: events.length > selectedEvents.length,
   };
-  return JSON.stringify(payload);
+  let serialized = JSON.stringify(payload);
+  while (serialized.length > MAX_TRACE_CHARS && selectedEvents.length > 1) {
+    selectedEvents = selectedEvents.slice(1);
+    payload = { ...payload, events: selectedEvents, evidenceReduced: true };
+    serialized = JSON.stringify(payload);
+  }
+  return serialized;
 }
 
 function parseModelJson(text: string): unknown {
