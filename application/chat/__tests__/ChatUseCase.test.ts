@@ -771,6 +771,39 @@ describe('ChatUseCase.send — 技能开发角色（闲聊超集）', () => {
 });
 
 describe('ChatUseCase trace knowledge save', () => {
+  it('keeps successful help records when a later model request fails', async () => {
+    const gateway = makeGateway();
+    gateway.execute
+      .mockResolvedValueOnce({
+        text: '', truncated: false,
+        toolCalls: [{ id: 'help-custom', name: 'help', arguments: '{"module":"custom"}' }],
+      } as ModelResult)
+      .mockRejectedValueOnce(new Error('model request failed'))
+      .mockRejectedValueOnce(new Error('project distillation failed'));
+    const renderer = makeRenderer();
+    let saveKnowledge: (() => Promise<string | void>) | undefined;
+    renderer.beginPluginTrace.mockImplementation((_title: string, _upgrade: () => void, save?: () => Promise<string | void>) => {
+      saveKnowledge = save;
+      return true;
+    });
+    const saveSessionKnowledge = vi.fn(async () => undefined);
+    const kit = makePluginKit({
+      helpModules: { custom: { content: '自定义模块说明', tools: [] } },
+    });
+    const useCase = new ChatUseCase(
+      gateway, makeHistory(), renderer, kit, role('dev'),
+      undefined, undefined, undefined, undefined, undefined, undefined, undefined,
+      undefined, undefined, undefined, undefined, saveSessionKnowledge,
+    );
+
+    await useCase.send('执行一项工作');
+    const feedback = await saveKnowledge!();
+
+    expect(saveSessionKnowledge).toHaveBeenCalledTimes(1);
+    expect(saveSessionKnowledge).toHaveBeenCalledWith('s1', ['custom']);
+    expect(feedback).toContain('工具知识已保存');
+  });
+
   it('saves successful help modules before distilling project knowledge', async () => {
     const gateway = makeGateway();
     gateway.execute
