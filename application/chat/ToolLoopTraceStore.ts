@@ -10,6 +10,7 @@ export interface LLMTraceRecord {
   updatedAt: string;
   metadata: Record<string, unknown>;
   events: Array<Record<string, unknown>>;
+  helpModules: string[];
   summary?: Record<string, unknown>;
 }
 
@@ -67,7 +68,7 @@ function write(record: LLMTraceRecord): void {
 export function beginLLMTrace(metadata: Record<string, unknown>): string {
   if (!storage()) return '';
   const id = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-  const record: LLMTraceRecord = { id, startedAt: new Date().toISOString(), updatedAt: new Date().toISOString(), metadata: sanitizeTraceValue(metadata) as Record<string, unknown>, events: [] };
+  const record: LLMTraceRecord = { id, startedAt: new Date().toISOString(), updatedAt: new Date().toISOString(), metadata: sanitizeTraceValue(metadata) as Record<string, unknown>, events: [], helpModules: [] };
   activeRecord = record;
   write(record);
   return id;
@@ -92,6 +93,26 @@ export function finishLLMTrace(id: string, summary: Record<string, unknown>): vo
 }
 
 export function getLatestLLMTrace(): LLMTraceRecord | null { return read(); }
+
+/** 按执行实例 ID 读取 Trace；绝不把其它执行的最新记录当成本次记录。 */
+export function getLLMTrace(id: string): LLMTraceRecord | null {
+  if (!id) return null;
+  const record = read();
+  return record?.id === id ? record : null;
+}
+
+/** 宿主从成功的 help 调用中记录确定的模块身份，不交给 LLM 推断。 */
+export function recordLLMTraceHelpModule(id: string, moduleId: string): void {
+  if (!id || !moduleId.trim() || !storage()) return;
+  const record = activeRecord?.id === id ? activeRecord : read();
+  if (!record || record.id !== id) return;
+  record.helpModules ??= [];
+  if (!record.helpModules.includes(moduleId)) {
+    record.helpModules.push(moduleId);
+    record.updatedAt = new Date().toISOString();
+    write(record);
+  }
+}
 export function clearLatestLLMTrace(): void { activeRecord = null; try { storage()?.removeItem(STORAGE_KEY); } catch { /* ignore */ } }
 export function serializeLatestLLMTrace(): string | null {
   const record = read();
