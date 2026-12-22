@@ -50,6 +50,29 @@ export class ChatMiniAppController {
         + '</div>',
       buttons: [{ id: 'close', text: '关闭' }],
     });
+    const panelRoot = document.getElementById('miniAppPanelRoot');
+    const buttonContainer = document.querySelector('.web-dialog__buttons');
+    const importInput = document.createElement('input');
+    importInput.type = 'file';
+    importInput.accept = '.json,application/json';
+    importInput.hidden = true;
+    importInput.addEventListener('change', () => {
+      const file = importInput.files?.[0];
+      importInput.value = '';
+      if (file) void this.importBackup(file);
+    });
+    panelRoot?.append(importInput);
+    const importButton = document.createElement('button');
+    importButton.type = 'button';
+    importButton.className = 'web-dialog__btn';
+    importButton.textContent = '导入';
+    importButton.style.cssText = 'padding: 12px 24px; min-width: 100px; border: none; border-radius: 8px; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; font-size: 16px; cursor: pointer; white-space: nowrap; display: inline-flex; align-items: center; justify-content: center;';
+    importButton.addEventListener('click', () => importInput.click());
+    buttonContainer?.append(importButton);
+    const updateImportVisibility = (): void => {
+      importButton.hidden = this.tab !== 'local';
+    };
+    updateImportVisibility();
     document.getElementById('miniAppPanelTabs')
       ?.querySelectorAll<HTMLButtonElement>('.plugin-panel__tab[data-tab]')
       .forEach((button) => {
@@ -57,6 +80,7 @@ export class ChatMiniAppController {
           const tab = button.dataset['tab'];
           if (tab === 'local' || tab === 'online') {
             this.tab = tab;
+            updateImportVisibility();
             void this.refreshPanel();
           }
         });
@@ -84,20 +108,6 @@ export class ChatMiniAppController {
       body.append(createPanelMessage('小程序存储尚未就绪。'));
       return;
     }
-    const importBar = document.createElement('div');
-    importBar.className = 'plugin-panel__actions';
-    const importButton = this.deps.createAction('导入备份', () => fileInput.click(), 'plugin-panel__primary');
-    const fileInput = document.createElement('input');
-    fileInput.type = 'file';
-    fileInput.accept = '.json,application/json';
-    fileInput.hidden = true;
-    fileInput.addEventListener('change', () => {
-      const file = fileInput.files?.[0];
-      fileInput.value = '';
-      if (file) void this.importBackup(file);
-    });
-    importBar.append(importButton, fileInput);
-    body.append(importBar);
     try {
       const apps = await store.list();
       if (!this.isCurrent(sequence, body)) return;
@@ -120,7 +130,7 @@ export class ChatMiniAppController {
         });
         actions.append(
           this.deps.createAction('打开', () => this.openApp(app.id), 'plugin-panel__primary'),
-          this.deps.createAction('导出备份', () => { void this.exportBackup(app.id); }),
+          this.deps.createAction('导出', () => { void this.exportBackup(app.id); }),
           uninstallButton,
         );
         card.append(actions);
