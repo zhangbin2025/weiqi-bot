@@ -338,13 +338,6 @@ export class ChatMemoryController {
           remove.title = '从记忆库永久删除，并清理所有会话绑定';
           remove.addEventListener('click', () => {
             void (async () => {
-              const confirmed = await this.deps.dialog.show({
-                type: 'confirm',
-                title: '删除记忆',
-                content: `确定永久删除“${entry.title}”吗？删除后所有会话都无法再使用这条记忆。`,
-                confirmText: '删除', cancelText: '取消',
-              });
-              if (!confirmed) return;
               remove.disabled = true;
               try {
                 await memory.deleteEntry(entry.id);
