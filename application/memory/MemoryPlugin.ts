@@ -37,6 +37,8 @@ export interface MemoryPlugin {
   write(content: string, mode?: MemoryWriteMode): Promise<void>;
   /** 宿主写入带类型的知识条目；同一会话的同一工具模块/项目知识会被更新。 */
   writeEntry(entry: Omit<MemoryEntry, 'id' | 'characterCount'>): Promise<MemoryEntry>;
+  /** 删除单条记忆正文。 */
+  deleteEntry(id: string): Promise<void>;
   /** 清空全部记忆。 */
   clear(): Promise<void>;
   /** 标准 JSON 交换格式，供插件面板导出/导入。 */
