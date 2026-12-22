@@ -142,11 +142,15 @@ export class ChatMemoryController {
       return { entry, score };
     }).filter((item) => item.score > 0).sort((a, b) => b.score - a.score).slice(0, 20);
 
-    const recommendations = new Map(scored.map(({ entry }) => [entry.id, entry]));
+    const recommendations = new Map(scored.map(({ entry }) => [entry.id, {
+      id: entry.id, title: entry.title, summary: entry.summary, characterCount: entry.characterCount,
+    }]));
     // 最近使用过的记忆也作为候选，适合用户开新会话继续此前话题；只推荐，不自动绑定。
     if (query) {
       const recent = await this.recentMemoryEntries(sessionId);
-      for (const { id, title, summary, characterCount } of recent) recommendations.set(id, { id, title, summary, characterCount, content: summary });
+      for (const { id, title, summary, characterCount } of recent) {
+        recommendations.set(id, { id, title, summary, characterCount });
+      }
     }
     const candidates = [...recommendations.values()].slice(0, 30);
     const candidateIds = await this.deps.getUseCase().recommendMemoryIds(query, candidates.map(({ id, title, summary }) => ({ id, title, summary })));
