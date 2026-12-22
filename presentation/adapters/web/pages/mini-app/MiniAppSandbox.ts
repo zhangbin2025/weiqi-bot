@@ -89,7 +89,7 @@ const BRIDGE_SCRIPT = [
   "      resume: () => sendRequest('audio.resume', {}),",
   "      stop: () => sendRequest('audio.stop', {}),",
   '    }),',
-  "    llm: Object.freeze({ execute: (request, options = {}) => { const settings = typeof options === 'function' ? { onEvent: options } : (options || {}); return sendRequest('llm.execute', { request, options: { showProgress: settings.showProgress } }, settings.onEvent); } }),",
+  "    llm: Object.freeze({ execute: (request, options = {}) => { const settings = typeof options === 'function' ? { onEvent: options } : (options || {}); return sendRequest('llm.execute', { request, options: { showProgress: settings.showProgress, timeoutMs: settings.timeoutMs } }, settings.onEvent, settings.timeoutMs); } }),",
   '    network: Object.freeze({ fetch: (url, headers) => sendRequest(\'network.fetch\', { url, headers }) }),',
   "    navigation: Object.freeze({ open: ({ path, label, query, handoff } = {}) => sendRequest('navigation.open', { path, label, query, handoff }) }),",
   '    storage: Object.freeze({',
