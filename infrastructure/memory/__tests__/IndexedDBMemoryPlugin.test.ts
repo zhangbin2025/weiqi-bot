@@ -86,6 +86,23 @@ describe('IndexedDBMemoryPlugin', () => {
     expect((await plugin.readEntries([tool.id]))[0]?.summary).toBe('GitHub 模块已成功加载');
   });
 
+  it('deletes one entry without affecting neighboring entries', async () => {
+    await plugin.write('# First\\n\\nKeep this\\n\\n# Second\\n\\nDelete this\\n\\n# Third\\n\\nKeep this too');
+    const entries = await plugin.listEntries();
+    await plugin.deleteEntry(entries[1]!.id);
+    expect((await plugin.listEntries()).map((entry) => entry.title)).toEqual(['First', 'Third']);
+    expect(await plugin.read('*')).not.toContain('Delete this');
+    expect(await plugin.read('*')).toContain('Keep this too');
+  });
+
+  it('deletes the only remaining entry and removes the memory document', async () => {
+    await plugin.write('# Only entry\\n\\nContent');
+    const [entry] = await plugin.listEntries();
+    await plugin.deleteEntry(entry!.id);
+    expect(await plugin.listEntries()).toEqual([]);
+    expect(await plugin.read('*')).toBe('');
+  });
+
   it('exports and imports the complete memory document', async () => {
     await plugin.write('# Research\n\nFull research content');
     const exported = await plugin.exportData();
