@@ -9,6 +9,11 @@ import type { ChatAttachment } from '../chat/ChatAttachment';
  * 消息渲染器接口
  * 由表现层实现，用于渲染消息到 UI
  */
+export interface TraceKnowledgeSaveResult {
+  message: string;
+  content: string;
+}
+
 export interface IMessageRenderer {
   /**
    * 渲染消息
@@ -107,7 +112,7 @@ export interface IMessageRenderer {
    *
    * @param title 过程块标题。不传则用默认的「插件调试过程」。
    */
-  beginPluginTrace?(title?: string, onTaskUpgrade?: () => void, onSaveKnowledge?: () => Promise<string | void>): boolean;
+  beginPluginTrace?(title?: string, onTaskUpgrade?: () => void, onSaveKnowledge?: () => Promise<TraceKnowledgeSaveResult | string | void>): boolean;
   setPluginTraceTaskMode?(): void;
   /** 实时追加一步（步骤产生时立刻调用），逐步出现在折叠块里 */
   appendPluginTraceStep?(step: PluginTraceStep): void;
