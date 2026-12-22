@@ -785,7 +785,7 @@ describe('ChatUseCase trace knowledge save', () => {
       } as ModelResult);
     const renderer = makeRenderer();
     let saveKnowledge: (() => Promise<void>) | undefined;
-    renderer.beginPluginTrace.mockImplementation((_title: string, _upgrade: () => void, save?: () => Promise<void>) => {
+    renderer.beginPluginTrace.mockImplementation((_title: string, _upgrade: () => void, save?: () => Promise<string | void>) => {
       saveKnowledge = save;
       return true;
     });
