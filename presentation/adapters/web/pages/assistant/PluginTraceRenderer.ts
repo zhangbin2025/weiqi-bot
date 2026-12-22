@@ -221,13 +221,34 @@ export class PluginTraceRenderer {
     view.summaryText.textContent = `${view.title}（${view.count} 步${failedPart}${state}）`;
   }
 
+  /** 再次点击已沉淀图标时，展示本次保存的知识正文。 */
+  private showSavedKnowledge(content: string): void {
+    const dialog = document.createElement('dialog');
+    dialog.className = 'plugin-trace-knowledge-dialog';
+    dialog.style.cssText = 'width:min(720px,calc(100vw - 32px));max-height:80vh;border:0;border-radius:12px;padding:20px;box-shadow:0 12px 48px rgba(0,0,0,.24);';
+    const heading = document.createElement('h3');
+    heading.textContent = '本次执行沉淀的知识';
+    const body = document.createElement('pre');
+    body.textContent = content;
+    body.style.cssText = 'max-height:60vh;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;line-height:1.6;';
+    const close = document.createElement('button');
+    close.type = 'button';
+    close.textContent = '关闭';
+    close.style.cssText = 'display:block;margin:16px 0 0 auto;padding:8px 18px;';
+    close.addEventListener('click', () => dialog.close());
+    dialog.append(heading, body, close);
+    dialog.addEventListener('close', () => dialog.remove(), { once: true });
+    document.body.appendChild(dialog);
+    dialog.showModal();
+  }
+
   /**
    * 开启实时过程块：立即在对话流里插入一个可展开的占位块，
    * 之后每产生一步就 append 一行 —— 用户能看到过程逐条出现，而非全部干完才列出。
    *
    * 契约：纯展示、不写会话历史；全程 textContent/createElement，绝不把 LLM 文本交给 innerHTML。
    */
-  beginPluginTrace(title?: string, onTaskUpgrade?: () => void, onSaveKnowledge?: () => Promise<string | void>): boolean {
+  beginPluginTrace(title?: string, onTaskUpgrade?: () => void, onSaveKnowledge?: () => Promise<string | void | { message: string; content: string }>): boolean {
     const chatContainer = document.getElementById('chatContainer');
     if (!chatContainer) return false;
     // 上一轮遗留的块先收尾，避免同页出现两个进行中状态
@@ -276,17 +297,26 @@ export class PluginTraceRenderer {
       saveButton.textContent = '🧠';
       saveButton.title = '沉淀到记忆';
       saveButton.setAttribute('aria-label', '沉淀到记忆');
+      let savedContent = '';
       saveButton.addEventListener('click', (event) => {
         event.preventDefault();
         event.stopPropagation();
-        if (saveButton.disabled || saveButton.classList.contains('is-saved')) return;
+        if (saveButton.classList.contains('is-saved')) {
+          this.showSavedKnowledge(savedContent || saveButton.title);
+          return;
+        }
+        if (saveButton.disabled) return;
         saveButton.disabled = true;
         saveButton.textContent = '…';
-        void onSaveKnowledge().then((message) => {
+        void onSaveKnowledge().then((result) => {
+          const saved = result && typeof result === 'object' ? result : undefined;
+          const message = saved?.message ?? (typeof result === 'string' ? result : '已保存到记忆');
+          savedContent = saved?.content ?? message;
+          saveButton.disabled = false;
           saveButton.textContent = '🧠';
           saveButton.classList.add('is-saved');
-          saveButton.title = message || '已保存到记忆，可在附加记忆列表中查看';
-          saveButton.setAttribute('aria-label', '已保存到记忆');
+          saveButton.title = message;
+          saveButton.setAttribute('aria-label', '查看已沉淀的知识');
         }).catch((error: unknown) => {
           saveButton.disabled = false;
           saveButton.textContent = '🧠';
