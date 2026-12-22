@@ -41,15 +41,15 @@ const BRIDGE_SCRIPT = [
   "    if (event.data?.channel !== 'weiqi-mini-app:response') return;",
   '    const item = pending.get(event.data.payload?.id);',
   '    if (!item) return;',
-  '    window.clearTimeout(item.timer);',
+  '    if (item.timer !== undefined) window.clearTimeout(item.timer);',
   '    pending.delete(event.data.payload.id);',
   "    event.data.payload.ok ? item.resolve(event.data.payload.result) : item.reject(new Error(event.data.payload.error || '宿主调用失败'));",
   '  });',
-  '  const sendRequest = (type, payload, onEvent) => new Promise((resolve, reject) => {',
+  '  const sendRequest = (type, payload, onEvent, timeoutMs) => new Promise((resolve, reject) => {',
   '    const id = String(++sequence);',
-  "    const timeoutMs = type === 'audio.play' ? 24 * 60 * 60 * 1000 : 120000;",
-  "    const timer = window.setTimeout(() => { pending.delete(id); reject(new Error('宿主 API 调用超时')); report('error', 'api', 'api.timeout', type + ' 调用超时'); }, timeoutMs);",
-  '    pending.set(id, { resolve, reject, onEvent, timer });',
+  "    if (timeoutMs !== undefined && (!Number.isFinite(timeoutMs) || timeoutMs <= 0)) { reject(new Error('timeoutMs 必须是大于 0 的有限数值')); return; }",
+  "    const timer = timeoutMs === undefined ? undefined : window.setTimeout(() => { pending.delete(id); reject(new Error('宿主 API 调用超时')); report('error', 'api', 'api.timeout', type + ' 调用超时'); }, timeoutMs);",
+  '    pending.set(id, { resolve, reject, onEvent, timer });
   "    window.parent.postMessage({ channel: 'weiqi-mini-app:request', payload: { id, type, ...payload } }, '*');",
   '  });',
   '  window.miniapp = Object.freeze({',
@@ -232,6 +232,9 @@ export class MiniAppSandbox {
           result = await this.hostApi.llm.execute(request.request, {
             ...(request.options?.showProgress !== undefined
               ? { showProgress: request.options.showProgress }
+              : {}),
+            ...(request.options?.timeoutMs !== undefined
+              ? { timeoutMs: request.options.timeoutMs }
               : {}),
             onEvent: (event) => {
               this.respondEvent(request.id, event);
