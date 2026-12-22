@@ -156,8 +156,6 @@ export interface ToolLoopResult {
   attachments: ChatAttachment[];
   /** 本轮生成并交付给用户的文件附件。 */
   assistantAttachments: ChatAttachment[];
-  /** 本轮成功执行 help 加载的模块 ID；来自宿主执行结果，不从文本推断。 */
-  helpModules?: string[];
   /** 实际决策轮数 */
   turns: number;
   /** 是否因轮数用尽而终止（模型未给出最终文本） */
@@ -303,7 +301,6 @@ export async function runToolLoop(
   const trace: PluginTraceStep[] = [];
   const attachments: ChatAttachment[] = [];
   const assistantAttachments: ChatAttachment[] = [];
-  const helpModules = new Set<string>();
   const source = deps.source ?? 'web';
   const throwIfAborted = (): void => {
     if (req.signal?.aborted) throw new DOMException('当前响应已结束', 'AbortError');
@@ -335,7 +332,6 @@ export async function runToolLoop(
   let displayMarkdown: ToolLoopResult['displayMarkdown'];
   const done = (reply: string, turns: number, exhausted: boolean): ToolLoopResult =>
     ({ reply, trace, attachments, assistantAttachments, turns, exhausted,
-      ...(helpModules.size ? { helpModules: [...helpModules] } : {}),
       ...(actionLink ? { actionLink } : {}),
       ...(displayMarkdown ? { displayMarkdown } : {}) });
 
@@ -550,12 +546,6 @@ export async function runToolLoop(
         } else {
           lastSuccessfulTool = undefined;
         }
-      }
-      if (call.name === 'help' && outcome.ok) {
-        try {
-          const args = JSON.parse(call.arguments) as { module?: unknown };
-          if (typeof args.module === 'string') helpModules.add(args.module);
-        } catch { /* 无法解析的 help 参数不能产生模块记录 */ }
       }
       if (!duplicateBlocked) {
         try { await req.onToolResult?.(call.name, call.arguments, outcome); } catch { /* 执行日志失败不能影响工具结果 */ }
