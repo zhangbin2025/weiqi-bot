@@ -1,12 +1,22 @@
 /** 记忆插件的宿主契约。记忆内容由用户决定，宿主不自动读写。 */
 export type MemoryWriteMode = 'append' | 'replace';
 
+export type MemoryEntryKind = 'note' | 'tool-module' | 'project';
+
 export interface MemoryEntry {
   id: string;
   title: string;
   summary: string;
   content: string;
   characterCount: number;
+  kind: MemoryEntryKind;
+  moduleId?: string;
+  sourceSessionId?: string;
+}
+
+export interface SessionMemoryContext {
+  projectContext: string;
+  toolModules: string[];
 }
 
 export interface MemoryExportData {
@@ -25,6 +35,8 @@ export interface MemoryPlugin {
   readEntries(ids: readonly string[]): Promise<MemoryEntry[]>;
   /** append 追加内容；replace 替换整个记忆文档。 */
   write(content: string, mode?: MemoryWriteMode): Promise<void>;
+  /** 宿主写入带类型的知识条目；同一会话的同一工具模块/项目知识会被更新。 */
+  writeEntry(entry: Omit<MemoryEntry, 'id' | 'characterCount'>): Promise<MemoryEntry>;
   /** 清空全部记忆。 */
   clear(): Promise<void>;
   /** 标准 JSON 交换格式，供插件面板导出/导入。 */
