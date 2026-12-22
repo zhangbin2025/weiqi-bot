@@ -1,0 +1,112 @@
+import type { MiniAppStore } from '../../../../../application/mini-app/MiniAppStore';
+import type { MiniAppAudioRecord, MiniAppBundle } from '../../../../../application/mini-app/MiniAppTypes';
+import {
+  exportMiniAppAudio, restoreMiniAppAudio, type MiniAppAudioBackupRecord,
+} from './MiniAppAudioStore';
+import type { WebFileExporter } from '../../../../../infrastructure/utils/export/WebFileExporter';
+
+const BACKUP_FORMAT = 'weiqi-mini-app-backup';
+const BACKUP_VERSION = 1;
+
+interface EncodedRecording extends MiniAppAudioRecord {
+  data: string;
+}
+
+interface MiniAppBackup {
+  format: typeof BACKUP_FORMAT;
+  version: typeof BACKUP_VERSION;
+  exportedAt: number;
+  app: Pick<MiniAppBundle, 'manifest' | 'files'>;
+  data: Array<{ key: string; value: unknown }>;
+  recordings: EncodedRecording[];
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function blobToBase64(blob: Blob): Promise<string> {
+  return blob.arrayBuffer().then((buffer) => {
+    const bytes = new Uint8Array(buffer);
+    let binary = '';
+    for (let offset = 0; offset < bytes.length; offset += 0x8000) {
+      binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000));
+    }
+    return btoa(binary);
+  });
+}
+
+function base64ToBlob(value: string, mimeType: string): Blob {
+  const binary = atob(value);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  return new Blob([bytes], { type: mimeType });
+}
+
+function safeFilename(name: string): string {
+  return name.replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_').trim().slice(0, 80) || 'mini-app';
+}
+
+export async function exportMiniAppBackup(
+  store: MiniAppStore,
+  exporter: WebFileExporter,
+  id: string,
+): Promise<void> {
+  const app = await store.get(id);
+  if (!app) throw new Error('小程序不存在');
+  const [data, audio] = await Promise.all([store.exportData(id), exportMiniAppAudio(id)]);
+  const recordings = await Promise.all(audio.map(async ({ blob, ...record }) => ({
+    ...record,
+    data: await blobToBase64(blob),
+  })));
+  const backup: MiniAppBackup = {
+    format: BACKUP_FORMAT,
+    version: BACKUP_VERSION,
+    exportedAt: Date.now(),
+    app: { manifest: app.manifest, files: app.files },
+    data,
+    recordings,
+  };
+  const result = await exporter.exportJSON(
+    backup,
+    safeFilename(app.manifest.name) + '.backup.json',
+  );
+  if (!result.success) throw new Error(result.error || '导出备份失败');
+}
+
+export async function importMiniAppBackup(store: MiniAppStore, file: File): Promise<string> {
+  let parsed: unknown;
+  try { parsed = JSON.parse(await file.text()) as unknown; }
+  catch { throw new Error('备份文件不是有效的 JSON'); }
+  if (!isRecord(parsed) || parsed['format'] !== BACKUP_FORMAT || parsed['version'] !== BACKUP_VERSION
+    || !isRecord(parsed['app']) || !isRecord(parsed['app']['manifest'])
+    || !isRecord(parsed['app']['files']) || !Array.isArray(parsed['data'])
+    || !Array.isArray(parsed['recordings'])) {
+    throw new Error('备份文件格式不受支持或内容不完整');
+  }
+
+  const manifest = parsed['app']['manifest'];
+  const files = parsed['app']['files'];
+  const data = parsed['data'] as Array<{ key: string; value: unknown }>;
+  if (!data.every((entry) => isRecord(entry) && typeof entry['key'] === 'string' && 'value' in entry)
+    || !Object.values(files).every((value) => typeof value === 'string')) {
+    throw new Error('备份中的工程文件或运行数据格式无效');
+  }
+  const recordings: MiniAppAudioBackupRecord[] = parsed['recordings'].map((raw) => {
+    if (!isRecord(raw) || typeof raw['id'] !== 'string' || typeof raw['name'] !== 'string'
+      || typeof raw['mimeType'] !== 'string' || typeof raw['size'] !== 'number'
+      || typeof raw['durationMs'] !== 'number' || typeof raw['createdAt'] !== 'number'
+      || typeof raw['data'] !== 'string') {
+      throw new Error('备份中的录音记录格式无效');
+    }
+    const { data: encoded, ...record } = raw;
+    const blob = base64ToBlob(encoded, record['mimeType']);
+    return { ...record, blob } as MiniAppAudioBackupRecord;
+  });
+
+  // 工程和运行数据先由 Store 完成契约校验；录音数据也在写入前全部解码校验。
+  const saved = await store.save(manifest, files);
+  await store.restoreData(saved.manifest.id, data);
+  await restoreMiniAppAudio(saved.manifest.id, recordings);
+  return saved.manifest.id;
+}
