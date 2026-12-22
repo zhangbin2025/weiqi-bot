@@ -255,10 +255,17 @@ export class MiniAppStore {
         throw new Error(`运行数据 ${entry.key} 不合法或超过 100000 个字符`);
       }
     }
-    await this.cleanupData(id);
+    const prefix = `${id}.`;
+    const existingKeys = (await this.kv.listMeta(APP_DATA_DOMAIN))
+      .filter((entry) => entry.key.startsWith(prefix))
+      .map((entry) => entry.key.slice(prefix.length));
     for (const entry of entries) {
       const result = await this.kv.put(APP_DATA_DOMAIN, dataKey(id, entry.key), entry.value);
       if (!result.ok) throw new Error(result.reason ?? `恢复运行数据失败：${entry.key}`);
+    }
+    // 新数据全部写入成功后才清理旧键；写入失败时不会先清空用户原有记录。
+    for (const key of existingKeys) {
+      if (!seen.has(key)) await this.kv.remove(APP_DATA_DOMAIN, dataKey(id, key));
     }
   }
 
