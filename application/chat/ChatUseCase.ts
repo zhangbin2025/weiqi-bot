@@ -433,7 +433,7 @@ export class ChatUseCase {
       } catch (error) {
         if (!traceHelpModules.size) throw error;
         console.warn('[memory] 项目知识总结失败，工具知识已保存：', error);
-        return '工具知识已保存，但项目知识总结失败';
+        return '工具知识已保存，但项目知识未能保存';
       }
     };
     const traceLifecycle = createChatTraceLifecycle(
