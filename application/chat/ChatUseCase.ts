@@ -25,7 +25,7 @@
  */
 
 import type { IModelGateway, ModelMessage } from '../model/IModelGateway';
-import { getActivePromptManager } from '../prompt/PromptManager';
+import { getActivePromptManager, getPromptText } from '../prompt/PromptManager';
 import type { ChatHistoryManager } from '../assistant/ChatHistoryManager';
 import type { IMessageRenderer } from '../assistant/IMessageRenderer';
 import type { ChatAttachment } from './ChatAttachment';
@@ -232,7 +232,7 @@ export class ChatUseCase {
       .filter((message) => typeof message.content === 'string' && message.content.trim())
       .slice(-40);
     if (!conversation.length) return undefined;
-    const prompt = getActivePromptManager().render('chat.knowledge.project-distill', {});
+    const prompt = getPromptText('chat.knowledge.project-distill');
     const result = await this.gateway.execute({
       task: 'chat.reply',
       messages: [
