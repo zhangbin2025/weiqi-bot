@@ -1,5 +1,5 @@
 import type { MiniAppStore } from '../../../../../application/mini-app/MiniAppStore';
-import type { MiniAppAudioRecord, MiniAppBundle } from '../../../../../application/mini-app/MiniAppTypes';
+import type { MiniAppAudioRecord, MiniAppBundle, MiniAppCatalogRef } from '../../../../../application/mini-app/MiniAppTypes';
 import {
   exportMiniAppAudio, restoreMiniAppAudio, type MiniAppAudioBackupRecord,
 } from './MiniAppAudioStore';
@@ -16,7 +16,7 @@ interface MiniAppBackup {
   format: typeof BACKUP_FORMAT;
   version: typeof BACKUP_VERSION;
   exportedAt: number;
-  app: Pick<MiniAppBundle, 'manifest' | 'files'>;
+  app: Pick<MiniAppBundle, 'manifest' | 'files'> & { catalogRef?: MiniAppCatalogRef };
   data: Array<{ key: string; value: unknown }>;
   recordings: EncodedRecording[];
 }
@@ -63,7 +63,11 @@ export async function exportMiniAppBackup(
     format: BACKUP_FORMAT,
     version: BACKUP_VERSION,
     exportedAt: Date.now(),
-    app: { manifest: app.manifest, files: app.files },
+    app: {
+      manifest: app.manifest,
+      files: app.files,
+      ...(app.catalogRef ? { catalogRef: app.catalogRef } : {}),
+    },
     data,
     recordings,
   };
@@ -100,6 +104,26 @@ export async function importMiniAppBackup(
   if (typeof appId !== 'string' || !/^[a-z][a-z0-9-]{1,47}$/.test(appId)) {
     throw new Error('备份中的小程序 ID 无效');
   }
+  const rawCatalogRef = parsed['app']['catalogRef'];
+  let catalogRef: MiniAppCatalogRef | undefined;
+  if (rawCatalogRef !== undefined) {
+    if (!isRecord(rawCatalogRef)
+      || typeof rawCatalogRef['registryUrl'] !== 'string'
+      || typeof rawCatalogRef['resourceId'] !== 'string'
+      || !rawCatalogRef['resourceId'].trim()) {
+      throw new Error('备份中的小程序来源信息无效');
+    }
+    try {
+      const url = new URL(rawCatalogRef['registryUrl']);
+      if (url.protocol !== 'https:' && url.protocol !== 'http:') throw new Error();
+    } catch {
+      throw new Error('备份中的小程序来源地址无效');
+    }
+    catalogRef = {
+      registryUrl: rawCatalogRef['registryUrl'],
+      resourceId: rawCatalogRef['resourceId'],
+    };
+  }
   const dataKeys = new Set<string>();
   for (const entry of data) {
     if (!/^[A-Za-z0-9_.-]{1,78}$/.test(entry.key) || dataKeys.has(entry.key)) {
@@ -134,7 +158,7 @@ export async function importMiniAppBackup(
   if (existing && !confirmReplace(existing.manifest.name, appId)) throw new Error('已取消恢复');
 
   // 所有备份内容完成格式、路径、大小和二进制校验后，才开始写入本地存储。
-  const saved = await store.save(manifest, files);
+  const saved = await store.save(manifest, files, catalogRef);
   await store.restoreData(saved.manifest.id, data);
   await restoreMiniAppAudio(saved.manifest.id, recordings);
   return saved.manifest.id;
