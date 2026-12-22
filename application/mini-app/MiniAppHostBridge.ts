@@ -211,7 +211,7 @@ export class MiniAppHostBridge {
     const kit = await buildChatToolKit({
       gateway: this.gateway,
       webTools: this.webTools,
-      skills: scopedSkills,
+      skills: this.skills,
       kvKit: scopedKvKit,
       operatorRegistry: this.operatorRegistry,
       getPreviousSkillIds: () => this.previousSkillIds.get(appId) ?? [],
