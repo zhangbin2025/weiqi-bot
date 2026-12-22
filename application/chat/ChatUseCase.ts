@@ -406,7 +406,7 @@ export class ChatUseCase {
     let taskUpgradeRequested = false;
     const traceTitle = remoteMode ? REMOTE_TRACE_TITLE : usePlugin ? PLUGIN_TRACE_TITLE : WEB_TRACE_TITLE;
     const isTurnActive = (): boolean => !options?.signal?.aborted && isSessionVisible();
-    let traceHelpModules: string[] = [];
+    const traceHelpModules = new Set<string>();
     let resolveTraceReady!: () => void;
     let traceReadyResolved = false;
     const traceReady = new Promise<void>((resolve) => { resolveTraceReady = resolve; });
@@ -419,19 +419,19 @@ export class ChatUseCase {
       if (!turnSessionId || !this.saveSessionKnowledge) throw new Error('记忆服务尚未就绪');
       await traceReady;
       // 工具知识先落库；项目总结即使失败也不会影响工具知识。
-      await this.saveSessionKnowledge(turnSessionId, traceHelpModules);
+      await this.saveSessionKnowledge(turnSessionId, [...traceHelpModules]);
       try {
         const project = await this.distillProjectKnowledge(turnSessionId);
         if (project) {
           await this.saveSessionKnowledge(turnSessionId, [], project);
-          return traceHelpModules.length
+          return traceHelpModules.size
             ? '工具知识和项目知识已保存，可在附加记忆列表中查看'
             : '项目知识已保存，可在附加记忆列表中查看';
         }
-        if (!traceHelpModules.length) throw new Error('本次会话没有可沉淀的项目知识');
+        if (!traceHelpModules.size) throw new Error('本次会话没有可沉淀的项目知识');
         return '工具知识已保存，本次没有新的项目知识';
       } catch (error) {
-        if (!traceHelpModules.length) throw error;
+        if (!traceHelpModules.size) throw error;
         console.warn('[memory] 项目知识总结失败，工具知识已保存：', error);
         return '工具知识已保存，但项目知识总结失败';
       }
@@ -443,7 +443,16 @@ export class ChatUseCase {
       () => { taskUpgradeRequested = true; },
       this.saveSessionKnowledge ? saveKnowledge : undefined,
     );
-    const onTrace = traceLifecycle.onTrace;
+    const onTrace = (step: PluginTraceStep): void => {
+      // 从本轮宿主结构化观察记录成功 help，不依赖最终模型是否正常收敛。
+      if (step.phase === 'observe' && step.status !== 'running' && step.toolName === 'help' && step.ok) {
+        try {
+          const args = JSON.parse(step.arguments ?? '') as { module?: unknown };
+          if (typeof args.module === 'string') traceHelpModules.add(args.module);
+        } catch { /* malformed arguments cannot create a module record */ }
+      }
+      traceLifecycle.onTrace?.(step);
+    };
 
     this.renderer.showTyping();
     const outputService = this.kvKit?.outputService;
@@ -480,7 +489,7 @@ export class ChatUseCase {
         onTrace, onText, onTextReset, onToolCallProgress, turnSessionId, options?.signal,
         () => taskUpgradeRequested,
       );
-      traceHelpModules = result.helpModules ?? [];
+      for (const moduleId of result.helpModules ?? []) traceHelpModules.add(moduleId);
       if (!isTurnActive()) return;
       // 工具这一轮读到的资源落进用户消息，下一轮追问能重放。
       // 用 duck typing 兼容旧实现 / 测试替身：没有该方法就跳过，不抛错。
