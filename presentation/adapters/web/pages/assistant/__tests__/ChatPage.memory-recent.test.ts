@@ -98,7 +98,7 @@ describe('ChatMemoryController memory entries', () => {
     });
 
     await expect(controller.loadBoundMemoryContext('session-a')).resolves.toEqual({
-      projectContext: '项目背景\\n\\n手动附加的普通记忆',
+      projectContext: '项目背景\n\n手动附加的普通记忆',
       toolModules: ['github'],
     });
   });
