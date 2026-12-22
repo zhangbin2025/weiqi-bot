@@ -199,7 +199,7 @@ export class ChatMemoryController {
     let candidates: Array<{ id: string; title: string; summary: string; characterCount: number }> = [];
 
     const renderEntry = (entry: { id: string; title: string; summary: string; characterCount: number }, kind: 'bound' | 'candidate', meta?: string): string => {
-      const wrapper = kind === 'candidate' ? 'label' : 'div';
+      const wrapper = 'div';
       const isBound = boundSet.has(entry.id);
       return `
       <${wrapper} class="memory-entry">
@@ -207,8 +207,31 @@ export class ChatMemoryController {
         <span class="memory-entry__body"><strong>${this.deps.escapeHtml(entry.title)}</strong>
         <span class="memory-entry__summary">${this.deps.escapeHtml(entry.summary)}</span>
         <span class="memory-entry__count">${entry.characterCount.toLocaleString('zh-CN')} 字符${meta ? ` · ${this.deps.escapeHtml(meta)}` : ''}${isBound ? ' · 已绑定' : ''}</span></span>
+        <button type="button" class="memory-open" data-memory-id="${this.deps.escapeHtml(entry.id)}">查看</button>
         ${kind === 'bound' ? `<button type="button" class="memory-unbind" data-memory-id="${this.deps.escapeHtml(entry.id)}">解绑</button>` : ''}
       </${wrapper}>`;
+    };
+
+    const openEntry = async (id: string): Promise<void> => {
+      const entry = (await memory.readEntries([id]))[0];
+      if (!entry) {
+        await this.deps.dialog.show({ type: 'alert', title: '记忆不可用', content: '这条记忆可能已被删除。' });
+        return;
+      }
+      await this.deps.dialog.show({
+        type: 'custom',
+        title: entry.title,
+        content: `<article class="memory-detail"><p>${this.deps.escapeHtml(entry.summary)}</p><pre>${this.deps.escapeHtml(entry.content)}</pre></article>`,
+        buttons: [{ id: 'close', text: '关闭' }],
+      });
+    };
+    const bindOpenButtons = (root: ParentNode): void => {
+      root.querySelectorAll<HTMLButtonElement>('.memory-open').forEach((button) => {
+        button.addEventListener('click', () => {
+          const id = button.dataset['memoryId'];
+          if (id) void openEntry(id);
+        });
+      });
     };
 
     const defaultTab = this.defaultMemoryTab(bound.length);
@@ -238,6 +261,8 @@ export class ChatMemoryController {
       <div class="memory-total">已选择 <span id="memory-selected-count">0</span> 条 · <span id="memory-selected-chars">0</span> 字符</div>
     </div>`;
     void this.deps.dialog.show({ type: 'custom', title: '会话记忆', content: this.deps.getHistory().getCurrentSession() ? content : content.replace('当前会话还没有绑定记忆','新会话尚未创建；确认绑定后将在开始新对话时自动关联'), buttons: [{ id: 'close', text: '关闭' }, { id: 'bind', text: '确认绑定' }] });
+    const memoryPanel = document.querySelector<HTMLElement>('.memory-panel');
+    if (memoryPanel) bindOpenButtons(memoryPanel);
     document.querySelectorAll<HTMLButtonElement>('.memory-tab').forEach((tab) => tab.addEventListener('click', () => {
       const selectedTab = tab.dataset['memoryTab'];
       document.querySelectorAll<HTMLButtonElement>('.memory-tab').forEach((item) => {
@@ -295,7 +320,11 @@ export class ChatMemoryController {
           const title = document.createElement('strong'); title.textContent = entry.title;
           const summary = document.createElement('span'); summary.className = 'memory-entry__summary'; summary.textContent = entry.summary;
           const count = document.createElement('span'); count.className = 'memory-entry__count'; count.textContent = `${entry.characterCount.toLocaleString('zh-CN')} 字符${isBound ? ' · 已绑定' : ''}`;
-          body.append(title, summary, count); label.append(checkbox, body); results.append(label);
+          body.append(title, summary, count);
+          const open = document.createElement('button');
+          open.type = 'button'; open.className = 'memory-open'; open.textContent = '查看';
+          open.addEventListener('click', () => { void openEntry(entry.id); });
+          label.append(checkbox, body, open); results.append(label);
         }
         updateTotal();
       }).catch((error: unknown) => {
@@ -327,12 +356,14 @@ export class ChatMemoryController {
     recentContainer.innerHTML = recent.length
       ? recent.map((entry) => renderEntry(entry, 'candidate', `${entry.sourceTitle} · ${this.deps.formatTime(entry.updatedAt)}`)).join('')
       : '<p class="memory-empty">暂无其他会话最近使用过的记忆</p>';
+    bindOpenButtons(recentContainer);
     recentContainer.querySelectorAll<HTMLInputElement>('.memory-select').forEach((input) => input.addEventListener('change', updateTotal));
     // 推荐列表优先展示未绑定条目；已绑定条目仍保留在列表中。
     candidates = [...recommendations].sort((a, b) => Number(boundSet.has(a.id)) - Number(boundSet.has(b.id)));
     recommendationContainer.innerHTML = candidates.length
       ? candidates.map((entry) => renderEntry(entry, 'candidate')).join('')
       : '<p class="memory-empty">暂未找到明显相关的记忆</p>';
+    bindOpenButtons(recommendationContainer);
     recommendationContainer.querySelectorAll<HTMLInputElement>('.memory-select').forEach((input) => input.addEventListener('change', updateTotal));
     updateTotal();
   }
