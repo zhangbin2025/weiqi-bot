@@ -305,7 +305,9 @@ export class ChatMiniAppController {
     try {
       const store = this.deps.getStore();
       if (!store) throw new Error('小程序存储尚未就绪');
-      const id = await importMiniAppBackup(store, file);
+      const id = await importMiniAppBackup(store, file, (name, appId) =>
+        window.confirm(`本机已存在「${name}」（${appId}）。恢复备份会替换它的工程、运行数据和录音，是否继续？`),
+      );
       this.notice = { text: `已恢复小程序：${id}`, error: false };
       await this.refreshPanel();
     } catch (error) {
