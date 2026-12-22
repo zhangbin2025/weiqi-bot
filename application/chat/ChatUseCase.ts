@@ -25,7 +25,7 @@
  */
 
 import type { IModelGateway, ModelMessage } from '../model/IModelGateway';
-import { getActivePromptManager, getPromptText } from '../prompt/PromptManager';
+import { getActivePromptManager } from '../prompt/PromptManager';
 import type { ChatHistoryManager } from '../assistant/ChatHistoryManager';
 import type { IMessageRenderer } from '../assistant/IMessageRenderer';
 import type { ChatAttachment } from './ChatAttachment';
@@ -62,6 +62,8 @@ import type { SkillDevKit } from '../skill/dev/SkillDevTools';
 import type { SkillRouteInput } from '../skill/SkillRouter';
 import { beginUserTurn } from '../skill/SkillTurn';
 import type { SessionMemoryContext } from '../memory/MemoryPlugin';
+import { getLLMTrace, recordLLMTraceHelpModule } from './ToolLoopTraceStore';
+import { distillTraceProjectKnowledge } from './TraceKnowledgeService';
 
 /** 拦截「/」开头：chat 页零命令体系，配置请回功能助手 */
 export const SLASH_COMMAND_HINT = '对话页不支持命令，模型配置请回到功能助手操作。';
@@ -219,37 +221,6 @@ export class ChatUseCase {
    * 仅在用户打开记忆面板时调用：让模型根据当前会话，从有限的标题/摘要候选中挑选相关记忆。
    * 不传记忆正文、不执行绑定；模型只返回候选 ID，最终仍由用户确认。
    */
-  private async distillProjectKnowledge(sessionId: string): Promise<{ title: string; summary: string; content: string } | undefined> {
-    const history = this.history as ChatHistoryManager & {
-      getSessionMessages?: (sessionId?: string) => Promise<ReturnType<ChatHistoryManager['getMessages']>>;
-    };
-    const messages = typeof history.getSessionMessages === 'function'
-      ? await history.getSessionMessages(sessionId)
-      : this.history.getCurrentSession()?.sessionId === sessionId ? this.history.getMessages() : [];
-    const conversation = messages
-      .filter((message) => message.role === 'user' || message.role === 'assistant')
-      .map((message) => ({ role: message.role, content: message.content }))
-      .filter((message) => typeof message.content === 'string' && message.content.trim())
-      .slice(-40);
-    if (!conversation.length) return undefined;
-    const prompt = getPromptText('chat.knowledge.project-distill');
-    const result = await this.gateway.execute({
-      task: 'chat.reply',
-      messages: [
-        { role: 'system', content: prompt },
-        { role: 'user', content: conversation.map((message) => message.role + ': ' + message.content).join('\n\n').slice(-30000) },
-      ],
-      options: { jsonMode: true, maxTokens: 1200, timeoutMs: 30_000 },
-    });
-    const parsed = JSON.parse(result.text) as { title?: unknown; summary?: unknown; content?: unknown };
-    if (typeof parsed.content !== 'string' || !parsed.content.trim()) return undefined;
-    return {
-      title: typeof parsed.title === 'string' && parsed.title.trim() ? parsed.title.trim() : '项目知识',
-      summary: typeof parsed.summary === 'string' ? parsed.summary.trim() : '',
-      content: parsed.content.trim(),
-    };
-  }
-
   async recommendMemoryIds(
     conversationContext: string,
     candidates: readonly { id: string; title: string; summary: string }[],
@@ -406,7 +377,7 @@ export class ChatUseCase {
     let taskUpgradeRequested = false;
     const traceTitle = remoteMode ? REMOTE_TRACE_TITLE : usePlugin ? PLUGIN_TRACE_TITLE : WEB_TRACE_TITLE;
     const isTurnActive = (): boolean => !options?.signal?.aborted && isSessionVisible();
-    const traceHelpModules = new Set<string>();
+    let traceId: string | undefined;
     let resolveTraceReady!: () => void;
     let traceReadyResolved = false;
     const traceReady = new Promise<void>((resolve) => { resolveTraceReady = resolve; });
@@ -418,23 +389,30 @@ export class ChatUseCase {
     const saveKnowledge = async (): Promise<string> => {
       if (!turnSessionId || !this.saveSessionKnowledge) throw new Error('记忆服务尚未就绪');
       await traceReady;
-      // 工具知识先落库；项目总结即使失败也不会影响工具知识。
-      await this.saveSessionKnowledge(turnSessionId, [...traceHelpModules]);
+      const trace = traceId ? getLLMTrace(traceId) : null;
+      if (!trace || trace.events.length === 0) throw new Error('当前执行的 Trace 已不可用，未保存任何记忆');
+      const modules = [...new Set(trace.helpModules ?? [])];
+      let project: { title: string; summary: string; content: string } | undefined;
+      let projectError: unknown;
       try {
-        const project = await this.distillProjectKnowledge(turnSessionId);
-        if (project) {
-          await this.saveSessionKnowledge(turnSessionId, [], project);
-          return traceHelpModules.size
-            ? '工具知识和项目知识已保存，可在附加记忆列表中查看'
-            : '项目知识已保存，可在附加记忆列表中查看';
-        }
-        if (!traceHelpModules.size) throw new Error('本次会话没有可沉淀的项目知识');
-        return '工具知识已保存，本次没有新的项目知识';
+        project = await distillTraceProjectKnowledge(this.gateway, trace);
       } catch (error) {
-        if (!traceHelpModules.size) throw error;
-        console.warn('[memory] 项目知识总结失败，工具知识已保存：', error);
-        return '工具知识已保存，但项目知识未能保存';
+        projectError = error;
       }
+      if (!modules.length && !project?.content.trim()) {
+        if (projectError) throw projectError;
+        throw new Error('本次执行没有可沉淀的工具知识或项目知识');
+      }
+      await this.saveSessionKnowledge(turnSessionId, modules, project);
+      if (projectError) {
+        console.warn('[memory] Trace 项目知识总结失败，工具知识已保存：', projectError);
+        return '工具知识已保存，但项目知识未能总结';
+      }
+      return modules.length && project
+        ? '工具知识和项目知识已保存，可在附加记忆列表中查看'
+        : modules.length
+          ? '工具知识已保存，可在附加记忆列表中查看'
+          : '项目知识已保存，可在附加记忆列表中查看';
     };
     const traceLifecycle = createChatTraceLifecycle(
       this.renderer,
@@ -448,7 +426,7 @@ export class ChatUseCase {
       if (step.phase === 'observe' && step.status !== 'running' && step.toolName === 'help' && step.ok) {
         try {
           const args = JSON.parse(step.arguments ?? '') as { module?: unknown };
-          if (typeof args.module === 'string') traceHelpModules.add(args.module);
+          if (typeof args.module === 'string' && traceId) recordLLMTraceHelpModule(traceId, args.module);
         } catch { /* malformed arguments cannot create a module record */ }
       }
       traceLifecycle.onTrace?.(step);
@@ -488,6 +466,7 @@ export class ChatUseCase {
         usePlugin, devMode, remoteMode, local.attachments.length > 0,
         onTrace, onText, onTextReset, onToolCallProgress, turnSessionId, options?.signal,
         () => taskUpgradeRequested,
+        (id) => { traceId = id; },
       );
       if (!isTurnActive()) return;
       // 工具这一轮读到的资源落进用户消息，下一轮追问能重放。
@@ -633,6 +612,7 @@ export class ChatUseCase {
     turnSessionId?: string,
     signal?: AbortSignal,
     isTaskUpgradeRequested?: () => boolean,
+    onTraceId?: (traceId: string) => void,
   ): Promise<ToolLoopResult> {
     const history = this.history as ChatHistoryManager & {
       getSessionMessages?: (sessionId?: string) => Promise<ReturnType<ChatHistoryManager['getMessages']>>;
@@ -686,6 +666,7 @@ export class ChatUseCase {
         {
           messages,
           ...(onTrace ? { onTrace } : {}),
+          ...(onTraceId ? { onTraceId } : {}),
           ...(onText ? { onText } : {}),
           ...(signal ? { signal } : {}),
         },
@@ -771,6 +752,7 @@ export class ChatUseCase {
       {
         messages,
         ...(onTrace ? { onTrace } : {}),
+        ...(onTraceId ? { onTraceId } : {}),
         ...(onText ? { onText } : {}),
         ...(onToolCallProgress ? { onToolCallProgress } : {}),
         onToolResult: taskGuard.onToolResult,
