@@ -110,7 +110,7 @@ function make(opts: {
   history?: ReturnType<typeof makeHistory>;
   renderer?: ReturnType<typeof makeRenderer>;
   webTools?: boolean;
-  loadSessionMemoryContext?: (sessionId: string) => Promise<string>;
+  loadSessionMemoryContext?: (sessionId: string) => Promise<{ projectContext: string; toolModules: string[] }>;
 }) {
   const renderer = opts.renderer ?? makeRenderer();
   const history = opts.history ?? makeHistory();
