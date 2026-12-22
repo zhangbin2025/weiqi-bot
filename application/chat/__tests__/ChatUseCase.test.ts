@@ -189,7 +189,9 @@ describe('ChatUseCase.send — 基础设施（两个角色共通）', () => {
 
   it('只把当前会话显式绑定的记忆注入后续模型请求', async () => {
     const loadSessionMemoryContext = vi.fn(async (sessionId: string) =>
-      sessionId === 's1' ? '# 项目约定\n\n本地修改并运行测试' : '',
+      sessionId === 's1'
+        ? { projectContext: '# 项目约定\n\n本地修改并运行测试', toolModules: [] }
+        : { projectContext: '', toolModules: [] },
     );
     const h = make({ loadSessionMemoryContext });
     await h.useCase.send('继续处理项目');
