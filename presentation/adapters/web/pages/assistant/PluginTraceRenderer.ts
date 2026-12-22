@@ -227,7 +227,7 @@ export class PluginTraceRenderer {
    *
    * 契约：纯展示、不写会话历史；全程 textContent/createElement，绝不把 LLM 文本交给 innerHTML。
    */
-  beginPluginTrace(title?: string, onTaskUpgrade?: () => void): boolean {
+  beginPluginTrace(title?: string, onTaskUpgrade?: () => void, onSaveKnowledge?: () => Promise<void>): boolean {
     const chatContainer = document.getElementById('chatContainer');
     if (!chatContainer) return false;
     // 上一轮遗留的块先收尾，避免同页出现两个进行中状态
@@ -268,6 +268,32 @@ export class PluginTraceRenderer {
         }
       });
       summary.appendChild(upgradeButton);
+    }
+    if (onSaveKnowledge) {
+      const saveButton = document.createElement('button');
+      saveButton.type = 'button';
+      saveButton.className = 'plugin-trace__knowledge';
+      saveButton.textContent = '🧠';
+      saveButton.title = '沉淀到记忆';
+      saveButton.setAttribute('aria-label', '沉淀到记忆');
+      saveButton.addEventListener('click', (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        if (saveButton.disabled || saveButton.classList.contains('is-saved')) return;
+        saveButton.disabled = true;
+        saveButton.textContent = '…';
+        void onSaveKnowledge().then(() => {
+          saveButton.textContent = '✓';
+          saveButton.classList.add('is-saved');
+          saveButton.title = '已保存到记忆，可在附加记忆列表中查看';
+          saveButton.setAttribute('aria-label', '已保存到记忆');
+        }).catch((error: unknown) => {
+          saveButton.disabled = false;
+          saveButton.textContent = '🧠';
+          saveButton.title = error instanceof Error ? error.message : '沉淀失败，请重试';
+        });
+      });
+      summary.appendChild(saveButton);
     }
     details.appendChild(summary);
     const list = document.createElement('div');
