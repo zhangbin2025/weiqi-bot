@@ -228,6 +228,40 @@ export class MiniAppStore {
     for (const key of keys) await this.kv.remove(APP_DATA_DOMAIN, key);
   }
 
+  /** 导出指定小程序的全部持久化运行数据，不包含调试会话和其它小程序数据。 */
+  async exportData(id: string): Promise<Array<{ key: string; value: unknown }>> {
+    if (!await this.get(id)) throw new Error('小程序不存在');
+    const prefix = `${id}.`;
+    const entries = (await this.kv.listMeta(APP_DATA_DOMAIN))
+      .filter((entry) => entry.key.startsWith(prefix))
+      .map((entry) => entry.key.slice(prefix.length));
+    return Promise.all(entries.map(async (key) => ({
+      key,
+      value: await this.kv.readRaw(APP_DATA_DOMAIN, dataKey(id, key)),
+    })));
+  }
+
+  /** 用备份中的数据替换该小程序全部运行数据；先完整校验，再开始写入。 */
+  async restoreData(id: string, entries: readonly { key: string; value: unknown }[]): Promise<void> {
+    if (!await this.get(id)) throw new Error('小程序不存在');
+    const seen = new Set<string>();
+    for (const entry of entries) {
+      dataKey(id, entry.key);
+      if (seen.has(entry.key)) throw new Error('备份包含重复的运行数据键');
+      seen.add(entry.key);
+      let serialized: string | undefined;
+      try { serialized = JSON.stringify(entry.value); } catch { /* checked below */ }
+      if (serialized === undefined || serialized.length > 100_000) {
+        throw new Error(`运行数据 ${entry.key} 不合法或超过 100000 个字符`);
+      }
+    }
+    await this.cleanupData(id);
+    for (const entry of entries) {
+      const result = await this.kv.put(APP_DATA_DOMAIN, dataKey(id, entry.key), entry.value);
+      if (!result.ok) throw new Error(result.reason ?? `恢复运行数据失败：${entry.key}`);
+    }
+  }
+
   async getData(id: string, key: string): Promise<unknown | null> {
     const bundle = await this.get(id);
     if (!bundle) throw new Error('小程序不存在');
