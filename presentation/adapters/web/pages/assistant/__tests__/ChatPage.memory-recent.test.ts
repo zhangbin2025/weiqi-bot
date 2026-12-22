@@ -172,6 +172,19 @@ describe('ChatMemoryController memory entries', () => {
     expect(memory.listEntries).toHaveBeenCalledTimes(2);
   });
 
+  it('lists every memory entry when searching with * and respects excluded ids', async () => {
+    const entries = Array.from({ length: 15 }, (_, index) => makeEntry(`memory-${index + 1}`));
+    const { controller } = makeController({ bindings: [], sessions: [], entries });
+
+    const all = await controller.searchMemoryEntries('*', new Set());
+    expect(all.matches).toHaveLength(15);
+    expect(all.matches.map((entry) => entry.id)).toEqual(entries.map((entry) => entry.id));
+
+    const excluding = await controller.searchMemoryEntries('*', new Set(['memory-2']));
+    expect(excluding.matches).toHaveLength(14);
+    expect(excluding.matches.some((entry) => entry.id === 'memory-2')).toBe(false);
+  });
+
   it('binds only entries matched by an explicit memory read, and binds all entries for *', async () => {
     const entries = [
       { ...makeEntry('title-match'), title: 'Alpha project' },
