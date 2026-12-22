@@ -77,6 +77,32 @@ describe('ChatMemoryController memory entries', () => {
     ]);
   });
 
+  it('loads project and note content while returning tool module IDs separately', async () => {
+    const memory = {
+      readEntries: vi.fn(async () => [
+        { ...makeEntry('tool'), kind: 'tool-module', moduleId: 'github' },
+        { ...makeEntry('project'), kind: 'project', content: '项目背景' },
+        { ...makeEntry('note'), kind: 'note', content: '手动附加的普通记忆' },
+      ]),
+    } as unknown as MemoryPlugin;
+    const bindings = { list: vi.fn(async () => ['tool', 'project', 'note']) } as unknown as MemorySessionBindingStore;
+    const controller = new ChatMemoryController({
+      getMemoryPlugin: () => memory,
+      getMemoryBindings: () => bindings,
+      getHistory: () => ({} as ChatHistoryManager),
+      getUseCase: () => ({} as ChatUseCase),
+      dialog: {} as WebDialog,
+      exporter: {} as WebFileExporter,
+      formatTime: String,
+      escapeHtml: (value) => value,
+    });
+
+    await expect(controller.loadBoundMemoryContext('session-a')).resolves.toEqual({
+      projectContext: '项目背景\\n\\n手动附加的普通记忆',
+      toolModules: ['github'],
+    });
+  });
+
   it('writes structured tool and project knowledge to the shared library and binds it to the source session', async () => {
     const memory = {
       writeEntry: vi.fn(async (entry: { kind: string; moduleId?: string }) => ({
