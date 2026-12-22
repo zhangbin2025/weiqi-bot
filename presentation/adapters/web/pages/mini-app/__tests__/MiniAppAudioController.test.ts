@@ -2,6 +2,7 @@ import 'fake-indexeddb/auto';
 import { Blob as NodeBlob } from 'node:buffer';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MiniAppAudioController } from '../MiniAppAudioController';
+import { exportMiniAppAudio, restoreMiniAppAudio } from '../MiniAppAudioStore';
 
 const originalMediaDevices = Object.getOwnPropertyDescriptor(navigator, 'mediaDevices');
 const originalCreateObjectURL = Object.getOwnPropertyDescriptor(URL, 'createObjectURL');
@@ -81,6 +82,12 @@ describe('MiniAppAudioController', () => {
     expect(track.stop).toHaveBeenCalledOnce();
     expect(await appA.list()).toHaveLength(2);
     expect(await appB.list()).toHaveLength(0);
+    const audioBackup = await exportMiniAppAudio('voice-recorder');
+    expect(audioBackup).toHaveLength(2);
+    await appA.delete(saved.id);
+    await restoreMiniAppAudio('voice-recorder', audioBackup);
+    expect(await appA.list()).toHaveLength(2);
+    expect((await appA.getRecordingForTransfer(saved.id)).blob.size).toBeGreaterThan(0);
     const renamed = await appA.rename(saved.id, '  会议记录  ');
     expect(renamed.name).toBe('会议记录');
     expect((await appA.list()).find(record => record.id === saved.id)?.name).toBe('会议记录');
