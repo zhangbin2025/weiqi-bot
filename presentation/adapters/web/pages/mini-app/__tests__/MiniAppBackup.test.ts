@@ -38,7 +38,8 @@ describe('MiniAppBackup', () => {
   it('round-trips the app, runtime data and binary recordings', async () => {
     vi.stubGlobal('Blob', Blob);
     const store = createStore();
-    await store.save(manifest, { 'index.html': '<h1>Original</h1>', 'app.js': 'window.ready = true;' });
+    const catalogRef = { registryUrl: 'https://assets.example/registry.json', resourceId: 'official-app' };
+    await store.save(manifest, { 'index.html': '<h1>Original</h1>', 'app.js': 'window.ready = true;' }, catalogRef);
     await store.setData(manifest.id, 'progress', { learned: [1, 2, 3] });
     await restoreMiniAppAudio(manifest.id, [{
       id: manifest.id + ':1:voice', name: 'lesson', mimeType: 'audio/webm',
@@ -56,15 +57,16 @@ describe('MiniAppBackup', () => {
     expect(exported).toMatchObject({
       format: 'weiqi-mini-app-backup',
       version: 1,
-      app: { manifest, files: { 'index.html': '<h1>Original</h1>', 'app.js': 'window.ready = true;' } },
+      app: { manifest, files: { 'index.html': '<h1>Original</h1>', 'app.js': 'window.ready = true;' }, catalogRef },
       data: [{ key: 'progress', value: { learned: [1, 2, 3] } }],
     });
 
-    await store.save(manifest, '<h1>Changed</h1>');
+    await store.save(manifest, '<h1>Changed</h1>', { registryUrl: 'https://other.example/registry.json', resourceId: 'other-app' });
     await store.setData(manifest.id, 'progress', { learned: [] });
     await restoreMiniAppAudio(manifest.id, []);
     const file = new File([JSON.stringify(exported)], 'backup.json', { type: 'application/json' });
     await expect(importMiniAppBackup(store, file, () => true)).resolves.toBe(manifest.id);
+    expect((await store.get(manifest.id))?.catalogRef).toEqual(catalogRef);
     expect((await store.get(manifest.id))?.files).toEqual({
       'index.html': '<h1>Original</h1>', 'app.js': 'window.ready = true;',
     });
