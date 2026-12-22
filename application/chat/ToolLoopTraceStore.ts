@@ -110,7 +110,7 @@ export function getLLMTrace(id: string): LLMTraceRecord | null {
 /** 宿主从成功的 help 调用中记录确定的模块身份，不交给 LLM 推断。 */
 export function recordLLMTraceHelpModule(id: string, moduleId: string): void {
   if (!id || !moduleId.trim() || !storage()) return;
-  const record = activeRecord?.id === id ? activeRecord : read();
+  const record = activeRecord?.id === id ? activeRecord : read(id);
   if (!record || record.id !== id) return;
   record.helpModules ??= [];
   if (!record.helpModules.includes(moduleId)) {
