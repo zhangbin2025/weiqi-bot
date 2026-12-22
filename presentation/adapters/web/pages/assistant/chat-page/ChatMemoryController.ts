@@ -34,7 +34,7 @@ export class ChatMemoryController {
     const ids = await bindings.list(sessionId);
     const entries = await memory.readEntries(ids);
     return {
-      projectContext: entries.filter((entry) => entry.kind === 'project').map((entry) => entry.content).join('\n\n'),
+      projectContext: entries.filter((entry) => entry.kind !== 'tool-module').map((entry) => entry.content).join('\n\n'),
       toolModules: [...new Set(entries.filter((entry) => entry.kind === 'tool-module')
         .map((entry) => entry.moduleId).filter((id): id is string => Boolean(id)))],
     };
