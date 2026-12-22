@@ -44,6 +44,8 @@ export interface MiniAppLLMResult {
 export interface MiniAppLLMOptions {
   /** 默认 true；设为 false 时仅隐藏宿主进度弹层，不影响执行。 */
   showProgress?: boolean;
+  /** 可选的本次调用等待超时（毫秒）；不传则一直等待宿主响应。 */
+  timeoutMs?: number;
   onEvent?: (event: MiniAppLLMEvent) => void;
 }
 
@@ -95,7 +97,7 @@ export type MiniAppRequest =
   | { id: string; type: 'input.request' }
   | { id: string; type: 'clipboard.write'; text: string }
   | { id: string; type: 'output.show'; request: MiniAppOutputRequest }
-  | { id: string; type: 'llm.execute'; request: MiniAppLLMRequest; options?: Pick<MiniAppLLMOptions, 'showProgress'> }
+  | { id: string; type: 'llm.execute'; request: MiniAppLLMRequest; options?: Pick<MiniAppLLMOptions, 'showProgress' | 'timeoutMs'> }
   | { id: string; type: 'storage.get'; key: string }
   | { id: string; type: 'storage.set'; key: string; value: unknown }
   | { id: string; type: 'network.fetch'; url: string; headers?: Record<string, string> }
