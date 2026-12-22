@@ -424,7 +424,9 @@ export class ChatUseCase {
         const project = await this.distillProjectKnowledge(turnSessionId);
         if (project) {
           await this.saveSessionKnowledge(turnSessionId, [], project);
-          return '工具知识和项目知识已保存，可在附加记忆列表中查看';
+          return traceHelpModules.length
+            ? '工具知识和项目知识已保存，可在附加记忆列表中查看'
+            : '项目知识已保存，可在附加记忆列表中查看';
         }
         if (!traceHelpModules.length) throw new Error('本次会话没有可沉淀的项目知识');
         return '工具知识已保存，本次没有新的项目知识';
