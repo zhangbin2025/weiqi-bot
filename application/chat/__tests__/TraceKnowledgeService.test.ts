@@ -8,12 +8,12 @@ function trace(): LLMTraceRecord {
     id: 'trace-1',
     startedAt: '2026-12-22T00:00:00.000Z',
     updatedAt: '2026-12-22T00:01:00.000Z',
-    metadata: { source: 'plugin' },
+    metadata: { source: 'plugin', userRequest: '当前执行输入：检查围棋知识小程序默认批量数量' },
     helpModules: ['github'],
     events: [
       { type: 'model_request', messagesDelta: [
         { role: 'system', content: 'system prompt must not be used as evidence' },
-        { role: 'user', content: '请检查围棋知识小程序默认批量数量' },
+        { role: 'user', content: '上一会话的历史内容不得进入沉淀' },
       ] },
       { type: 'tool_result', tool: 'github_fetch_file', ok: true, detail: '读取文件成功', observation: 'scripts/state.js: BATCH_SIZE: 5' },
       { type: 'final', reply: '默认每批获取 5 个知识点。' },
@@ -28,7 +28,8 @@ describe('TraceKnowledgeService', () => {
       events: Array<Record<string, unknown>>;
     };
     expect(value.helpModules).toEqual(['github']);
-    expect(JSON.stringify(value)).toContain('请检查围棋知识小程序默认批量数量');
+    expect(JSON.stringify(value)).toContain('当前执行输入：检查围棋知识小程序默认批量数量');
+    expect(JSON.stringify(value)).not.toContain('上一会话的历史内容不得进入沉淀');
     expect(JSON.stringify(value)).toContain('scripts/state.js: BATCH_SIZE: 5');
     expect(JSON.stringify(value)).toContain('默认每批获取 5 个知识点');
     expect(JSON.stringify(value)).not.toContain('system prompt must not be used as evidence');
