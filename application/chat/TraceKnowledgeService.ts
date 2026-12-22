@@ -15,16 +15,6 @@ function clip(value: unknown, limit: number): string {
 export function compactExecutionTrace(trace: LLMTraceRecord): string {
   const events: Array<Record<string, unknown>> = trace.events.flatMap((event): Array<Record<string, unknown>> => {
     const type = event['type'];
-    if (type === 'model_request') {
-      const messages = Array.isArray(event['messagesDelta'])
-        ? event['messagesDelta']
-            .filter((message): message is Record<string, unknown> =>
-              Boolean(message && typeof message === 'object' && message['role'] === 'user'))
-            .slice(-8)
-            .map((message) => ({ content: clip(message['content'], 3_000) }))
-        : [];
-      return messages.length ? [{ type, messages }] : [];
-    }
     if (type === 'tool_result') {
       return [{
         type,
@@ -37,22 +27,15 @@ export function compactExecutionTrace(trace: LLMTraceRecord): string {
     if (type === 'final') return [{ type, reply: clip(event['reply'], 2_500) }];
     return [];
   });
-  const firstRequest = events.find((event) => 'messages' in event);
-  let recent = events.filter((event) => !('messages' in event)).slice(-24);
-  let payload = {
+  const payload = {
     source: trace.metadata['source'] ?? 'unknown',
+    userRequest: clip(trace.metadata['userRequest'], 4_000),
     helpModules: [...new Set(trace.helpModules ?? [])],
     traceTruncated: trace.metadata['truncated'] === true,
-    events: [...(firstRequest ? [firstRequest] : []), ...recent],
-    evidenceReduced: events.length > (firstRequest ? 1 : 0) + recent.length,
+    events: events.slice(-24),
+    evidenceReduced: events.length > 24,
   };
-  let serialized = JSON.stringify(payload);
-  while (serialized.length > MAX_TRACE_CHARS && recent.length > 1) {
-    recent = recent.slice(Math.ceil(recent.length / 2));
-    payload = { ...payload, events: [...(firstRequest ? [firstRequest] : []), ...recent], evidenceReduced: true };
-    serialized = JSON.stringify(payload);
-  }
-  return serialized;
+  return JSON.stringify(payload);
 }
 
 function parseModelJson(text: string): unknown {
