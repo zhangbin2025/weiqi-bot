@@ -80,6 +80,7 @@ describe('runToolLoop 按需开放模块工具', () => {
     expect(save).toHaveBeenCalledTimes(1);
     expect(save.mock.calls[0]![0]).toContain('已开放后执行');
     expect(r.reply).toBe('完成');
+    expect(r.helpModules).toEqual(['task']);
   });
 });
 
