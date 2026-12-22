@@ -434,7 +434,7 @@ export class ChatUseCase {
       traceTitle,
       isTurnActive,
       () => { taskUpgradeRequested = true; },
-      saveKnowledge,
+      this.saveSessionKnowledge ? saveKnowledge : undefined,
     );
     const onTrace = traceLifecycle.onTrace;
 
