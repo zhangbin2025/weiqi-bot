@@ -110,7 +110,9 @@ describe('MiniAppSandbox execution progress visibility', () => {
     const container = document.createElement('div');
     document.body.append(container);
     sandbox.mount(container, '<!doctype html><html><body></body></html>');
-    await sendLLMRequest(container.querySelector('iframe')!, undefined, 600000);
+    const frame = container.querySelector('iframe')!;
+    expect(frame.srcdoc).toContain('timeoutMs: settings.timeoutMs');
+    await sendLLMRequest(frame, undefined, 600000);
     await vi.waitFor(() => expect(execute).toHaveBeenCalledWith(
       { prompt: '请回答' },
       expect.objectContaining({ timeoutMs: 600000, onEvent: expect.any(Function) }),
