@@ -14,6 +14,7 @@ export interface ChatMemoryControllerDeps {
   getMemoryPlugin: () => MemoryPlugin | undefined;
   getMemoryBindings: () => MemorySessionBindingStore | undefined;
   getHistory: () => ChatHistoryManager;
+  isSessionListView: () => boolean;
   getUseCase: () => ChatUseCase;
   dialog: WebDialog;
   exporter: WebFileExporter;
@@ -176,7 +177,9 @@ export class ChatMemoryController {
 
   async showMemoryPanel(): Promise<void> {
     const panelSeq = ++this.memoryPanelSeq;
-    const sessionId = this.deps.getHistory().getCurrentSession()?.sessionId ?? '__chat_pending_attachments__';
+    // 列表视图代表新会话；HistoryManager 暂时保留旧会话指针供已取消请求收尾，不能把它当作当前绑定。
+    const activeSessionId = this.deps.isSessionListView() ? null : this.deps.getHistory().getCurrentSession()?.sessionId ?? null;
+    const sessionId = activeSessionId ?? '__chat_pending_attachments__';
     const memory = this.deps.getMemoryPlugin();
     const memoryBindings = this.deps.getMemoryBindings();
     if (!memory || !memoryBindings) {
@@ -264,7 +267,7 @@ export class ChatMemoryController {
       </section>
       <div class="memory-total">已选择 <span id="memory-selected-count">0</span> 条 · <span id="memory-selected-chars">0</span> 字符</div>
     </div>`;
-    void this.deps.dialog.show({ type: 'custom', title: '会话记忆', content: this.deps.getHistory().getCurrentSession() ? content : content.replace('当前会话还没有绑定记忆','新会话尚未创建；确认绑定后将在开始新对话时自动关联'), buttons: [{ id: 'close', text: '关闭' }, { id: 'bind', text: '确认绑定' }] });
+    void this.deps.dialog.show({ type: 'custom', title: '会话记忆', content: activeSessionId ? content : content.replace('当前会话还没有绑定记忆','新会话尚未创建；确认绑定后将在开始新对话时自动关联'), buttons: [{ id: 'close', text: '关闭' }, { id: 'bind', text: '确认绑定' }] });
     const memoryPanel = document.querySelector<HTMLElement>('.memory-panel');
     if (memoryPanel) bindOpenButtons(memoryPanel);
     document.querySelectorAll<HTMLButtonElement>('.memory-tab').forEach((tab) => tab.addEventListener('click', () => {
