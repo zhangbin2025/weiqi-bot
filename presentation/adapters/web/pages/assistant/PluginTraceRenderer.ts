@@ -227,7 +227,7 @@ export class PluginTraceRenderer {
    *
    * 契约：纯展示、不写会话历史；全程 textContent/createElement，绝不把 LLM 文本交给 innerHTML。
    */
-  beginPluginTrace(title?: string, onTaskUpgrade?: () => void, onSaveKnowledge?: () => Promise<void>): boolean {
+  beginPluginTrace(title?: string, onTaskUpgrade?: () => void, onSaveKnowledge?: () => Promise<string | void>): boolean {
     const chatContainer = document.getElementById('chatContainer');
     if (!chatContainer) return false;
     // 上一轮遗留的块先收尾，避免同页出现两个进行中状态
@@ -282,10 +282,10 @@ export class PluginTraceRenderer {
         if (saveButton.disabled || saveButton.classList.contains('is-saved')) return;
         saveButton.disabled = true;
         saveButton.textContent = '…';
-        void onSaveKnowledge().then(() => {
+        void onSaveKnowledge().then((message) => {
           saveButton.textContent = '✓';
           saveButton.classList.add('is-saved');
-          saveButton.title = '已保存到记忆，可在附加记忆列表中查看';
+          saveButton.title = message || '已保存到记忆，可在附加记忆列表中查看';
           saveButton.setAttribute('aria-label', '已保存到记忆');
         }).catch((error: unknown) => {
           saveButton.disabled = false;
