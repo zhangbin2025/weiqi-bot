@@ -1,12 +1,12 @@
 import 'fake-indexeddb/auto';
 import { Blob, File } from 'node:buffer';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { KvService } from '../../../../../application/skill/kv/KvService';
-import { KvDomainRegistry } from '../../../../../application/skill/kv/KvDomains';
-import { MemoryKvDriver } from '../../../../../application/skill/kv/KvDrivers';
-import type { KvDomainDescriptor } from '../../../../../application/skill/kv/KvTypes';
-import { MiniAppStore } from '../../../../../application/mini-app/MiniAppStore';
-import type { WebFileExporter } from '../../../../../infrastructure/utils/export/WebFileExporter';
+import { KvService } from '../../../../../../application/skill/kv/KvService';
+import { KvDomainRegistry } from '../../../../../../application/skill/kv/KvDomains';
+import { MemoryKvDriver } from '../../../../../../application/skill/kv/KvDrivers';
+import type { KvDomainDescriptor } from '../../../../../../application/skill/kv/KvTypes';
+import { MiniAppStore } from '../../../../../../application/mini-app/MiniAppStore';
+import type { WebFileExporter } from '../../../../../../infrastructure/utils/export/WebFileExporter';
 import { exportMiniAppBackup, importMiniAppBackup } from '../MiniAppBackup';
 import { exportMiniAppAudio, restoreMiniAppAudio } from '../MiniAppAudioStore';
 
@@ -25,6 +25,7 @@ function createStore(): MiniAppStore {
 }
 
 afterEach(async () => {
+  vi.unstubAllGlobals();
   const request = indexedDB.deleteDatabase('weiqi-miniapp-audio');
   await new Promise<void>((resolve) => {
     request.onsuccess = () => resolve();
