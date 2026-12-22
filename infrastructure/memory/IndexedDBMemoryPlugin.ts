@@ -35,7 +35,9 @@ export class IndexedDBMemoryPlugin implements MemoryPlugin {
       const baseId = slug(title);
       const occurrence = (occurrences.get(baseId) ?? 0) + 1;
       occurrences.set(baseId, occurrence);
-      const id = occurrence === 1 ? baseId : (baseId + '-' + occurrence);
+      const id = metadata.kind !== 'note' && metadata.sourceSessionId
+        ? 'knowledge:' + metadata.kind + ':' + metadata.sourceSessionId + ':' + (metadata.moduleId ?? '')
+        : occurrence === 1 ? baseId : (baseId + '-' + occurrence);
       const plain = content.replace(/^#{1,6}\s+/gm, '').replace(/[*_>\[\]()-]/g, ' ').replace(/\s+/g, ' ').trim();
       const summaryLine = content.split(/\r?\n/).find((line) => /^>\s+/.test(line));
       return {
