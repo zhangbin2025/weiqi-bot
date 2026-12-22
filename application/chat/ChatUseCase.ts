@@ -237,7 +237,7 @@ export class ChatUseCase {
       task: 'chat.reply',
       messages: [
         { role: 'system', content: prompt },
-        { role: 'user', content: JSON.stringify(conversation).slice(-30000) },
+        { role: 'user', content: conversation.map((message) => message.role + ': ' + message.content).join('\n\n').slice(-30000) },
       ],
       options: { jsonMode: true, maxTokens: 1200, timeoutMs: 30_000 },
     });
