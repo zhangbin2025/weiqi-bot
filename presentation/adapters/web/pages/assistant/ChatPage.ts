@@ -216,6 +216,7 @@ export class ChatPage {
       getMemoryPlugin: () => this.memoryPlugin,
       getMemoryBindings: () => this.memoryBindings,
       getHistory: () => this.history,
+      isSessionListView: () => this.sessions.isListView(),
       getUseCase: () => this.useCase,
       dialog: this.dialog,
       exporter: this.exporter,
