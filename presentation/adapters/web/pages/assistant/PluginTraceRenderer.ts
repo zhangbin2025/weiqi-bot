@@ -283,7 +283,7 @@ export class PluginTraceRenderer {
         saveButton.disabled = true;
         saveButton.textContent = '…';
         void onSaveKnowledge().then((message) => {
-          saveButton.textContent = '✓';
+          saveButton.textContent = '🧠';
           saveButton.classList.add('is-saved');
           saveButton.title = message || '已保存到记忆，可在附加记忆列表中查看';
           saveButton.setAttribute('aria-label', '已保存到记忆');
