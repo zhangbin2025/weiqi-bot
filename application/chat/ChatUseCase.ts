@@ -415,9 +415,9 @@ export class ChatUseCase {
             ? '工具知识已保存，可在附加记忆列表中查看'
             : '项目知识已保存，可在附加记忆列表中查看';
       const content = [
-        modules.length ? '### 工具知识\\n' + modules.map((module) => '- ' + module).join('\\n') : '',
-        project?.content.trim() ? '### ' + project.title + '\\n\\n' + project.content : '',
-      ].filter(Boolean).join('\\n\\n');
+        modules.length ? '### 工具知识\n' + modules.map((module) => '- ' + module).join('\n') : '',
+        project?.content.trim() ? '### ' + project.title + '\n\n' + project.content : '',
+      ].filter(Boolean).join('\n\n');
       return { message, content };
     };
     const traceLifecycle = createChatTraceLifecycle(
