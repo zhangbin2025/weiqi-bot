@@ -28,8 +28,9 @@ describe('buildChatHelpToolKit session memory restore', () => {
     const kit = build(['custom']);
     expect(kit.tools.map((tool) => tool.name)).toContain('custom_read');
     expect(kit.tools.map((tool) => tool.name)).toContain('help');
-    expect(await kit.systemPrompt?.()).toContain('基础系统提示词');
-    expect(await kit.systemPrompt?.()).toContain('自定义模块帮助内容');
+    const systemPrompt = typeof kit.systemPrompt === 'function' ? await kit.systemPrompt() : kit.systemPrompt ?? '';
+    expect(systemPrompt).toContain('基础系统提示词');
+    expect(systemPrompt).toContain('自定义模块帮助内容');
   });
 
   it('忽略当前注册表中不存在的模块 ID', () => {
