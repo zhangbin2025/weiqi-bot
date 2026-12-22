@@ -132,6 +132,22 @@ describe('MiniAppStore', () => {
     expect(await store.getData('go-study', 'draft')).toEqual({ lesson: 1 });
   });
 
+  it('导出和恢复运行数据时严格隔离小程序，并替换目标数据', async () => {
+    const { store } = createStore();
+    await store.save(manifest, '<p>Go</p>');
+    await store.save({ ...manifest, id: 'go-study', name: '围棋学习' }, '<p>Study</p>');
+    await store.setData('go-qa', 'progress', { learned: [1, 2] });
+    await store.setData('go-study', 'progress', { learned: [9] });
+    const backup = await store.exportData('go-qa');
+    expect(backup).toEqual([{ key: 'progress', value: { learned: [1, 2] } }]);
+    await store.setData('go-qa', 'temporary', true);
+    await store.restoreData('go-qa', backup);
+    expect(await store.getData('go-qa', 'progress')).toEqual({ learned: [1, 2] });
+    expect(await store.getData('go-qa', 'temporary')).toBeNull();
+    expect(await store.getData('go-study', 'progress')).toEqual({ learned: [9] });
+    await expect(store.restoreData('go-qa', [{ key: '../bad', value: 1 }])).rejects.toThrow('key 不合法');
+  });
+
   it('拒绝不可序列化或超限的运行数据', async () => {
     const { store } = createStore();
     await store.save(manifest, '<p>Go</p>');
