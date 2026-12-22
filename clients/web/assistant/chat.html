@@ -62,7 +62,10 @@
         .memory-entry__body strong { font-size: 13px; color: #333; }
         .memory-entry__summary { color: #777; font-size: 12px; line-height: 1.45; overflow-wrap: anywhere; }
         .memory-entry__count { color: #8a86a8; font-size: 11px; }
-        .memory-unbind { flex: 0 0 auto; border: 0; background: transparent; color: #777; font-size: 12px; cursor: pointer; }
+        .memory-unbind, .memory-open { flex: 0 0 auto; border: 0; background: transparent; color: #777; font-size: 12px; cursor: pointer; }
+        .memory-open:hover, .memory-unbind:hover { color: #5b4b9e; }
+        .memory-detail { max-width: min(78vw, 760px); max-height: 65vh; overflow: auto; }
+        .memory-detail pre { margin: 10px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; line-height: 1.6; }
         .task-panel { width: 440px; min-width: 0; max-width: 100%; max-height: min(72vh, 680px); display: flex; flex-direction: column; box-sizing: border-box; overflow: hidden; }
         .task-panel .memory-tabs, .task-panel .memory-tab-panel { min-width: 0; max-width: 100%; box-sizing: border-box; }
         .task-panel .memory-tabs { flex: 0 0 auto; }
