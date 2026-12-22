@@ -31,7 +31,7 @@
     {
       "id": "chat.memory.rules",
       "name": "记忆使用规则",
-      "content": "记忆由用户控制，不得自动读取、加载或保存；记忆相关操作先调用 help(module=\"memory\")。",
+      "content": "记忆由用户控制。当前会话已绑定的记忆由宿主自动加载；用户点击沉淀后，宿主把知识写入记忆并绑定当前会话。其他会话的记忆只有用户主动附加后才会加载。普通记忆的查询、编辑和清空仍须遵循用户明确指令；相关操作先调用 help(module=\"memory\")。",
       "module": "memory",
       "level": "entry",
       "loadPolicy": "always"
