@@ -3,6 +3,8 @@ import type {
   MiniAppCatalogItem, MiniAppCatalogService,
 } from '@services/mini-app-catalog/MiniAppCatalogService';
 import type { WebDialog } from '../../../components/Dialog';
+import { WebFileExporter } from '../../../../../infrastructure/utils/export/WebFileExporter';
+import { exportMiniAppBackup, importMiniAppBackup } from '../../mini-app/MiniAppBackup';
 import {
   CATEGORY_ALL, miniAppCategory, type CategoryFilter, type ExtensionCategory,
 } from './ChatPageUtils';
@@ -25,6 +27,7 @@ export class ChatMiniAppController {
   private sequence = 0;
   private notice: { text: string; error: boolean } | undefined;
   private focusAppId: string | undefined;
+  private readonly fileExporter = new WebFileExporter();
 
   constructor(private readonly deps: ChatMiniAppControllerDeps) {}
 
@@ -81,6 +84,20 @@ export class ChatMiniAppController {
       body.append(createPanelMessage('小程序存储尚未就绪。'));
       return;
     }
+    const importBar = document.createElement('div');
+    importBar.className = 'plugin-panel__actions';
+    const importButton = this.deps.createAction('导入备份', () => fileInput.click(), 'plugin-panel__primary');
+    const fileInput = document.createElement('input');
+    fileInput.type = 'file';
+    fileInput.accept = '.json,application/json';
+    fileInput.hidden = true;
+    fileInput.addEventListener('change', () => {
+      const file = fileInput.files?.[0];
+      fileInput.value = '';
+      if (file) void this.importBackup(file);
+    });
+    importBar.append(importButton, fileInput);
+    body.append(importBar);
     try {
       const apps = await store.list();
       if (!this.isCurrent(sequence, body)) return;
@@ -103,6 +120,7 @@ export class ChatMiniAppController {
         });
         actions.append(
           this.deps.createAction('打开', () => this.openApp(app.id), 'plugin-panel__primary'),
+          this.deps.createAction('导出备份', () => { void this.exportBackup(app.id); }),
           uninstallButton,
         );
         card.append(actions);
@@ -268,6 +286,33 @@ export class ChatMiniAppController {
       + 'border:2px solid currentColor;border-right-color:transparent;border-radius:50%;'
       + 'animation:mini-app-install-spin .7s linear infinite;vertical-align:-2px;margin-right:7px}';
     document.head.append(style);
+  }
+
+  private async exportBackup(id: string): Promise<void> {
+    try {
+      const store = this.deps.getStore();
+      if (!store) throw new Error('小程序存储尚未就绪');
+      await exportMiniAppBackup(store, this.fileExporter, id);
+      this.notice = { text: '小程序备份已导出。', error: false };
+    } catch (error) {
+      this.notice = { text: `导出备份失败：${this.errorText(error)}`, error: true };
+    }
+    const body = document.getElementById('miniAppPanelBody');
+    if (body) this.applyNotice(body);
+  }
+
+  private async importBackup(file: File): Promise<void> {
+    try {
+      const store = this.deps.getStore();
+      if (!store) throw new Error('小程序存储尚未就绪');
+      const id = await importMiniAppBackup(store, file);
+      this.notice = { text: `已恢复小程序：${id}`, error: false };
+      await this.refreshPanel();
+    } catch (error) {
+      this.notice = { text: `导入备份失败：${this.errorText(error)}`, error: true };
+      const body = document.getElementById('miniAppPanelBody');
+      if (body) this.applyNotice(body);
+    }
   }
 
   private async uninstall(
