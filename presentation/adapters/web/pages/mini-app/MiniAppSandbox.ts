@@ -49,7 +49,7 @@ const BRIDGE_SCRIPT = [
   '    const id = String(++sequence);',
   "    if (timeoutMs !== undefined && (!Number.isFinite(timeoutMs) || timeoutMs <= 0)) { reject(new Error('timeoutMs 必须是大于 0 的有限数值')); return; }",
   "    const timer = timeoutMs === undefined ? undefined : window.setTimeout(() => { pending.delete(id); reject(new Error('宿主 API 调用超时')); report('error', 'api', 'api.timeout', type + ' 调用超时'); }, timeoutMs);",
-  '    pending.set(id, { resolve, reject, onEvent, timer });
+  '    pending.set(id, { resolve, reject, onEvent, timer });',
   "    window.parent.postMessage({ channel: 'weiqi-mini-app:request', payload: { id, type, ...payload } }, '*');",
   '  });',
   '  window.miniapp = Object.freeze({',
