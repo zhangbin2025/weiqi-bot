@@ -14,6 +14,7 @@ export function createChatTraceLifecycle(
   title: string,
   isTurnActive: () => boolean,
   onTaskUpgrade: () => void,
+  onSaveKnowledge: () => Promise<void>,
 ): ChatTraceLifecycle {
   let realtime = false;
   let started = false;
@@ -25,7 +26,7 @@ export function createChatTraceLifecycle(
     if (started || beginAttempted || !hasRealtimeRenderer) return started;
     beginAttempted = true;
     try {
-      realtime = renderer.beginPluginTrace!(title, onTaskUpgrade) === true;
+      realtime = renderer.beginPluginTrace!(title, onTaskUpgrade, onSaveKnowledge) === true;
       started = realtime;
     } catch { /* 纯展示，吞掉 */ }
     return started;
