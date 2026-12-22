@@ -3,7 +3,7 @@ import type {
   MiniAppCatalogItem, MiniAppCatalogService,
 } from '@services/mini-app-catalog/MiniAppCatalogService';
 import type { WebDialog } from '../../../components/Dialog';
-import { WebFileExporter } from '../../../../../infrastructure/utils/export/WebFileExporter';
+import { WebFileExporter } from '../../../../../../infrastructure/utils/export/WebFileExporter';
 import { exportMiniAppBackup, importMiniAppBackup } from '../../mini-app/MiniAppBackup';
 import {
   CATEGORY_ALL, miniAppCategory, type CategoryFilter, type ExtensionCategory,
