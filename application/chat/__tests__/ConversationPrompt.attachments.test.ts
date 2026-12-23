@@ -30,7 +30,8 @@ describe('buildConversationMessages 附件重放', () => {
   it('system prompt 说明本地附件由宿主自动提供，网页媒体通过 web 模块查阅', () => {
     const msgs = buildConversationMessages([{ role: 'user', content: '你好' }]);
     expect(msgs[0]!.content).toBe(CONVERSATION_SYSTEM_PROMPT);
-    expect(String(msgs[0]!.content)).toContain('help(module=\"files\")');
+    expect(String(msgs[0]!.content)).toContain('help(module=\"web\")');
+    expect(String(msgs[0]!.content)).toContain('用户上传的附件由宿主自动解析并随消息提供');
     expect(String(msgs[0]!.content)).not.toContain('web_read_pdf');
     expect(String(msgs[0]!.content)).not.toContain('web_read_image');
   });
