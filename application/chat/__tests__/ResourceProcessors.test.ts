@@ -111,6 +111,22 @@ describe('processPdf', () => {
       expect(typeof promiseConstructor.try).toBe('function');
       expect(typeof lib.getDocument).toBe('function');
       expect(lib.GlobalWorkerOptions.workerSrc).toContain('pdf.worker.mjs');
+
+      // 原生 Promise.try 会同步调用回调；不能用 Promise.resolve().then(callback) 代替。
+      let called = false;
+      const result = promiseConstructor.try as (callback: () => number) => Promise<number>;
+      const pending = result(() => {
+        called = true;
+        return 42;
+      });
+      expect(called).toBe(true);
+      await expect(pending).resolves.toBe(42);
+
+      const failure = new Error('sync failure');
+      const rejected = (promiseConstructor.try as (callback: () => never) => Promise<never>)(() => {
+        throw failure;
+      });
+      await expect(rejected).rejects.toBe(failure);
     } finally {
       if (originalTry === undefined) delete promiseConstructor.try;
       else promiseConstructor.try = originalTry;
