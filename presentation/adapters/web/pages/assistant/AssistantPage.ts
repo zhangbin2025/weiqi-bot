@@ -53,6 +53,14 @@ export class AssistantPage {
 
   private isLoadingMore = false;
 
+  private incomingUrlHandler?: (url: string) => Promise<'fetcher' | 'chat' | 'unavailable'>;
+
+  setIncomingUrlHandler(
+    handler: (url: string) => Promise<'fetcher' | 'chat' | 'unavailable'>,
+  ): void {
+    this.incomingUrlHandler = handler;
+  }
+
   /** 渲染并落盘一条页面级消息；DOM 删除标识与历史记录共用 messageId。 */
   private async renderAndStoreMessage(message: string): Promise<void> {
     const messageId = createMessageId();
@@ -170,7 +178,7 @@ export class AssistantPage {
     
     // 暴露全局方法，让 Android 可以通过 JS 调用来发送消息
     (window as any).assistantSendMessage = (message: string) => {
-      this.handleSendMessage(message);
+      void this.handleSendMessage(message);
     };
     
     // 监听 taskIdClick 事件
@@ -536,6 +544,24 @@ export class AssistantPage {
   }
 
   private async handleSendMessage(text: string): Promise<void> {
+    const candidate = text.trim();
+    let url: URL | null = null;
+    try {
+      const parsed = new URL(candidate);
+      if (parsed.protocol === 'http:' || parsed.protocol === 'https:') url = parsed;
+    } catch {
+      // 普通文本继续走原 Assistant 流程。
+    }
+
+    if (url && this.incomingUrlHandler) {
+      const result = await this.incomingUrlHandler(url.toString());
+      if (result === 'fetcher' || result === 'chat') return;
+      await this.renderAndStoreMessage(
+        `当前尚未接入 LLM，暂时无法分析这个网页链接。请先配置 LLM，之后可以重新发送：\n\n${url.toString()}`,
+      );
+      return;
+    }
+
     await this.useCase.sendMessage(text);
   }
 }
