@@ -790,7 +790,7 @@ describe('ChatUseCase trace knowledge save', () => {
     gateway.execute
       .mockResolvedValueOnce({
         text: '', truncated: false,
-        toolCalls: [{ id: 'help-custom', name: 'help', arguments: '{"module":"custom"}' }],
+        toolCalls: [{ id: 'help-custom', name: 'help', arguments: '{"module":"task"}' }],
       } as ModelResult)
       .mockRejectedValueOnce(new Error('model request failed'))
       .mockRejectedValueOnce(new Error('project distillation failed'));
@@ -806,7 +806,7 @@ describe('ChatUseCase trace knowledge save', () => {
     });
     const saveSessionKnowledge = vi.fn(async () => undefined);
     const kit = makePluginKit({
-      helpModules: { custom: { content: '自定义模块说明', tools: [] } },
+      helpModules: { task: { content: '任务模块说明', tools: [] } },
     });
     const useCase = new ChatUseCase(
       gateway, makeHistory(), renderer, kit, role('dev'),
@@ -818,10 +818,10 @@ describe('ChatUseCase trace knowledge save', () => {
     const feedback = await saveKnowledge!();
 
     expect(saveSessionKnowledge).toHaveBeenCalledTimes(1);
-    expect(saveSessionKnowledge).toHaveBeenCalledWith('s1', ['custom'], undefined);
+    expect(saveSessionKnowledge).toHaveBeenCalledWith('s1', ['task'], undefined);
     expect(feedback).toMatchObject({
       message: '工具知识已保存，但项目知识未能总结',
-      content: '### 工具知识\n- custom',
+      content: '### 工具知识\n- task',
     });
   });
 
@@ -830,7 +830,7 @@ describe('ChatUseCase trace knowledge save', () => {
     gateway.execute
       .mockResolvedValueOnce({
         text: '', truncated: false,
-        toolCalls: [{ id: 'help-custom', name: 'help', arguments: '{"module":"custom"}' }],
+        toolCalls: [{ id: 'help-custom', name: 'help', arguments: '{"module":"task"}' }],
       } as ModelResult)
       .mockResolvedValueOnce({ text: '已完成。', truncated: false } as ModelResult)
       .mockResolvedValueOnce({
@@ -847,8 +847,8 @@ describe('ChatUseCase trace knowledge save', () => {
     const history = makeHistory();
     const kit = makePluginKit({
       helpModules: {
-        custom: {
-          content: '自定义模块说明',
+        task: {
+          content: '任务模块说明',
           tools: [{ name: 'custom_read', description: '读取', parameters: { type: 'object' } }],
         },
       },
@@ -864,7 +864,7 @@ describe('ChatUseCase trace knowledge save', () => {
     await saveKnowledge!();
 
     expect(saveSessionKnowledge).toHaveBeenCalledTimes(1);
-    expect(saveSessionKnowledge).toHaveBeenCalledWith('s1', ['custom'], {
+    expect(saveSessionKnowledge).toHaveBeenCalledWith('s1', ['task'], {
       title: '项目约定',
       summary: '保持模块职责清晰',
       content: '项目优先采用小模块设计。',
