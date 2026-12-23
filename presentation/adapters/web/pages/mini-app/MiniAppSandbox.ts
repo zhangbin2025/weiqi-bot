@@ -29,6 +29,11 @@ const BRIDGE_SCRIPT = [
   "  window.addEventListener('securitypolicyviolation', (event) => report('error', 'csp', 'securitypolicyviolation', 'CSP 拦截：' + event.violatedDirective));",
   "  window.addEventListener('message', (event) => {",
   '    if (event.source !== window.parent) return;',
+  "    if (event.data?.channel === 'weiqi-mini-app:external-file') {",
+  "      const dispatch = () => window.dispatchEvent(new Event('weiqi-miniapp-external-file'));",
+  "      if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', dispatch, { once: true }); else dispatch();",
+  '      return;',
+  '    }',
   "    if (event.data?.channel === 'weiqi-mini-app:p2p-event') {",
   "      for (const listener of p2pListeners) { try { listener(event.data.payload); } catch {} }",
   '      return;',
@@ -115,6 +120,8 @@ export class MiniAppSandbox {
   private frame: HTMLIFrameElement | null = null;
   private readyTimer: number | undefined;
   private readonly llmControllers = new Map<string, AbortController>();
+  private bridgeReady = false;
+  private externalFilePending = false;
   private readonly onMessage = (event: MessageEvent): void => {
     if (!this.frame?.contentWindow || event.source !== this.frame.contentWindow) return;
     const data = event.data as { channel?: unknown; payload?: MiniAppRequest | Record<string, unknown> } | null;
@@ -123,9 +130,10 @@ export class MiniAppSandbox {
       const level = payload['level'];
       const source = payload['source'];
       const eventName = payload['event'];
-      if (eventName === 'document.bridge-ready' && this.readyTimer !== undefined) {
-        window.clearTimeout(this.readyTimer);
-        this.readyTimer = undefined;
+      if (eventName === 'document.bridge-ready') {
+        this.bridgeReady = true;
+        if (this.readyTimer !== undefined) { window.clearTimeout(this.readyTimer); this.readyTimer = undefined; }
+        if (this.externalFilePending) this.dispatchExternalFile();
       }
       if ((level === 'info' || level === 'warn' || level === 'error')
         && (source === 'lifecycle' || source === 'runtime' || source === 'resource' || source === 'csp' || source === 'api')
@@ -171,6 +179,7 @@ export class MiniAppSandbox {
     this.onThemeChange?.(this.readTheme(html));
     frame.srcdoc = withSandboxPolicy(html);
     this.frame = frame;
+    this.bridgeReady = false;
     window.addEventListener('message', this.onMessage);
     container.replaceChildren(frame);
     this.record('info', 'lifecycle', 'sandbox.mount', '小程序沙箱已挂载');
@@ -185,11 +194,23 @@ export class MiniAppSandbox {
     window.removeEventListener('message', this.onMessage);
     if (this.readyTimer !== undefined) window.clearTimeout(this.readyTimer);
     this.readyTimer = undefined;
+    this.bridgeReady = false;
+    this.externalFilePending = false;
     for (const controller of this.llmControllers.values()) controller.abort();
     this.llmControllers.clear();
     if (this.frame) this.record('info', 'lifecycle', 'sandbox.unmount', '小程序沙箱已卸载');
     this.frame?.remove();
     this.frame = null;
+  }
+
+  notifyExternalFile(): void {
+    this.externalFilePending = true;
+    if (this.bridgeReady) this.dispatchExternalFile();
+  }
+
+  private dispatchExternalFile(): void {
+    this.externalFilePending = false;
+    this.frame?.contentWindow?.postMessage({ channel: 'weiqi-mini-app:external-file' }, '*');
   }
 
   stopLLM(id: string): void {
