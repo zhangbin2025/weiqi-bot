@@ -821,7 +821,7 @@ describe('ChatUseCase trace knowledge save', () => {
     expect(saveSessionKnowledge).toHaveBeenCalledWith('s1', ['custom'], undefined);
     expect(feedback).toMatchObject({
       message: '工具知识已保存，但项目知识未能总结',
-      content: '### 工具知识\\n- custom',
+      content: '### 工具知识\n- custom',
     });
   });
 
