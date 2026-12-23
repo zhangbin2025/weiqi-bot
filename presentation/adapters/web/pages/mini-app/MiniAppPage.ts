@@ -94,7 +94,7 @@ export class MiniAppPage {
       this.root.replaceChildren();
       const surface = this.element('section', 'mini-app-surface');
       this.root.append(surface);
-      this.progress = new MiniAppExecutionProgress();
+      this.progress = new MiniAppExecutionProgress((executionId) => this.sandbox?.stopLLM(executionId));
       this.resourceInput = new HostResourceInputDialog(this.root);
       this.outputDialog = new HostMarkdownOutputDialog(this.root);
       const audio = new MiniAppAudioController(id);
