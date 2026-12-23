@@ -250,19 +250,18 @@ export class ChatSessionController {
 
   /** 从外部业务入口创建独立会话，并绑定仅供模型读取的初始上下文。 */
   async newSessionWithInitialContext(title: string, context: string): Promise<void> {
-    await this.newSession();
-    const sessionId = this.deps.getHistory().getCurrentSession()?.sessionId;
-    if (!sessionId) throw new Error('新会话创建失败');
+    const sessionId = await this.newSession();
+    if (!sessionId) throw new Error('新会话创建已被取消');
     await this.deps.getHistory().setCurrentSessionTitle(title, sessionId);
     await this.deps.getHistory().setCurrentSessionInitialContext(context, sessionId);
     await this.updateTitle();
   }
 
-  async newSession(clearUI = true): Promise<void> {
+  async newSession(clearUI = true): Promise<string | null> {
     this.deps.abortCurrentResponse();
     const selection = ++this.sessionSelectionSequence;
     const id = await this.deps.getHistory().createSession('新对话');
-    if (selection !== this.sessionSelectionSequence) return;
+    if (selection !== this.sessionSelectionSequence) return null;
     this.deps.getKvKit()?.service.setSessionScope(id);
     // 将会话列表阶段预先选择的记忆与任务绑定迁移到新会话；不创建空会话，也不继承旧会话内容。
     const pendingId = '__chat_pending_attachments__';
@@ -292,6 +291,7 @@ export class ChatSessionController {
     this.deps.toggleMenu(false);
     this.deps.roles.syncRoleUI();
     this.deps.syncReadyState();
+    return id;
   }
 
   /**
