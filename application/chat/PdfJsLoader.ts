@@ -21,15 +21,22 @@ let libraryPromise: Promise<PdfJsLibrary> | null = null;
 /** PDF.js 6 使用 ES2025 的 Promise.try；Electron 30 / Chromium 124 尚未实现。 */
 function ensurePromiseTry(): void {
   type PromiseConstructorWithTry = PromiseConstructor & {
-    try?: <T>(callback: () => T | PromiseLike<T>) => Promise<T>;
+    try?: <T, Args extends unknown[]>(
+      callback: (...args: Args) => T | PromiseLike<T>,
+      ...args: Args
+    ) => Promise<Awaited<T>>;
   };
   const promiseConstructor = Promise as PromiseConstructorWithTry;
   if (typeof promiseConstructor.try !== 'function') {
-    // Promise.try 必须同步调用 callback，再把返回值/异常转换为 Promise；
-    // Promise.resolve().then(callback) 会延迟 callback，语义并不等价。
-    promiseConstructor.try = <T>(callback: () => T | PromiseLike<T>): Promise<T> => {
+    // Promise.try 同步调用 callback，并原样转发所有参数，再把返回值/异常转换为 Promise。
+    // PDF.js 的消息处理器会用 Promise.try(action, data.data) 传递 worker 消息正文；
+    // 丢弃第二个参数会让 worker 收到 undefined，继而在 docParams 解构时报错。
+    promiseConstructor.try = <T, Args extends unknown[]>(
+      callback: (...args: Args) => T | PromiseLike<T>,
+      ...args: Args
+    ): Promise<Awaited<T>> => {
       try {
-        return Promise.resolve(callback());
+        return Promise.resolve(callback(...args));
       } catch (error) {
         return Promise.reject(error);
       }
