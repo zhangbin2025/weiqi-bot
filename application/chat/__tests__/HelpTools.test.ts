@@ -16,7 +16,7 @@ describe('统一 help 工具', () => {
     const kit = createHelpToolKit({ output: { content: '文件输出规则' }, web: { content: '网页媒体读取规则' } });
     const moduleDescription = kit.tools[0].parameters as { properties: { module: { description: string } } };
     expect(moduleDescription.properties.module.description).toContain('output：生成 HTML、Markdown、JSON、CSV 等文件');
-    expect(moduleDescription.properties.module.description).toContain('web：');
+    expect(moduleDescription.properties.module.description).toContain('web：搜索和读取公开网页正文、PDF 与图片，获取资料并核对网页信息。');
     expect(moduleDescription.properties.module.description).not.toContain('files：');
   });
 
