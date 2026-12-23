@@ -31,7 +31,7 @@ describe('HostResourceInputController attachment UI', () => {
     expect(input.type).toBe('file');
     expect(button).toBe(root.querySelector('button'));
     const preview = root.querySelector<HTMLElement>('#attachPreview')!;
-    const otherPreview = document.getElementById('other')!.querySelector<HTMLElement>('#attachPreview')!;
+    const otherPreview = other.querySelector<HTMLElement>('#attachPreview')!;
     const pendingFiles: File[] = [];
     const controller = new HostResourceInputController({
       getPendingFiles: () => pendingFiles,
