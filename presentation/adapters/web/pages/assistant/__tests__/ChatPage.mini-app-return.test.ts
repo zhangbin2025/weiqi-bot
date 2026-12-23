@@ -23,6 +23,24 @@ describe('ChatPage mini-app return deep link', () => {
     expect(window.history.state).toEqual({ preserved: true });
   });
 
+  it('consumes a mini-app handoff and opens its dedicated chat session', async () => {
+    window.history.replaceState({ preserved: true }, '', '/assistant/chat.html?draftKey=miniapp.test-handoff');
+    const openHandoff = vi.fn().mockResolvedValue(undefined);
+
+    handleChatPageDeepLinks({
+      renderer: { renderMessage: vi.fn() } as never,
+      handleUrlTaskNavigation: vi.fn().mockResolvedValue(undefined),
+      showPluginPanel: vi.fn().mockResolvedValue(undefined),
+      showMiniAppPanel: vi.fn().mockResolvedValue(undefined),
+      openHandoff,
+    });
+    await Promise.resolve();
+
+    expect(openHandoff).toHaveBeenCalledWith('miniapp.test-handoff');
+    expect(window.location.search).toBe('');
+    expect(window.history.state).toEqual({ preserved: true });
+  });
+
   it('keeps the existing plugin panel deep link behavior', () => {
     window.history.replaceState({}, '', '/assistant/chat.html?panel=plugins');
     const showPluginPanel = vi.fn().mockResolvedValue(undefined);
