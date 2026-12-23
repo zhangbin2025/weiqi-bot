@@ -113,7 +113,7 @@ export class MiniAppHostBridge {
           const settings: MiniAppLLMOptions = typeof options === 'function'
             ? { onEvent: options }
             : options ?? {};
-          return this.executeLLM(appId, request, settings.onEvent);
+          return this.executeLLM(appId, request, settings.onEvent, settings.signal);
         },
       },
       get: async (key) => {
@@ -140,7 +140,9 @@ export class MiniAppHostBridge {
     appId: string,
     request: MiniAppLLMRequest,
     onEvent?: (event: MiniAppLLMEvent) => void,
+    signal?: AbortSignal,
   ): Promise<MiniAppLLMResult> {
+    if (signal?.aborted) throw new DOMException('AI 执行已停止', 'AbortError');
     if (!this.gateway.isReady()) throw new Error('尚未配置 LLM');
     if (!request || typeof request.prompt !== 'string' || !request.prompt.trim()
       || request.prompt.length > MAX_PROMPT_CHARS) {
@@ -171,6 +173,7 @@ export class MiniAppHostBridge {
           type: 'progress', phase: 'prepare', message: `正在转换 ${filename}：${completed}/${total} 页`,
         }))
       : { attachments: [], notes: [] };
+    if (signal?.aborted) throw new DOMException('AI 执行已停止', 'AbortError');
 
     let inputText = '';
     if (request.input !== undefined) {
@@ -239,6 +242,7 @@ export class MiniAppHostBridge {
         .filter(Boolean).join('\n\n');
     };
 
+    if (signal?.aborted) throw new DOMException('AI 执行已停止', 'AbortError');
     const result = await this.runtime.execute({
       tools: helpKit.tools,
       executors: helpKit.executors,
@@ -248,6 +252,7 @@ export class MiniAppHostBridge {
       source: 'web',
     }, {
       messages,
+      ...(signal ? { signal } : {}),
     }, {
       ...(request.output ? { output: request.output } : {}),
       ...(onEvent ? {
