@@ -298,7 +298,7 @@ export async function buildChatToolKit(
       }
       if (kvParts.tools.length) {
         helpModules['kv'] = {
-          content: async () => [getPromptText('module.kv.help'), deps.kvKit?.systemSuffix ?? ''].filter(Boolean).join('\\n\\n'),
+          content: async () => [getPromptText('module.kv.help'), deps.kvKit?.systemSuffix ?? ''].filter(Boolean).join('\n\n'),
           tools: kvParts.tools,
         };
       }
