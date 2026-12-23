@@ -269,13 +269,13 @@ describe('AssistantRenderer.renderPluginTrace（过程日志，纯展示）', ()
     expect(document.querySelectorAll('.plugin-trace')).toHaveLength(0);
   });
 
-  it('默认折叠，标题含步数与失败数', async () => {
+  it('默认折叠，标题显示成功数与失败数', async () => {
     await renderer.renderPluginTrace(steps);
     const details = document.querySelector('details.plugin-trace__details') as HTMLDetailsElement;
     expect(details).not.toBeNull();
     expect(details.open).toBe(false);
-    expect(details.querySelector('summary')?.textContent).toContain('3 步');
-    expect(details.querySelector('summary')?.textContent).toContain('1 步失败');
+    expect(details.querySelector('summary')?.textContent).toContain('✓2');
+    expect(details.querySelector('summary')?.textContent).toContain('✗1');
     expect(document.querySelectorAll('.plugin-trace__step')).toHaveLength(3);
   });
 
@@ -365,18 +365,18 @@ describe('AssistantRenderer 实时过程日志（逐步输出）', () => {
     renderer.beginPluginTrace();
     renderer.appendPluginTraceStep(step({ detail: '第 1 步' }));
     expect(document.querySelectorAll('.plugin-trace__step')).toHaveLength(1);
-    expect(document.querySelector('.plugin-trace__summary')?.textContent).toContain('1 步');
+    expect(document.querySelector('.plugin-trace__summary')?.textContent).toContain('✓1');
     renderer.appendPluginTraceStep(step({ attempt: 2, phase: 'sandbox', ok: false, detail: '试算失败' }));
     expect(document.querySelectorAll('.plugin-trace__step')).toHaveLength(2);
-    expect(document.querySelector('.plugin-trace__summary')?.textContent).toContain('2 步');
-    expect(document.querySelector('.plugin-trace__summary')?.textContent).toContain('1 步失败');
+    expect(document.querySelector('.plugin-trace__summary')?.textContent).toContain('✓1');
+    expect(document.querySelector('.plugin-trace__summary')?.textContent).toContain('✗1');
     expect(document.querySelectorAll('.plugin-trace__step--fail')).toHaveLength(1);
   });
 
   it('执行中步骤可原位更新为完成结果，不增加步骤计数', () => {
     renderer.beginPluginTrace();
     renderer.appendPluginTraceStep(step({ detail: 'kv_write：正在执行…', phase: 'observe', status: 'running' }));
-    expect(document.querySelector('.plugin-trace__flag')?.textContent).toBe('…');
+    expect(document.querySelector('.plugin-trace__step .plugin-trace__flag')?.textContent).toBe('…');
     renderer.updateLastPluginTraceStep(step({ detail: 'kv_write：写入完成', phase: 'observe' }));
     expect(document.querySelectorAll('.plugin-trace__step')).toHaveLength(1);
     expect(document.querySelector('.plugin-trace__detail')?.textContent).toBe('kv_write：写入完成');
