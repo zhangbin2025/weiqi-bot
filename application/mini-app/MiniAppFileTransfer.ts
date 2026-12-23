@@ -30,7 +30,7 @@ export function restoreMiniAppLLMRequest(request: MiniAppLLMRequest): MiniAppLLM
     if (Object.prototype.toString.call(wire.bytes) !== '[object ArrayBuffer]') {
       throw new Error('小程序附件正文传输无效');
     }
-    return new File([wire.bytes], typeof wire.name === 'string' ? wire.name : 'file', {
+    return new File([wire.bytes as ArrayBuffer], typeof wire.name === 'string' ? wire.name : 'file', {
       type: typeof wire.type === 'string' ? wire.type : 'application/octet-stream',
     });
   });
