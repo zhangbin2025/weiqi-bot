@@ -27,8 +27,10 @@ describe('HostResourceInputController attachment UI', () => {
     };
     createContainer('other');
     const root = createContainer('chat');
-    const input = root.querySelector<HTMLInputElement>('input[type="file"]')!;
-    const button = root.querySelector<HTMLButtonElement>('button')!;
+    const input = root.querySelector<HTMLInputElement>('#attachInput')!;
+    const button = root.querySelector<HTMLButtonElement>('#attachBtn')!;
+    expect(input).toBe(root.querySelector('input[type="file"]'));
+    expect(button).toBe(root.querySelector('button'));
     const preview = root.querySelector<HTMLElement>('#attachPreview')!;
     const otherPreview = document.getElementById('other')!.querySelector<HTMLElement>('#attachPreview')!;
     const pendingFiles: File[] = [];
@@ -38,7 +40,8 @@ describe('HostResourceInputController attachment UI', () => {
       syncSendState: () => undefined,
     }, root);
 
-    const clickSpy = vi.spyOn(input, 'click');
+    const clickSpy = vi.fn();
+    Object.defineProperty(input, 'click', { configurable: true, value: clickSpy });
     controller.bindAttachUI();
     controller.bindAttachUI();
     // 显式派发 click 事件，避免测试 DOM 对 HTMLElement.click() 的实现差异。
