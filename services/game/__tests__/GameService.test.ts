@@ -64,6 +64,14 @@ describe('GameService', () => {
     it('应该拒绝未知 URL', () => {
       expect(service.canHandle('https://example.com/game/12345')).toBe(false);
     });
+
+    it('应该区分当前环境不可处理的平台 URL', () => {
+      expect(service.classifyUrl('https://h5.txwq.qq.com/room/123')).toBe('unavailable');
+    });
+
+    it('应该将未知网页标记为 unknown', () => {
+      expect(service.classifyUrl('https://example.com/article')).toBe('unknown');
+    });
   });
 
   describe('getSupportedProviders', () => {
