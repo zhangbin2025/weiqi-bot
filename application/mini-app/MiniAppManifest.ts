@@ -29,11 +29,11 @@ export function validateMiniAppManifest(value: unknown): MiniAppManifest {
     const formats = declaration && typeof declaration === 'object' && !Array.isArray(declaration)
       ? (declaration as Record<string, unknown>)['formats'] : undefined;
     if (!Array.isArray(formats) || formats.length === 0
-      || formats.some((format) => !['pdf', 'image', 'text'].includes(String(format)))
+      || formats.some((format) => !['pdf', 'image', 'text', '*'].includes(String(format)))
       || new Set(formats).size !== formats.length) {
-      throw new Error('小程序 fileInput.formats 必须是 pdf、image、text 中不重复的非空数组');
+      throw new Error('小程序 fileInput.formats 必须是 pdf、image、text 或 * 中不重复的非空数组');
     }
-    fileInput = { formats: formats as Array<'pdf' | 'image' | 'text'> };
+    fileInput = { formats: formats as Array<'pdf' | 'image' | 'text' | '*'> };
   }
   return {
     id: input['id'],
