@@ -8,24 +8,29 @@ describe('HostResourceInputController attachment UI', () => {
 
   it('首次选择文件立即加入队列并显示附件标签，且只操作所属容器', () => {
     // 模拟页面中另一个复用相同 ID 的资源输入控件。
-    document.body.innerHTML = `
-      <div id="other">
-        <button id="attachBtn" type="button"></button>
-        <input id="attachInput" type="file">
-        <div id="attachPreview"></div>
-        <div id="attachMode"></div>
-      </div>
-      <div id="chat">
-        <button id="attachBtn" type="button"></button>
-        <input id="attachInput" type="file">
-        <div id="attachPreview"></div>
-        <div id="attachMode"></div>
-      </div>`;
-    const root = document.getElementById('chat')!;
-    const input = root.querySelector<HTMLInputElement>('#attachInput')!;
-    const button = root.querySelector<HTMLButtonElement>('#attachBtn')!;
+    const createContainer = (id: string) => {
+      const container = document.createElement('div');
+      container.id = id;
+      const button = document.createElement('button');
+      button.id = 'attachBtn';
+      button.type = 'button';
+      const input = document.createElement('input');
+      input.id = 'attachInput';
+      input.type = 'file';
+      const preview = document.createElement('div');
+      preview.id = 'attachPreview';
+      const mode = document.createElement('div');
+      mode.id = 'attachMode';
+      container.append(button, input, preview, mode);
+      document.body.append(container);
+      return container;
+    };
+    createContainer('other');
+    const root = createContainer('chat');
+    const input = root.querySelector<HTMLInputElement>('input[type="file"]')!;
+    const button = root.querySelector<HTMLButtonElement>('button')!;
     const preview = root.querySelector<HTMLElement>('#attachPreview')!;
-    const otherPreview = document.querySelector<HTMLElement>('#other #attachPreview')!;
+    const otherPreview = document.getElementById('other')!.querySelector<HTMLElement>('#attachPreview')!;
     const pendingFiles: File[] = [];
     const controller = new HostResourceInputController({
       getPendingFiles: () => pendingFiles,
@@ -35,7 +40,8 @@ describe('HostResourceInputController attachment UI', () => {
 
     controller.bindAttachUI();
     controller.bindAttachUI();
-    const clickSpy = vi.spyOn(input, 'click');
+    const clickSpy = vi.fn();
+    input.click = clickSpy;
     button.click();
     expect(clickSpy).toHaveBeenCalledTimes(1);
 
