@@ -25,7 +25,11 @@ export function restoreMiniAppLLMRequest(request: MiniAppLLMRequest): MiniAppLLM
   const files = request.files.map((file) => {
     const wire = file as unknown as Partial<MiniAppWireFile>;
     if (wire.__weiqiFile !== true) return file;
-    if (!(wire.bytes instanceof ArrayBuffer)) throw new Error('小程序附件正文传输无效');
+    // ArrayBuffer 经 iframe / WebView 结构化克隆后可能来自不同 realm，
+    // instanceof 会误判；用内建标签识别真实 ArrayBuffer。
+    if (Object.prototype.toString.call(wire.bytes) !== '[object ArrayBuffer]') {
+      throw new Error('小程序附件正文传输无效');
+    }
     return new File([wire.bytes], typeof wire.name === 'string' ? wire.name : 'file', {
       type: typeof wire.type === 'string' ? wire.type : 'application/octet-stream',
     });
