@@ -38,10 +38,9 @@ describe('HostResourceInputController attachment UI', () => {
       syncSendState: () => undefined,
     }, root);
 
+    const clickSpy = vi.spyOn(input, 'click');
     controller.bindAttachUI();
     controller.bindAttachUI();
-    const clickSpy = vi.fn();
-    input.click = clickSpy;
     button.click();
     expect(clickSpy).toHaveBeenCalledTimes(1);
 
