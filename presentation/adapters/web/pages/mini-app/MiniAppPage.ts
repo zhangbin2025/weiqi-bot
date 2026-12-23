@@ -107,6 +107,7 @@ export class MiniAppPage {
       this.root.append(surface);
       this.progress = new MiniAppExecutionProgress((executionId) => this.sandbox?.stopLLM(executionId));
       this.resourceInput = new HostResourceInputDialog(this.root);
+      const hasExternalFile = this.initialExternalFile !== null;
       if (this.initialExternalFile) { this.resourceInput.seedFiles([this.initialExternalFile]); this.initialExternalFile = null; }
       this.outputDialog = new HostMarkdownOutputDialog(this.root);
       const audio = new MiniAppAudioController(id);
@@ -162,6 +163,7 @@ export class MiniAppPage {
       } : undefined,
       (theme) => this.applyMiniAppTheme(theme));
       this.sandbox.mount(surface, bundle.files);
+      if (hasExternalFile) this.sandbox.notifyExternalFile();
       if (this.progress) surface.append(this.progress.element);
     } catch (error) {
       this.showNotice(this.errorText(error));
