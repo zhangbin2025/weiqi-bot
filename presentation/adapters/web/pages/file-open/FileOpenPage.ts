@@ -1,7 +1,12 @@
 import { saveExternalFileHandoff } from '../../../../../application/chat/ExternalFileHandoff';
 import type { MiniAppStore } from '../../../../../application/mini-app/MiniAppStore';
+type FileOpenQueueEntry =
+  | { type: 'chunk'; index: number; total: number; chunk: string }
+  | { type: 'complete'; name: string; mimeType: string };
+
 type FileOpenWindow = Window & {
   __weiqiExternalFileReady?: boolean;
+  __weiqiExternalFileQueue?: FileOpenQueueEntry[];
   __weiqiExternalFileChunk?: (index: number, total: number, chunk: string) => void;
   __weiqiExternalFileComplete?: (name: string, mimeType: string) => void;
 };
@@ -14,12 +19,18 @@ export class FileOpenPage {
   async init(): Promise<void> {
     this.renderWaiting();
     const host = window as FileOpenWindow;
+    const queued = host.__weiqiExternalFileQueue ?? [];
     host.__weiqiExternalFileChunk = (index, total, chunk) => {
       if (!Number.isInteger(index) || index < 0 || !Number.isInteger(total) || total < 1 || index >= total) return;
       if (this.expectedChunks !== total) { this.expectedChunks = total; this.chunks = new Array(total); }
       this.chunks[index] = chunk;
     };
     host.__weiqiExternalFileComplete = (name, mimeType) => { void this.finishReceive(name, mimeType); };
+    host.__weiqiExternalFileQueue = [];
+    for (const item of queued) {
+      if (item.type === 'chunk') host.__weiqiExternalFileChunk(item.index, item.total, item.chunk);
+      else host.__weiqiExternalFileComplete(item.name, item.mimeType);
+    }
     host.__weiqiExternalFileReady = true;
   }
   private async finishReceive(name: string, mimeType: string): Promise<void> {
