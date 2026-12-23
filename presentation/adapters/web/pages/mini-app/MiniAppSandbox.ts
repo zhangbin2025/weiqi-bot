@@ -1,5 +1,5 @@
 import type {
-  MiniAppDiagnosticEntry, MiniAppHostApi, MiniAppInputRequestOptions, MiniAppLLMEvent, MiniAppP2PEvent, MiniAppRequest, MiniAppResponse,
+  MiniAppDiagnosticEntry, MiniAppHostApi, MiniAppLLMEvent, MiniAppP2PEvent, MiniAppRequest, MiniAppResponse,
 } from '../../../../../application/mini-app/MiniAppTypes';
 import { createMiniAppDiagnostic } from '../../../../../application/mini-app/MiniAppDiagnostics';
 import { buildMiniAppDocument } from './MiniAppDocumentBuilder';
