@@ -19,6 +19,19 @@ describe('Mini App manifest', () => {
     }).category).toBe('围棋');
   });
 
+  it('接受并规范化文件输入能力声明', () => {
+    expect(validateMiniAppManifest({
+      id: 'go-qa', name: '围棋问答', description: '', version: '1.0.0',
+      entry: 'index.html', fileInput: { formats: ['pdf', 'image', 'text'] },
+    }).fileInput).toEqual({ formats: ['pdf', 'image', 'text'] });
+  });
+
+  it('拒绝不支持或重复的文件输入格式', () => {
+    const base = { id: 'go-qa', name: '围棋问答', description: '', version: '1.0.0', entry: 'index.html' };
+    expect(() => validateMiniAppManifest({ ...base, fileInput: { formats: ['pdf', 'exe'] } })).toThrow('fileInput');
+    expect(() => validateMiniAppManifest({ ...base, fileInput: { formats: ['pdf', 'pdf'] } })).toThrow('fileInput');
+  });
+
   it('拒绝不合法 id、版本和多文件入口', () => {
     const base = { id: 'go-qa', name: '围棋问答', description: '', version: '1.0.0', entry: 'index.html' };
     expect(() => validateMiniAppManifest({ ...base, id: '../escape' })).toThrow('id');
