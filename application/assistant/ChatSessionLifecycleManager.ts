@@ -73,6 +73,7 @@ export class ChatSessionLifecycleManager {
       // 标题精炼不应改变历史列表排序。
       updatedAt: existingData?.updatedAt ?? Date.now(),
       ...(existingData?.role ? { role: existingData.role } : {}),
+      ...(existingData?.initialContext ? { initialContext: existingData.initialContext } : {}),
     };
     await this.favoriteService.addFavorite(this.category, sessionId, data as unknown as Record<string, unknown>);
     await this.onSessionChanged?.(sessionId, data);
