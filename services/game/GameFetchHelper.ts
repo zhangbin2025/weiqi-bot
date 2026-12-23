@@ -27,7 +27,7 @@ const KNOWN_BUT_ENVIRONMENT_DEPENDENT_URLS = [
   /foxwq\.com.*(?:svrid=|svrtype=20010|roomid=|golive)/i,
 ];
 
-function isKnownButEnvironmentDependentUrl(url: string): boolean {
+export function isKnownButEnvironmentDependentUrl(url: string): boolean {
   return KNOWN_BUT_ENVIRONMENT_DEPENDENT_URLS.some(pattern => pattern.test(url));
 }
 
@@ -50,6 +50,13 @@ export class GameFetchHelper {
   constructor(private readonly options: GameFetchHelperOptions) {
     this.maxConcurrency = options.maxConcurrency ?? 3;
     this.requestDelay = options.requestDelay ?? 200;
+  }
+
+  classifyUrl(url: string): 'supported' | 'unavailable' | 'unknown' {
+    if (Array.from(this.options.registry.getProviders().values()).some(provider => provider.canHandle(url))) {
+      return 'supported';
+    }
+    return isKnownButEnvironmentDependentUrl(url) ? 'unavailable' : 'unknown';
   }
 
   async fetch(url: string, forceRefresh?: boolean, timeout?: number): Promise<GameServiceResult> {
