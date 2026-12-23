@@ -600,6 +600,7 @@ app.whenReady().then(async () => {
     loadingWindow = null;
     
     createMainWindow();
+    loadSgfFile();
     void processExternalFileQueue();
     createTray();
 
@@ -653,6 +654,8 @@ app.on('window-all-closed', () => {
 app.on('activate', () => {
   if (BrowserWindow.getAllWindows().length === 0) {
     createMainWindow();
+    loadSgfFile();
+    void processExternalFileQueue();
   }
 });
 
