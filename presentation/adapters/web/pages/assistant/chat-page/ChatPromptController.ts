@@ -86,10 +86,28 @@ export class ChatPromptController {
     const policyLabels: Record<string, string> = {
       always: '始终加载', on_demand: '按需加载', contextual: '条件加载',
     };
+    // 提示词目录统一使用「中文名称 · 稳定模块 ID」格式。
     const moduleLabels: Record<string, string> = {
-      chat: '对话', task: '任务', memory: '记忆', skill: '技能', plugin: '插件',
-      browser: '浏览器', remote: '远程访问', web: '网页', intent: '意图识别',
-      files: '文件', system: '系统', 'mini-app': '小程序',
+      browser: '浏览器',
+      chat: '对话',
+      display: '界面展示',
+      files: '文件',
+      github: 'GitHub 工具',
+      help: '帮助入口',
+      intent: '意图识别',
+      kv: '本地数据',
+      llm: '大模型',
+      'local-resources': '本地资源',
+      memory: '记忆',
+      'mini-app': '小程序',
+      output: '文件输出',
+      plugin: '插件',
+      remote: '远程访问',
+      skill: '技能',
+      system: '系统',
+      task: '任务',
+      web: '网页',
+      workflow: '工作流',
     };
 
     const makeDetails = (label: string, count: number, depth: number): HTMLDetailsElement => {
