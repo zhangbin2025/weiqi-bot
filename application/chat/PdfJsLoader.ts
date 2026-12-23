@@ -18,6 +18,18 @@ export interface PdfJsLibrary {
 
 let libraryPromise: Promise<PdfJsLibrary> | null = null;
 
+/** PDF.js 6 使用 ES2025 的 Promise.try；Electron 30 / Chromium 124 尚未实现。 */
+function ensurePromiseTry(): void {
+  type PromiseConstructorWithTry = PromiseConstructor & {
+    try?: <T>(callback: () => T | PromiseLike<T>) => Promise<T>;
+  };
+  const promiseConstructor = Promise as PromiseConstructorWithTry;
+  if (typeof promiseConstructor.try !== 'function') {
+    promiseConstructor.try = <T>(callback: () => T | PromiseLike<T>): Promise<T> =>
+      Promise.resolve().then(callback);
+  }
+}
+
 export async function loadPdfJs(): Promise<PdfJsLibrary> {
   // 允许测试注入；生产环境不依赖 window 全局变量或 CDN。
   const injected = (globalThis as typeof globalThis & { pdfjsLib?: PdfJsLibrary }).pdfjsLib;
@@ -26,6 +38,7 @@ export async function loadPdfJs(): Promise<PdfJsLibrary> {
     return injected;
   }
   if (!libraryPromise) {
+    ensurePromiseTry();
     libraryPromise = import('pdfjs-dist').then((module) => {
       const imported = module as unknown as { default?: PdfJsLibrary } & PdfJsLibrary;
       const library = imported.default ?? imported;
