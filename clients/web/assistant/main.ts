@@ -55,13 +55,16 @@ const getFetcherApp = async (): Promise<FetcherApp> => {
 
 page.setIncomingUrlHandler(async (url) => {
   const fetcherApp = await getFetcherApp();
-  if (fetcherApp.canHandleUrl(url)) {
+  const classification = fetcherApp.classifyUrl(url);
+  if (classification === 'supported') {
     const target = new URL('../fetcher/index.html', window.location.href);
     target.searchParams.set('auto', 'true');
     target.searchParams.set('url', url);
     window.location.href = target.toString();
     return 'fetcher';
   }
+
+  if (classification === 'unavailable') return 'unsupported';
 
   const llmConfig = await loadLLMConfig();
   if (llmConfig?.model && isCredentialUsable()) {
