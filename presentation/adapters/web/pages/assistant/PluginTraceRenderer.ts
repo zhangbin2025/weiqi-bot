@@ -280,7 +280,7 @@ export class PluginTraceRenderer {
       upgradeButton = document.createElement('button');
       upgradeButton.type = 'button';
       upgradeButton.className = 'plugin-trace__upgrade';
-      upgradeButton.textContent = '↗';
+      upgradeButton.textContent = '☷';
       upgradeButton.title = '升级为任务';
       upgradeButton.setAttribute('aria-label', '升级为任务');
       upgradeButton.addEventListener('click', (event) => {
