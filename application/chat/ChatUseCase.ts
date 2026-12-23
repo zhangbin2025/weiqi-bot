@@ -649,6 +649,9 @@ export class ChatUseCase {
       ...(this.loadSessionMemoryContext
         ? { loadSessionMemoryContext: (sessionId: string) => this.loadSessionMemoryContext!(sessionId) }
         : {}),
+      ...(typeof history.getSessionInitialContext === 'function'
+        ? { getSessionInitialContext: (sessionId: string) => history.getSessionInitialContext!.call(this.history, sessionId) }
+        : {}),
     }, turnSessionId);
     const { messages, currentTaskPlan, taskPlan, readCurrentTaskPlan, restoredToolModules } = context;
     if (taskPlan) {
