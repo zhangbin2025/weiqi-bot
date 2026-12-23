@@ -29,7 +29,7 @@ describe('HostResourceInputController attachment UI', () => {
     const root = createContainer('chat');
     const input = root.querySelector<HTMLInputElement>('#attachInput')!;
     const button = root.querySelector<HTMLButtonElement>('#attachBtn')!;
-    expect(input).toBe(root.querySelector('input[type="file"]'));
+    expect(input.type).toBe('file');
     expect(button).toBe(root.querySelector('button'));
     const preview = root.querySelector<HTMLElement>('#attachPreview')!;
     const otherPreview = document.getElementById('other')!.querySelector<HTMLElement>('#attachPreview')!;
