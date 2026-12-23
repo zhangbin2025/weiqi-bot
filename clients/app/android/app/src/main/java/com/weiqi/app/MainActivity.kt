@@ -96,7 +96,8 @@ class MainActivity : AppCompatActivity(), GeckoViewDelegateCallbacks, GeckoView.
     private lateinit var taskManager: TaskManager
     
     private var pendingSgfFile: File? = null
-    private var pendingPdfFile: File? = null
+    private var pendingExternalFile: File? = null
+    private var externalFileMimeType: String = "application/octet-stream"
     private var pendingSharedText: String? = null
 
     private var lastLoadedUrl: String? = null
@@ -181,8 +182,7 @@ class MainActivity : AppCompatActivity(), GeckoViewDelegateCallbacks, GeckoView.
 
         setupKeyboardInsetsListener()
 
-        handleSgfIntent(intent)
-        handlePdfIntent(intent)
+        handleExternalFileIntent(intent)
         
         handleNotificationIntent(intent)
 
@@ -318,41 +318,58 @@ class MainActivity : AppCompatActivity(), GeckoViewDelegateCallbacks, GeckoView.
         }
     }
 
-    private fun handlePdfIntent(intent: Intent?) {
-        if (intent?.action == Intent.ACTION_VIEW) {
-            val uri = intent.data
-            if (uri != null) {
-                val fileName = uri.lastPathSegment ?: "pdf_${System.currentTimeMillis()}.pdf"
-                if (fileName.endsWith(".pdf", ignoreCase = true)) {
-                    try {
-                        pendingPdfFile = copyPdfToCache(uri)
-                        Logger.i(TAG, "Pending PDF file: ${pendingPdfFile?.path}")
-                    } catch (e: Exception) {
-                        Logger.e(TAG, "Failed to open PDF file", e)
-                        uiHelper.showError("Cannot open PDF file")
-                    }
-                }
+    /** 接收系统分享/打开的文件；只有 SGF 继续走 Assistant，其它格式统一进入分发面板。 */
+    private fun handleExternalFileIntent(intent: Intent?) {
+        if (intent == null) return
+        if (intent.action == Intent.ACTION_SEND && intent.type == "text/plain"
+            && intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM) == null) {
+            intent.getStringExtra(Intent.EXTRA_TEXT)?.takeIf { it.isNotBlank() }?.let { pendingSharedText = it }
+            return
+        }
+        val uri = when (intent.action) {
+            Intent.ACTION_VIEW -> intent.data
+            Intent.ACTION_SEND -> intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)
+            else -> null
+        } ?: return
+        try {
+            val fileName = queryDisplayName(uri)
+            externalFileMimeType = contentResolver.getType(uri) ?: intent.type ?: "application/octet-stream"
+            if (fileName.endsWith(".sgf", ignoreCase = true) || externalFileMimeType == "application/x-go-sgf") {
+                pendingSgfFile = copySgfToCache(uri)
+                Logger.i(TAG, "Pending SGF file: ${pendingSgfFile?.path}")
+            } else {
+                pendingExternalFile = copyExternalFileToCache(uri, fileName)
+                Logger.i(TAG, "Pending external file: ${pendingExternalFile?.path}, mime=$externalFileMimeType")
             }
+        } catch (e: Exception) {
+            Logger.e(TAG, "Failed to receive external file", e)
+            uiHelper.showError("无法读取文件")
         }
     }
 
-    private fun copyPdfToCache(uri: Uri): File {
-        val pdfCacheDir = File(cacheDir, "pdf-cache")
-        if (!pdfCacheDir.exists()) {
-            pdfCacheDir.mkdirs()
-        }
-
-        val fileName = uri.lastPathSegment ?: "pdf_${System.currentTimeMillis()}.pdf"
-        val safeName = if (fileName.endsWith(".pdf", ignoreCase = true)) fileName else "${fileName}.pdf"
-        val cacheFile = File(pdfCacheDir, safeName)
-
-        contentResolver.openInputStream(uri)?.use { input ->
-            cacheFile.outputStream().use { output ->
-                input.copyTo(output)
+    private fun queryDisplayName(uri: Uri): String {
+        if (uri.scheme == "file") return File(uri.path ?: "").name.ifBlank { "未命名文件" }
+        contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+            if (cursor.moveToFirst()) {
+                val index = cursor.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
+                if (index >= 0) cursor.getString(index)?.takeIf { it.isNotBlank() }?.let { return it }
             }
-        } ?: throw Exception("Cannot open file: $uri")
+        }
+        return uri.lastPathSegment?.substringAfterLast('/')?.takeIf { it.isNotBlank() } ?: "未命名文件"
+    }
 
-        return cacheFile
+    private fun copyExternalFileToCache(uri: Uri, originalName: String): File {
+        val directory = File(cacheDir, "external-file-cache").apply { mkdirs() }
+        val safeName = originalName.substringAfterLast('/').substringAfterLast('\\')
+            .replace("/", "_").replace("\\", "_").replace(":", "_")
+            .replace("*", "_").replace("?", "_").replace("\"", "_")
+            .replace("<", "_").replace(">", "_").replace("|", "_")
+            .take(180).ifBlank { "file_${System.currentTimeMillis()}" }
+        val target = File(directory, "${System.currentTimeMillis()}_$safeName")
+        contentResolver.openInputStream(uri)?.use { input ->
+            target.outputStream().use { output -> input.copyTo(output) }
+        } ?: throw Exception("Cannot open file: $uri")
+        return target
     }
 
     private fun handleNotificationIntent(intent: Intent?) {
@@ -366,27 +383,6 @@ class MainActivity : AppCompatActivity(), GeckoViewDelegateCallbacks, GeckoView.
             }
             
             Logger.i(TAG, "Pending detail URL from notification: $pendingDetailUrl")
-        }
-    }
-
-    private fun handleSgfIntent(intent: Intent?) {
-        if (intent?.action == Intent.ACTION_VIEW) {
-            val uri = intent.data
-            if (uri != null) {
-                try {
-                    pendingSgfFile = copySgfToCache(uri)
-                } catch (e: Exception) {
-                    Logger.e(TAG, "Failed to open SGF file", e)
-                    uiHelper.showError("Cannot open file")
-                }
-            }
-        } else if (intent?.action == Intent.ACTION_SEND) {
-            if (intent.type == "text/plain") {
-                val sharedText = intent.getStringExtra(Intent.EXTRA_TEXT)
-                if (sharedText != null && sharedText.isNotEmpty()) {
-                    pendingSharedText = sharedText
-                }
-            }
         }
     }
 
@@ -411,8 +407,7 @@ class MainActivity : AppCompatActivity(), GeckoViewDelegateCallbacks, GeckoView.
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        handleSgfIntent(intent)
-        handlePdfIntent(intent)
+        handleExternalFileIntent(intent)
         
         handleNotificationIntent(intent)
         
@@ -428,8 +423,8 @@ class MainActivity : AppCompatActivity(), GeckoViewDelegateCallbacks, GeckoView.
             loadSgfFile(pendingSgfFile!!)
         }
         
-        if (pendingPdfFile != null) {
-            loadPdfFile(pendingPdfFile!!)
+        if (pendingExternalFile != null) {
+            loadExternalFile(pendingExternalFile!!)
         }
         
         if (pendingSharedText != null) {
@@ -506,63 +501,39 @@ class MainActivity : AppCompatActivity(), GeckoViewDelegateCallbacks, GeckoView.
         }
     }
 
-    private fun loadPdfFile(pdfFile: File) {
+    /** 打开统一分发页；文件内容分块注入，避免把大型 PDF 拼进单条 javascript URL。 */
+    private fun loadExternalFile(file: File) {
         try {
-            val eventUrl = "${SERVER_URL}/event/index.html"
-            Logger.i(TAG, "Loading event page: $eventUrl")
-            geckoSession?.loadUri(eventUrl)
-            lastLoadedUrl = eventUrl
-
-            Handler(Looper.getMainLooper()).postDelayed({
-                sendPdfToEventPage(pdfFile)
-            }, 2000)
-
-            pendingPdfFile = null
+            val url = "${SERVER_URL}/file-open/index.html"
+            geckoSession?.loadUri(url)
+            lastLoadedUrl = url
+            pendingExternalFile = null
+            Handler(Looper.getMainLooper()).postDelayed({ sendExternalFileToPage(file) }, 1800)
         } catch (e: Exception) {
-            Logger.e(TAG, "Failed to load PDF file", e)
-            uiHelper.showError("Cannot read PDF file")
+            Logger.e(TAG, "Failed to load file distribution page", e)
+            uiHelper.showError("无法打开文件分发页面")
         }
     }
 
-    private fun sendPdfToEventPage(pdfFile: File) {
+    private fun sendExternalFileToPage(file: File) {
+        val session = geckoSession ?: return
         try {
-            val pdfBytes = pdfFile.readBytes()
-            val encodedPdf = android.util.Base64.encodeToString(pdfBytes, android.util.Base64.NO_WRAP)
-            val encodedFileName = android.util.Base64.encodeToString(
-                pdfFile.name.toByteArray(Charsets.UTF_8),
-                android.util.Base64.NO_WRAP
-            )
-
-            val js = """
-                (function() {
-                    try {
-                        const pdfBase64 = "$encodedPdf";
-                        const fileNameBase64 = "$encodedFileName";
-
-                        const pdfBytes = Uint8Array.from(atob(pdfBase64), c => c.charCodeAt(0));
-                        const fileNameBytes = Uint8Array.from(atob(fileNameBase64), c => c.charCodeAt(0));
-                        const fileName = new TextDecoder("utf-8").decode(fileNameBytes);
-
-                        const file = new File([pdfBytes], fileName, { type: "application/pdf" });
-
-                        console.log("[Android] PDF file prepared:", fileName, "size:", file.size);
-
-                        if (window.handlePdfImport) {
-                            console.log("[Android] Calling handlePdfImport");
-                            window.handlePdfImport(file);
-                        } else {
-                            console.error("[Android] handlePdfImport not found, event page may not be ready");
-                        }
-                    } catch (e) {
-                        console.error("[Android] Error sending PDF:", e);
-                    }
-                })();
-            """.trimIndent()
-
-            geckoSession?.loadUri("javascript:$js")
+            val encoded = android.util.Base64.encodeToString(file.readBytes(), android.util.Base64.NO_WRAP)
+            val chunks = encoded.chunked(64 * 1024)
+            val fileName = JSONObject.quote(file.name.substringAfter('_', file.name))
+            val mimeType = JSONObject.quote(externalFileMimeType)
+            val handler = Handler(Looper.getMainLooper())
+            chunks.forEachIndexed { index, chunk ->
+                handler.postDelayed({
+                    session.loadUri("javascript:window.__weiqiExternalFileChunk&&window.__weiqiExternalFileChunk($index,${chunks.size},${JSONObject.quote(chunk)})")
+                }, index * 12L)
+            }
+            handler.postDelayed({
+                session.loadUri("javascript:window.__weiqiExternalFileComplete&&window.__weiqiExternalFileComplete($fileName,$mimeType)")
+            }, chunks.size * 12L + 20L)
         } catch (e: Exception) {
-            Logger.e(TAG, "Failed to send PDF to event page", e)
-            uiHelper.showError("Cannot send PDF to event page")
+            Logger.e(TAG, "Failed to inject external file", e)
+            uiHelper.showError("文件传递失败")
         }
     }
 
@@ -738,9 +709,9 @@ class MainActivity : AppCompatActivity(), GeckoViewDelegateCallbacks, GeckoView.
             }, 2000)
         }
         
-        if (pendingPdfFile != null) {
+        if (pendingExternalFile != null) {
             Handler(Looper.getMainLooper()).postDelayed({
-                loadPdfFile(pendingPdfFile!!)
+                loadExternalFile(pendingExternalFile!!)
             }, 2000)
         }
         

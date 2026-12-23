@@ -146,6 +146,7 @@ export default defineConfig({
         'index': path.resolve(__dirname, 'clients/web/index.html'),
         'player/index': path.resolve(__dirname, 'clients/web/player/index.html'),
         'event/index': path.resolve(__dirname, 'clients/web/event/index.html'),
+        'file-open/index': path.resolve(__dirname, 'clients/web/file-open/index.html'),
         'event/events': path.resolve(__dirname, 'clients/web/event/events.html'),
         'event/detail': path.resolve(__dirname, 'clients/web/event/detail.html'),
         'fetcher/index': path.resolve(__dirname, 'clients/web/fetcher/index.html'),

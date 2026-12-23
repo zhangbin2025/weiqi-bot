@@ -59,6 +59,7 @@ import { TokenUsagePanel } from './TokenUsagePanel';
 import { tokenUsageStore } from '../../../../../infrastructure/token/TokenUsageStore';
 import { installTokenUsageRecorder } from '../../../../../infrastructure/token/installTokenUsageRecorder';
 import { type ChatUseCase, type LocalFileInput } from '../../../../../application/chat/ChatUseCase';
+import { takeExternalFileHandoff } from '../../../../../application/chat/ExternalFileHandoff';
 import type { SkillPrimitive, SkillRecipe } from '../../../../../application/skill/SkillTypes';
 import { createBasicPrimitives } from '../../../../../application/skill/primitives/BasicPrimitives';
 import type { BrowserCaptureDeps } from '../../../../../application/chat/BrowserCapture';
@@ -300,6 +301,16 @@ export class ChatPage {
     // 附件按钮是纯 DOM 行为，必须第一时间可用：后面 IndexedDB / 插件系统 /
     // 会话恢复任何一个 await 卡住或抛错，都不该让用户点 📎 毫无反应。
     this.attachments.bindAttachUI();
+    const incomingFileKey = new URLSearchParams(window.location.search).get('externalFileKey');
+    if (incomingFileKey) {
+      try {
+        const incomingFile = await takeExternalFileHandoff(incomingFileKey);
+        if (incomingFile) { this.pendingFiles.push(incomingFile); this.attachments.renderAttachPreview(); }
+      } catch (error) { console.warn('读取 Android 外部文件失败：', error); }
+      const cleanUrl = new URL(window.location.href);
+      cleanUrl.searchParams.delete('externalFileKey');
+      window.history.replaceState(window.history.state, '', cleanUrl.pathname + cleanUrl.search + cleanUrl.hash);
+    }
     // Token 统计旁路装配（幂等）：与功能助手页入口共用同一注册器，
     // 保证「全部 LLM 请求」都被记录；未装配的环境 emit 是空操作。
     installTokenUsageRecorder();

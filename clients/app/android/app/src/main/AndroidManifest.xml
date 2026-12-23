@@ -81,17 +81,14 @@
                 <data android:mimeType="text/plain" />
             </intent-filter>
             
-            <!-- 关联 .pdf 文件（PDF 对阵表）-->
+            <!-- 通用文件打开：SGF 在原生层直达 Assistant，其它格式进入文件分发面板。 -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-                
-                <data android:scheme="file" />
                 <data android:scheme="content" />
-                <data android:mimeType="application/pdf" />
-                <data android:pathPattern=".*\.pdf" />
-                <data android:host="*" />
+                <data android:scheme="file" />
+                <data android:mimeType="*/*" />
             </intent-filter>
             
             <!-- 分享文本/链接 -->

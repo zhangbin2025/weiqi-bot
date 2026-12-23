@@ -8,6 +8,7 @@ import { DEFAULT_EVENT_CONFIG } from '../shared/defaultConfig';
 import { EventPage } from '../../../presentation/adapters/web/pages/event';
 import { createEventDeps } from '../shared/deps/event';
 import { LocalStorageAdapter } from '../../../infrastructure/storage/adapters/web/LocalStorageAdapter';
+import { takeExternalFileHandoff } from '../../../application/chat/ExternalFileHandoff';
 
 async function main() {
   const ctx = await WebBootstrap.init({
@@ -52,6 +53,21 @@ async function main() {
   }
 
   page.render();
+
+  const externalFileKey = urlParams.get('externalFileKey');
+  if (externalFileKey) {
+    try {
+      const file = await takeExternalFileHandoff(externalFileKey);
+      if (file) {
+        const handler = (window as Window & { handlePdfImport?: (input: File) => void }).handlePdfImport;
+        if (handler) handler(file);
+        else console.warn('赛事导入入口尚未就绪，文件未导入');
+      }
+    } catch (error) { console.error('读取外部文件交接失败：', error); }
+    const cleanUrl = new URL(window.location.href);
+    cleanUrl.searchParams.delete('externalFileKey');
+    window.history.replaceState(window.history.state, '', cleanUrl.pathname + cleanUrl.search + cleanUrl.hash);
+  }
 
   console.info('EventPage 首页已启动');
 }

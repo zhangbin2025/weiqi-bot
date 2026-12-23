@@ -12,6 +12,7 @@ import type { KvKit } from '../../../../../application/skill/kv/KvKit';
 import type { SkillDeps } from '../../../../../application/chat/ChatUseCase';
 import type { OperatorRegistry } from '../../../../../application/plugin/OperatorRegistry';
 import { validateWebFetchUrl, type WebFetchToolDeps } from '../../../../../application/chat/WebFetchTool';
+import { takeExternalFileHandoff } from '../../../../../application/chat/ExternalFileHandoff';
 
 /** 小程序运行页：只按资源 ID 启动应用，不承担列表、安装或资源管理。 */
 export class MiniAppPage {
@@ -22,6 +23,7 @@ export class MiniAppPage {
   private progress: MiniAppExecutionProgress | null = null;
   private resourceInput: HostResourceInputDialog | null = null;
   private outputDialog: HostMarkdownOutputDialog | null = null;
+  private initialExternalFile: File | null = null;
   private debugLogQueue: Promise<void> = Promise.resolve();
   private readonly dialog = new WebDialog();
   private miniAppThemeActive = false;
@@ -68,8 +70,17 @@ export class MiniAppPage {
       this.showNotice('请从助手的「小程序」管理入口打开应用。');
       return;
     }
+    const params = new URLSearchParams(window.location.search);
+    const externalFileKey = params.get('externalFileKey');
+    if (externalFileKey) {
+      try { this.initialExternalFile = await takeExternalFileHandoff(externalFileKey); }
+      catch (error) { console.warn('读取外部文件交接失败：', error); }
+      const cleanUrl = new URL(window.location.href);
+      cleanUrl.searchParams.delete('externalFileKey');
+      window.history.replaceState(window.history.state, '', cleanUrl.pathname + cleanUrl.search + cleanUrl.hash);
+    }
     this.root.textContent = '正在读取小程序数据……';
-    await this.openApp(id, new URLSearchParams(window.location.search).get('debug') === '1');
+    await this.openApp(id, params.get('debug') === '1');
   }
 
   private async openApp(id: string, debug = false): Promise<void> {
@@ -96,6 +107,7 @@ export class MiniAppPage {
       this.root.append(surface);
       this.progress = new MiniAppExecutionProgress((executionId) => this.sandbox?.stopLLM(executionId));
       this.resourceInput = new HostResourceInputDialog(this.root);
+      if (this.initialExternalFile) { this.resourceInput.seedFiles([this.initialExternalFile]); this.initialExternalFile = null; }
       this.outputDialog = new HostMarkdownOutputDialog(this.root);
       const audio = new MiniAppAudioController(id);
       this.audio = audio;

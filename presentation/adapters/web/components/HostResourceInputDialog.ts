@@ -10,6 +10,7 @@ export interface HostResourceInputResult {
 export class HostResourceInputDialog {
   private readonly root: HTMLDivElement;
   private readonly pendingFiles: File[] = [];
+  private readonly seededFiles: File[] = [];
   private readonly controller: HostResourceInputController;
   private resolveRequest: ((value: HostResourceInputResult | null) => void) | null = null;
 
@@ -57,9 +58,12 @@ export class HostResourceInputDialog {
     this.root.querySelector('[data-action="submit"]')?.addEventListener('click', () => this.submit());
   }
 
+  seedFiles(files: File[]): void { this.seededFiles.push(...files); }
+
   request(): Promise<HostResourceInputResult | null> {
     if (this.resolveRequest) throw new Error('资源输入窗口已打开');
     this.pendingFiles.length = 0;
+    this.pendingFiles.push(...this.seededFiles);
     this.controller.renderAttachPreview();
     const textarea = this.root.querySelector<HTMLTextAreaElement>('#userInput')!;
     textarea.value = '';
@@ -86,6 +90,7 @@ export class HostResourceInputDialog {
     const resolve = this.resolveRequest;
     this.resolveRequest = null;
     this.root.hidden = true;
+    if (value !== null) this.seededFiles.length = 0;
     if (resolve) resolve(value);
   }
 
