@@ -21,13 +21,15 @@ export interface ChatPageNetworkRuntime {
 /** 组装对话页的网络工具与通用内容采集能力。 */
 export function initializeChatPageNetwork(
   gatewayOverride: IModelGateway | undefined,
-  injectedProxyUrl: string | undefined,
+  injectedProxyUrl: string | (() => string) | undefined,
 ): ChatPageNetworkRuntime {
   const gateway = gatewayOverride ?? new OpenAIModelGateway();
-  const fallbackProxyUrl = injectedProxyUrl ?? 'https://api.weiqi.lol';
+  const getInjectedProxyUrl = (): string | undefined =>
+    typeof injectedProxyUrl === 'function' ? injectedProxyUrl() : injectedProxyUrl;
+  const fallbackProxyUrl = getInjectedProxyUrl() ?? 'https://api.weiqi.lol';
   const config = loadLLMConfig();
   const webTools = {
-    get proxyUrl(): string { return injectedProxyUrl ?? loadWebProxyOverride() ?? fallbackProxyUrl; },
+    get proxyUrl(): string { return getInjectedProxyUrl() ?? loadWebProxyOverride() ?? fallbackProxyUrl; },
     timeoutMs: config?.timeoutMs ?? DEFAULT_LLM_TIMEOUT_MS,
   };
   const appSniffer = new AppSnifferProvider();
