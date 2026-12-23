@@ -371,6 +371,7 @@ export class ChatHistoryManager {
       createdAt: existingData?.createdAt || Date.now(),
       updatedAt: Date.now(),
       ...(existingData?.role ? { role: existingData.role } : {}),
+      ...(existingData?.initialContext ? { initialContext: existingData.initialContext } : {}),
     };
     await this.favoriteService.addFavorite(
       this.category, this.currentSessionId, data as unknown as Record<string, unknown>,
