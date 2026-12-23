@@ -128,7 +128,9 @@ export class MiniAppPage {
         }
         params.forEach((value, key) => target.searchParams.set(key, value));
         if (handoff !== undefined) {
-          if (target.pathname !== '/event/index.html') throw new Error('结构化草稿只允许交接到云比赛页面');
+          if (target.pathname !== '/event/index.html' && target.pathname !== '/assistant/chat.html') {
+            throw new Error('当前页面不支持接收小程序交接数据');
+          }
           if (!handoff || typeof handoff !== 'object' || Array.isArray(handoff)) throw new Error('交接数据必须是对象');
           const draftKey = await this.bridge.createHandoff(handoff);
           target.searchParams.set('draftKey', draftKey);
