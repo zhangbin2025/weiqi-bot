@@ -16,6 +16,12 @@ describe('稳定工具提示词包', () => {
     expect(output).toContain('不要先尝试把文件内容贴在聊天里');
   });
 
+  it('help 的模块参数说明明确要求按用途选择，而不是只看模块名', () => {
+    const help = getToolPromptSurface('tool.help', 'model');
+    expect(help.description).toContain('根据用户目标匹配用途');
+    expect(help.parameters.module).toContain('逐项列出当前可用模块及其用途');
+  });
+
   it('help 工具本身也通过集中提示词契约管理', () => {
     const help = getToolPromptSurface('tool.help', 'model');
     expect(help.description).toContain('按需展开');
