@@ -37,8 +37,6 @@ describe('稳定工具提示词包', () => {
     expect(descriptions.find((entry) => entry.id === 'module.help.description.output')?.content).toContain('作为附件交付');
     expect(descriptions.find((entry) => entry.id === 'module.help.description.web')?.content).toContain('PDF 与图片');
     expect(getPromptEntries().some((entry) => entry.id === 'module.files.help')).toBe(false);
-    expect(descriptions.find((entry) => entry.id === 'module.help.description.web')?.content).toContain('PDF 与图片');
-    expect(getPromptEntries().some((entry) => entry.id === 'module.files.help')).toBe(false);
   });
 
   it('help 工具本身也通过集中提示词契约管理', () => {
