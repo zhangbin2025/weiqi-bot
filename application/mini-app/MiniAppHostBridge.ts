@@ -221,7 +221,7 @@ export class MiniAppHostBridge {
       setPreviousSkillIds: (ids) => this.previousSkillIds.set(appId, ids),
     }, messages, false, false);
     onEvent?.({ type: 'progress', phase: 'prepare', message: '执行工具与技能已准备完成' });
-    // 小程序通过 help(files) 按需发现 PDF / 图片读取工具，不默认暴露媒体工具。
+    // 小程序通过 help(web) 按需发现公开网页 PDF / 图片读取工具，不默认暴露媒体工具。
     const helpKit = buildChatHelpToolKit({
       baseKit: kit,
       taskPlans: EMPTY_TOOL_KIT,
