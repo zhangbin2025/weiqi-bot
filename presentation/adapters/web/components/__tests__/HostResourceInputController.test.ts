@@ -11,18 +11,13 @@ describe('HostResourceInputController attachment UI', () => {
     const createContainer = (id: string) => {
       const container = document.createElement('div');
       container.id = id;
-      const button = document.createElement('button');
-      button.id = 'attachBtn';
-      button.type = 'button';
-      const input = document.createElement('input');
-      input.id = 'attachInput';
-      input.type = 'file';
-      const preview = document.createElement('div');
-      preview.id = 'attachPreview';
-      const mode = document.createElement('div');
-      mode.id = 'attachMode';
-      container.append(button, input, preview, mode);
-      document.body.append(container);
+      container.innerHTML = `
+        <button id="attachBtn" type="button"></button>
+        <input id="attachInput" type="file">
+        <div id="attachPreview"></div>
+        <div id="attachMode"></div>
+      `;
+      document.body.appendChild(container);
       return container;
     };
     createContainer('other');
