@@ -446,8 +446,9 @@ export class ChatPage {
       showPluginPanel: () => this.plugins.showPanel(),
       showMiniAppPanel: (tab, focusAppId) => this.miniApps.showPanel(tab, focusAppId),
       openHandoff: async (draftKey) => {
-        if (!this.kvKit) throw new Error('本地交接存储尚未就绪');
-        const handoff = await this.kvKit.service.readRaw('handoffs', draftKey);
+        const kvKit = this.kvKit;
+        if (!kvKit) throw new Error('本地交接存储尚未就绪');
+        const handoff = await kvKit.service.readRaw('handoffs', draftKey);
         if (!handoff || typeof handoff !== 'object' || Array.isArray(handoff)) {
           throw new Error('交接资料不存在或已过期');
         }
@@ -466,7 +467,7 @@ export class ChatPage {
         ].join('\\n\\n');
         if (context.length > 200_000) throw new Error('股吧交接资料过大，无法创建会话');
         await this.sessions.newSessionWithInitialContext(title, context);
-        await this.kvKit.service.remove('handoffs', draftKey);
+        await kvKit.service.remove('handoffs', draftKey);
       },
     });
   }
