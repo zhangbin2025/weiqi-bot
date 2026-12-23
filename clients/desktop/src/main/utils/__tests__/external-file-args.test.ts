@@ -20,6 +20,7 @@ describe('extractExternalFileFromArgs', () => {
     fs.writeFileSync(pdfPath, 'pdf');
 
     expect(extractExternalFileFromArgs([
+      'C:\\Program Files\\WeiqiBot\\WeiqiBot.exe',
       '--some-electron-switch',
       appDirectory,
       path.join(directory, 'missing.pdf'),
@@ -29,13 +30,13 @@ describe('extractExternalFileFromArgs', () => {
 
   it('returns null when no existing file argument is supplied', () => {
     directory = fs.mkdtempSync(path.join(os.tmpdir(), 'weiqi-open-'));
-    expect(extractExternalFileFromArgs(['--no-sandbox', directory, path.join(directory, 'missing.sgf')])).toBeNull();
+    expect(extractExternalFileFromArgs(['C:\\Program Files\\WeiqiBot\\WeiqiBot.exe', '--no-sandbox', directory, path.join(directory, 'missing.sgf')])).toBeNull();
   });
 
   it('supports paths containing spaces', () => {
     directory = fs.mkdtempSync(path.join(os.tmpdir(), 'weiqi-open-'));
     const filePath = path.join(directory, 'game record.sgf');
     fs.writeFileSync(filePath, '(;GM[1])');
-    expect(extractExternalFileFromArgs([filePath])).toBe(filePath);
+    expect(extractExternalFileFromArgs(['C:\\Program Files\\WeiqiBot\\WeiqiBot.exe', filePath])).toBe(filePath);
   });
 });
