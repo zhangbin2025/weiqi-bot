@@ -95,7 +95,11 @@ export class GameService implements IGameService {
   }
 
   canHandle(url: string): boolean {
-    return Array.from(this.registry.getProviders().values()).some(p => p.canHandle(url));
+    return this.classifyUrl(url) === 'supported';
+  }
+
+  classifyUrl(url: string): 'supported' | 'unavailable' | 'unknown' {
+    return this.fetchHelper.classifyUrl(url);
   }
 
   async listPlayerGames(player: string, count?: number): Promise<string[]> {
