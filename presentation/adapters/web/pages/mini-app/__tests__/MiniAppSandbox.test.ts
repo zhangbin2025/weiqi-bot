@@ -405,7 +405,7 @@ describe('MiniAppSandbox execution progress visibility', () => {
       .find((message) => message.channel === 'weiqi-mini-app:response');
     const transferred = inputResponse?.payload?.result?.files?.[0];
     expect(transferred?.__weiqiFile).toBe(true);
-    expect(new Uint8Array(transferred!.bytes!)).toEqual(pdfBytes);
+    expect(Array.from(new Uint8Array(transferred!.bytes!))).toEqual(Array.from(pdfBytes));
 
     const returnedBytes = new TextEncoder().encode('%PDF-1.7\\n小程序交回的 PDF 正文').buffer;
     window.dispatchEvent(new MessageEvent('message', {
@@ -426,7 +426,7 @@ describe('MiniAppSandbox execution progress visibility', () => {
     const llmRequest = execute.mock.calls[0]?.[0];
     expect(llmRequest?.files?.[0]).toBeInstanceOf(File);
     expect(llmRequest?.files?.[0]?.name).toBe('roundtrip.pdf');
-    expect(new Uint8Array(await llmRequest!.files![0]!.arrayBuffer())).toEqual(new Uint8Array(returnedBytes));
+    expect(Array.from(new Uint8Array(await llmRequest!.files![0]!.arrayBuffer()))).toEqual(Array.from(new Uint8Array(returnedBytes)));
     sandbox.unmount();
     container.remove();
   });
