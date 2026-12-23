@@ -59,11 +59,11 @@ export class FileOpenPage {
     details.append(this.element('strong', '', file.name), this.element('span', '', `${file.type || '未知格式'} · ${this.formatSize(file.size)}`));
     summary.append(details); shell.append(header, summary);
     const choices = this.element('section', 'file-open__choices');
-    choices.append(this.choice('chat', 'Chat', '让 AI 阅读、理解和分析文件', () => { window.location.href = `/assistant/chat.html?externalFileKey=${encodeURIComponent(key)}`; }));
+    choices.append(this.choice('chat', 'Chat', '让 AI 阅读、理解和分析文件', () => { window.location.replace(`/assistant/chat.html?externalFileKey=${encodeURIComponent(key)}`); }));
     const format = this.fileFormat(file);
     const apps = (await this.miniApps.list()).filter((app) => app.fileInput?.formats.includes('*') || (format !== 'unsupported' && app.fileInput?.formats.includes(format)));
     for (const app of apps) choices.append(this.choice('app', app.name, app.description || '使用小程序处理文件', () => {
-      window.location.href = `/mini-app/index.html?id=${encodeURIComponent(app.id)}&externalFileKey=${encodeURIComponent(key)}`;
+      window.location.replace(`/mini-app/index.html?id=${encodeURIComponent(app.id)}&externalFileKey=${encodeURIComponent(key)}`);
     }));
     if (!apps.length) choices.append(this.element('p', 'file-open__empty', '没有已安装且支持此文件格式的小程序。'));
     shell.append(choices); this.root.replaceChildren(shell);
