@@ -7,22 +7,25 @@ describe('HostResourceInputController attachment UI', () => {
   });
 
   it('首次选择文件立即加入队列并显示附件标签，且只操作所属容器', () => {
-    // 页面中两个容器复用相同控件 ID，验证控制器只操作传入的容器。
-    document.body.innerHTML = `
-      <div id="other">
-        <button id="attachBtn" type="button"></button>
-        <input id="attachInput" type="file">
-        <div id="attachPreview"></div>
-        <div id="attachMode"></div>
-      </div>
-      <div id="chat">
-        <button id="attachBtn" type="button"></button>
-        <input id="attachInput" type="file">
-        <div id="attachPreview"></div>
-        <div id="attachMode"></div>
-      </div>
+    // 使用独立 DOM tree scope，模拟不同宿主容器复用控件 ID。
+    const other = document.createElement('div');
+    other.innerHTML = `
+      <button id="attachBtn" type="button"></button>
+      <input id="attachInput" type="file">
+      <div id="attachPreview"></div>
+      <div id="attachMode"></div>
     `;
-    const root = document.getElementById('chat')!;
+    document.body.appendChild(other);
+
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const root = host.attachShadow({ mode: 'open' });
+    root.innerHTML = `
+      <button id="attachBtn" type="button"></button>
+      <input id="attachInput" type="file">
+      <div id="attachPreview"></div>
+      <div id="attachMode"></div>
+    `;
     const input = root.querySelector<HTMLInputElement>('#attachInput')!;
     const button = root.querySelector<HTMLButtonElement>('#attachBtn')!;
     expect(input.type).toBe('file');
