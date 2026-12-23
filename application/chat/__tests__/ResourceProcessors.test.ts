@@ -113,7 +113,7 @@ describe('processPdf', () => {
       expect(lib.GlobalWorkerOptions.workerSrc).toContain('pdf.worker.mjs');
     } finally {
       if (originalTry === undefined) delete promiseConstructor.try;
-      else promiseConstructor.try = originalTry as PromiseConstructor['try'];
+      else promiseConstructor.try = originalTry;
     }
   });
 });
