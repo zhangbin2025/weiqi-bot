@@ -29,9 +29,9 @@ export class FetcherApp {
     this.ogsLive = new OgsLiveProvider();
     this.yikeLive = new YikeLiveProvider(network);
   }
-  /** 判断 URL 是否能被现有棋谱 Provider 处理；只识别，不发起下载。 */
-  canHandleUrl(url: string): boolean {
-    return this.gameService.canHandle(url);
+  /** 使用 Fetcher 的 Provider 规则分类 URL；只识别，不发起下载。 */
+  classifyUrl(url: string): 'supported' | 'unavailable' | 'unknown' {
+    return this.gameService.classifyUrl(url);
   }
 
   async fetch(url: string, options?: FetcherFetchOptions): Promise<FetcherResult> {
