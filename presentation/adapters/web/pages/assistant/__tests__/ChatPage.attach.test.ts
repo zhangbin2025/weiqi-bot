@@ -66,9 +66,7 @@ describe('ChatPage 附件按钮早期绑定', () => {
     const clickSpy = vi.fn();
     input.click = clickSpy;
 
-    expect(btn.onclick).toBeNull();
     page.bindEarlyUI(); // 入口在 await resolveProxyUrl 之前调用
-    expect(btn.onclick).not.toBeNull();
     btn.click();
     expect(clickSpy).toHaveBeenCalledTimes(1);
   });
@@ -91,7 +89,7 @@ describe('ChatPage 附件按钮早期绑定', () => {
     const input = doc.getElementById('attachInput') as HTMLInputElement;
     const file = new File(['%PDF-1.4'], 'doc.pdf', { type: 'application/pdf' });
     Object.defineProperty(input, 'files', { value: [file], configurable: true });
-    input.onchange?.(new Event('change') as never);
+    input.dispatchEvent(new Event('change'));
     const files = page['pendingFiles'] as Array<{ name: string }>;
     expect(files).toHaveLength(1);
     expect(files[0]!.name).toBe('doc.pdf');
