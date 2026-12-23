@@ -407,7 +407,9 @@ describe('MiniAppSandbox execution progress visibility', () => {
     expect(transferred?.__weiqiFile).toBe(true);
     expect(Array.from(new Uint8Array(transferred!.bytes!))).toEqual(Array.from(pdfBytes));
 
-    const returnedBytes = new TextEncoder().encode('%PDF-1.7\\n小程序交回的 PDF 正文').buffer;
+    const returnedBytes = new frame.contentWindow!.Uint8Array(
+      Array.from(new TextEncoder().encode('%PDF-1.7\\n小程序交回的 PDF 正文')),
+    ).buffer;
     window.dispatchEvent(new MessageEvent('message', {
       source: frame.contentWindow,
       data: {
