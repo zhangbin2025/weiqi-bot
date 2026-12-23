@@ -8,7 +8,10 @@ describe('buildChatHelpToolKit module registration', () => {
     executors: { task_read: async () => ({ observation: 'ok', ok: true, detail: '读取完成' }) },
     helpModules: {
       task: { content: '任务模块帮助内容', tools: [moduleTool] },
-      web: { content: '网页模块帮助内容', tools: [] },
+      web: { content: '网页模块帮助内容', tools: [
+        { name: 'web_fetch', description: '读取网页', parameters: { type: 'object' } },
+        { name: 'web_cache_read', description: '读取网页缓存', parameters: { type: 'object' } },
+      ] },
     },
   };
 
@@ -17,6 +20,8 @@ describe('buildChatHelpToolKit module registration', () => {
       ...baseKit,
       executors: {
         ...baseKit.executors,
+        web_fetch: async () => ({ observation: 'web', ok: true, detail: 'web' }),
+        web_cache_read: async () => ({ observation: 'cache', ok: true, detail: 'cache' }),
         web_read_pdf: async () => ({ observation: 'pdf', ok: true, detail: 'pdf' }),
         web_read_image: async () => ({ observation: 'image', ok: true, detail: 'image' }),
       },
@@ -47,7 +52,7 @@ describe('buildChatHelpToolKit module registration', () => {
     const kit = build();
     const help = kit.executors.help!;
     const web = await help('{"module":"web"}');
-    expect(web.activateTools?.map((tool) => tool.name)).toEqual(['web_read_pdf', 'web_read_image']);
+    expect(web.activateTools?.map((tool) => tool.name)).toEqual(['web_fetch', 'web_cache_read', 'web_read_pdf', 'web_read_image']);
     const files = await help('{"module":"files"}');
     expect(files.ok).toBe(false);
   });
