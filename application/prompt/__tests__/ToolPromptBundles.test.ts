@@ -7,10 +7,12 @@ import { validateToolPromptBundle } from '../ToolPromptContract';
 import { getPromptEntries, PromptManager } from '../PromptManager';
 
 describe('稳定工具提示词包', () => {
-  it('明确要求交付文件时必须优先使用 output，而不是 files 或聊天代码块', () => {
+  it('明确要求交付文件时必须优先使用 output，而不是聊天代码块', () => {
     const system = getPromptEntries().find((entry) => entry.id === 'chat.conversation.system')?.content ?? '';
     expect(system).toContain('必须优先调用 help(module="output")');
-    expect(system).toContain('不得用 help(module="files") 代替');
+    expect(system).toContain('用户上传的附件由宿主自动解析并随消息提供');
+    expect(system).toContain('公开网页 PDF、图片和网页正文统一通过 help(module="web") 查阅');
+    expect(system).not.toContain('help(module="files")');
     expect(system).toContain('output_create → output_append → output_finalize');
     const output = getPromptEntries().find((entry) => entry.id === 'module.output.help')?.content ?? '';
     expect(output).toContain('不要先尝试把文件内容贴在聊天里');
@@ -26,13 +28,15 @@ describe('稳定工具提示词包', () => {
     const descriptions = getPromptEntries().filter((entry) => entry.id.startsWith('module.help.description.'));
     expect(descriptions.map((entry) => entry.id).sort()).toEqual([
       'module.help.description.browser', 'module.help.description.display',
-      'module.help.description.files', 'module.help.description.github',
+      'module.help.description.github',
       'module.help.description.kv', 'module.help.description.memory',
       'module.help.description.mini-app', 'module.help.description.output',
       'module.help.description.plugin', 'module.help.description.skill',
       'module.help.description.task', 'module.help.description.web',
     ].sort());
     expect(descriptions.find((entry) => entry.id === 'module.help.description.output')?.content).toContain('作为附件交付');
+    expect(descriptions.find((entry) => entry.id === 'module.help.description.web')?.content).toContain('PDF 与图片');
+    expect(getPromptEntries().some((entry) => entry.id === 'module.files.help')).toBe(false);
   });
 
   it('help 工具本身也通过集中提示词契约管理', () => {
