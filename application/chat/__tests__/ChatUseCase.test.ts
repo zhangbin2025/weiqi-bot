@@ -815,7 +815,7 @@ describe('ChatUseCase trace knowledge save', () => {
 
     expect(saveSessionKnowledge).toHaveBeenCalledTimes(1);
     expect(saveSessionKnowledge).toHaveBeenCalledWith('s1', ['custom'], undefined);
-    expect(feedback).toContain('工具知识已保存');
+    expect(feedback).toContain('工具知识已保存，但项目知识未能总结');
   });
 
   it('saves successful help modules before distilling project knowledge', async () => {
