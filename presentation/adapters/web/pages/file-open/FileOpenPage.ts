@@ -64,7 +64,7 @@ export class FileOpenPage {
       choices.append(this.choice('event', '赛事导入', '识别 PDF 对阵表并导入赛事', () => { window.location.href = `/event/index.html?externalFileKey=${encodeURIComponent(key)}`; }));
     }
     const format = this.fileFormat(file);
-    const apps = format === 'unsupported' ? [] : (await this.miniApps.list()).filter((app) => app.fileInput?.formats.includes(format) || app.fileInput?.formats.includes('*'));
+    const apps = (await this.miniApps.list()).filter((app) => app.fileInput?.formats.includes('*') || (format !== 'unsupported' && app.fileInput?.formats.includes(format)));
     for (const app of apps) choices.append(this.choice('app', app.name, app.description || '使用小程序处理文件', () => {
       window.location.href = `/mini-app/index.html?id=${encodeURIComponent(app.id)}&externalFileKey=${encodeURIComponent(key)}`;
     }));
