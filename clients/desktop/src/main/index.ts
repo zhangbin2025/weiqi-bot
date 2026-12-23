@@ -611,6 +611,7 @@ app.whenReady().then(async () => {
     loadingWindow = null;
     
     createMainWindow();
+    void processExternalFileQueue();
     createTray();
 
     (global as any).assetServer = assetServer;
