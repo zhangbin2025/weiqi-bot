@@ -129,9 +129,8 @@ export class MiniAppExecutionProgress {
     const heading = document.createElement('div');
     heading.textContent = this.state === 'running'
       ? 'AI 正在执行'
-      : this.state === 'stopping' ? 'AI 正在停止'
-        : this.state === 'stopped' ? 'AI 已停止'
-          : this.state === 'completed' ? 'AI 执行完成' : 'AI 执行失败';
+      : this.state === 'stopped' ? 'AI 已停止'
+        : this.state === 'completed' ? 'AI 执行完成' : 'AI 执行失败';
     Object.assign(heading.style, { fontSize: '15px', fontWeight: '700' });
     header.append(heading);
 
