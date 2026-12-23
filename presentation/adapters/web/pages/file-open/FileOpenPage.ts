@@ -63,7 +63,8 @@ export class FileOpenPage {
     if (/\.pdf$/i.test(file.name) || file.type === 'application/pdf') {
       choices.append(this.choice('event', '赛事导入', '识别 PDF 对阵表并导入赛事', () => { window.location.href = `/event/index.html?externalFileKey=${encodeURIComponent(key)}`; }));
     }
-    const apps = await this.miniApps.list();
+    const format = this.fileFormat(file);
+    const apps = (await this.miniApps.list()).filter((app) => app.fileInput?.formats.includes(format));
     for (const app of apps) choices.append(this.choice('app', app.name, app.description || '使用小程序处理文件', () => {
       window.location.href = `/mini-app/index.html?id=${encodeURIComponent(app.id)}&externalFileKey=${encodeURIComponent(key)}`;
     }));
@@ -81,6 +82,14 @@ export class FileOpenPage {
   private renderError(message: string): void {
     this.root.replaceChildren(); const shell = this.element('main', 'file-open file-open--waiting');
     shell.append(this.element('h1', '', '文件接收失败'), this.element('p', '', message)); this.root.append(shell);
+  }
+  private fileFormat(file: File): 'pdf' | 'image' | 'text' | 'unsupported' {
+    const name = file.name.toLowerCase();
+    const type = file.type.toLowerCase();
+    if (type === 'application/pdf' || name.endsWith('.pdf')) return 'pdf';
+    if (type.startsWith('image/') || /\\.(png|jpe?g|gif|webp|bmp)$/i.test(name)) return 'image';
+    if (type.startsWith('text/') || /\\.(txt|csv|tsv)$/i.test(name)) return 'text';
+    return 'unsupported';
   }
   private fileIcon(file: File): string {
     if (/\.pdf$/i.test(file.name) || file.type === 'application/pdf') return 'PDF';
