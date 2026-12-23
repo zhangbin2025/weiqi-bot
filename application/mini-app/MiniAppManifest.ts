@@ -23,6 +23,18 @@ export function validateMiniAppManifest(value: unknown): MiniAppManifest {
   if (input['entry'] !== 'index.html') {
     throw new Error('V1 只支持 index.html 作为入口');
   }
+  let fileInput: MiniAppManifest['fileInput'];
+  if (input['fileInput'] !== undefined) {
+    const declaration = input['fileInput'];
+    const formats = declaration && typeof declaration === 'object' && !Array.isArray(declaration)
+      ? (declaration as Record<string, unknown>)['formats'] : undefined;
+    if (!Array.isArray(formats) || formats.length === 0
+      || formats.some((format) => !['pdf', 'image', 'text'].includes(String(format)))
+      || new Set(formats).size !== formats.length) {
+      throw new Error('小程序 fileInput.formats 必须是 pdf、image、text 中不重复的非空数组');
+    }
+    fileInput = { formats: formats as Array<'pdf' | 'image' | 'text'> };
+  }
   return {
     id: input['id'],
     name: input['name'].trim(),
@@ -32,6 +44,7 @@ export function validateMiniAppManifest(value: unknown): MiniAppManifest {
     ...(typeof input['category'] === 'string' && input['category'].trim()
       ? { category: input['category'].trim().slice(0, 24) }
       : {}),
+    ...(fileInput ? { fileInput } : {}),
   };
 }
 
