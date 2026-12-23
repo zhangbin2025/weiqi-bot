@@ -64,11 +64,11 @@ export class FileOpenPage {
       choices.append(this.choice('event', '赛事导入', '识别 PDF 对阵表并导入赛事', () => { window.location.href = `/event/index.html?externalFileKey=${encodeURIComponent(key)}`; }));
     }
     const format = this.fileFormat(file);
-    const apps = (await this.miniApps.list()).filter((app) => app.fileInput?.formats.includes(format));
+    const apps = format === 'unsupported' ? [] : (await this.miniApps.list()).filter((app) => app.fileInput?.formats.includes(format));
     for (const app of apps) choices.append(this.choice('app', app.name, app.description || '使用小程序处理文件', () => {
       window.location.href = `/mini-app/index.html?id=${encodeURIComponent(app.id)}&externalFileKey=${encodeURIComponent(key)}`;
     }));
-    if (!apps.length) choices.append(this.element('p', 'file-open__empty', '尚未安装小程序。'));
+    if (!apps.length) choices.append(this.element('p', 'file-open__empty', '没有已安装且支持此文件格式的小程序。'));
     shell.append(choices); this.root.replaceChildren(shell);
   }
   private choice(kind: string, title: string, description: string, onClick: () => void): HTMLButtonElement {
