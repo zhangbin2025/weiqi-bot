@@ -11,7 +11,7 @@ import { ChatPage, detectPastedTableFormat, LARGE_INPUT_TEXT_THRESHOLD } from '.
 import { ChatAttachmentController } from '../chat-page/ChatAttachmentController';
 import { ChatPageUiController } from '../chat-page/ChatPageUiController';
 
-function harness() {
+function harness(isListView = false) {
   const doc = document;
   doc.body.innerHTML = `
     <button id="attachBtn" type="button">📎</button>
@@ -32,14 +32,16 @@ function harness() {
   });
   page['attachments'] = attachments;
   page['handleSend'] = vi.fn().mockResolvedValue(undefined);
+  const sessions = {
+    isListView: () => isListView,
+    newSession: vi.fn().mockResolvedValue('new-session'),
+    showHistory: vi.fn(), exportCurrent: vi.fn(), clearCurrent: vi.fn(),
+  };
   page['ui'] = new ChatPageUiController({
     attachments,
     memory: { showMemoryPanel: vi.fn() } as never,
     tasks: { showTaskPanel: vi.fn() } as never,
-    sessions: {
-      isListView: () => false,
-      newSession: vi.fn(), showHistory: vi.fn(), exportCurrent: vi.fn(), clearCurrent: vi.fn(),
-    } as never,
+    sessions: sessions as never,
     plugins: { showPanel: vi.fn() } as never,
     promptController: { showPromptPanel: vi.fn() } as never,
     skills: { showPanel: vi.fn() } as never,
@@ -51,7 +53,7 @@ function harness() {
     handleSend: () => (page['handleSend'] as () => Promise<void>)(),
   });
   // renderAttachPreview 只碰 DOM，不碰 history/useCase
-  return { doc, page, attachments, exporter };
+  return { doc, page, attachments, exporter, sessions };
 }
 
 describe('ChatPage 附件按钮早期绑定', () => {
@@ -263,6 +265,24 @@ describe('ChatPage 附件按钮早期绑定', () => {
     expect(button.textContent).toBe('■');
     expect(button.classList.contains('add-message-btn--stop')).toBe(true);
     expect(button.classList.contains('add-message-btn--send')).toBe(false);
+  });
+
+  it('列表页首次发送先创建会话，但必须保留刚选择的附件', async () => {
+    const { doc, page, sessions } = harness(true);
+    const input = doc.getElementById('userInput') as HTMLTextAreaElement;
+    input.value = '读一下这个文件';
+    const sendOrder: string[] = [];
+    sessions.newSession.mockImplementation(async () => {
+      sendOrder.push('create-session');
+      return 'new-session';
+    });
+    page['handleSend'] = async () => { sendOrder.push('send'); };
+    (page['ui'] as ChatPageUiController).bindUI();
+
+    (doc.getElementById('addMessageBtn') as HTMLButtonElement).click();
+    await vi.waitFor(() => expect(sendOrder).toEqual(['create-session', 'send']));
+
+    expect(sessions.newSession).toHaveBeenCalledWith(true, true);
   });
 
   it('发送态点击按钮触发 handleSend 而非打开附件菜单', () => {
