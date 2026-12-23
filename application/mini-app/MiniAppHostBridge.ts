@@ -56,10 +56,10 @@ export class MiniAppHostBridge {
     };
     return {
       input: {
-        request: async () => {
+        request: async (options) => {
           await assertInstalled();
           if (!requestInput) throw new Error('宿主未提供资源输入能力');
-          return requestInput();
+          return requestInput(options);
         },
       },
       output: {
