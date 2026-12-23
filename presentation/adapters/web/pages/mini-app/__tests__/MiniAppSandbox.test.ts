@@ -362,4 +362,52 @@ describe('MiniAppSandbox execution progress visibility', () => {
     delete (document as Document & { execCommand?: (command: string) => boolean }).execCommand;
   });
 
+  it('在宿主与小程序沙箱之间往返传输 PDF 原始字节', async () => {
+    const pdfBytes = new TextEncoder().encode('%PDF-1.7\\nPDF 正文');
+    const pdfFile = new File([pdfBytes], 'sample.pdf', { type: 'application/pdf' });
+    const { api, execute } = createHostApi();
+    api.input.request = vi.fn(async () => ({ text: '', files: [pdfFile], pdfMode: 'text' }));
+    const sandbox = new MiniAppSandbox(api);
+    const container = document.createElement('div');
+    document.body.append(container);
+    sandbox.mount(container, '<!doctype html><html><body></body></html>');
+    const frame = container.querySelector('iframe')!;
+    const postMessage = vi.spyOn(frame.contentWindow!, 'postMessage');
+
+    window.dispatchEvent(new MessageEvent('message', {
+      source: frame.contentWindow,
+      data: { channel: 'weiqi-mini-app:request', payload: { id: 'input-1', type: 'input.request' } },
+    }));
+    await vi.waitFor(() => expect(postMessage).toHaveBeenCalled());
+    const inputResponse = postMessage.mock.calls
+      .map(([message]) => message as { channel?: string; payload?: { result?: { files?: Array<{ __weiqiFile?: boolean; bytes?: ArrayBuffer }> } } })
+      .find((message) => message.channel === 'weiqi-mini-app:response');
+    const transferred = inputResponse?.payload?.result?.files?.[0];
+    expect(transferred?.__weiqiFile).toBe(true);
+    expect(new Uint8Array(transferred!.bytes!)).toEqual(pdfBytes);
+
+    const returnedBytes = new TextEncoder().encode('%PDF-1.7\\n小程序交回的 PDF 正文').buffer;
+    window.dispatchEvent(new MessageEvent('message', {
+      source: frame.contentWindow,
+      data: {
+        channel: 'weiqi-mini-app:request',
+        payload: {
+          id: 'llm-pdf-1',
+          type: 'llm.execute',
+          request: {
+            prompt: '读取 PDF',
+            files: [{ __weiqiFile: true, name: 'roundtrip.pdf', type: 'application/pdf', bytes: returnedBytes }],
+          },
+        },
+      },
+    }));
+    await vi.waitFor(() => expect(execute).toHaveBeenCalledTimes(1));
+    const llmRequest = execute.mock.calls[0]?.[0];
+    expect(llmRequest?.files?.[0]).toBeInstanceOf(File);
+    expect(llmRequest?.files?.[0]?.name).toBe('roundtrip.pdf');
+    expect(new Uint8Array(await llmRequest!.files![0]!.arrayBuffer())).toEqual(new Uint8Array(returnedBytes));
+    sandbox.unmount();
+    container.remove();
+  });
+
 });
