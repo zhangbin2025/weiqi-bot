@@ -140,7 +140,7 @@ export class MiniAppPage {
       }, audio, p2pApi),
       (executionId) => this.progress?.begin(executionId),
       (executionId, event) => this.progress?.handle(executionId, event),
-      (executionId, error) => this.progress?.finish(executionId, error),
+      (executionId, error, stopped) => this.progress?.finish(executionId, error, stopped),
       debug ? (entry) => {
         this.debugLogQueue = this.debugLogQueue.then(() => this.store.appendDebugDiagnostics(id, entry)).catch((error: unknown) => {
           console.warn('保存小程序调试诊断失败：', error);
