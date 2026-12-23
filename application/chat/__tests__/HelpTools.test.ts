@@ -13,10 +13,11 @@ describe('统一 help 工具', () => {
   });
 
   it('模块用途简介从统一提示词模块读取并展示给模型', () => {
-    const kit = createHelpToolKit({ output: { content: '文件输出规则' }, files: { content: '文件读取规则' } });
+    const kit = createHelpToolKit({ output: { content: '文件输出规则' }, web: { content: '网页媒体读取规则' } });
     const moduleDescription = kit.tools[0].parameters as { properties: { module: { description: string } } };
     expect(moduleDescription.properties.module.description).toContain('output：生成 HTML、Markdown、JSON、CSV 等文件');
-    expect(moduleDescription.properties.module.description).toContain('files：读取、解析和处理用户提供的文件');
+    expect(moduleDescription.properties.module.description).toContain('web：');
+    expect(moduleDescription.properties.module.description).not.toContain('files：');
   });
 
   it('未登记能力简介的模块不允许静默使用代码兜底文案', () => {
