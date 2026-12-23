@@ -99,13 +99,22 @@ describe('processPdf', () => {
     expect(r.attachment?.kind).toBe('pdf-native');
   });
 
-  it('没有注入全局变量时仍从本地依赖加载 PDF.js', async () => {
+  it('旧版 Chromium 缺少 Promise.try 时自动补齐并加载本地 PDF.js', async () => {
     const global = globalThis as unknown as { pdfjsLib?: unknown };
+    const promiseConstructor = Promise as PromiseConstructor & { try?: unknown };
+    const originalTry = promiseConstructor.try;
     delete global.pdfjsLib;
-    const { loadPdfJs } = await import('../PdfJsLoader');
-    const lib = await loadPdfJs();
-    expect(typeof lib.getDocument).toBe('function');
-    expect(lib.GlobalWorkerOptions.workerSrc).toContain('pdf.worker.mjs');
+    promiseConstructor.try = undefined;
+    try {
+      const { loadPdfJs } = await import('../PdfJsLoader');
+      const lib = await loadPdfJs();
+      expect(typeof promiseConstructor.try).toBe('function');
+      expect(typeof lib.getDocument).toBe('function');
+      expect(lib.GlobalWorkerOptions.workerSrc).toContain('pdf.worker.mjs');
+    } finally {
+      if (originalTry === undefined) delete promiseConstructor.try;
+      else promiseConstructor.try = originalTry as PromiseConstructor['try'];
+    }
   });
 });
 
