@@ -119,10 +119,10 @@ describe('ChatUseCase: chat 角色的网络智能体接线', () => {
     expect(names).not.toContain('web_read_image');
   });
 
-  it('查看 files 帮助后才开放 PDF 和图片工具', async () => {
+  it('查看 web 帮助后才开放 PDF 和图片工具', async () => {
     const r = renderer();
     const gw = gateway([
-      { text: '', toolCalls: [{ id: 'help-files', name: 'help', arguments: '{"module":"files"}' }] },
+      { text: '', toolCalls: [{ id: 'help-web', name: 'help', arguments: '{"module":"web"}' }] },
       { text: '媒体工具已准备好。' },
     ]);
     const h = history();
