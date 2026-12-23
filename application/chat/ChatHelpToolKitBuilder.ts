@@ -24,7 +24,7 @@ export function buildChatHelpToolKit({
   restoredToolModules = [],
   baseSystemPrompt = '',
 }: ChatHelpToolKitDeps): ToolKit {
-  const fileTools = [WEB_READ_PDF_TOOL, WEB_READ_IMAGE_TOOL].filter((tool) =>
+  const webMediaTools = [WEB_READ_PDF_TOOL, WEB_READ_IMAGE_TOOL].filter((tool) =>
     Boolean(baseKit.executors[tool.name]) && !baseKit.tools.some((existing) => existing.name === tool.name));
   const browserTools = [BROWSER_CAPTURE_TOOL, BROWSER_CAPTURE_READ_TOOL, BROWSER_CAPTURE_LIST_TOOL].filter((tool) =>
     Boolean(baseKit.executors[tool.name]) && !baseKit.tools.some((existing) => existing.name === tool.name));
@@ -32,10 +32,14 @@ export function buildChatHelpToolKit({
   const modules: Record<string, HelpModule> = {
     task: { content: getPromptText('module.task.help'), tools: [...taskPlans.tools, ...taskResources.tools] },
     memory: { content: getPromptText('module.memory.help'), tools: sessionMemoryTools?.tools ?? [] },
-    files: { content: getPromptText('module.files.help'), tools: fileTools },
     browser: { content: getPromptText('browser.capture.system'), tools: browserTools },
     ...(githubKit ? { github: { content: getPromptText('module.github.help'), tools: githubKit.tools } } : {}),
     ...(baseKit.helpModules ?? {}),
+  };
+  const webModule = modules.web;
+  modules.web = {
+    content: webModule?.content ?? getPromptText('module.web.help'),
+    tools: [...new Map([...(webModule?.tools ?? []), ...webMediaTools].map((tool) => [tool.name, tool])).values()],
   };
   const helpKit = createHelpToolKit(modules);
   const restored = [...new Set(restoredToolModules)].filter((id) => Boolean(modules[id]));
