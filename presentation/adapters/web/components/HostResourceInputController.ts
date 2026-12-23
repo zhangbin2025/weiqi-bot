@@ -93,9 +93,9 @@ export class HostResourceInputController {
 
   /** 附件预览：只显示文件名，绝不把 base64 / 文件内容拼进 DOM */
   renderAttachPreview(): void {
-    const root = document.getElementById('attachPreview');
-    const mode = document.getElementById('attachMode');
-    const btn = document.getElementById('attachBtn');
+    const root = this.root.querySelector<HTMLElement>('#attachPreview');
+    const mode = this.root.querySelector<HTMLElement>('#attachMode');
+    const btn = this.root.querySelector<HTMLElement>('#attachBtn');
     if (!root) return;
     root.textContent = '';
     const has = this.deps.getPendingFiles().length > 0;
