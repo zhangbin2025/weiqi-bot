@@ -53,10 +53,10 @@ export class AssistantPage {
 
   private isLoadingMore = false;
 
-  private incomingUrlHandler?: (url: string) => Promise<'fetcher' | 'chat' | 'unavailable'>;
+  private incomingUrlHandler?: (url: string) => Promise<'fetcher' | 'chat' | 'unsupported' | 'unavailable'>;
 
   setIncomingUrlHandler(
-    handler: (url: string) => Promise<'fetcher' | 'chat' | 'unavailable'>,
+    handler: (url: string) => Promise<'fetcher' | 'chat' | 'unsupported' | 'unavailable'>,
   ): void {
     this.incomingUrlHandler = handler;
   }
@@ -556,9 +556,10 @@ export class AssistantPage {
     if (url && this.incomingUrlHandler) {
       const result = await this.incomingUrlHandler(url.toString());
       if (result === 'fetcher' || result === 'chat') return;
-      await this.renderAndStoreMessage(
-        `当前尚未接入 LLM，暂时无法分析这个网页链接。请先配置 LLM，之后可以重新发送：\n\n${url.toString()}`,
-      );
+      const message = result === 'unsupported'
+        ? `识别到这是棋谱平台链接，但当前运行环境暂时无法处理。请在支持该平台的环境中打开：\n\n${url.toString()}`
+        : `当前尚未接入 LLM，暂时无法分析这个网页链接。请先配置 LLM，之后可以重新发送：\n\n${url.toString()}`;
+      await this.renderAndStoreMessage(message);
       return;
     }
 
