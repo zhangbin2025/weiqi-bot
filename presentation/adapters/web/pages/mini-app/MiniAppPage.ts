@@ -149,7 +149,7 @@ export class MiniAppPage {
           target.searchParams.set('draftKey', draftKey);
         }
         window.location.assign(target.pathname + target.search + target.hash);
-      }, () => this.resourceInput?.request() ?? Promise.resolve(null), async (request) => {
+      }, (options) => this.resourceInput?.request(options) ?? Promise.resolve(null), async (request) => {
         this.progress?.dismiss();
         await this.outputDialog?.show(request);
       }, audio, p2pApi),
