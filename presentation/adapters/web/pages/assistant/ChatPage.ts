@@ -296,7 +296,7 @@ export class ChatPage {
   }
 
   /** 入口注入：proxyUrl 由 vite 域的 chat.ts 算好（三端分流），此处只接收 */
-  async init(options?: { proxyUrl?: string }): Promise<void> {
+  async init(options?: { proxyUrl?: () => string }): Promise<void> {
     // 附件按钮是纯 DOM 行为，必须第一时间可用：后面 IndexedDB / 插件系统 /
     // 会话恢复任何一个 await 卡住或抛错，都不该让用户点 📎 毫无反应。
     this.attachments.bindAttachUI();
