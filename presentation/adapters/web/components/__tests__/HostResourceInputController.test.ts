@@ -7,21 +7,22 @@ describe('HostResourceInputController attachment UI', () => {
   });
 
   it('首次选择文件立即加入队列并显示附件标签，且只操作所属容器', () => {
-    // 模拟页面中另一个复用相同 ID 的资源输入控件。
-    const createContainer = (id: string) => {
-      const container = document.createElement('div');
-      container.id = id;
-      container.innerHTML = `
+    // 页面中两个容器复用相同控件 ID，验证控制器只操作传入的容器。
+    document.body.innerHTML = `
+      <div id="other">
         <button id="attachBtn" type="button"></button>
         <input id="attachInput" type="file">
         <div id="attachPreview"></div>
         <div id="attachMode"></div>
-      `;
-      document.body.appendChild(container);
-      return container;
-    };
-    createContainer('other');
-    const root = createContainer('chat');
+      </div>
+      <div id="chat">
+        <button id="attachBtn" type="button"></button>
+        <input id="attachInput" type="file">
+        <div id="attachPreview"></div>
+        <div id="attachMode"></div>
+      </div>
+    `;
+    const root = document.getElementById('chat')!;
     const input = root.querySelector<HTMLInputElement>('#attachInput')!;
     const button = root.querySelector<HTMLButtonElement>('#attachBtn')!;
     expect(input.type).toBe('file');
