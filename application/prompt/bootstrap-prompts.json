@@ -888,7 +888,7 @@
       "module": "kv",
       "level": "help",
       "loadPolicy": "on_demand",
-      "content": "本地数据工具用于一次性读取、保存、查询和整理宿主托管的数据。工具会在 help(kv) 后按当前存储域实际支持的能力开放。\\n\\n工具：kv_read、kv_write、kv_remove、kv_list、kv_slice、kv_query、kv_blob（仅开放当前域支持的工具）。具体参数和可用域以工具说明为准。\\n\\n边界：domain 必须使用工具说明列出的逻辑域名；只能访问宿主明确开放的域，不能把它当作任意 localStorage、IndexedDB 或文件系统访问。遵循每个域声明的读写权限；敏感域不会回显凭据等敏感值，宿主独占域不可由模型写入或删除。大值使用 kv_slice 分段读取，检索使用 kv_query，先确认工具回执再向用户报告写入结果。"
+      "content": "本地数据工具用于一次性读取、保存、查询和整理宿主托管的数据。工具会在 help(kv) 后按当前存储域实际支持的能力开放。\\n\\n工具：kv_read、kv_write、kv_delete、kv_list、kv_slice、kv_query、kv_blob（仅开放当前域支持的工具）。具体参数和可用域以工具说明为准。\\n\\n边界：domain 必须使用工具说明列出的逻辑域名；只能访问宿主明确开放的域，不能把它当作任意 localStorage、IndexedDB 或文件系统访问。遵循每个域声明的读写权限；敏感域不会回显凭据等敏感值，宿主独占域不可由模型写入或删除。大值使用 kv_slice 分段读取，检索使用 kv_query，先确认工具回执再向用户报告写入结果。"
     },
     {
       "id": "module.display.help",
