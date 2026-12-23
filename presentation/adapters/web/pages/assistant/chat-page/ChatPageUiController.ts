@@ -39,7 +39,7 @@ export class ChatPageUiController {
       if (this.creatingSessionForSend) return;
       this.creatingSessionForSend = true;
       try {
-        await this.deps.sessions.newSession();
+        await this.deps.sessions.newSession(true, true);
       } finally {
         this.creatingSessionForSend = false;
       }
