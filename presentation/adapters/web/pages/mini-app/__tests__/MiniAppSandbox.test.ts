@@ -372,6 +372,8 @@ describe('MiniAppSandbox execution progress visibility', () => {
     document.body.append(container);
     sandbox.mount(container, '<!doctype html><html><body></body></html>');
     const frame = container.querySelector('iframe')!;
+    expect(frame.srcdoc).toContain('bytes: await file.arrayBuffer()');
+    expect(frame.srcdoc).toContain('new File([file.bytes]');
     const postMessage = vi.spyOn(frame.contentWindow!, 'postMessage');
 
     window.dispatchEvent(new MessageEvent('message', {
