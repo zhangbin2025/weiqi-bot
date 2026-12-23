@@ -99,7 +99,7 @@ describe('processPdf', () => {
     expect(r.attachment?.kind).toBe('pdf-native');
   });
 
-  it('旧版 Chromium 缺少 Promise.try 时自动补齐并加载本地 PDF.js', async () => {
+  it('旧版 Chromium 缺少 Promise.try 时自动补齐并透传消息参数', async () => {
     const global = globalThis as unknown as { pdfjsLib?: unknown };
     const promiseConstructor = Promise as PromiseConstructor & { try?: unknown };
     const originalTry = promiseConstructor.try;
@@ -112,18 +112,21 @@ describe('processPdf', () => {
       expect(typeof lib.getDocument).toBe('function');
       expect(lib.GlobalWorkerOptions.workerSrc).toContain('pdf.worker.mjs');
 
-      // 原生 Promise.try 会同步调用回调；不能用 Promise.resolve().then(callback) 代替。
+      // Promise.try 必须同步调用 callback，并把后续参数原样传入（PDF.js 用于 worker 消息）。
       let called = false;
-      const result = promiseConstructor.try as (callback: () => number) => Promise<number>;
-      const pending = result(() => {
+      const result = promiseConstructor.try as <T, Args extends unknown[]>(
+        callback: (...args: Args) => T | PromiseLike<T>,
+        ...args: Args
+      ) => Promise<Awaited<T>>;
+      const pending = result((payload: string, suffix: number) => {
         called = true;
-        return 42;
-      });
+        return `${payload}:${suffix}`;
+      }, 'worker-message', 42);
       expect(called).toBe(true);
-      await expect(pending).resolves.toBe(42);
+      await expect(pending).resolves.toBe('worker-message:42');
 
       const failure = new Error('sync failure');
-      const rejected = (promiseConstructor.try as (callback: () => never) => Promise<never>)(() => {
+      const rejected = result(() => {
         throw failure;
       });
       await expect(rejected).rejects.toBe(failure);
