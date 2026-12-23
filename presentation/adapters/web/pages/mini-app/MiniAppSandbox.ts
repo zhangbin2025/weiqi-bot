@@ -3,6 +3,7 @@ import type {
 } from '../../../../../application/mini-app/MiniAppTypes';
 import { createMiniAppDiagnostic } from '../../../../../application/mini-app/MiniAppDiagnostics';
 import { buildMiniAppDocument } from './MiniAppDocumentBuilder';
+import { restoreMiniAppLLMRequest, serializeMiniAppInputResult } from '../../../../../application/mini-app/MiniAppFileTransfer';
 
 export interface MiniAppTheme {
   backgroundColor: string;
@@ -257,16 +258,9 @@ export class MiniAppSandbox {
     try {
       let result: unknown;
       switch (request.type) {
-        case 'input.request': {
-          const input = await this.hostApi.input.request();
-          result = input ? {
-            ...input,
-            files: await Promise.all(input.files.map(async (file) => ({
-              __weiqiFile: true, name: file.name, type: file.type, bytes: await file.arrayBuffer(),
-            }))),
-          } : null;
+        case 'input.request':
+          result = await serializeMiniAppInputResult(await this.hostApi.input.request());
           break;
-        }
         case 'clipboard.write':
           if (typeof request.text !== 'string' || !request.text) throw new Error('复制内容无效');
           result = await this.copyText(request.text);
@@ -276,7 +270,7 @@ export class MiniAppSandbox {
           result = true;
           break;
         case 'llm.execute':
-          result = await this.hostApi.llm.execute(this.restoreLLMRequest(request.request), {
+          result = await this.hostApi.llm.execute(restoreMiniAppLLMRequest(request.request), {
             ...(request.options?.showProgress !== undefined
               ? { showProgress: request.options.showProgress }
               : {}),
@@ -438,19 +432,6 @@ export class MiniAppSandbox {
         this.llmControllers.delete(request.id);
       }
     }
-  }
-
-  private restoreLLMRequest(request: MiniAppLLMRequest): MiniAppLLMRequest {
-    if (!Array.isArray(request.files)) return request;
-    const files = request.files.map((file) => {
-      const wire = file as unknown as { __weiqiFile?: unknown; name?: unknown; type?: unknown; bytes?: unknown };
-      if (wire.__weiqiFile !== true) return file;
-      if (!(wire.bytes instanceof ArrayBuffer)) throw new Error('小程序附件正文传输无效');
-      return new File([wire.bytes], typeof wire.name === 'string' ? wire.name : 'file', {
-        type: typeof wire.type === 'string' ? wire.type : 'application/octet-stream',
-      });
-    });
-    return { ...request, files };
   }
 
   private async copyText(text: string): Promise<boolean> {
