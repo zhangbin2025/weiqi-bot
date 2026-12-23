@@ -87,8 +87,8 @@ export class FileOpenPage {
     const name = file.name.toLowerCase();
     const type = file.type.toLowerCase();
     if (type === 'application/pdf' || name.endsWith('.pdf')) return 'pdf';
-    if (type.startsWith('image/') || /\\.(png|jpe?g|gif|webp|bmp)$/i.test(name)) return 'image';
-    if (type.startsWith('text/') || /\\.(txt|csv|tsv)$/i.test(name)) return 'text';
+    if (type.startsWith('image/') || ['.png', '.jpg', '.jpeg', '.gif', '.webp', '.bmp'].some((ext) => name.endsWith(ext))) return 'image';
+    if (type.startsWith('text/') || ['.txt', '.csv', '.tsv'].some((ext) => name.endsWith(ext))) return 'text';
     return 'unsupported';
   }
   private fileIcon(file: File): string {
