@@ -14,7 +14,7 @@ import { prepareLocalFiles } from '../chat/ChatInputPreparer';
 import { attachmentsToModelParts } from '../chat/ChatAttachment';
 import type { PdfPageSelection } from '../chat/PdfImageConverter';
 import type {
-  MiniAppHostApi, MiniAppAudioApi, MiniAppP2PApi, MiniAppInputResult, MiniAppOutputRequest, MiniAppLLMEvent, MiniAppLLMOptions, MiniAppLLMRequest, MiniAppLLMResult,
+  MiniAppHostApi, MiniAppAudioApi, MiniAppP2PApi, MiniAppInputResult, MiniAppInputRequestOptions, MiniAppOutputRequest, MiniAppLLMEvent, MiniAppLLMOptions, MiniAppLLMRequest, MiniAppLLMResult,
 } from './MiniAppTypes';
 
 const EMPTY_TOOL_KIT: ToolKit = { tools: [], executors: {} };
@@ -46,7 +46,7 @@ export class MiniAppHostBridge {
   createApi(
     appId: string,
     navigate?: (path: string, label?: string, query?: Record<string, string>, handoff?: unknown) => Promise<void>,
-    requestInput?: () => Promise<MiniAppInputResult | null>,
+    requestInput?: (options?: MiniAppInputRequestOptions) => Promise<MiniAppInputResult | null>,
     requestOutput?: (request: MiniAppOutputRequest) => Promise<void>,
     audio?: MiniAppAudioApi,
     p2p?: MiniAppP2PApi,
