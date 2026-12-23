@@ -1,5 +1,5 @@
 import type {
-  MiniAppDiagnosticEntry, MiniAppHostApi, MiniAppLLMEvent, MiniAppP2PEvent, MiniAppRequest, MiniAppResponse,
+  MiniAppDiagnosticEntry, MiniAppHostApi, MiniAppInputRequestOptions, MiniAppLLMEvent, MiniAppP2PEvent, MiniAppRequest, MiniAppResponse,
 } from '../../../../../application/mini-app/MiniAppTypes';
 import { createMiniAppDiagnostic } from '../../../../../application/mini-app/MiniAppDiagnostics';
 import { buildMiniAppDocument } from './MiniAppDocumentBuilder';
@@ -87,7 +87,7 @@ const BRIDGE_SCRIPT = [
   "      disconnect: (sessionId) => sendRequest('p2p.disconnect', { sessionId }),",
   "      onEvent: (listener) => { if (typeof listener !== 'function') throw new Error('事件监听器必须是函数'); p2pListeners.add(listener); return () => p2pListeners.delete(listener); },",
   '    }),',
-  "    input: Object.freeze({ request: () => sendRequest('input.request', {}) }),",
+  "    input: Object.freeze({ request: (options) => sendRequest('input.request', { options }) }),",
   "    output: Object.freeze({ show: (request) => sendRequest('output.show', { request }) }),",
   '    audio: Object.freeze({',
   '      record: Object.freeze({',
@@ -259,7 +259,7 @@ export class MiniAppSandbox {
       let result: unknown;
       switch (request.type) {
         case 'input.request':
-          result = await serializeMiniAppInputResult(await this.hostApi.input.request());
+          result = await serializeMiniAppInputResult(await this.hostApi.input.request(request.options));
           break;
         case 'clipboard.write':
           if (typeof request.text !== 'string' || !request.text) throw new Error('复制内容无效');
