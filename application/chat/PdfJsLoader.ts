@@ -1,5 +1,5 @@
 /** PDF.js 的懒加载入口；主库与 worker 均由 Vite 本地打包。 */
-import workerUrl from 'pdfjs-dist/build/pdf.worker.mjs?url';
+import workerUrl from 'pdfjs-dist/legacy/build/pdf.worker.mjs?url';
 
 export interface PdfJsPageLike {
   getViewport(options: { scale: number }): { width: number; height: number };
@@ -53,7 +53,7 @@ export async function loadPdfJs(): Promise<PdfJsLibrary> {
   }
   if (!libraryPromise) {
     ensurePromiseTry();
-    libraryPromise = import('pdfjs-dist').then((module) => {
+    libraryPromise = import('pdfjs-dist/legacy/build/pdf.mjs').then((module) => {
       const imported = module as unknown as { default?: PdfJsLibrary } & PdfJsLibrary;
       const library = imported.default ?? imported;
       library.GlobalWorkerOptions.workerSrc = workerUrl;
