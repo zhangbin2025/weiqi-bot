@@ -68,6 +68,25 @@ async function sendLLMRequest(frame: HTMLIFrameElement, showProgress?: boolean, 
   }));
 }
 
+describe('MiniAppSandbox input request options', () => {
+  it('将精简文件确认配置传递给宿主输入面板', async () => {
+    const { api } = createHostApi();
+    const sandbox = new MiniAppSandbox(api);
+    const container = document.createElement('div');
+    document.body.append(container);
+    sandbox.mount(container, '<!doctype html><html><body></body></html>');
+    const frame = container.querySelector('iframe')!;
+    const options = { mode: 'file-confirm', title: '发送文件', submitText: '发送', cancelText: '取消' };
+    window.dispatchEvent(new MessageEvent('message', {
+      source: frame.contentWindow,
+      data: { channel: 'weiqi-mini-app:request', payload: { id: 'input-confirm-1', type: 'input.request', options } },
+    }));
+    await vi.waitFor(() => expect(api.input.request).toHaveBeenCalledWith(options));
+    sandbox.unmount();
+    container.remove();
+  });
+});
+
 describe('MiniAppSandbox execution progress visibility', () => {
   it('执行弹层只保留停止按钮，点击后显示停止中状态', () => {
     const onStop = vi.fn();
