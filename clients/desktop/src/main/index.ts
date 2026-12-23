@@ -129,7 +129,10 @@ async function processExternalFileQueue(): Promise<void> {
     while (pendingExternalFiles.length > 0 && mainWindow && !mainWindow.isDestroyed()) {
       const filePath = pendingExternalFiles.shift()!;
       try {
+        const assistantUrl = `http://${AppConfig.localHost}:${AppConfig.localPort}/assistant/index.html`;
         const url = `http://${AppConfig.localHost}:${AppConfig.localPort}/file-open/index.html`;
+        // 外部文件流程以功能助手首页为返回栈底，再进入文件分发页。
+        await mainWindow.loadURL(assistantUrl);
         await mainWindow.loadURL(url);
         await sendExternalFileToPage(filePath);
       } catch (error) {
