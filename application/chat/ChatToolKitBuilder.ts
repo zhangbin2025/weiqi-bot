@@ -17,7 +17,7 @@ import {
   type BrowserCaptureDeps,
 } from './BrowserCapture';
 import type { SkillDeps } from './ChatUseCase';
-import type { SkillRecipe } from '../skill/SkillTypes';
+import type { SkillPrimitive, SkillRecipe } from '../skill/SkillTypes';
 import { selectSkills } from '../skill/SkillSelector';
 import { routeSkills } from '../skill/SkillRouter';
 import { buildSkillToolParts } from '../skill/SkillRegistry';
@@ -42,6 +42,33 @@ export interface ChatToolKitDeps {
   localResourceToolKit?: ToolKit | undefined;
   getPreviousSkillIds(): string[];
   setPreviousSkillIds(ids: string[]): void;
+}
+
+
+/** 将指定宿主原语转换为 help 模块可按需激活的工具，不把 schema 放进根工具列表。 */
+function buildHelpPrimitiveParts(primitives: readonly SkillPrimitive[]): {
+  tools: ModelToolDefinition[];
+  executors: Record<string, ToolExecutor>;
+} {
+  const tools: ModelToolDefinition[] = [];
+  const executors: Record<string, ToolExecutor> = {};
+  for (const primitive of primitives) {
+    tools.push(primitive.definition);
+    executors[primitive.name] = async (argsJson: string): Promise<ToolOutcome> => {
+      const parsed: unknown = JSON.parse(argsJson);
+      if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+        throw new Error('工具参数必须是 JSON 对象');
+      }
+      const result = await primitive.execute(parsed as Record<string, unknown>);
+      const outcome: ToolOutcome = { observation: result.observation, ok: result.ok, detail: result.detail };
+      if (result.actionLink) outcome.actionLink = result.actionLink;
+      if (result.displayMarkdown) outcome.displayMarkdown = result.displayMarkdown;
+      if (result.assistantAttachment) outcome.assistantAttachment = result.assistantAttachment;
+      if (result.preparatory) outcome.preparatory = true;
+      return outcome;
+    };
+  }
+  return { tools, executors };
 }
 
 const SKILL_ROUTE_RECENT_USER_MESSAGES = 20;
@@ -251,6 +278,33 @@ export async function buildChatToolKit(
         content: getPromptText('module.web.help'),
         tools: deferredWebTools,
       };
+      const kvPrimitives = deps.kvKit?.primitives ?? [];
+      const outputParts = buildHelpPrimitiveParts(kvPrimitives.filter((p) =>
+        ['output_create', 'output_append', 'output_finalize', 'format_convert'].includes(p.name)));
+      const kvParts = buildHelpPrimitiveParts(kvPrimitives.filter((p) => p.name.startsWith('kv_')));
+      const displayParts = buildHelpPrimitiveParts(
+        ['display', 'navigate_to'].flatMap((name) => {
+          const primitive = deps.skills?.primitives.get(name);
+          return primitive ? [primitive] : [];
+        }),
+      );
+      for (const [name, execute] of Object.entries({
+        ...outputParts.executors, ...kvParts.executors, ...displayParts.executors,
+      })) {
+        if (!executors[name]) executors[name] = execute;
+      }
+      if (outputParts.tools.length) {
+        helpModules['output'] = { content: getPromptText('module.output.help'), tools: outputParts.tools };
+      }
+      if (kvParts.tools.length) {
+        helpModules['kv'] = {
+          content: async () => [getPromptText('module.kv.help'), deps.kvKit?.systemSuffix ?? ''].filter(Boolean).join('\\n\\n'),
+          tools: kvParts.tools,
+        };
+      }
+      if (displayParts.tools.length) {
+        helpModules['display'] = { content: getPromptText('module.display.help'), tools: displayParts.tools };
+      }
     }
     if (dev) {
       helpModules['skill'] = {
