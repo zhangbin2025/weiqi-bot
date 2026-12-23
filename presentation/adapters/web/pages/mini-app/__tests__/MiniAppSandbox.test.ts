@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { MiniAppSandbox } from '../MiniAppSandbox';
+import { MiniAppExecutionProgress } from '../MiniAppExecutionProgress';
 import type { MiniAppHostApi, MiniAppLLMOptions, MiniAppLLMRequest } from '../../../../../../application/mini-app/MiniAppTypes';
 
 function createHostApi() {
@@ -68,6 +69,22 @@ async function sendLLMRequest(frame: HTMLIFrameElement, showProgress?: boolean, 
 }
 
 describe('MiniAppSandbox execution progress visibility', () => {
+  it('执行弹层只保留停止按钮，点击后显示停止中状态', () => {
+    const onStop = vi.fn();
+    const progress = new MiniAppExecutionProgress(onStop);
+    progress.begin('execution-1');
+    expect(progress.element.textContent).toContain('AI 正在执行');
+    expect(progress.element.textContent).not.toContain('收起');
+    const stop = progress.element.querySelector('button')!;
+    expect(stop.textContent).toBe('停止');
+    stop.click();
+    expect(onStop).toHaveBeenCalledWith('execution-1');
+    expect(progress.element.textContent).toContain('正在停止…');
+    progress.finish('execution-1', undefined, true);
+    expect(progress.element.textContent).toContain('AI 已停止');
+    progress.dispose();
+  });
+
   it('默认展示宿主执行进度', async () => {
     const { api, execute } = createHostApi();
     const onStart = vi.fn();
