@@ -544,7 +544,7 @@ export class AssistantPage {
   }
 
   private async handleSendMessage(text: string): Promise<void> {
-    const candidate = text.trim();
+    const candidate = text.trim().replace(/^Shared content:\s*/i, '').trim();
     let url: URL | null = null;
     try {
       const parsed = new URL(candidate);
