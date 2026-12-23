@@ -114,6 +114,7 @@ function withSandboxPolicy(html: string): string {
 export class MiniAppSandbox {
   private frame: HTMLIFrameElement | null = null;
   private readyTimer: number | undefined;
+  private readonly llmControllers = new Map<string, AbortController>();
   private readonly onMessage = (event: MessageEvent): void => {
     if (!this.frame?.contentWindow || event.source !== this.frame.contentWindow) return;
     const data = event.data as { channel?: unknown; payload?: MiniAppRequest | Record<string, unknown> } | null;
@@ -144,7 +145,7 @@ export class MiniAppSandbox {
     private readonly hostApi: MiniAppHostApi,
     private readonly onLLMStart?: (id: string) => void,
     private readonly onLLMEvent?: (id: string, event: MiniAppLLMEvent) => void,
-    private readonly onLLMFinish?: (id: string, error?: string) => void,
+    private readonly onLLMFinish?: (id: string, error?: string, stopped?: boolean) => void,
     private readonly onDiagnostic?: (entry: MiniAppDiagnosticEntry) => void,
     private readonly onThemeChange?: (theme: MiniAppTheme | null) => void,
   ) {}
@@ -184,9 +185,15 @@ export class MiniAppSandbox {
     window.removeEventListener('message', this.onMessage);
     if (this.readyTimer !== undefined) window.clearTimeout(this.readyTimer);
     this.readyTimer = undefined;
+    for (const controller of this.llmControllers.values()) controller.abort();
+    this.llmControllers.clear();
     if (this.frame) this.record('info', 'lifecycle', 'sandbox.unmount', '小程序沙箱已卸载');
     this.frame?.remove();
     this.frame = null;
+  }
+
+  stopLLM(id: string): void {
+    this.llmControllers.get(id)?.abort();
   }
 
   private readTheme(html: string): MiniAppTheme | null {
@@ -213,6 +220,8 @@ export class MiniAppSandbox {
     const isLLM = request.type === 'llm.execute';
     const showProgress = request.type !== 'llm.execute' || request.options?.showProgress !== false;
     const startedAt = Date.now();
+    const controller = isLLM ? new AbortController() : undefined;
+    if (controller) this.llmControllers.set(request.id, controller);
     if (isLLM && showProgress) this.onLLMStart?.(request.id);
     try {
       let result: unknown;
@@ -236,6 +245,7 @@ export class MiniAppSandbox {
             ...(request.options?.timeoutMs !== undefined
               ? { timeoutMs: request.options.timeoutMs }
               : {}),
+            ...(controller ? { signal: controller.signal } : {}),
             onEvent: (event) => {
               this.respondEvent(request.id, event);
               if (showProgress) this.onLLMEvent?.(request.id, event);
@@ -374,12 +384,21 @@ export class MiniAppSandbox {
       if (isLLM && showProgress) this.onLLMFinish?.(request.id);
       this.respond({ id: request.id, ok: true, result });
     } catch (error) {
+      if (controller?.signal.aborted) {
+        if (showProgress) this.onLLMFinish?.(request.id, undefined, true);
+        this.respond({ id: request.id, ok: false, error: 'AI 执行已停止' });
+        return;
+      }
       const message = error instanceof Error ? error.message : String(error);
       this.record('error', 'api', 'api.failed', this.safeMessage(message), {
         api: request.type, durationMs: Date.now() - startedAt, ok: false,
       });
       if (isLLM && showProgress) this.onLLMFinish?.(request.id, message);
       this.respond({ id: request.id, ok: false, error: message });
+    } finally {
+      if (controller && this.llmControllers.get(request.id) === controller) {
+        this.llmControllers.delete(request.id);
+      }
     }
   }
 
