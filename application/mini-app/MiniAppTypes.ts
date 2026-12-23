@@ -63,7 +63,7 @@ export interface MiniAppManifest {
   version: string;
   entry: 'index.html';
   category?: string;
-  fileInput?: { formats: Array<'pdf' | 'image' | 'text'> };
+  fileInput?: { formats: Array<'pdf' | 'image' | 'text' | '*'> };
 }
 
 export interface MiniAppCatalogRef {
