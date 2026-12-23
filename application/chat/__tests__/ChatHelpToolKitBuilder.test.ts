@@ -43,13 +43,13 @@ describe('buildChatHelpToolKit module registration', () => {
     expect(systemPrompt).toContain('任务模块帮助内容');
   });
 
-  it('网页模块统一开放网页正文、PDF 和图片读取工具，不再注册 files 模块', () => {
+  it('网页模块统一开放网页正文、PDF 和图片读取工具，不再注册 files 模块', async () => {
     const kit = build();
-    const help = kit.executors.help;
-    expect(kit.tools.map((tool) => tool.name)).toEqual(['help']);
-    expect(help).toBeDefined();
-    expect(kit.tools.some((tool) => tool.name === 'web_read_pdf')).toBe(false);
-    expect(kit.tools.some((tool) => tool.name === 'web_read_image')).toBe(false);
+    const help = kit.executors.help!;
+    const web = await help('{"module":"web"}');
+    expect(web.activateTools?.map((tool) => tool.name)).toEqual(['web_read_pdf', 'web_read_image']);
+    const files = await help('{"module":"files"}');
+    expect(files.ok).toBe(false);
   });
 
   it('忽略当前注册表中不存在的模块 ID', () => {
