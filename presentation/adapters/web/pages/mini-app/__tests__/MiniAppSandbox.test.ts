@@ -90,6 +90,28 @@ describe('MiniAppSandbox execution progress visibility', () => {
     container.remove();
   });
 
+  it('停止按钮触发的取消信号会传给宿主执行，并作为停止而非失败结束', async () => {
+    const { api, execute } = createHostApi();
+    execute.mockImplementation((_request, options) => new Promise<{ text: string }>((_resolve, reject) => {
+      options?.signal?.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')), { once: true });
+    }));
+    const onFinish = vi.fn();
+    const sandbox = new MiniAppSandbox(api, undefined, undefined, onFinish);
+    const container = document.createElement('div');
+    document.body.append(container);
+    sandbox.mount(container, '<!doctype html><html><body></body></html>');
+    const frame = container.querySelector('iframe')!;
+    await sendLLMRequest(frame);
+    await vi.waitFor(() => expect(execute).toHaveBeenCalledTimes(1));
+    const signal = execute.mock.calls[0]?.[1]?.signal;
+    expect(signal).toBeInstanceOf(AbortSignal);
+    sandbox.stopLLM('execution-1');
+    await vi.waitFor(() => expect(onFinish).toHaveBeenCalledWith('execution-1', undefined, true));
+    expect(signal?.aborted).toBe(true);
+    sandbox.unmount();
+    container.remove();
+  });
+
   it('未指定超时时间时不为宿主 API 设置默认计时器', () => {
     const { api } = createHostApi();
     const sandbox = new MiniAppSandbox(api);
