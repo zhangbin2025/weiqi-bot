@@ -90,6 +90,7 @@ export class ChatSessionLifecycleManager {
       createdAt: existingData?.createdAt || Date.now(),
       updatedAt: Date.now(),
       role,
+      ...(existingData?.initialContext ? { initialContext: existingData.initialContext } : {}),
     };
     await this.favoriteService.addFavorite(this.category, current.sessionId, data as unknown as Record<string, unknown>);
     await this.onSessionChanged?.(current.sessionId, data);
