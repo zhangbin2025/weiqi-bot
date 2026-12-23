@@ -27,7 +27,7 @@ const pdfTextAttachment = (text: string): ChatAttachment => ({
 });
 
 describe('buildConversationMessages 附件重放', () => {
-  it('system prompt 只提供 PDF/图片模块入口，详细规则按需展开', () => {
+  it('system prompt 说明本地附件由宿主自动提供，网页媒体通过 web 模块查阅', () => {
     const msgs = buildConversationMessages([{ role: 'user', content: '你好' }]);
     expect(msgs[0]!.content).toBe(CONVERSATION_SYSTEM_PROMPT);
     expect(String(msgs[0]!.content)).toContain('help(module=\"files\")');
