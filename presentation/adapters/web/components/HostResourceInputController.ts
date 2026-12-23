@@ -18,21 +18,36 @@ export interface HostResourceInputControllerDeps {
  * DOM 使用宿主输入组件约定的稳定 id；Chat 和 MiniAppPage 均可挂载同一份输入模板。
  */
 export class HostResourceInputController {
-  constructor(private readonly deps: HostResourceInputControllerDeps) {}
+  private readonly boundButtons = new WeakSet<HTMLButtonElement>();
+  private readonly boundInputs = new WeakSet<HTMLInputElement>();
+
+  constructor(
+    private readonly deps: HostResourceInputControllerDeps,
+    private readonly root: ParentNode = document,
+  ) {}
 
   bindAttachUI(): void {
-    const attachBtn = document.getElementById('attachBtn') as HTMLButtonElement | null;
-    const attachInput = document.getElementById('attachInput') as HTMLInputElement | null;
-    if (attachBtn && attachInput) {
-      attachBtn.onclick = () => attachInput.click();
-      attachInput.onchange = () => {
-        if (attachInput.files) {
-          for (const file of Array.from(attachInput.files)) this.deps.getPendingFiles().push(file);
-        }
+    // 必须在所属容器内查找，不能用 document 全局 ID 查找：
+    // Chat 页面与按需弹出的资源输入框会复用相同的控件 ID。
+    const attachBtn = this.root.querySelector<HTMLButtonElement>('#attachBtn');
+    const attachInput = this.root.querySelector<HTMLInputElement>('#attachInput');
+    if (!attachBtn || !attachInput) return;
+
+    if (!this.boundButtons.has(attachBtn)) {
+      attachBtn.addEventListener('click', () => attachInput.click());
+      this.boundButtons.add(attachBtn);
+    }
+    if (!this.boundInputs.has(attachInput)) {
+      attachInput.addEventListener('change', () => {
+        // 先固定 FileList 快照，再清空 input；后续状态更新不依赖原生控件。
+        const selectedFiles = Array.from(attachInput.files ?? []);
+        if (selectedFiles.length === 0) return;
+        this.deps.getPendingFiles().push(...selectedFiles);
         // 允许连续选同一个文件：清空 input 的 value
         attachInput.value = '';
         this.renderAttachPreview();
-      };
+      });
+      this.boundInputs.add(attachInput);
     }
   }
 
