@@ -28,23 +28,28 @@ export interface ChatPageUiControllerDeps {
   handleSend(): Promise<void>;
 }
 
+/** 同一页面内即使重复绑定了多个控制器，发送也只能有一个在途。 */
+const activeSendDocuments = new WeakSet<Document>();
+
 /** 对话页 DOM 事件绑定、菜单和输入就绪状态；不负责业务数据装配。 */
 export class ChatPageUiController {
   constructor(private readonly deps: ChatPageUiControllerDeps) {}
-  private creatingSessionForSend = false;
-
   private async handleInputSend(): Promise<void> {
-    // 列表页输入永远创建新会话，不会沿用上一次打开的历史上下文。
-    if (this.deps.sessions.isListView()) {
-      if (this.creatingSessionForSend) return;
-      this.creatingSessionForSend = true;
-      try {
-        await this.deps.sessions.newSession();
-      } finally {
-        this.creatingSessionForSend = false;
+    // 锁覆盖「创建会话 + 完整发送」；用 Document 共享锁，防止 Android
+    // WebView 重复绑定事件或重复派发点击时，不同控制器各自创建一个会话。
+    if (activeSendDocuments.has(document)) return;
+    activeSendDocuments.add(document);
+    try {
+      // 列表页输入永远创建新会话，不会沿用上一次打开的历史上下文。
+      if (this.deps.sessions.isListView()) {
+        const sessionId = await this.deps.sessions.newSession();
+        // 会话创建可能被返回列表/切换会话打断；取消后绝不能继续发送。
+        if (!sessionId) return;
       }
+      await this.deps.handleSend();
+    } finally {
+      activeSendDocuments.delete(document);
     }
-    await this.deps.handleSend();
   }
 
   bindUI(): void {
