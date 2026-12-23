@@ -76,6 +76,7 @@ export class MiniAppExecutionProgress {
     if (id !== this.activeId) return;
     this.state = stopped ? 'stopped' : error ? 'failed' : 'completed';
     this.error = error || '';
+    this.stopRequested = false;
     this.render();
     this.hideTimer = window.setTimeout(() => {
       if (this.activeId === id) {
