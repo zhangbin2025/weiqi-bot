@@ -40,8 +40,11 @@ function isSgfFile(filePath: string): boolean {
 
 function handleExternalFileFromArgs(args: string[]) {
   const filePath = extractExternalFileFromArgs(args);
-  if (!filePath) return;
-  console.log('[Main] Found external file in args:', filePath);
+  if (filePath) handleExternalFilePath(filePath);
+}
+
+function handleExternalFilePath(filePath: string) {
+  console.log('[Main] Found external file:', filePath);
   if (isSgfFile(filePath)) {
     pendingSgfFile = filePath;
     loadSgfFile();
@@ -633,7 +636,7 @@ app.whenReady().then(async () => {
     app.on('open-file', (event, filePath) => {
       event.preventDefault();
       console.log('[Main] open-file event:', filePath);
-      handleExternalFileFromArgs([filePath]);
+      handleExternalFilePath(filePath);
     });
 
   } catch (error) {
