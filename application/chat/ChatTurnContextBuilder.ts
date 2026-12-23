@@ -15,6 +15,7 @@ export interface ChatTurnContextDeps {
   getSessionTaskPlans?: ((sessionId: string) => Promise<TaskPlan[]>) | undefined;
   setCurrentTaskPlanStatus?: ((status: TaskPlan['status'], sessionId?: string) => Promise<TaskPlan | null>) | undefined;
   loadSessionMemoryContext?: ((sessionId: string) => Promise<SessionMemoryContext>) | undefined;
+  getSessionInitialContext?: ((sessionId: string) => Promise<string>) | undefined;
 }
 
 export interface ChatTurnContext {
@@ -47,6 +48,13 @@ export async function buildChatTurnContext(
       : {}),
   }));
   const messages = buildConversationMessages(conversationHistory);
+
+  if (sessionId && deps.getSessionInitialContext) {
+    const initialContext = await deps.getSessionInitialContext(sessionId);
+    if (initialContext.trim()) {
+      messages.splice(1, 0, { role: 'system', content: initialContext });
+    }
+  }
 
   let restoredToolModules: string[] = [];
   if (sessionId && deps.loadSessionMemoryContext) {
