@@ -5,6 +5,7 @@
 import { app, BrowserWindow, ipcMain, Tray, Menu, nativeImage } from 'electron';
 import * as path from 'path';
 import * as fs from 'fs';
+import { extractExternalFileFromArgs } from './utils/external-file-args';
 import { AssetServer } from './server/asset-server';
 import { BridgeRouter } from './ipc/bridge-router';
 import { AppConfig } from './config';
@@ -24,8 +25,8 @@ app.on('second-instance', (_event, commandLine) => {
     if (!mainWindow.isVisible()) mainWindow.show();
     if (mainWindow.isMinimized()) mainWindow.restore();
     mainWindow.focus();
-    handleExternalFileFromArgs(commandLine);
   }
+  handleExternalFileFromArgs(commandLine);
 });
 
 let pendingSgfFile: string | null = null;
@@ -36,18 +37,6 @@ function isSgfFile(filePath: string): boolean {
   return filePath.toLowerCase().endsWith('.sgf');
 }
 
-function extractExternalFileFromArgs(args: string[]): string | null {
-  for (const arg of args) {
-    if (!arg || arg.startsWith('-')) continue;
-    const candidate = path.resolve(arg);
-    try {
-      if (fs.statSync(candidate).isFile()) return candidate;
-    } catch {
-      // Ignore Electron switches, executable paths and stale file arguments.
-    }
-  }
-  return null;
-}
 
 function handleExternalFileFromArgs(args: string[]) {
   const filePath = extractExternalFileFromArgs(args);
