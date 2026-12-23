@@ -257,7 +257,7 @@ export class ChatSessionController {
     await this.updateTitle();
   }
 
-  async newSession(clearUI = true): Promise<string | null> {
+  async newSession(clearUI = true, preservePendingFiles = false): Promise<string | null> {
     this.deps.abortCurrentResponse();
     const selection = ++this.sessionSelectionSequence;
     const id = await this.deps.getHistory().createSession('新对话');
@@ -285,9 +285,11 @@ export class ChatSessionController {
       this.deps.renderer.clearMessages();
       void this.updateTitle();
     }
-    // 新会话不该把上一个会话里没发的附件带过去
-    this.deps.clearPendingFiles();
-    this.deps.attachments.renderAttachPreview();
+    // 主动新建会话时清理旧附件；由发送动作自动创建会话时保留刚选的附件。
+    if (!preservePendingFiles) {
+      this.deps.clearPendingFiles();
+      this.deps.attachments.renderAttachPreview();
+    }
     this.deps.toggleMenu(false);
     this.deps.roles.syncRoleUI();
     this.deps.syncReadyState();
