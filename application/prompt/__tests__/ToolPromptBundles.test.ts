@@ -22,6 +22,19 @@ describe('稳定工具提示词包', () => {
     expect(help.parameters.module).toContain('逐项列出当前可用模块及其用途');
   });
 
+  it('所有 help 模块能力简介均由统一提示词模块管理', () => {
+    const descriptions = getPromptEntries().filter((entry) => entry.id.startsWith('module.help.description.'));
+    expect(descriptions.map((entry) => entry.id).sort()).toEqual([
+      'module.help.description.browser', 'module.help.description.display',
+      'module.help.description.files', 'module.help.description.github',
+      'module.help.description.kv', 'module.help.description.memory',
+      'module.help.description.mini-app', 'module.help.description.output',
+      'module.help.description.plugin', 'module.help.description.skill',
+      'module.help.description.task', 'module.help.description.web',
+    ].sort());
+    expect(descriptions.find((entry) => entry.id === 'module.help.description.output')?.content).toContain('作为附件交付');
+  });
+
   it('help 工具本身也通过集中提示词契约管理', () => {
     const help = getToolPromptSurface('tool.help', 'model');
     expect(help.description).toContain('按需展开');
