@@ -26,6 +26,13 @@ describe('Mini App manifest', () => {
     }).fileInput).toEqual({ formats: ['pdf', 'image', 'text'] });
   });
 
+  it('接受任意文件通配符声明', () => {
+    expect(validateMiniAppManifest({
+      id: 'go-qa', name: '围棋问答', description: '', version: '1.0.0',
+      entry: 'index.html', fileInput: { formats: ['*'] },
+    }).fileInput).toEqual({ formats: ['*'] });
+  });
+
   it('拒绝不支持或重复的文件输入格式', () => {
     const base = { id: 'go-qa', name: '围棋问答', description: '', version: '1.0.0', entry: 'index.html' };
     expect(() => validateMiniAppManifest({ ...base, fileInput: { formats: ['pdf', 'exe'] } })).toThrow('fileInput');
