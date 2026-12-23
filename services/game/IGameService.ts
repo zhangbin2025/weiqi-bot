@@ -68,7 +68,7 @@ export interface IGameService {
   canHandle(url: string): boolean;
 
   /** 区分可处理、已知但当前环境不可处理、完全未知的 URL。 */
-  classifyUrl(url: string): 'supported' | 'unavailable' | 'unknown';
+  classifyUrl?(url: string): 'supported' | 'unavailable' | 'unknown';
 
   /**
    * 获取棋手的棋谱 URL 列表（不下载）
