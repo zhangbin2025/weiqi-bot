@@ -350,13 +350,15 @@ describe('AssistantRenderer 实时过程日志（逐步输出）', () => {
     button.click();
     expect(onTaskUpgrade).toHaveBeenCalledOnce();
     expect(button.disabled).toBe(true);
-    expect(button.textContent).toBe('…');
+    expect(button.textContent).toBe('↗');
+    expect(button.classList.contains('is-active')).toBe(true);
     expect(button.title).toContain('等待模型生成并保存计划');
     renderer.appendPluginTraceStep(step({ phase: 'observe', detail: 'web_fetch：正在执行…' }));
     renderer.updateLastPluginTraceStep(step({ phase: 'observe', detail: '用户已授权升级，等待模型生成并保存完整任务计划' }));
-    expect(button.textContent).toBe('…');
+    expect(button.textContent).toBe('↗');
     renderer.appendPluginTraceStep(step({ phase: 'observe', toolName: 'task_plan_save', detail: '创建并切换当前任务 查询网页标题' }));
-    expect(button.textContent).toBe('✓');
+    expect(button.textContent).toBe('↗');
+    expect(button.classList.contains('is-active')).toBe(true);
     expect(button.title).toBe('任务计划已生成并保存');
     expect(details.open).toBe(true);
   });
