@@ -1,4 +1,5 @@
-import { HostResourceInputController } from './HostResourceInputController';\nimport type { MiniAppInputRequestOptions } from '../../../../application/mini-app/MiniAppTypes';
+import { HostResourceInputController } from './HostResourceInputController';
+import type { MiniAppInputRequestOptions } from '../../../../application/mini-app/MiniAppTypes';
 
 export interface HostResourceInputResult {
   text: string;
@@ -64,12 +65,26 @@ export class HostResourceInputDialog {
     if (this.resolveRequest) throw new Error('资源输入窗口已打开');
     this.pendingFiles.length = 0;
     this.pendingFiles.push(...this.seededFiles);
-    this.controller.renderAttachPreview();
+    this.seededFiles.length = 0;
+    const fileConfirm = options.mode === 'file-confirm';
+    this.root.classList.toggle('host-resource-input--file-confirm', fileConfirm);
+    this.root.querySelector<HTMLElement>('header strong')!.textContent = options.title || (fileConfirm ? '发送文件' : '输入材料');
+    this.root.querySelector<HTMLElement>('[data-action="cancel"]')!.textContent = options.cancelText || '取消';
+    this.root.querySelector<HTMLElement>('[data-action="submit"]')!.textContent = options.submitText || (fileConfirm ? '发送' : '提交材料');
     const textarea = this.root.querySelector<HTMLTextAreaElement>('#userInput')!;
+    const hiddenInConfirm = ['.host-resource-input__hint', '#attachMode', '#userInput', '#attachBtn', '#attachProgress'];
+    for (const selector of hiddenInConfirm) {
+      const element = this.root.querySelector<HTMLElement>(selector);
+      if (element) element.hidden = fileConfirm;
+    }
+    const preview = this.root.querySelector<HTMLElement>('#attachPreview')!;
+    if (fileConfirm) this.renderFileConfirmationPreview(preview);
+    else this.controller.renderAttachPreview();
+    this.root.querySelector<HTMLButtonElement>('[data-action="submit"]')!.disabled = fileConfirm && this.pendingFiles.length === 0;
     textarea.value = '';
     textarea.style.height = 'auto';
     this.root.hidden = false;
-    textarea.focus();
+    if (!fileConfirm) textarea.focus();
     return new Promise((resolve) => { this.resolveRequest = resolve; });
   }
 
@@ -81,6 +96,7 @@ export class HostResourceInputDialog {
   private submit(): void {
     const textarea = this.root.querySelector<HTMLTextAreaElement>('#userInput')!;
     const text = textarea.value.trim();
+    if (this.root.classList.contains('host-resource-input--file-confirm') && this.pendingFiles.length === 0) return;
     if (!text && this.pendingFiles.length === 0) return;
     const mode = this.root.querySelector<HTMLSelectElement>('#pdfMode')?.value === 'images' ? 'images' : 'text';
     this.finish({ text, files: [...this.pendingFiles], pdfMode: mode });
@@ -90,8 +106,33 @@ export class HostResourceInputDialog {
     const resolve = this.resolveRequest;
     this.resolveRequest = null;
     this.root.hidden = true;
-    if (value !== null) this.seededFiles.length = 0;
     if (resolve) resolve(value);
+  }
+
+  private renderFileConfirmationPreview(preview: HTMLElement): void {
+    preview.textContent = '';
+    preview.style.display = 'flex';
+    if (this.pendingFiles.length === 0) {
+      preview.textContent = '没有收到可发送的文件。';
+      preview.classList.add('host-resource-input__empty');
+      return;
+    }
+    preview.classList.remove('host-resource-input__empty');
+    for (const file of this.pendingFiles) {
+      const item = document.createElement('div');
+      item.className = 'host-resource-input__file';
+      const name = document.createElement('strong');
+      name.textContent = file.name;
+      const size = document.createElement('span');
+      size.textContent = this.formatFileSize(file.size);
+      item.append(name, size);
+      preview.append(item);
+    }
+  }
+
+  private formatFileSize(bytes: number): string {
+    if (bytes < 1024 * 1024) return Math.max(1, Math.round(bytes / 1024)) + ' KB';
+    return (bytes / 1024 / 1024).toFixed(1) + ' MB';
   }
 
   private renderFileConfirmationPreview(preview: HTMLElement): void {
@@ -144,7 +185,14 @@ export class HostResourceInputDialog {
       .host-resource-input .attach-chip { display:inline-flex; align-items:center; gap:6px; max-width:100%; padding:4px 8px; border-radius:999px; background:#f3f2ff; border:1px solid #d9d6f5; font-size:12px; color:#4a466e; }
       .host-resource-input .attach-chip__name { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
       .host-resource-input .attach-chip__x { border:0; background:transparent; color:#8a86b5; font-size:14px; cursor:pointer; }
-      .host-resource-input__progress { display:none; padding:4px 0; color:#667eea; font-size:12px; }\n      .host-resource-input--file-confirm .host-resource-input__panel { max-height:60dvh; }\n      .host-resource-input--file-confirm #attachPreview { display:flex; flex-direction:column; gap:8px; padding:8px 0 14px; }\n      .host-resource-input__file { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:12px; border:1px solid #dedde7; border-radius:10px; background:#f8f7fc; font-size:13px; }\n      .host-resource-input__file strong { min-width:0; overflow-wrap:anywhere; }\n      .host-resource-input__file span { flex:none; color:#777; font-size:12px; }\n      .host-resource-input__empty { color:#777; font-size:13px; }\n      .host-resource-input__submit:disabled { opacity:.45; cursor:not-allowed; }
+      .host-resource-input__progress { display:none; padding:4px 0; color:#667eea; font-size:12px; }
+      .host-resource-input--file-confirm .host-resource-input__panel { max-height:60dvh; }
+      .host-resource-input--file-confirm #attachPreview { display:flex; flex-direction:column; gap:8px; padding:8px 0 14px; }
+      .host-resource-input__file { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:12px; border:1px solid #dedde7; border-radius:10px; background:#f8f7fc; font-size:13px; }
+      .host-resource-input__file strong { min-width:0; overflow-wrap:anywhere; }
+      .host-resource-input__file span { flex:none; color:#777; font-size:12px; }
+      .host-resource-input__empty { color:#777; font-size:13px; }
+      .host-resource-input__submit:disabled { opacity:.45; cursor:not-allowed; }\n      .host-resource-input--file-confirm .host-resource-input__panel { max-height:60dvh; }\n      .host-resource-input--file-confirm #attachPreview { display:flex; flex-direction:column; gap:8px; padding:8px 0 14px; }\n      .host-resource-input__file { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:12px; border:1px solid #dedde7; border-radius:10px; background:#f8f7fc; font-size:13px; }\n      .host-resource-input__file strong { min-width:0; overflow-wrap:anywhere; }\n      .host-resource-input__file span { flex:none; color:#777; font-size:12px; }\n      .host-resource-input__empty { color:#777; font-size:13px; }\n      .host-resource-input__submit:disabled { opacity:.45; cursor:not-allowed; }
     `;
     this.root.append(style);
   }
