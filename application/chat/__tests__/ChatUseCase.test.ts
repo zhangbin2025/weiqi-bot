@@ -814,7 +814,7 @@ describe('ChatUseCase trace knowledge save', () => {
     const feedback = await saveKnowledge!();
 
     expect(saveSessionKnowledge).toHaveBeenCalledTimes(1);
-    expect(saveSessionKnowledge).toHaveBeenCalledWith('s1', ['custom']);
+    expect(saveSessionKnowledge).toHaveBeenCalledWith('s1', ['custom'], undefined);
     expect(feedback).toContain('工具知识已保存');
   });
 
@@ -856,8 +856,8 @@ describe('ChatUseCase trace knowledge save', () => {
     expect(saveKnowledge).toBeTypeOf('function');
     await saveKnowledge!();
 
-    expect(saveSessionKnowledge).toHaveBeenNthCalledWith(1, 's1', ['custom']);
-    expect(saveSessionKnowledge).toHaveBeenNthCalledWith(2, 's1', [], {
+    expect(saveSessionKnowledge).toHaveBeenCalledTimes(1);
+    expect(saveSessionKnowledge).toHaveBeenCalledWith('s1', ['custom'], {
       title: '项目约定',
       summary: '保持模块职责清晰',
       content: '项目优先采用小模块设计。',
