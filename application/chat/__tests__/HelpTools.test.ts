@@ -12,6 +12,17 @@ describe('统一 help 工具', () => {
     expect(result.preparatory).toBe(true);
   });
 
+  it('模块用途简介从统一提示词模块读取并展示给模型', () => {
+    const kit = createHelpToolKit({ output: { content: '文件输出规则' }, files: { content: '文件读取规则' } });
+    const moduleDescription = kit.tools[0].parameters as { properties: { module: { description: string } } };
+    expect(moduleDescription.properties.module.description).toContain('output：生成 HTML、Markdown、JSON、CSV 等文件');
+    expect(moduleDescription.properties.module.description).toContain('files：读取、解析和处理用户提供的文件');
+  });
+
+  it('未登记能力简介的模块不允许静默使用代码兜底文案', () => {
+    expect(() => createHelpToolKit({ custom: { content: '自定义模块说明' } })).toThrow('未注册的 Prompt ID：module.help.description.custom');
+  });
+
   it('未知模块通过集中提示词模板反馈可用模块', async () => {
     const kit = createHelpToolKit({ task: { content: '任务规则' }, memory: { content: '记忆规则' } });
     const result = await kit.executors.help('{"module":"unknown"}');
