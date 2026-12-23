@@ -1,6 +1,6 @@
 /**
  * 资源处理器：PDF 端侧抽文字 / native 原生 / 图片 base64，以及失败不编造内容。
- * pdf.js 用全局 mock 注入（与 event 页相同的加载方式，不引入 npm 依赖）。
+ * PDF.js 用全局 mock 注入测试抽取逻辑；加载器另测实际 legacy 构建入口。
  */
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { processPdf, processImage, parsePdfMode } from '../ResourceProcessors';
@@ -58,7 +58,8 @@ describe('processPdf', () => {
     const r = await processPdf(pdfResource(), 'text');
     expect(r.ok).toBe(true);
     const lib = (globalThis as unknown as { pdfjsLib: { GlobalWorkerOptions: { workerSrc: string } } }).pdfjsLib;
-    expect(lib.GlobalWorkerOptions.workerSrc).toContain('pdf.worker.mjs');
+    expect(lib.GlobalWorkerOptions.workerSrc).toContain('/legacy/');
+      expect(lib.GlobalWorkerOptions.workerSrc).toContain('pdf.worker.mjs');
     expect(r.observation).toContain('https://example.com/doc.pdf');
     expect(r.observation).toContain('完整文字已作为独立文本内容');
     expect(r.observation).not.toContain('黑1 星位'); // 长正文不塞入受限的 tool observation
