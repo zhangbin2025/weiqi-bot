@@ -21,7 +21,7 @@ const DEFAULT_MODULE_DESCRIPTIONS: Readonly<Record<string, string>> = {
   plugin: '查看、调试、创建和管理插件，扩展宿主能力。',
   miniapp: '创建、调试和管理可交互的小程序。',
   capture: '采集和读取浏览器页面中的动态内容。',
-  local-resources: '查看本地已有的技能、插件和小程序资源。',
+  'local-resources': '查看本地已有的技能、插件和小程序资源。',
 };
 
 export function createHelpToolKit(modules: Readonly<Record<string, HelpModule>>): ToolKit {
