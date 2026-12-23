@@ -54,8 +54,26 @@ export async function prepareLocalFiles(
           });
         } else {
           const result = await processPdf(resource, 'text');
-          if (result.attachment) attachments.push(result.attachment);
-          if (!result.ok) notes.push(`《${file.name}》：${result.detail}`);
+          if (result.attachment) {
+            attachments.push(result.attachment);
+          } else {
+            // 扫描版 PDF 没有文字层时，不能只把“无法提取”提示交给模型；
+            // 自动回退为逐页图片，让视觉模型仍能读取原始页面内容。
+            try {
+              const converted = await convertPdfToImages(resource.bytes, selectPdfPages, (completed, total) =>
+                onPdfProgress?.(file.name, completed, total));
+              attachments.push({
+                kind: 'pdf-images',
+                pages: converted.pages,
+                originalDataUri: toDataUri(resource.bytes, 'application/pdf'),
+                label: file.name,
+              });
+              notes.push(`《${file.name}》：文字提取不可用（${result.detail}），已自动转换为 ${converted.pages.length} 页图片发送给模型。`);
+            } catch (error) {
+              const reason = error instanceof Error ? error.message : String(error);
+              notes.push(`《${file.name}》：${result.detail}；自动转换页面图片失败：${reason}`);
+            }
+          }
         }
       } else if (resource.kind === 'image') {
         const r = processImage(resource);
