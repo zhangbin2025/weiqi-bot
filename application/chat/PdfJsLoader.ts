@@ -1,4 +1,4 @@
-/** PDF.js 的懒加载入口；主库与 worker 均由 Vite 本地打包。 */
+/** PDF.js 的懒加载入口；主库与 legacy worker 均由 Vite 本地打包，兼容旧版 Chromium。 */
 import workerUrl from 'pdfjs-dist/legacy/build/pdf.worker.mjs?url';
 
 export interface PdfJsPageLike {
