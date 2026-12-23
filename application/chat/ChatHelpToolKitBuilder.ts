@@ -36,8 +36,8 @@ export function buildChatHelpToolKit({
     ...(githubKit ? { github: { content: getPromptText('module.github.help'), tools: githubKit.tools } } : {}),
     ...(baseKit.helpModules ?? {}),
   };
-  const webModule = modules.web;
-  modules.web = {
+  const webModule = modules['web'];
+  modules['web'] = {
     content: webModule?.content ?? getPromptText('module.web.help'),
     tools: [...new Map([...(webModule?.tools ?? []), ...webMediaTools].map((tool) => [tool.name, tool])).values()],
   };
