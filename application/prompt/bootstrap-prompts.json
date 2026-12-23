@@ -2,7 +2,7 @@
   "id": "builtin",
   "name": "宿主内置提示词",
   "type": "prompt",
-  "version": 68,
+  "version": 69,
   "prompts": [
     {
       "id": "chat.conversation.system",
@@ -255,16 +255,16 @@
     {
       "id": "tool.display",
       "name": "工具提示词包：display",
-      "content": "{\n  \"contractVersion\": 1,\n  \"workflow\": {\n    \"description\": \"把任意 JSON 数据或 Markdown 文本直接展示给用户（纯渲染，数据不进入模型上下文）。字符串按 Markdown 展示；数组自动生成列表或表格；对象按层级生成 Markdown；可用 format 和 fields 自定义数组展示形态。不读缓存、不联网、不做业务判断。工具返回后只写一句简短引导语并停笔：不要复述、归纳或读取数据。\",\n    \"parameters\": {\n      \"value\": \"任意 JSON 值；字符串可直接提供 Markdown 文本。\",\n      \"format\": \"展示形态；省略时 auto 根据数据结构选择\",\n      \"fields\": \"要显示的字段与顺序，具体字段由调用方声明\",\n      \"note\": \"可选：末尾一行说明文字（静态文案，由调用方声明）\",\n      \"fields.key\": \"从每条记录取值的属性名\",\n      \"fields.label\": \"可选：表头 / 多字段列表里的前缀显示名\",\n      \"fields.hrefKey\": \"可选：把本字段包成链接，链接地址取自同一条记录的这个属性\"\n    }\n  }\n}",
-      "module": "web",
+      "content": "{\n  \"contractVersion\": 1,\n  \"model\": {\n    \"description\": \"把任意 JSON 数据或 Markdown 文本直接展示给用户（纯渲染，数据不进入模型上下文）。字符串按 Markdown 展示；数组自动生成列表或表格；对象按层级生成 Markdown；可用 format 和 fields 自定义数组展示形态。不读缓存、不联网、不做业务判断。工具返回后只写一句简短引导语并停笔：不要复述、归纳或读取数据。\",\n    \"parameters\": {\n      \"value\": \"任意 JSON 值；字符串可直接提供 Markdown 文本。\",\n      \"format\": \"展示形态；省略时 auto 根据数据结构选择\",\n      \"fields\": \"要显示的字段与顺序，具体字段由调用方声明\",\n      \"note\": \"可选：末尾一行说明文字（静态文案，由调用方声明）\",\n      \"fields.key\": \"从每条记录取值的属性名\",\n      \"fields.label\": \"可选：表头 / 多字段列表里的前缀显示名\",\n      \"fields.hrefKey\": \"可选：把本字段包成链接，链接地址取自同一条记录的这个属性\"\n    }\n  },\n  \"workflow\": {\n    \"description\": \"把任意 JSON 数据或 Markdown 文本直接展示给用户（纯渲染，数据不进入模型上下文）。字符串按 Markdown 展示；数组自动生成列表或表格；对象按层级生成 Markdown；可用 format 和 fields 自定义数组展示形态。不读缓存、不联网、不做业务判断。工具返回后只写一句简短引导语并停笔：不要复述、归纳或读取数据。\",\n    \"parameters\": {\n      \"value\": \"任意 JSON 值；字符串可直接提供 Markdown 文本。\",\n      \"format\": \"展示形态；省略时 auto 根据数据结构选择\",\n      \"fields\": \"要显示的字段与顺序，具体字段由调用方声明\",\n      \"note\": \"可选：末尾一行说明文字（静态文案，由调用方声明）\",\n      \"fields.key\": \"从每条记录取值的属性名\",\n      \"fields.label\": \"可选：表头 / 多字段列表里的前缀显示名\",\n      \"fields.hrefKey\": \"可选：把本字段包成链接，链接地址取自同一条记录的这个属性\"\n    }\n  }\n}",
+      "module": "display",
       "level": "tool",
       "loadPolicy": "contextual"
     },
     {
       "id": "tool.navigate_to",
       "name": "工具提示词包：navigate_to",
-      "content": "{\n  \"contractVersion\": 1,\n  \"workflow\": {\n    \"description\": \"指路到站内页面（不自动跳转）：只传站内绝对路径与可选的语义化 query 参数，真实链接由宿主直接渲染成按钮显示在这条回复下方，URL 编码也由宿主完成。模型永远不接触、也绝不能在回复里写任何链接 / 网址 / markdown 链接 / 括号里的地址；只写一句简短引导语然后停笔，不要编造域名（如 https://example.com/...）。需要给目标页传条件时用 query 传语义化键值对（键值都必须是字符串）。\",\n    \"parameters\": {\n      \"path\": \"站内绝对路径，如 /puzzle/index.html\",\n      \"label\": \"链接显示文字\",\n      \"query\": \"可选：站内链接的查询参数，键与值都必须是字符串；宿主负责 URL 编码。例：{\\\"type\\\":\\\"手筋\\\",\\\"difficulty\\\":\\\"8K\\\"}\"\n    }\n  }\n}",
-      "module": "web",
+      "content": "{\n  \"contractVersion\": 1,\n  \"model\": {\n    \"description\": \"指路到站内页面（不自动跳转）：只传站内绝对路径与可选的语义化 query 参数，真实链接由宿主直接渲染成按钮显示在这条回复下方，URL 编码也由宿主完成。模型永远不接触、也绝不能在回复里写任何链接 / 网址 / markdown 链接 / 括号里的地址；只写一句简短引导语然后停笔，不要编造域名（如 https://example.com/...）。需要给目标页传条件时用 query 传语义化键值对（键值都必须是字符串）。\",\n    \"parameters\": {\n      \"path\": \"站内绝对路径，如 /puzzle/index.html\",\n      \"label\": \"链接显示文字\",\n      \"query\": \"可选：站内链接的查询参数，键与值都必须是字符串；宿主负责 URL 编码。例：{\\\"type\\\":\\\"手筋\\\",\\\"difficulty\\\":\\\"8K\\\"}\"\n    }\n  },\n  \"workflow\": {\n    \"description\": \"指路到站内页面（不自动跳转）：只传站内绝对路径与可选的语义化 query 参数，真实链接由宿主直接渲染成按钮显示在这条回复下方，URL 编码也由宿主完成。模型永远不接触、也绝不能在回复里写任何链接 / 网址 / markdown 链接 / 括号里的地址；只写一句简短引导语然后停笔，不要编造域名（如 https://example.com/...）。需要给目标页传条件时用 query 传语义化键值对（键值都必须是字符串）。\",\n    \"parameters\": {\n      \"path\": \"站内绝对路径，如 /puzzle/index.html\",\n      \"label\": \"链接显示文字\",\n      \"query\": \"可选：站内链接的查询参数，键与值都必须是字符串；宿主负责 URL 编码。例：{\\\"type\\\":\\\"手筋\\\",\\\"difficulty\\\":\\\"8K\\\"}\"\n    }\n  }\n}",
+      "module": "display",
       "level": "tool",
       "loadPolicy": "contextual"
     },
@@ -287,88 +287,88 @@
     {
       "id": "tool.kv.read",
       "name": "工具提示词包：kv.read",
-      "content": "{\n  \"contractVersion\": 1,\n  \"workflow\": {\n    \"description\": \"从本地数据层按键读取一条值。只给 domain 与 key，物理存储位置由宿主决定。敏感域（opaque）永远不回显值，只回「存在 + 大小 + 更新时间」。\\n可用域：\\n{{domains}}\",\n    \"parameters\": {\n      \"domain\": \"域名（见工具说明里的可用域清单），不是物理键\",\n      \"key\": \"键名，1~128 位字母数字 _ . -\"\n    }\n  }\n}",
-      "module": "workflow",
+      "content": "{\n  \"contractVersion\": 1,\n  \"model\": {\n    \"description\": \"从本地数据层按键读取一条值。只给 domain 与 key，物理存储位置由宿主决定。敏感域（opaque）永远不回显值，只回「存在 + 大小 + 更新时间」。\\n可用域：\\n{{domains}}\",\n    \"parameters\": {\n      \"domain\": \"域名（见工具说明里的可用域清单），不是物理键\",\n      \"key\": \"键名，1~128 位字母数字 _ . -\"\n    }\n  },\n  \"workflow\": {\n    \"description\": \"从本地数据层按键读取一条值。只给 domain 与 key，物理存储位置由宿主决定。敏感域（opaque）永远不回显值，只回「存在 + 大小 + 更新时间」。\\n可用域：\\n{{domains}}\",\n    \"parameters\": {\n      \"domain\": \"域名（见工具说明里的可用域清单），不是物理键\",\n      \"key\": \"键名，1~128 位字母数字 _ . -\"\n    }\n  }\n}",
+      "module": "kv",
       "level": "tool",
       "loadPolicy": "contextual"
     },
     {
       "id": "tool.kv.write",
       "name": "工具提示词包：kv.write",
-      "content": "{\n  \"contractVersion\": 1,\n  \"workflow\": {\n    \"description\": \"把一条可 JSON 序列化的值保存到本地数据层（覆盖同键）。domain 只给逻辑名。仅「模型可读写」的域可写；宿主独占域（如 secrets 凭据）由宿主/用户面板维护，模型写入一律被拒绝，不要试图写到别的域绕过。每次模型响应只允许调用一次 kv_write；需要写多个分块时，必须一次写一个，等待工具回执后再请求下一块，禁止在同一响应中并发/批量发出多个 kv_write。大数组可分批写入多个键（每块 value 使用 {items:[...]}），最后写入清单对象：{$kvChunked:1,value:{普通字段...},arrays:{数组字段名:[分块key,...]}}。宿主 readRaw 会按清单顺序自动合并数组字段；分块 key 与清单 key 必须在同一 domain。\\n可用域：\\n{{domains}}\",\n    \"parameters\": {\n      \"domain\": \"域名（见工具说明里的可用域清单），不是物理键\",\n      \"key\": \"键名，1~128 位字母数字 _ . -\",\n      \"value\": \"任意可 JSON 序列化的值（字符串 / 数字 / 数组 / 对象）。结构化交接域（见可用域清单）必须传原生对象本身，不要先转成 JSON 字符串；例如赛事草稿直接传 { \\\"title\\\": \\\"...\\\", \\\"matches\\\": [...] }，不要传 \\\"{\\\"title\\\":...}\\\"。\"\n    }\n  }\n}",
-      "module": "workflow",
+      "content": "{\n  \"contractVersion\": 1,\n  \"model\": {\n    \"description\": \"把一条可 JSON 序列化的值保存到本地数据层（覆盖同键）。domain 只给逻辑名。仅「模型可读写」的域可写；宿主独占域（如 secrets 凭据）由宿主/用户面板维护，模型写入一律被拒绝，不要试图写到别的域绕过。每次模型响应只允许调用一次 kv_write；需要写多个分块时，必须一次写一个，等待工具回执后再请求下一块，禁止在同一响应中并发/批量发出多个 kv_write。大数组可分批写入多个键（每块 value 使用 {items:[...]}），最后写入清单对象：{$kvChunked:1,value:{普通字段...},arrays:{数组字段名:[分块key,...]}}。宿主 readRaw 会按清单顺序自动合并数组字段；分块 key 与清单 key 必须在同一 domain。\\n可用域：\\n{{domains}}\",\n    \"parameters\": {\n      \"domain\": \"域名（见工具说明里的可用域清单），不是物理键\",\n      \"key\": \"键名，1~128 位字母数字 _ . -\",\n      \"value\": \"任意可 JSON 序列化的值（字符串 / 数字 / 数组 / 对象）。结构化交接域（见可用域清单）必须传原生对象本身，不要先转成 JSON 字符串；例如赛事草稿直接传 { \\\"title\\\": \\\"...\\\", \\\"matches\\\": [...] }，不要传 \\\"{\\\"title\\\":...}\\\"。\"\n    }\n  },\n  \"workflow\": {\n    \"description\": \"把一条可 JSON 序列化的值保存到本地数据层（覆盖同键）。domain 只给逻辑名。仅「模型可读写」的域可写；宿主独占域（如 secrets 凭据）由宿主/用户面板维护，模型写入一律被拒绝，不要试图写到别的域绕过。每次模型响应只允许调用一次 kv_write；需要写多个分块时，必须一次写一个，等待工具回执后再请求下一块，禁止在同一响应中并发/批量发出多个 kv_write。大数组可分批写入多个键（每块 value 使用 {items:[...]}），最后写入清单对象：{$kvChunked:1,value:{普通字段...},arrays:{数组字段名:[分块key,...]}}。宿主 readRaw 会按清单顺序自动合并数组字段；分块 key 与清单 key 必须在同一 domain。\\n可用域：\\n{{domains}}\",\n    \"parameters\": {\n      \"domain\": \"域名（见工具说明里的可用域清单），不是物理键\",\n      \"key\": \"键名，1~128 位字母数字 _ . -\",\n      \"value\": \"任意可 JSON 序列化的值（字符串 / 数字 / 数组 / 对象）。结构化交接域（见可用域清单）必须传原生对象本身，不要先转成 JSON 字符串；例如赛事草稿直接传 { \\\"title\\\": \\\"...\\\", \\\"matches\\\": [...] }，不要传 \\\"{\\\"title\\\":...}\\\"。\"\n    }\n  }\n}",
+      "module": "kv",
       "level": "tool",
       "loadPolicy": "contextual"
     },
     {
       "id": "tool.kv.remove",
       "name": "工具提示词包：kv.remove",
-      "content": "{\n  \"contractVersion\": 1,\n  \"workflow\": {\n    \"description\": \"删除本地数据层里的一条。仅「模型可读写」的域可删；宿主独占域模型删除会被拒绝。\\n可用域：\\n{{domains}}\",\n    \"parameters\": {\n      \"domain\": \"域名（见工具说明里的可用域清单），不是物理键\",\n      \"key\": \"键名，1~128 位字母数字 _ . -\"\n    }\n  }\n}",
-      "module": "workflow",
+      "content": "{\n  \"contractVersion\": 1,\n  \"model\": {\n    \"description\": \"删除本地数据层里的一条。仅「模型可读写」的域可删；宿主独占域模型删除会被拒绝。\\n可用域：\\n{{domains}}\",\n    \"parameters\": {\n      \"domain\": \"域名（见工具说明里的可用域清单），不是物理键\",\n      \"key\": \"键名，1~128 位字母数字 _ . -\"\n    }\n  },\n  \"workflow\": {\n    \"description\": \"删除本地数据层里的一条。仅「模型可读写」的域可删；宿主独占域模型删除会被拒绝。\\n可用域：\\n{{domains}}\",\n    \"parameters\": {\n      \"domain\": \"域名（见工具说明里的可用域清单），不是物理键\",\n      \"key\": \"键名，1~128 位字母数字 _ . -\"\n    }\n  }\n}",
+      "module": "kv",
       "level": "tool",
       "loadPolicy": "contextual"
     },
     {
       "id": "tool.kv.list",
       "name": "工具提示词包：kv.list",
-      "content": "{\n  \"contractVersion\": 1,\n  \"workflow\": {\n    \"description\": \"列出某个域的键名与元信息（大小 / 更新时间），**不返回值**。敏感域也可列，但只看得到键名。可用 prefix 做键名前缀过滤。\\n可用域：\\n{{domains}}\",\n    \"parameters\": {\n      \"domain\": \"域名（见工具说明里的可用域清单），不是物理键\",\n      \"prefix\": \"可选：键名前缀过滤\"\n    }\n  }\n}",
-      "module": "workflow",
+      "content": "{\n  \"contractVersion\": 1,\n  \"model\": {\n    \"description\": \"列出某个域的键名与元信息（大小 / 更新时间），**不返回值**。敏感域也可列，但只看得到键名。可用 prefix 做键名前缀过滤。\\n可用域：\\n{{domains}}\",\n    \"parameters\": {\n      \"domain\": \"域名（见工具说明里的可用域清单），不是物理键\",\n      \"prefix\": \"可选：键名前缀过滤\"\n    }\n  },\n  \"workflow\": {\n    \"description\": \"列出某个域的键名与元信息（大小 / 更新时间），**不返回值**。敏感域也可列，但只看得到键名。可用 prefix 做键名前缀过滤。\\n可用域：\\n{{domains}}\",\n    \"parameters\": {\n      \"domain\": \"域名（见工具说明里的可用域清单），不是物理键\",\n      \"prefix\": \"可选：键名前缀过滤\"\n    }\n  }\n}",
+      "module": "kv",
       "level": "tool",
       "loadPolicy": "contextual"
     },
     {
       "id": "tool.kv.slice",
       "name": "工具提示词包：kv.slice",
-      "content": "{\n  \"contractVersion\": 1,\n  \"workflow\": {\n    \"description\": \"大值分页读：把一条值按字符区间读出，用于长文本。不给 length 时按宿主单条观察上限自动推导；观察尾部会提示是否到末尾，未到末尾就用 offset 继续翻页，绝不凭预览编造后面的内容。敏感域不回显内容，只给元信息。\\n可用域：\\n{{domains}}\",\n    \"parameters\": {\n      \"domain\": \"域名（见工具说明里的可用域清单），不是物理键\",\n      \"key\": \"键名，1~128 位字母数字 _ . -\",\n      \"offset\": \"起始字符偏移（0 起），不传为 0\",\n      \"length\": \"本次读多少字符；不传按观察上限推导\"\n    }\n  }\n}",
-      "module": "workflow",
+      "content": "{\n  \"contractVersion\": 1,\n  \"model\": {\n    \"description\": \"大值分页读：把一条值按字符区间读出，用于长文本。不给 length 时按宿主单条观察上限自动推导；观察尾部会提示是否到末尾，未到末尾就用 offset 继续翻页，绝不凭预览编造后面的内容。敏感域不回显内容，只给元信息。\\n可用域：\\n{{domains}}\",\n    \"parameters\": {\n      \"domain\": \"域名（见工具说明里的可用域清单），不是物理键\",\n      \"key\": \"键名，1~128 位字母数字 _ . -\",\n      \"offset\": \"起始字符偏移（0 起），不传为 0\",\n      \"length\": \"本次读多少字符；不传按观察上限推导\"\n    }\n  },\n  \"workflow\": {\n    \"description\": \"大值分页读：把一条值按字符区间读出，用于长文本。不给 length 时按宿主单条观察上限自动推导；观察尾部会提示是否到末尾，未到末尾就用 offset 继续翻页，绝不凭预览编造后面的内容。敏感域不回显内容，只给元信息。\\n可用域：\\n{{domains}}\",\n    \"parameters\": {\n      \"domain\": \"域名（见工具说明里的可用域清单），不是物理键\",\n      \"key\": \"键名，1~128 位字母数字 _ . -\",\n      \"offset\": \"起始字符偏移（0 起），不传为 0\",\n      \"length\": \"本次读多少字符；不传按观察上限推导\"\n    }\n  }\n}",
+      "module": "kv",
       "level": "tool",
       "loadPolicy": "contextual"
     },
     {
       "id": "tool.kv.query",
       "name": "工具提示词包：kv.query",
-      "content": "{\n  \"contractVersion\": 1,\n  \"workflow\": {\n    \"description\": \"检索本地数据层（语义由该域的驱动实现，如全文 / 标签 / 向量）。只有声明了检索能力的域可用；命中结果不含值，敏感域连片段都不回显。\\n可用域：\\n{{domains}}\",\n    \"parameters\": {\n      \"domain\": \"域名（见工具说明里的可用域清单），不是物理键\",\n      \"pattern\": \"检索表达式，语义由域驱动解释\",\n      \"tags\": \"可选：标签过滤\",\n      \"skip\": \"跳过前 N 条命中（翻页）\",\n      \"limit\": \"本次最多回多少条命中\"\n    }\n  }\n}",
-      "module": "workflow",
+      "content": "{\n  \"contractVersion\": 1,\n  \"model\": {\n    \"description\": \"检索本地数据层（语义由该域的驱动实现，如全文 / 标签 / 向量）。只有声明了检索能力的域可用；命中结果不含值，敏感域连片段都不回显。\\n可用域：\\n{{domains}}\",\n    \"parameters\": {\n      \"domain\": \"域名（见工具说明里的可用域清单），不是物理键\",\n      \"pattern\": \"检索表达式，语义由域驱动解释\",\n      \"tags\": \"可选：标签过滤\",\n      \"skip\": \"跳过前 N 条命中（翻页）\",\n      \"limit\": \"本次最多回多少条命中\"\n    }\n  },\n  \"workflow\": {\n    \"description\": \"检索本地数据层（语义由该域的驱动实现，如全文 / 标签 / 向量）。只有声明了检索能力的域可用；命中结果不含值，敏感域连片段都不回显。\\n可用域：\\n{{domains}}\",\n    \"parameters\": {\n      \"domain\": \"域名（见工具说明里的可用域清单），不是物理键\",\n      \"pattern\": \"检索表达式，语义由域驱动解释\",\n      \"tags\": \"可选：标签过滤\",\n      \"skip\": \"跳过前 N 条命中（翻页）\",\n      \"limit\": \"本次最多回多少条命中\"\n    }\n  }\n}",
+      "module": "kv",
       "level": "tool",
       "loadPolicy": "contextual"
     },
     {
       "id": "tool.kv.blob",
       "name": "工具提示词包：kv.blob",
-      "content": "{\n  \"contractVersion\": 1,\n  \"workflow\": {\n    \"description\": \"大文件能力（语义由该域的驱动实现，如分块上传 / 下载 / 列目录）。只有声明了文件能力的域可用；参数由驱动解释。\\n可用域：\\n{{domains}}\",\n    \"parameters\": {\n      \"domain\": \"域名（见工具说明里的可用域清单），不是物理键\",\n      \"key\": \"文件路径 / 句柄名\",\n      \"action\": \"动作，语义由域驱动解释\",\n      \"args\": \"附加参数（由驱动解释）\"\n    }\n  }\n}",
-      "module": "workflow",
+      "content": "{\n  \"contractVersion\": 1,\n  \"model\": {\n    \"description\": \"大文件能力（语义由该域的驱动实现，如分块上传 / 下载 / 列目录）。只有声明了文件能力的域可用；参数由驱动解释。\\n可用域：\\n{{domains}}\",\n    \"parameters\": {\n      \"domain\": \"域名（见工具说明里的可用域清单），不是物理键\",\n      \"key\": \"文件路径 / 句柄名\",\n      \"action\": \"动作，语义由域驱动解释\",\n      \"args\": \"附加参数（由驱动解释）\"\n    }\n  },\n  \"workflow\": {\n    \"description\": \"大文件能力（语义由该域的驱动实现，如分块上传 / 下载 / 列目录）。只有声明了文件能力的域可用；参数由驱动解释。\\n可用域：\\n{{domains}}\",\n    \"parameters\": {\n      \"domain\": \"域名（见工具说明里的可用域清单），不是物理键\",\n      \"key\": \"文件路径 / 句柄名\",\n      \"action\": \"动作，语义由域驱动解释\",\n      \"args\": \"附加参数（由驱动解释）\"\n    }\n  }\n}",
+      "module": "kv",
       "level": "tool",
       "loadPolicy": "contextual"
     },
     {
       "id": "tool.output_create",
       "name": "工具提示词包：output_create",
-      "content": "{\n  \"contractVersion\": 1,\n  \"workflow\": {\n    \"description\": \"创建一个长内容输出任务。先选择 markdown、json、csv 或 html（原样保存 HTML 源码，不做格式转换）。返回 taskId。随后分段调用 output_append，最后调用 output_finalize。每次只追加一个不超过 256KB 的内容分片。\",\n    \"parameters\": {\n      \"filename\": \"输出文件名。\",\n      \"format\": \"输出格式：markdown、json、csv 或 html。\",\n      \"title\": \"可选的展示标题。\"\n    }\n  }\n}",
-      "module": "workflow",
+      "content": "{\n  \"contractVersion\": 1,\n  \"model\": {\n    \"description\": \"创建一个长内容输出任务。先选择 markdown、json、csv 或 html（原样保存 HTML 源码，不做格式转换）。返回 taskId。随后分段调用 output_append，最后调用 output_finalize。每次只追加一个不超过 256KB 的内容分片。\",\n    \"parameters\": {\n      \"filename\": \"输出文件名。\",\n      \"format\": \"输出格式：markdown、json、csv 或 html。\",\n      \"title\": \"可选的展示标题。\"\n    }\n  },\n  \"workflow\": {\n    \"description\": \"创建一个长内容输出任务。先选择 markdown、json、csv 或 html（原样保存 HTML 源码，不做格式转换）。返回 taskId。随后分段调用 output_append，最后调用 output_finalize。每次只追加一个不超过 256KB 的内容分片。\",\n    \"parameters\": {\n      \"filename\": \"输出文件名。\",\n      \"format\": \"输出格式：markdown、json、csv 或 html。\",\n      \"title\": \"可选的展示标题。\"\n    }\n  }\n}",
+      "module": "output",
       "level": "tool",
       "loadPolicy": "contextual"
     },
     {
       "id": "tool.output_append",
       "name": "工具提示词包：output_append",
-      "content": "{\n  \"contractVersion\": 1,\n  \"workflow\": {\n    \"description\": \"向未完成的输出任务追加一个有序文本分片。分片会立即持久化；该操作是内容写入，不代表新的自主决策。\",\n    \"parameters\": {\n      \"taskId\": \"output_create 返回的任务 ID。\",\n      \"content\": \"本次追加的文本分片，按顺序写入。\"\n    }\n  }\n}",
-      "module": "workflow",
+      "content": "{\n  \"contractVersion\": 1,\n  \"model\": {\n    \"description\": \"向未完成的输出任务追加一个有序文本分片。分片会立即持久化；该操作是内容写入，不代表新的自主决策。\",\n    \"parameters\": {\n      \"taskId\": \"output_create 返回的任务 ID。\",\n      \"content\": \"本次追加的文本分片，按顺序写入。\"\n    }\n  },\n  \"workflow\": {\n    \"description\": \"向未完成的输出任务追加一个有序文本分片。分片会立即持久化；该操作是内容写入，不代表新的自主决策。\",\n    \"parameters\": {\n      \"taskId\": \"output_create 返回的任务 ID。\",\n      \"content\": \"本次追加的文本分片，按顺序写入。\"\n    }\n  }\n}",
+      "module": "output",
       "level": "tool",
       "loadPolicy": "contextual"
     },
     {
       "id": "tool.output_finalize",
       "name": "工具提示词包：output_finalize",
-      "content": "{\n  \"contractVersion\": 1,\n  \"workflow\": {\n    \"description\": \"完成输出任务并组装文件。必须在所有内容分片写入后调用。文件将作为助手消息附件展示；Markdown 文件支持预览，所有文件均可下载。不会自动下载或转换格式。\",\n    \"parameters\": {\n      \"taskId\": \"待完成的输出任务 ID。\"\n    }\n  }\n}",
-      "module": "workflow",
+      "content": "{\n  \"contractVersion\": 1,\n  \"model\": {\n    \"description\": \"完成输出任务并组装文件。必须在所有内容分片写入后调用。文件将作为助手消息附件展示；Markdown 文件支持预览，所有文件均可下载。不会自动下载或转换格式。\",\n    \"parameters\": {\n      \"taskId\": \"待完成的输出任务 ID。\"\n    }\n  },\n  \"workflow\": {\n    \"description\": \"完成输出任务并组装文件。必须在所有内容分片写入后调用。文件将作为助手消息附件展示；Markdown 文件支持预览，所有文件均可下载。不会自动下载或转换格式。\",\n    \"parameters\": {\n      \"taskId\": \"待完成的输出任务 ID。\"\n    }\n  }\n}",
+      "module": "output",
       "level": "tool",
       "loadPolicy": "contextual"
     },
     {
       "id": "tool.format_convert",
       "name": "工具提示词包：format_convert",
-      "content": "{\n  \"contractVersion\": 1,\n  \"workflow\": {\n    \"description\": \"显式调用宿主格式转换。当前支持将已完成的 Markdown 输出任务转换为 A4 打印 HTML，使用 GFM Markdown 解析（含表格、任务列表、删除线和自动链接）；不会重新生成内容或执行 Markdown 内嵌 HTML。转换结果创建为新的输出任务文件并作为附件交付。\",\n    \"parameters\": {\n      \"sourceTaskId\": \"已完成的 Markdown 输出任务 ID。\",\n      \"targetFormat\": \"目标格式；当前只支持 html。\",\n      \"filename\": \"可选的输出文件名。\",\n      \"title\": \"可选的页面标题。\"\n    }\n  }\n}",
-      "module": "web",
+      "content": "{\n  \"contractVersion\": 1,\n  \"model\": {\n    \"description\": \"显式调用宿主格式转换。当前支持将已完成的 Markdown 输出任务转换为 A4 打印 HTML，使用 GFM Markdown 解析（含表格、任务列表、删除线和自动链接）；不会重新生成内容或执行 Markdown 内嵌 HTML。转换结果创建为新的输出任务文件并作为附件交付。\",\n    \"parameters\": {\n      \"sourceTaskId\": \"已完成的 Markdown 输出任务 ID。\",\n      \"targetFormat\": \"目标格式；当前只支持 html。\",\n      \"filename\": \"可选的输出文件名。\",\n      \"title\": \"可选的页面标题。\"\n    }\n  },\n  \"workflow\": {\n    \"description\": \"显式调用宿主格式转换。当前支持将已完成的 Markdown 输出任务转换为 A4 打印 HTML，使用 GFM Markdown 解析（含表格、任务列表、删除线和自动链接）；不会重新生成内容或执行 Markdown 内嵌 HTML。转换结果创建为新的输出任务文件并作为附件交付。\",\n    \"parameters\": {\n      \"sourceTaskId\": \"已完成的 Markdown 输出任务 ID。\",\n      \"targetFormat\": \"目标格式；当前只支持 html。\",\n      \"filename\": \"可选的输出文件名。\",\n      \"title\": \"可选的页面标题。\"\n    }\n  }\n}",
+      "module": "output",
       "level": "tool",
       "loadPolicy": "contextual"
     },
@@ -873,6 +873,30 @@
       "module": "memory",
       "level": "entry",
       "loadPolicy": "contextual"
+    },
+    {
+      "id": "module.output.help",
+      "name": "文件输出模块详细帮助",
+      "module": "output",
+      "level": "help",
+      "loadPolicy": "on_demand",
+      "content": "文件输出工具用于把生成内容作为真正的文件附件交付给用户，而不是把代码或长文本留给用户复制。\\n\\n工具：\\n- output_create：创建输出文件，选择 markdown、json、csv 或 html，返回 taskId。\\n- output_append：按顺序追加文本分片；每片不超过 256KB。\\n- output_finalize：全部内容写入后完成文件，宿主会把文件作为助手消息附件交付，用户可预览或下载。\\n- format_convert：将已完成的 Markdown 输出确定性转换为 A4 打印 HTML，并交付新文件。\\n\\n使用原则：先创建，再按顺序追加，最后 finalize；不要遗漏 finalize。小文件也使用同一流程。只有需要 Markdown 转打印版 HTML 时才调用 format_convert。工具回执确认附件已交付后，回复一句简短说明即可，不要再把整份文件内容贴进聊天。"
+    },
+    {
+      "id": "module.kv.help",
+      "name": "本地数据读写模块详细帮助",
+      "module": "kv",
+      "level": "help",
+      "loadPolicy": "on_demand",
+      "content": "本地数据工具用于一次性读取、保存、查询和整理宿主托管的数据。工具会在 help(kv) 后按当前存储域实际支持的能力开放。\\n\\n工具：kv_read、kv_write、kv_remove、kv_list、kv_slice、kv_query、kv_blob（仅开放当前域支持的工具）。具体参数和可用域以工具说明为准。\\n\\n边界：domain 必须使用工具说明列出的逻辑域名；只能访问宿主明确开放的域，不能把它当作任意 localStorage、IndexedDB 或文件系统访问。遵循每个域声明的读写权限；敏感域不会回显凭据等敏感值，宿主独占域不可由模型写入或删除。大值使用 kv_slice 分段读取，检索使用 kv_query，先确认工具回执再向用户报告写入结果。"
+    },
+    {
+      "id": "module.display.help",
+      "name": "展示与站内导航模块详细帮助",
+      "module": "display",
+      "level": "help",
+      "loadPolicy": "on_demand",
+      "content": "本模块提供两种通用宿主能力：\\n\\n- display：将 JSON、数组、对象或 Markdown 直接交给宿主渲染为展示内容。适合较长列表、表格和结构化结果；展示正文不会重新进入模型上下文。可用 format、fields 控制展示形态。调用后只需给用户一句简短引导，不要再次复述整份展示数据。\\n- navigate_to：为用户生成宿主站内页面入口。传入站内绝对路径、显示文字和可选 query；宿主负责生成并展示链接，不会自动跳转。只允许站内路径，不得传外站 URL，也不要在回复正文自行编写链接或网址。\\n\\n按用户目标选择：需要把结果清晰呈现时用 display；需要引导用户打开客户端内某个页面时用 navigate_to。"
     }
   ]
 }
