@@ -69,6 +69,7 @@ export class HostResourceInputDialog {
     const fileConfirm = options.mode === 'file-confirm';
     this.root.classList.toggle('host-resource-input--file-confirm', fileConfirm);
     this.root.querySelector<HTMLElement>('header strong')!.textContent = options.title || (fileConfirm ? '发送文件' : '输入材料');
+    this.root.querySelector<HTMLElement>('[role="dialog"]')!.setAttribute('aria-label', options.title || (fileConfirm ? '发送文件' : '输入材料'));
     this.root.querySelector<HTMLElement>('[data-action="close"]')!.hidden = fileConfirm;
     this.root.querySelector<HTMLElement>('[data-action="cancel"]')!.textContent = options.cancelText || '取消';
     this.root.querySelector<HTMLElement>('[data-action="submit"]')!.textContent = options.submitText || (fileConfirm ? '发送' : '提交材料');
@@ -188,6 +189,7 @@ export class HostResourceInputDialog {
       .host-resource-input .attach-chip__x { border:0; background:transparent; color:#8a86b5; font-size:14px; cursor:pointer; }
       .host-resource-input__progress { display:none; padding:4px 0; color:#667eea; font-size:12px; }
       .host-resource-input--file-confirm .host-resource-input__panel { max-height:60dvh; }
+      .host-resource-input--file-confirm .host-resource-input__hint, .host-resource-input--file-confirm #attachMode, .host-resource-input--file-confirm #userInput, .host-resource-input--file-confirm #attachBtn, .host-resource-input--file-confirm #attachProgress, .host-resource-input--file-confirm [data-action="close"] { display:none !important; }
       .host-resource-input--file-confirm #attachPreview { display:flex; flex-direction:column; gap:8px; padding:8px 0 14px; }
       .host-resource-input__file { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:12px; border:1px solid #dedde7; border-radius:10px; background:#f8f7fc; font-size:13px; }
       .host-resource-input__file strong { min-width:0; overflow-wrap:anywhere; }
