@@ -60,9 +60,6 @@ export class FileOpenPage {
     summary.append(details); shell.append(header, summary);
     const choices = this.element('section', 'file-open__choices');
     choices.append(this.choice('chat', 'Chat', '让 AI 阅读、理解和分析文件', () => { window.location.href = `/assistant/chat.html?externalFileKey=${encodeURIComponent(key)}`; }));
-    if (/\.pdf$/i.test(file.name) || file.type === 'application/pdf') {
-      choices.append(this.choice('event', '赛事导入', '识别 PDF 对阵表并导入赛事', () => { window.location.href = `/event/index.html?externalFileKey=${encodeURIComponent(key)}`; }));
-    }
     const format = this.fileFormat(file);
     const apps = (await this.miniApps.list()).filter((app) => app.fileInput?.formats.includes('*') || (format !== 'unsupported' && app.fileInput?.formats.includes(format)));
     for (const app of apps) choices.append(this.choice('app', app.name, app.description || '使用小程序处理文件', () => {
@@ -73,7 +70,7 @@ export class FileOpenPage {
   }
   private choice(kind: string, title: string, description: string, onClick: () => void): HTMLButtonElement {
     const button = this.element('button', 'file-open__choice') as HTMLButtonElement; button.type = 'button';
-    const glyph = this.element('span', 'file-open__choice-icon', kind === 'chat' ? '✦' : kind === 'event' ? '♜' : '▦');
+    const glyph = this.element('span', 'file-open__choice-icon', kind === 'chat' ? '✦' : '▦');
     const body = this.element('span', 'file-open__choice-body');
     body.append(this.element('strong', '', title), this.element('small', '', description));
     button.append(glyph, body, this.element('span', 'file-open__arrow', '›')); button.addEventListener('click', onClick); return button;
