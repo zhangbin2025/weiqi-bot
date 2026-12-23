@@ -288,11 +288,11 @@ export class PluginTraceRenderer {
         event.stopPropagation();
         if (upgradeButton!.disabled) return;
         upgradeButton!.disabled = true;
-        upgradeButton!.textContent = '…';
+        upgradeButton!.classList.add('is-active');
         upgradeButton!.title = '升级请求已发送，等待模型生成并保存计划';
         try { onTaskUpgrade(); } catch {
           upgradeButton!.disabled = false;
-          upgradeButton!.textContent = '↗';
+          upgradeButton!.classList.remove('is-active');
           upgradeButton!.title = '升级为任务';
         }
       });
@@ -359,7 +359,7 @@ export class PluginTraceRenderer {
     const button = this.pluginTraceView?.upgradeButton;
     if (!button) return;
     button.disabled = true;
-    button.textContent = '✓';
+    button.classList.add('is-active');
     button.title = '当前已是任务模式';
     button.setAttribute('aria-label', '当前已是任务模式');
   }
@@ -368,16 +368,17 @@ export class PluginTraceRenderer {
     if (step.phase !== 'observe' || !button) return;
     if (step.detail.includes('已经处于任务模式')) {
       button.disabled = true;
-      button.textContent = '✓';
+      button.classList.add('is-active');
       button.title = '当前已是任务模式';
       return;
     }
-    if (button.textContent !== '…') return;
     if (step.toolName === 'task_plan_save' && step.ok) {
-      button.textContent = '✓';
+      button.disabled = true;
+      button.classList.add('is-active');
       button.title = '任务计划已生成并保存';
     } else if ((step.toolName === 'task_plan_save' && !step.ok) || (!step.ok && step.detail.includes('任务升级失败'))) {
-      button.textContent = '!';
+      button.disabled = false;
+      button.classList.remove('is-active');
       button.title = `任务计划保存失败：${step.detail}`;
     }
   }
