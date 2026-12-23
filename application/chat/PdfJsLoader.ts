@@ -25,8 +25,15 @@ function ensurePromiseTry(): void {
   };
   const promiseConstructor = Promise as PromiseConstructorWithTry;
   if (typeof promiseConstructor.try !== 'function') {
-    promiseConstructor.try = <T>(callback: () => T | PromiseLike<T>): Promise<T> =>
-      Promise.resolve().then(callback);
+    // Promise.try 必须同步调用 callback，再把返回值/异常转换为 Promise；
+    // Promise.resolve().then(callback) 会延迟 callback，语义并不等价。
+    promiseConstructor.try = <T>(callback: () => T | PromiseLike<T>): Promise<T> => {
+      try {
+        return Promise.resolve(callback());
+      } catch (error) {
+        return Promise.reject(error);
+      }
+    };
   }
 }
 
