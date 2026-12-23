@@ -318,17 +318,27 @@ class MainActivity : AppCompatActivity(), GeckoViewDelegateCallbacks, GeckoView.
         }
     }
 
+    /** 兼容 Android 13+ 的类型安全 Parcelable API。 */
+    private fun getParcelableUri(intent: Intent, key: String): Uri? {
+        return if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+            intent.getParcelableExtra(key, Uri::class.java)
+        } else {
+            @Suppress("DEPRECATION")
+            intent.getParcelableExtra<Uri>(key)
+        }
+    }
+
     /** 接收系统分享/打开的文件；只有 SGF 继续走 Assistant，其它格式统一进入分发面板。 */
     private fun handleExternalFileIntent(intent: Intent?) {
         if (intent == null) return
         if (intent.action == Intent.ACTION_SEND && intent.type == "text/plain"
-            && intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM) == null) {
+            && getParcelableUri(intent, Intent.EXTRA_STREAM) == null) {
             intent.getStringExtra(Intent.EXTRA_TEXT)?.takeIf { it.isNotBlank() }?.let { pendingSharedText = it }
             return
         }
         val uri = when (intent.action) {
             Intent.ACTION_VIEW -> intent.data
-            Intent.ACTION_SEND -> intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)
+            Intent.ACTION_SEND -> getParcelableUri(intent, Intent.EXTRA_STREAM)
             else -> null
         } ?: return
         try {
