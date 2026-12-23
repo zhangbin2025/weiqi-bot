@@ -1,5 +1,5 @@
 import type {
-  MiniAppDiagnosticEntry, MiniAppHostApi, MiniAppLLMEvent, MiniAppP2PEvent, MiniAppRequest, MiniAppResponse,
+  MiniAppDiagnosticEntry, MiniAppHostApi, MiniAppLLMEvent, MiniAppLLMRequest, MiniAppP2PEvent, MiniAppRequest, MiniAppResponse,
 } from '../../../../../application/mini-app/MiniAppTypes';
 import { createMiniAppDiagnostic } from '../../../../../application/mini-app/MiniAppDiagnostics';
 import { buildMiniAppDocument } from './MiniAppDocumentBuilder';
@@ -48,14 +48,24 @@ const BRIDGE_SCRIPT = [
   '    if (!item) return;',
   '    if (item.timer !== undefined) window.clearTimeout(item.timer);',
   '    pending.delete(event.data.payload.id);',
-  "    event.data.payload.ok ? item.resolve(event.data.payload.result) : item.reject(new Error(event.data.payload.error || '宿主调用失败'));",
+  "    if (!event.data.payload.ok) { item.reject(new Error(event.data.payload.error || '宿主调用失败')); return; }",
+  "    const result = event.data.payload.result;",
+  "    if (result && Array.isArray(result.files)) result.files = result.files.map(file => file && file.__weiqiFile === true ? new File([file.bytes], file.name || 'file', { type: file.type || 'application/octet-stream' }) : file);",
+  "    item.resolve(result);",
   '  });',
   '  const sendRequest = (type, payload, onEvent, timeoutMs) => new Promise((resolve, reject) => {',
   '    const id = String(++sequence);',
   "    if (timeoutMs !== undefined && (!Number.isFinite(timeoutMs) || timeoutMs <= 0)) { reject(new Error('timeoutMs 必须是大于 0 的有限数值')); return; }",
   "    const timer = timeoutMs === undefined ? undefined : window.setTimeout(() => { pending.delete(id); reject(new Error('宿主 API 调用超时')); report('error', 'api', 'api.timeout', type + ' 调用超时'); }, timeoutMs);",
   '    pending.set(id, { resolve, reject, onEvent, timer });',
-  "    window.parent.postMessage({ channel: 'weiqi-mini-app:request', payload: { id, type, ...payload } }, '*');",
+  '    Promise.resolve().then(async () => {',
+  '      let body = payload;',
+  "      if (type === 'llm.execute' && Array.isArray(payload.request?.files)) {",
+  "        const files = await Promise.all(payload.request.files.map(async file => ({ __weiqiFile: true, name: String(file.name || 'file'), type: String(file.type || 'application/octet-stream'), bytes: await file.arrayBuffer() })));",
+  '        body = { ...payload, request: { ...payload.request, files } };',
+  '      }',
+  "      window.parent.postMessage({ channel: 'weiqi-mini-app:request', payload: { id, type, ...body } }, '*');",
+  '    }).catch(error => { if (timer !== undefined) window.clearTimeout(timer); pending.delete(id); reject(error instanceof Error ? error : new Error(String(error))); });',
   '  });',
   '  window.miniapp = Object.freeze({',
   "    clipboard: Object.freeze({ writeText: (text) => sendRequest('clipboard.write', { text }) }),",
@@ -247,9 +257,16 @@ export class MiniAppSandbox {
     try {
       let result: unknown;
       switch (request.type) {
-        case 'input.request':
-          result = await this.hostApi.input.request();
+        case 'input.request': {
+          const input = await this.hostApi.input.request();
+          result = input ? {
+            ...input,
+            files: await Promise.all(input.files.map(async (file) => ({
+              __weiqiFile: true, name: file.name, type: file.type, bytes: await file.arrayBuffer(),
+            }))),
+          } : null;
           break;
+        }
         case 'clipboard.write':
           if (typeof request.text !== 'string' || !request.text) throw new Error('复制内容无效');
           result = await this.copyText(request.text);
@@ -259,7 +276,7 @@ export class MiniAppSandbox {
           result = true;
           break;
         case 'llm.execute':
-          result = await this.hostApi.llm.execute(request.request, {
+          result = await this.hostApi.llm.execute(this.restoreLLMRequest(request.request), {
             ...(request.options?.showProgress !== undefined
               ? { showProgress: request.options.showProgress }
               : {}),
@@ -421,6 +438,19 @@ export class MiniAppSandbox {
         this.llmControllers.delete(request.id);
       }
     }
+  }
+
+  private restoreLLMRequest(request: MiniAppLLMRequest): MiniAppLLMRequest {
+    if (!Array.isArray(request.files)) return request;
+    const files = request.files.map((file) => {
+      const wire = file as unknown as { __weiqiFile?: unknown; name?: unknown; type?: unknown; bytes?: unknown };
+      if (wire.__weiqiFile !== true) return file;
+      if (!(wire.bytes instanceof ArrayBuffer)) throw new Error('小程序附件正文传输无效');
+      return new File([wire.bytes], typeof wire.name === 'string' ? wire.name : 'file', {
+        type: typeof wire.type === 'string' ? wire.type : 'application/octet-stream',
+      });
+    });
+    return { ...request, files };
   }
 
   private async copyText(text: string): Promise<boolean> {
