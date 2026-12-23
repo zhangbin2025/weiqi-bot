@@ -2,7 +2,7 @@
   "id": "builtin",
   "name": "宿主内置提示词",
   "type": "prompt",
-  "version": 73,
+  "version": 74,
   "prompts": [
     {
       "id": "chat.conversation.system",
@@ -583,7 +583,7 @@
     {
       "id": "tool.help",
       "name": "工具提示词包：help",
-      "content": "{\n  \"contractVersion\": 1,\n  \"model\": {\n    \"description\": \"按需展开模块的详细说明并开放该模块工具。参数说明会列出每个可用模块的用途；根据用户目标匹配用途选择模块，不要只根据模块名称猜测。help 只读，不执行模块操作；调用成功后，该模块工具会在下一次模型请求中开放。\",\n    \"parameters\": {\n      \"module\": \"模块列表及用途：{{modules}}。选择需要展开的模块，优先根据用户要完成的事情匹配模块用途，而不是只按模块名称猜测。\"\n    },\n    \"templates\": {\n      \"invalidJson\": \"help 参数必须是 JSON 对象。\",\n      \"invalidObject\": \"help 参数必须是 JSON 对象。\",\n      \"unknownModule\": \"未知模块。当前可展开：{{modules}}。\",\n      \"resultTitle\": \"【{{module}} 模块帮助】\",\n      \"toolsOpened\": \"本次已开放该模块的工具；只有本轮后续模型请求可以看到这些工具。\",\n      \"toolsUnavailable\": \"当前环境没有配置该模块的工具。\",\n      \"detail\": \"查看 {{module}} 模块帮助\"\n    }\n  }\n}",
+      "content": "{\n  \"contractVersion\": 1,\n  \"model\": {\n    \"description\": \"按需展开模块的详细说明并开放该模块工具。参数说明会列出每个可用模块的用途；根据用户目标匹配用途选择模块，不要只根据模块名称猜测。help 只读，不执行模块操作；调用成功后，该模块工具会在下一次模型请求中开放。\",\n    \"parameters\": {\n      \"module\": \"逐项列出当前可用模块及其用途。模块列表及用途：{{modules}}。选择需要展开的模块，优先根据用户要完成的事情匹配模块用途，而不是只按模块名称猜测。\"\n    },\n    \"templates\": {\n      \"invalidJson\": \"help 参数必须是 JSON 对象。\",\n      \"invalidObject\": \"help 参数必须是 JSON 对象。\",\n      \"unknownModule\": \"未知模块。当前可展开：{{modules}}。\",\n      \"resultTitle\": \"【{{module}} 模块帮助】\",\n      \"toolsOpened\": \"本次已开放该模块的工具；只有本轮后续模型请求可以看到这些工具。\",\n      \"toolsUnavailable\": \"当前环境没有配置该模块的工具。\",\n      \"detail\": \"查看 {{module}} 模块帮助\"\n    }\n  }\n}",
       "module": "system",
       "level": "tool",
       "loadPolicy": "always"
