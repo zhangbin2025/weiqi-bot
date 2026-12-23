@@ -6,6 +6,13 @@ export interface MiniAppResourceFile {
 
 export interface MiniAppOutputRequest { title?: string; subtitle?: string; markdown: string; }
 
+export interface MiniAppInputRequestOptions {
+  mode?: 'default' | 'file-confirm';
+  title?: string;
+  submitText?: string;
+  cancelText?: string;
+}
+
 export interface MiniAppInputResult {
   text: string;
   files: MiniAppResourceFile[];
@@ -97,7 +104,7 @@ export interface MiniAppDiagnosticEntry {
 }
 
 export type MiniAppRequest =
-  | { id: string; type: 'input.request' }
+  | { id: string; type: 'input.request'; options?: MiniAppInputRequestOptions }
   | { id: string; type: 'clipboard.write'; text: string }
   | { id: string; type: 'output.show'; request: MiniAppOutputRequest }
   | { id: string; type: 'llm.execute'; request: MiniAppLLMRequest; options?: Pick<MiniAppLLMOptions, 'showProgress' | 'timeoutMs'> }
@@ -198,7 +205,7 @@ export interface MiniAppP2PApi {
 }
 
 export interface MiniAppHostApi {
-  input: { request(): Promise<MiniAppInputResult | null> };
+  input: { request(options?: MiniAppInputRequestOptions): Promise<MiniAppInputResult | null> };
   output: { show(request: MiniAppOutputRequest): Promise<void> };
   audio: MiniAppAudioApi;
   p2p: MiniAppP2PApi;
