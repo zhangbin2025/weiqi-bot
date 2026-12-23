@@ -519,7 +519,7 @@ class MainActivity : AppCompatActivity(), GeckoViewDelegateCallbacks, GeckoView.
         val session = geckoSession ?: return
         try {
             val encoded = android.util.Base64.encodeToString(file.readBytes(), android.util.Base64.NO_WRAP)
-            val chunks = encoded.chunked(64 * 1024)
+            val chunks = encoded.chunked(32 * 1024)
             val fileName = JSONObject.quote(file.name.substringAfter('_', file.name))
             val mimeType = JSONObject.quote(externalFileMimeType)
             val handler = Handler(Looper.getMainLooper())
