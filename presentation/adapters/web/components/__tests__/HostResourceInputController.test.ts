@@ -41,7 +41,8 @@ describe('HostResourceInputController attachment UI', () => {
     const clickSpy = vi.spyOn(input, 'click');
     controller.bindAttachUI();
     controller.bindAttachUI();
-    button.click();
+    // 显式派发 click 事件，避免测试 DOM 对 HTMLElement.click() 的实现差异。
+    button.dispatchEvent(new MouseEvent('click', { bubbles: true }));
     expect(clickSpy).toHaveBeenCalledTimes(1);
 
     const file = new File(['%PDF-1.7'], 'first.pdf', { type: 'application/pdf' });
