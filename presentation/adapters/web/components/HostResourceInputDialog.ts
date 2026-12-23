@@ -45,7 +45,7 @@ export class HostResourceInputDialog {
       getPendingFiles: () => this.pendingFiles,
       isResponding: () => false,
       syncSendState: () => undefined,
-    });
+    }, this.root);
     this.host.append(this.root);
     this.installStyles();
     this.controller.bindAttachUI();
