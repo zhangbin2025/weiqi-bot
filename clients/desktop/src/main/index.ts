@@ -4,6 +4,7 @@
 
 import { app, BrowserWindow, ipcMain, Tray, Menu, nativeImage } from 'electron';
 import * as path from 'path';
+import * as fs from 'fs';
 import { AssetServer } from './server/asset-server';
 import { BridgeRouter } from './ipc/bridge-router';
 import { AppConfig } from './config';
@@ -23,34 +24,42 @@ app.on('second-instance', (_event, commandLine) => {
     if (!mainWindow.isVisible()) mainWindow.show();
     if (mainWindow.isMinimized()) mainWindow.restore();
     mainWindow.focus();
-    handleSgfFileFromArgs(commandLine);
+    handleExternalFileFromArgs(commandLine);
   }
 });
 
 let pendingSgfFile: string | null = null;
+const pendingExternalFiles: string[] = [];
+let processingExternalFiles = false;
 
 function isSgfFile(filePath: string): boolean {
   return filePath.toLowerCase().endsWith('.sgf');
 }
 
-function extractSgfFileFromArgs(args: string[]): string | null {
-  for (let i = 0; i < args.length; i++) {
-    const arg = args[i];
-    if (arg.startsWith('-')) continue;
-    if (isSgfFile(arg)) {
-      return arg;
+function extractExternalFileFromArgs(args: string[]): string | null {
+  for (const arg of args) {
+    if (!arg || arg.startsWith('-')) continue;
+    const candidate = path.resolve(arg);
+    try {
+      if (fs.statSync(candidate).isFile()) return candidate;
+    } catch {
+      // Ignore Electron switches, executable paths and stale file arguments.
     }
   }
   return null;
 }
 
-function handleSgfFileFromArgs(args: string[]) {
-  const sgfFile = extractSgfFileFromArgs(args);
-  if (sgfFile) {
-    console.log('[Main] Found SGF file in args:', sgfFile);
-    pendingSgfFile = sgfFile;
+function handleExternalFileFromArgs(args: string[]) {
+  const filePath = extractExternalFileFromArgs(args);
+  if (!filePath) return;
+  console.log('[Main] Found external file in args:', filePath);
+  if (isSgfFile(filePath)) {
+    pendingSgfFile = filePath;
     loadSgfFile();
+    return;
   }
+  pendingExternalFiles.push(filePath);
+  void processExternalFileQueue();
 }
 
 async function loadSgfFile() {
@@ -75,6 +84,68 @@ async function loadSgfFile() {
   } catch (error) {
     console.error('[Main] Failed to load SGF file:', error);
     pendingSgfFile = null;
+  }
+}
+
+
+function getMimeType(filePath: string): string {
+  const extension = path.extname(filePath).toLowerCase();
+  const types: Record<string, string> = {
+    '.pdf': 'application/pdf',
+    '.png': 'image/png',
+    '.jpg': 'image/jpeg',
+    '.jpeg': 'image/jpeg',
+    '.gif': 'image/gif',
+    '.webp': 'image/webp',
+    '.bmp': 'image/bmp',
+    '.txt': 'text/plain',
+    '.csv': 'text/csv',
+    '.tsv': 'text/tab-separated-values',
+  };
+  return types[extension] || 'application/octet-stream';
+}
+
+/** 将桌面端文件交给与 Android 相同的统一文件分发页。 */
+async function sendExternalFileToPage(filePath: string): Promise<void> {
+  if (!mainWindow || mainWindow.isDestroyed()) throw new Error('主窗口不可用');
+  const bytes = fs.readFileSync(filePath);
+  const encoded = bytes.toString('base64');
+  const chunkSize = 32 * 1024;
+  const batchSize = 32;
+  const chunks: string[] = [];
+  for (let offset = 0; offset < encoded.length; offset += chunkSize) {
+    chunks.push(encoded.slice(offset, offset + chunkSize));
+  }
+
+  const webContents = mainWindow.webContents;
+  for (let offset = 0; offset < chunks.length; offset += batchSize) {
+    const batch = chunks.slice(offset, offset + batchSize);
+    const script = batch.map((chunk, index) =>
+      `window.__weiqiExternalFileChunk&&window.__weiqiExternalFileChunk(${offset + index},${chunks.length},${JSON.stringify(chunk)});`
+    ).join('');
+    await webContents.executeJavaScript(script);
+  }
+  await webContents.executeJavaScript(
+    `window.__weiqiExternalFileComplete&&window.__weiqiExternalFileComplete(${JSON.stringify(path.basename(filePath))},${JSON.stringify(getMimeType(filePath))});`
+  );
+}
+
+async function processExternalFileQueue(): Promise<void> {
+  if (processingExternalFiles) return;
+  processingExternalFiles = true;
+  try {
+    while (pendingExternalFiles.length > 0 && mainWindow && !mainWindow.isDestroyed()) {
+      const filePath = pendingExternalFiles.shift()!;
+      try {
+        const url = `http://${AppConfig.localHost}:${AppConfig.localPort}/file-open/index.html`;
+        await mainWindow.loadURL(url);
+        await sendExternalFileToPage(filePath);
+      } catch (error) {
+        console.error('[Main] Failed to open external file:', filePath, error);
+      }
+    }
+  } finally {
+    processingExternalFiles = false;
   }
 }
 
@@ -566,13 +637,12 @@ app.whenReady().then(async () => {
     };
 
     console.log('[Main] App ready');
-    handleSgfFileFromArgs(process.argv);
+    handleExternalFileFromArgs(process.argv);
 
     app.on('open-file', (event, filePath) => {
       event.preventDefault();
       console.log('[Main] open-file event:', filePath);
-      pendingSgfFile = filePath;
-      loadSgfFile();
+      handleExternalFileFromArgs([filePath]);
     });
 
   } catch (error) {
