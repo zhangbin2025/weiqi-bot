@@ -9,7 +9,7 @@
  * 换成「角色决定工具集」「工具调用才亮过程块」「安全边界不因合并分流被绕过」的回归。
  */
 
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import {
   ChatUseCase, isSlashCommand,
   SLASH_COMMAND_HINT, NOT_READY_HINT, AGENT_UNAVAILABLE_HINT,
@@ -771,6 +771,20 @@ describe('ChatUseCase.send — 技能开发角色（闲聊超集）', () => {
 });
 
 describe('ChatUseCase trace knowledge save', () => {
+  beforeEach(() => {
+    const values = new Map<string, string>();
+    vi.stubGlobal('localStorage', {
+      getItem: (key: string) => values.get(key) ?? null,
+      setItem: (key: string, value: string) => { values.set(key, String(value)); },
+      removeItem: (key: string) => { values.delete(key); },
+      clear: () => values.clear(),
+      key: (index: number) => [...values.keys()][index] ?? null,
+      get length() { return values.size; },
+    } as Storage);
+  });
+
+  afterEach(() => { vi.unstubAllGlobals(); });
+
   it('keeps successful help records when a later model request fails', async () => {
     const gateway = makeGateway();
     gateway.execute
