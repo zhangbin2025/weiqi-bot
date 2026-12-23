@@ -795,8 +795,12 @@ describe('ChatUseCase trace knowledge save', () => {
       .mockRejectedValueOnce(new Error('model request failed'))
       .mockRejectedValueOnce(new Error('project distillation failed'));
     const renderer = makeRenderer();
-    let saveKnowledge: (() => Promise<string | void>) | undefined;
-    renderer.beginPluginTrace.mockImplementation((_title: string, _upgrade: () => void, save?: () => Promise<string | void>) => {
+    let saveKnowledge: (() => Promise<{ message: string; content: string } | string | void>) | undefined;
+    renderer.beginPluginTrace.mockImplementation((
+      _title: string,
+      _upgrade: () => void,
+      save?: () => Promise<{ message: string; content: string } | string | void>,
+    ) => {
       saveKnowledge = save;
       return true;
     });
@@ -815,7 +819,10 @@ describe('ChatUseCase trace knowledge save', () => {
 
     expect(saveSessionKnowledge).toHaveBeenCalledTimes(1);
     expect(saveSessionKnowledge).toHaveBeenCalledWith('s1', ['custom'], undefined);
-    expect(feedback).toContain('工具知识已保存，但项目知识未能总结');
+    expect(feedback).toMatchObject({
+      message: '工具知识已保存，但项目知识未能总结',
+      content: '### 工具知识\\n- custom',
+    });
   });
 
   it('saves successful help modules before distilling project knowledge', async () => {
