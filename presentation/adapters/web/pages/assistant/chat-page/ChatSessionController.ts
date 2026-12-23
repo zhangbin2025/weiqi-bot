@@ -248,6 +248,16 @@ export class ChatSessionController {
   }
 
 
+  /** 从外部业务入口创建独立会话，并绑定仅供模型读取的初始上下文。 */
+  async newSessionWithInitialContext(title: string, context: string): Promise<void> {
+    await this.newSession();
+    const sessionId = this.deps.getHistory().getCurrentSession()?.sessionId;
+    if (!sessionId) throw new Error('新会话创建失败');
+    await this.deps.getHistory().setCurrentSessionTitle(title, sessionId);
+    await this.deps.getHistory().setCurrentSessionInitialContext(context, sessionId);
+    await this.updateTitle();
+  }
+
   async newSession(clearUI = true): Promise<void> {
     this.deps.abortCurrentResponse();
     const selection = ++this.sessionSelectionSequence;
