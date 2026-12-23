@@ -4,9 +4,18 @@ import { WEB_CACHE_READ_TOOL } from '../../chat/WebFetchCache';
 import { createBasicPrimitives } from '../../skill/primitives/BasicPrimitives';
 import { getToolPromptBundle, getToolPromptSurface, withToolPromptSurface } from '../ToolPromptBundles';
 import { validateToolPromptBundle } from '../ToolPromptContract';
-import { PromptManager } from '../PromptManager';
+import { getPromptEntries, PromptManager } from '../PromptManager';
 
 describe('稳定工具提示词包', () => {
+  it('明确要求交付文件时必须优先使用 output，而不是 files 或聊天代码块', () => {
+    const system = getPromptEntries().find((entry) => entry.id === 'chat.conversation.system')?.content ?? '';
+    expect(system).toContain('必须优先调用 help(module="output")');
+    expect(system).toContain('不得用 help(module="files") 代替');
+    expect(system).toContain('output_create → output_append → output_finalize');
+    const output = getPromptEntries().find((entry) => entry.id === 'module.output.help')?.content ?? '';
+    expect(output).toContain('不要先尝试把文件内容贴在聊天里');
+  });
+
   it('help 工具本身也通过集中提示词契约管理', () => {
     const help = getToolPromptSurface('tool.help', 'model');
     expect(help.description).toContain('按需展开');
