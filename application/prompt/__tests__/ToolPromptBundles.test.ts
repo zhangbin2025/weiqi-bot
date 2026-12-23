@@ -193,6 +193,21 @@ describe('稳定工具提示词包', () => {
     expect(workflowCache.parameters.required).toEqual(WEB_CACHE_READ_TOOL.parameters.required);
   });
 
+  it('help 按需开放的通用原语同时声明 model 与 workflow 提示词表面', () => {
+    const ids = [
+      'tool.display', 'tool.navigate_to',
+      'tool.kv.read', 'tool.kv.write', 'tool.kv.remove', 'tool.kv.list',
+      'tool.kv.slice', 'tool.kv.query', 'tool.kv.blob',
+      'tool.output_create', 'tool.output_append', 'tool.output_finalize', 'tool.format_convert',
+    ];
+    for (const id of ids) {
+      const bundle = getToolPromptBundle(id);
+      expect(bundle.model?.description).toBeTruthy();
+      expect(bundle.workflow?.description).toBeTruthy();
+      expect(validateToolPromptBundle(id, bundle)).toEqual([]);
+    }
+  });
+
   it('工作流原语实际使用 workflow 提示词表面', () => {
     const primitives = createBasicPrimitives({ proxyUrl: 'https://proxy.example', timeoutMs: 1000 });
     const fetch = primitives.find((item) => item.name === 'web_fetch');
