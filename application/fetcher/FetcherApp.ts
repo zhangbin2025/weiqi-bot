@@ -31,7 +31,7 @@ export class FetcherApp {
   }
   /** 使用 Fetcher 的 Provider 规则分类 URL；只识别，不发起下载。 */
   classifyUrl(url: string): 'supported' | 'unavailable' | 'unknown' {
-    return this.gameService.classifyUrl(url);
+    return this.gameService.classifyUrl?.(url) ?? (this.gameService.canHandle(url) ? 'supported' : 'unknown');
   }
 
   async fetch(url: string, options?: FetcherFetchOptions): Promise<FetcherResult> {
