@@ -68,6 +68,8 @@ export interface ChatSessionData {
    * 清缓存或从历史列表打开时可能弄错角色。
    */
   role?: string;
+  /** 会话专属的外部资料上下文，不作为聊天消息展示。 */
+  initialContext?: string;
 }
 /** 会话项 */
 export interface ChatSession {
@@ -161,6 +163,19 @@ export class ChatHistoryManager {
     await this.sessionIndex?.upsert(sessionId, data);
     return sessionId;
   }
+  /** 设置会话专属初始上下文；内容只进入模型 system context，不生成聊天气泡。 */
+  async setCurrentSessionInitialContext(context: string, sessionId = this.currentSessionId): Promise<void> {
+    if (!sessionId) throw new Error('当前没有会话');
+    const existing = await this.readSessionData(sessionId);
+    await this.writeSessionData(sessionId, { ...existing, initialContext: context });
+  }
+
+  /** 读取指定会话的专属初始上下文。 */
+  async getSessionInitialContext(sessionId: string): Promise<string> {
+    const data = await this.readSessionData(sessionId);
+    return typeof data.initialContext === 'string' ? data.initialContext : '';
+  }
+
   /**
    * 获取当前会话（同步，只有 id + 内存消息，不读存储）
    */
