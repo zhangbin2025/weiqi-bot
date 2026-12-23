@@ -47,6 +47,8 @@ export interface MiniAppLLMOptions {
   /** 可选的本次调用等待超时（毫秒）；不传则一直等待宿主响应。 */
   timeoutMs?: number;
   onEvent?: (event: MiniAppLLMEvent) => void;
+  /** 宿主内部取消信号，不通过 iframe 暴露。 */
+  signal?: AbortSignal;
 }
 
 export type MiniAppLLMEvent =
