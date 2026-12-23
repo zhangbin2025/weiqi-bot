@@ -278,7 +278,7 @@ export class ChatSessionController {
     localStorage.setItem(LAST_SESSION_KEY, id);
     // 角色固化进会话数据：新建的会话沿用当前角色
     await this.deps.roles.writeSessionRole(this.deps.roles.getCurrentRole());
-    if (selection !== this.sessionSelectionSequence) return;
+    if (selection !== this.sessionSelectionSequence) return null;
     this.pushConversationHistory(id);
     this.showConversationView();
     if (clearUI) {
