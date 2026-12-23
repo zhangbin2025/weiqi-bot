@@ -2,7 +2,7 @@
   "id": "builtin",
   "name": "宿主内置提示词",
   "type": "prompt",
-  "version": 71,
+  "version": 72,
   "prompts": [
     {
       "id": "chat.conversation.system",
@@ -897,6 +897,102 @@
       "level": "help",
       "loadPolicy": "on_demand",
       "content": "本模块提供两种通用宿主能力：\\n\\n- display：将 JSON、数组、对象或 Markdown 直接交给宿主渲染为展示内容。适合较长列表、表格和结构化结果；展示正文不会重新进入模型上下文。可用 format、fields 控制展示形态。调用后只需给用户一句简短引导，不要再次复述整份展示数据。\\n- navigate_to：为用户生成宿主站内页面入口。传入站内绝对路径、显示文字和可选 query；宿主负责生成并展示链接，不会自动跳转。只允许站内路径，不得传外站 URL，也不要在回复正文自行编写链接或网址。\\n\\n按用户目标选择：需要把结果清晰呈现时用 display；需要引导用户打开客户端内某个页面时用 navigate_to。"
+    },
+    {
+      "id": "module.help.description.task",
+      "name": "Help 入口能力简介：任务计划",
+      "content": "创建和维护用户明确要求的任务计划，拆分步骤、更新进度并读取任务档案。",
+      "module": "help",
+      "level": "help",
+      "loadPolicy": "on_demand"
+    },
+    {
+      "id": "module.help.description.memory",
+      "name": "Help 入口能力简介：记忆与项目知识",
+      "content": "按用户授权读取、保存和管理记忆，以及当前会话沉淀的项目知识。",
+      "module": "help",
+      "level": "help",
+      "loadPolicy": "on_demand"
+    },
+    {
+      "id": "module.help.description.files",
+      "name": "Help 入口能力简介：文件与媒体",
+      "content": "读取、解析和处理用户提供的文件及图片、PDF、表格等媒体内容。",
+      "module": "help",
+      "level": "help",
+      "loadPolicy": "on_demand"
+    },
+    {
+      "id": "module.help.description.browser",
+      "name": "Help 入口能力简介：浏览器内容采集",
+      "content": "通过本机真实浏览器采集动态网页、网络请求和 WebSocket 内容，并读取采集结果。",
+      "module": "help",
+      "level": "help",
+      "loadPolicy": "on_demand"
+    },
+    {
+      "id": "module.help.description.github",
+      "name": "Help 入口能力简介：GitHub 仓库",
+      "content": "读取和检索 GitHub 仓库、文件、提交与分支，并按授权创建或修改仓库内容。",
+      "module": "help",
+      "level": "help",
+      "loadPolicy": "on_demand"
+    },
+    {
+      "id": "module.help.description.web",
+      "name": "Help 入口能力简介：公开网页查阅",
+      "content": "搜索和读取公开网页，获取资料并核对网页信息。",
+      "module": "help",
+      "level": "help",
+      "loadPolicy": "on_demand"
+    },
+    {
+      "id": "module.help.description.output",
+      "name": "Help 入口能力简介：文件生成与交付",
+      "content": "生成 HTML、Markdown、JSON、CSV 等文件，并将完成的文件作为附件交付给用户。",
+      "module": "help",
+      "level": "help",
+      "loadPolicy": "on_demand"
+    },
+    {
+      "id": "module.help.description.kv",
+      "name": "Help 入口能力简介：本地结构化数据",
+      "content": "在宿主授权的数据域中读写、查询、分页读取和管理本地结构化数据。",
+      "module": "help",
+      "level": "help",
+      "loadPolicy": "on_demand"
+    },
+    {
+      "id": "module.help.description.display",
+      "name": "Help 入口能力简介：界面展示与导航",
+      "content": "在聊天界面展示结构化数据或 Markdown 内容，并生成宿主站内页面导航入口。",
+      "module": "help",
+      "level": "help",
+      "loadPolicy": "on_demand"
+    },
+    {
+      "id": "module.help.description.skill",
+      "name": "Help 入口能力简介：技能与工作流",
+      "content": "创建、修改和管理可复用技能及其工作流，按需开放技能工具和工作流执行能力。",
+      "module": "help",
+      "level": "help",
+      "loadPolicy": "on_demand"
+    },
+    {
+      "id": "module.help.description.plugin",
+      "name": "Help 入口能力简介：插件开发与管理",
+      "content": "查看、调试、创建、修改、启停和管理插件，扩展宿主能力。",
+      "module": "help",
+      "level": "help",
+      "loadPolicy": "on_demand"
+    },
+    {
+      "id": "module.help.description.mini-app",
+      "name": "Help 入口能力简介：小程序开发",
+      "content": "创建、调试和维护宿主内可交互小程序及其工程文件。",
+      "module": "help",
+      "level": "help",
+      "loadPolicy": "on_demand"
     }
   ]
 }
