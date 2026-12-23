@@ -69,6 +69,7 @@ export class HostResourceInputDialog {
     const fileConfirm = options.mode === 'file-confirm';
     this.root.classList.toggle('host-resource-input--file-confirm', fileConfirm);
     this.root.querySelector<HTMLElement>('header strong')!.textContent = options.title || (fileConfirm ? '发送文件' : '输入材料');
+    this.root.querySelector<HTMLElement>('[data-action="close"]')!.hidden = fileConfirm;
     this.root.querySelector<HTMLElement>('[data-action="cancel"]')!.textContent = options.cancelText || '取消';
     this.root.querySelector<HTMLElement>('[data-action="submit"]')!.textContent = options.submitText || (fileConfirm ? '发送' : '提交材料');
     const textarea = this.root.querySelector<HTMLTextAreaElement>('#userInput')!;
