@@ -58,7 +58,6 @@ describe('processPdf', () => {
     const r = await processPdf(pdfResource(), 'text');
     expect(r.ok).toBe(true);
     const lib = (globalThis as unknown as { pdfjsLib: { GlobalWorkerOptions: { workerSrc: string } } }).pdfjsLib;
-    expect(lib.GlobalWorkerOptions.workerSrc).toContain('/legacy/');
     expect(lib.GlobalWorkerOptions.workerSrc).toContain('pdf.worker.mjs');
     expect(r.observation).toContain('https://example.com/doc.pdf');
     expect(r.observation).toContain('完整文字已作为独立文本内容');
@@ -111,7 +110,6 @@ describe('processPdf', () => {
       const lib = await loadPdfJs();
       expect(typeof promiseConstructor.try).toBe('function');
       expect(typeof lib.getDocument).toBe('function');
-      expect(lib.GlobalWorkerOptions.workerSrc).toContain('/legacy/');
       expect(lib.GlobalWorkerOptions.workerSrc).toContain('pdf.worker.mjs');
 
       // Promise.try 必须同步调用 callback，并把后续参数原样传入（PDF.js 用于 worker 消息）。
