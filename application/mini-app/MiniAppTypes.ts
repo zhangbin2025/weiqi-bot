@@ -11,6 +11,9 @@ export interface MiniAppInputRequestOptions {
   title?: string;
   submitText?: string;
   cancelText?: string;
+  hint?: string;
+  placeholder?: string;
+  attachText?: string;
 }
 
 export interface MiniAppInputResult {
