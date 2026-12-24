@@ -15,8 +15,7 @@
  * installLLMProxy(<url>) 让「当前功能助手页」的 LLM 请求即时切换。其它页面
  * （对话页 / 各业务页）在下次进入时由 resolveProxyUrl() 读到覆盖值，刷新生效。
  * 在线真人对弈的 wss://api.weiqi.lol/ws/signal 不走这套代理，天然不受影响。
- * App / 桌面走各自的本地代理：resolveProxyUrl 不读覆盖值，命令层也直接拦截，
- * 绝不让 installLLMProxy 绕过三端分流去改当前页的 LLM 代理。
+ * App / 桌面使用本机 HTTP 网络代理配置；纯 Web 仍保留原有 CORS 代理命令行为。
  */
 
 import {
