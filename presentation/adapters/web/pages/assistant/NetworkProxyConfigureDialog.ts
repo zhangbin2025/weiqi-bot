@@ -36,7 +36,7 @@ export class NetworkProxyConfigureDialog {
   }
 
   private escapeHtml(value: string): string {
-    return value.replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char] || char);
+    return value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
   }
   open(): void {
     if (this.dialog?.isConnected) {
