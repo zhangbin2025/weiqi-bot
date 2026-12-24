@@ -716,7 +716,7 @@ export class AssetServer {
 
       proxyReq.on('error', (err) => {
         console.error(`[AssetServer] Proxy error:`, err);
-        fail(500, 'proxy_failed');
+        fail(502, 'proxy_connection_failed', err.message);
       });
 
       for (const chunk of bodyChunks) proxyReq.write(chunk);
