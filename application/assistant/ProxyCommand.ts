@@ -63,6 +63,14 @@ export async function handleProxyCommand(raw: string, deps: ProxyCommandDeps): P
     !!(window as Window & { electronAPI?: { isDesktop?: boolean } }).electronAPI?.isDesktop;
   if (isApp || isDesktop) {
     const sub = parts[1]?.toLowerCase();
+    if (sub === 'configure') {
+      if (parts.length !== 2 || !deps.openConfigureDialog) {
+        await deps.renderMessage('当前环境无法打开网络代理配置弹层。');
+        return true;
+      }
+      deps.openConfigureDialog();
+      return true;
+    }
     const config = loadNetworkProxyConfig();
     if (!sub || sub === 'status') {
       await deps.renderMessage([
@@ -76,14 +84,6 @@ export async function handleProxyCommand(raw: string, deps: ProxyCommandDeps): P
         '- 启用：/proxy on　·　关闭：/proxy off',
         '- 代理支持转发 HTTP 和 HTTPS 网站请求。',
       ].join('\n'));
-      return true;
-    }
-    if (sub === 'configure') {
-      if (parts.length !== 2 || !deps.openConfigureDialog) {
-        await deps.renderMessage('当前环境无法打开网络代理配置弹层。');
-        return true;
-      }
-      deps.openConfigureDialog();
       return true;
     }
     if (sub === 'off' || sub === 'on') {
