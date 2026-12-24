@@ -333,7 +333,10 @@ class ProxyHandler(
             Logger.e(TAG, "Proxy !! $method $targetUrl FAILED (${elapsed}ms): ${e.message}")
             NanoHTTPD.newFixedLengthResponse(
                 NanoHTTPD.Response.Status.INTERNAL_ERROR, "application/json",
-                "{\"error\":\"proxy_failed\"}"
+                org.json.JSONObject()
+                    .put("error", "proxy_failed")
+                    .put("detail", e.message ?: "Network proxy connection failed")
+                    .toString()
             )
         }
     }
