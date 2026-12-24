@@ -280,7 +280,6 @@ export class ManagementService implements IManagementService {
   getAvailableCommands(): ManagementCommand[] {
     const env = this.checkEnvironment();
 
-    const isPureWeb = !env.isApp && !this.isDesktopEnvironment();
     return COMMANDS.filter(cmd => {
       if (cmd.command === '/proxy') return true;
       return env.isApp || !cmd.appOnly;
