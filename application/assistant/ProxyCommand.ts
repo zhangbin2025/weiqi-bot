@@ -25,10 +25,12 @@ import {
   clearWebProxyOverride,
 } from '../../infrastructure/config/WebProxyOverride';
 import { installLLMProxy } from '../../infrastructure/llm/LLMProxyUrl';
+import { loadNetworkProxyConfig, saveNetworkProxyConfig } from '../../infrastructure/config/NetworkProxyConfig';
 
 export interface ProxyCommandDeps {
   /** 渲染并保存到历史（复用 CommandHandler 的既有行为） */
   renderMessage: (content: string) => Promise<void>;
+  openConfigureDialog?: (() => void) | undefined;
 }
 
 /** 是否是 /proxy 命令（主命令匹配，大小写不敏感） */
@@ -60,7 +62,53 @@ export async function handleProxyCommand(raw: string, deps: ProxyCommandDeps): P
   const isApp = typeof navigator !== 'undefined' && navigator.userAgent.includes('WeiqiApp');
   const isDesktop = typeof window !== 'undefined' &&
     !!(window as Window & { electronAPI?: { isDesktop?: boolean } }).electronAPI?.isDesktop;
-  if (isApp || isDesktop) return false;
+  if (isApp || isDesktop) {
+    const sub = parts[1]?.toLowerCase();
+    const config = loadNetworkProxyConfig();
+    if (!sub || sub === 'status') {
+      await deps.renderMessage([
+        '🌐 **本机网络代理状态**',
+        '',
+        config.enabled ? '- 状态：🟢 已启用（HTTP 代理）' : '- 状态：⚪ 已关闭（直连）',
+        config.host && config.port ? '- 服务器：' + config.host + ':' + config.port : '- 服务器：未配置',
+        config.username ? '- 用户名：' + config.username : '- 认证：未配置用户名',
+        '',
+        '- 配置：/proxy configure',
+        '- 启用：/proxy on　·　关闭：/proxy off',
+        '- 代理支持转发 HTTP 和 HTTPS 网站请求。',
+      ].join('\\n'));
+      return true;
+    }
+    if (sub === 'configure') {
+      if (parts.length !== 2 || !deps.openConfigureDialog) {
+        await deps.renderMessage('当前环境无法打开网络代理配置弹层。');
+        return true;
+      }
+      deps.openConfigureDialog();
+      return true;
+    }
+    if (sub === 'off' || sub === 'on') {
+      if (parts.length !== 2) {
+        await deps.renderMessage('用法：/proxy on|off');
+        return true;
+      }
+      if (sub === 'on' && (!config.host || !config.port)) {
+        await deps.renderMessage('尚未配置代理服务器，请先执行 /proxy configure。');
+        return true;
+      }
+      try {
+        saveNetworkProxyConfig({ ...config, enabled: sub === 'on' });
+        await deps.renderMessage(sub === 'on'
+          ? '✅ 本机 HTTP 代理已启用，后续网络请求将通过代理服务器访问。'
+          : '✅ 本机 HTTP 代理已关闭，后续网络请求恢复直连。');
+      } catch (error) {
+        await deps.renderMessage('❌ 保存代理设置失败：' + (error instanceof Error ? error.message : String(error)));
+      }
+      return true;
+    }
+    await deps.renderMessage('用法：/proxy configure、/proxy status、/proxy on、/proxy off');
+    return true;
+  }
 
   const sub = parts[1];
 
