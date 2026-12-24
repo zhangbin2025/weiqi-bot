@@ -159,6 +159,8 @@ export interface MiniAppAudioApi {
   record: {
     start(): Promise<{ startedAt: number }>;
     stop(): Promise<MiniAppAudioRecord>;
+    pause(): Promise<void>;
+    resume(): Promise<void>;
     cancel(): Promise<void>;
   };
   list(): Promise<MiniAppAudioRecord[]>;
