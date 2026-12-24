@@ -41,20 +41,26 @@ describe('handleProxyCommand', () => {
     expect(await handleProxyCommand('/help', deps)).toBe(false);
   });
 
-  it('Android App 环境按未知命令处理', async () => {
+  it('Android App 环境显示本机代理状态，不影响纯 Web 覆盖值', async () => {
     vi.stubGlobal('navigator', { userAgent: 'Mozilla WeiqiApp/1.0' });
+    vi.stubGlobal('window', { prompt: vi.fn(() => JSON.stringify({ content: null })) });
     const { rendered, deps } = makeDeps();
-    expect(await handleProxyCommand('/proxy https://x.com', deps)).toBe(false);
+    expect(await handleProxyCommand('/proxy status', deps)).toBe(true);
     expect(loadWebProxyOverride()).toBeNull();
-    expect(rendered).toEqual([]);
+    expect(rendered[0]).toContain('本机网络代理状态');
     const endpoint = 'https://llm.example/v1/chat/completions';
     expect(await resolveLLMRequestUrl(endpoint)).toBe(endpoint);
   });
 
-  it('Windows 桌面环境按未知命令处理', async () => {
-    vi.stubGlobal('window', { electronAPI: { isDesktop: true } });
+  it('Windows 桌面环境可打开本机代理配置', async () => {
+    vi.stubGlobal('window', {
+      electronAPI: { isDesktop: true },
+      prompt: vi.fn(() => JSON.stringify({ content: null })),
+    });
     const { rendered, deps } = makeDeps();
-    expect(await handleProxyCommand('/proxy https://x.com', deps)).toBe(false);
+    const openConfigureDialog = vi.fn();
+    expect(await handleProxyCommand('/proxy configure', { ...deps, openConfigureDialog })).toBe(true);
+    expect(openConfigureDialog).toHaveBeenCalledOnce();
     expect(loadWebProxyOverride()).toBeNull();
     expect(rendered).toEqual([]);
   });
