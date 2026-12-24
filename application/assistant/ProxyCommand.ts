@@ -76,7 +76,7 @@ export async function handleProxyCommand(raw: string, deps: ProxyCommandDeps): P
       await deps.renderMessage([
         '🌐 **本机网络代理状态**',
         '',
-        config.enabled ? '- 状态：🟢 已启用（HTTP 代理）' : '- 状态：⚪ 已关闭（直连）',
+        config.enabled ? '- 状态：🟢 已启用（HTTP 代理）' : '- 状态：⚪ 已关闭（系统默认）',
         config.host && config.port ? '- 服务器：' + config.host + ':' + config.port : '- 服务器：未配置',
         config.username ? '- 用户名：' + config.username : '- 认证：未配置用户名',
         '',
@@ -99,7 +99,7 @@ export async function handleProxyCommand(raw: string, deps: ProxyCommandDeps): P
         saveNetworkProxyConfig({ ...config, enabled: sub === 'on' });
         await deps.renderMessage(sub === 'on'
           ? '✅ 本机 HTTP 代理已启用，后续网络请求将通过代理服务器访问。'
-          : '✅ 本机 HTTP 代理已关闭，后续网络请求恢复直连。');
+          : '✅ 本机 HTTP 代理已关闭，网络请求恢复系统默认设置。');
       } catch (error) {
         await deps.renderMessage('❌ 保存代理设置失败：' + (error instanceof Error ? error.message : String(error)));
       }
