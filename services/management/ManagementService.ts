@@ -296,12 +296,6 @@ export class ManagementService implements IManagementService {
     return navigator.userAgent.includes('WeiqiApp');
   }
 
-  /** 检查是否为 Electron 桌面端 */
-  private isDesktopEnvironment(): boolean {
-    return typeof window !== 'undefined' &&
-      !!(window as Window & { electronAPI?: { isDesktop?: boolean } }).electronAPI?.isDesktop;
-  }
-
   /**
    * 格式化任务状态
    */
