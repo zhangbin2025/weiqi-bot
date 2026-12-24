@@ -30,6 +30,7 @@ export interface ProxyCommandDeps {
   /** 渲染并保存到历史（复用 CommandHandler 的既有行为） */
   renderMessage: (content: string) => Promise<void>;
   openConfigureDialog?: (() => void) | undefined;
+  openStatusDialog?: (() => void) | undefined;
 }
 
 /** 是否是 /proxy 命令（主命令匹配，大小写不敏感） */
