@@ -54,7 +54,9 @@ class AssetServer(
                 val port = config?.optInt("port", 0) ?: 0
                 val local = uri.host.equals("localhost", true)
                     || uri.host == "127.0.0.1" || uri.host == "::1"
-                if (config?.optBoolean("enabled") != true || host.isBlank()
+                val validHost = host.matches(Regex("^[A-Za-z0-9.-]+$"))
+                    || host.matches(Regex("^[0-9a-fA-F:]+$"))
+                if (config?.optBoolean("enabled") != true || !validHost
                     || port !in 1..65535 || local) {
                     return listOf(Proxy.NO_PROXY)
                 }
