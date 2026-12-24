@@ -37,7 +37,7 @@ export function readNetworkProxyConfig(): NetworkProxyConfig | null {
 export async function applyNetworkProxy(): Promise<void> {
   const config = readNetworkProxyConfig();
   if (!config) {
-    await session.defaultSession.setProxy({ mode: 'direct' });
+    await session.defaultSession.setProxy({ mode: 'system' });
     return;
   }
   const host = config.host.includes(':') && !config.host.startsWith('[')
