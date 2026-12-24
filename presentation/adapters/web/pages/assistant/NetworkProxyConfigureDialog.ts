@@ -25,6 +25,7 @@ export class NetworkProxyConfigureDialog {
           <div>
             <h2>配置网络代理</h2>
             <p>使用 HTTP 代理访问 HTTP 和 HTTPS 网站</p>
+            <small>HTTPS 网站通过 CONNECT 隧道转发，网站通信仍保持 HTTPS 加密。</small>
           </div>
           <button type="button" class="llm-config-close" aria-label="关闭">×</button>
         </header>
