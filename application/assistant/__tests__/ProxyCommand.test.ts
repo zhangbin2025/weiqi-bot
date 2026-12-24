@@ -65,6 +65,17 @@ describe('handleProxyCommand', () => {
     expect(rendered).toEqual([]);
   });
 
+  it('原生环境的 /proxy status 打开代理状态弹层', async () => {
+    vi.stubGlobal('window', {
+      electronAPI: { isDesktop: true },
+      prompt: vi.fn(() => JSON.stringify({ content: JSON.stringify({ enabled: true, host: '127.0.0.1', port: 7890, username: '', password: '' }) })),
+    });
+    const { rendered, deps } = makeDeps();
+    const openStatusDialog = vi.fn();
+    expect(await handleProxyCommand('/proxy status', { ...deps, openStatusDialog })).toBe(true);
+    expect(openStatusDialog).toHaveBeenCalledOnce();
+    expect(rendered).toEqual([]);
+  });
   it('/proxy 与 /proxy status 显示当前状态', async () => {
     const { rendered, deps } = makeDeps();
     expect(await handleProxyCommand('/proxy', deps)).toBe(true);
