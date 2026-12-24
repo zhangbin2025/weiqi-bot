@@ -282,7 +282,7 @@ export class ManagementService implements IManagementService {
 
     const isPureWeb = !env.isApp && !this.isDesktopEnvironment();
     return COMMANDS.filter(cmd => {
-      if (cmd.command === '/proxy') return isPureWeb;
+      if (cmd.command === '/proxy') return true;
       return env.isApp || !cmd.appOnly;
     });
   }
