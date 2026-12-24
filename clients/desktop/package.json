@@ -35,7 +35,9 @@
     "axios": "^1.7.2",
     "express": "^4.19.2",
     "http-proxy-middleware": "^3.0.0",
-    "node-cron": "^3.0.3"
+    "node-cron": "^3.0.3",
+    "http-proxy-agent": "^7.0.2",
+    "https-proxy-agent": "^7.0.6"
   },
   "build": {
     "appId": "com.weiqi.desktop",
