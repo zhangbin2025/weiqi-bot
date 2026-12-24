@@ -5,11 +5,39 @@ import {
   loadNetworkProxyConfig,
   saveNetworkProxyConfig,
 } from '../../../../../infrastructure/config/NetworkProxyConfig';
-import { WebToast } from '../../components/Toast';
 
 export class NetworkProxyConfigureDialog {
   private dialog: HTMLDialogElement | null = null;
 
+  showStatus(): void {
+    const config = loadNetworkProxyConfig();
+    const dialog = document.createElement('dialog');
+    dialog.className = 'llm-config-dialog';
+    const enabled = config.enabled && !!config.host && !!config.port;
+    const authConfigured = !!(config.username || config.password);
+    dialog.innerHTML = [
+      '<form class="llm-config-form" method="dialog">',
+      '<header class="llm-config-header"><div><h2>网络代理状态</h2><p>' + (enabled ? '代理配置已启用' : '代理当前未启用') + '</p></div><button type="button" class="llm-config-close" aria-label="关闭">×</button></header>',
+      '<div class="llm-config-fields">',
+      '<p class="llm-config-field"><strong>运行状态：</strong>' + (enabled ? '🟢 已启用' : '⚪ 已关闭') + '</p>',
+      '<p class="llm-config-field"><strong>代理服务器：</strong>' + (config.host && config.port ? this.escapeHtml(config.host) + ':' + config.port : '未配置') + '</p>',
+      '<p class="llm-config-field"><strong>代理认证：</strong>' + (authConfigured ? '已配置凭据' : '未配置') + '</p>',
+      '<small>这里只显示本机配置和启用状态，不代表代理服务器的网络连通性检测。密码不会显示。</small>',
+      '</div><footer class="llm-config-actions"><button type="button" class="llm-config-cancel">关闭</button><button type="button" class="llm-config-save">修改配置</button></footer></form>',
+    ].join('');
+    const close = () => { dialog.close(); dialog.remove(); };
+    dialog.querySelector('.llm-config-close')!.addEventListener('click', close);
+    dialog.querySelector('.llm-config-cancel')!.addEventListener('click', close);
+    dialog.querySelector('.llm-config-save')!.addEventListener('click', () => { close(); this.open(); });
+    dialog.addEventListener('click', (event) => { if (event.target === dialog) close(); });
+    dialog.addEventListener('close', () => dialog.remove(), { once: true });
+    document.body.append(dialog);
+    dialog.showModal();
+  }
+
+  private escapeHtml(value: string): string {
+    return value.replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char] || char);
+  }
   open(): void {
     if (this.dialog?.isConnected) {
       if (!this.dialog.open) this.dialog.showModal();
@@ -110,7 +138,7 @@ export class NetworkProxyConfigureDialog {
           password: passwordInput.value,
         });
         close();
-        new WebToast().success('网络代理配置已保存并启用');
+        this.showStatus();
       } catch (cause) {
         error.textContent = '保存失败：' + (cause instanceof Error ? cause.message : String(cause));
       }
