@@ -163,7 +163,7 @@ export const MANAGEMENT_COMMANDS: ManagementCommand[] = [
     command: '/proxy',
     title: '代理服务器',
     icon: '🌐',
-    description: '设置/查看 CORS 跨站访问代理',
+    description: '配置本机 HTTP 网络代理（支持 HTTP/HTTPS 网站）',
     appOnly: false,
   },
   {
