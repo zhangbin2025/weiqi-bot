@@ -112,6 +112,7 @@ export class AssistantPage {
       dialog, // 传入对话框
       openLLMConfigureDialog: () => this.llmConfigureDialog.open(),
       openProxyConfigureDialog: () => this.networkProxyConfigureDialog.open(),
+      openProxyStatusDialog: () => this.networkProxyConfigureDialog.showStatus(),
     });
     this.uiController = new UIController({
       useCase: this.useCase,
