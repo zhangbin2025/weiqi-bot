@@ -17,11 +17,13 @@ export function readNetworkProxyConfig(): NetworkProxyConfig | null {
     const file = path.join(app.getPath('userData'), NETWORK_PROXY_CONFIG_FILE);
     if (!fs.existsSync(file)) return null;
     const value = JSON.parse(fs.readFileSync(file, 'utf8')) as Partial<NetworkProxyConfig>;
-    if (value.enabled !== true || !value.host || !Number.isInteger(value.port)
+    const host = typeof value.host === 'string' ? value.host : '';
+    const validHost = /^[a-zA-Z0-9.-]+$/.test(host) || /^[0-9a-fA-F:]+$/.test(host);
+    if (value.enabled !== true || !validHost || !Number.isInteger(value.port)
       || Number(value.port) < 1 || Number(value.port) > 65535) return null;
     return {
       enabled: true,
-      host: String(value.host),
+      host,
       port: Number(value.port),
       username: typeof value.username === 'string' ? value.username : '',
       password: typeof value.password === 'string' ? value.password : '',
