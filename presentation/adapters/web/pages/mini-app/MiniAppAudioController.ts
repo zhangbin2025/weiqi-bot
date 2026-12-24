@@ -13,6 +13,8 @@ interface ActiveRecording {
   stream: MediaStream;
   chunks: Blob[];
   startedAt: number;
+  pausedAt: number | null;
+  pausedDurationMs: number;
   cancelled: boolean;
   stopped: Promise<MiniAppAudioRecord | null>;
   finish: (record: MiniAppAudioRecord | null) => void;
@@ -49,7 +51,7 @@ export class MiniAppAudioController implements MiniAppAudioApi {
         let finish!: (record: MiniAppAudioRecord | null) => void;
         const stopped = new Promise<MiniAppAudioRecord | null>(resolve => { finish = resolve; });
         const active: ActiveRecording = {
-          recorder, stream, chunks: [], startedAt: Date.now(), cancelled: false, stopped, finish,
+          recorder, stream, chunks: [], startedAt: Date.now(), pausedAt: null, pausedDurationMs: 0, cancelled: false, stopped, finish,
         };
         this.active = active;
         recorder.addEventListener('dataavailable', event => {
@@ -81,6 +83,19 @@ export class MiniAppAudioController implements MiniAppAudioApi {
       const record = await active.stopped;
       if (!record) throw new Error('录音未能保存');
       return record;
+    },
+    pause: async (): Promise<void> => {
+      const active = this.active;
+      if (!active || active.recorder.state !== 'recording') throw new Error('当前没有可暂停的录音');
+      active.recorder.pause();
+      active.pausedAt = Date.now();
+    },
+    resume: async (): Promise<void> => {
+      const active = this.active;
+      if (!active || active.recorder.state !== 'paused' || active.pausedAt === null) throw new Error('当前录音未暂停');
+      active.pausedDurationMs += Date.now() - active.pausedAt;
+      active.pausedAt = null;
+      active.recorder.resume();
     },
     cancel: async (): Promise<void> => {
       const active = this.active;
@@ -242,7 +257,7 @@ export class MiniAppAudioController implements MiniAppAudioApi {
       const record: MiniAppAudioRecord = {
         id: this.appId + ':' + createdAt + ':' + Math.random().toString(36).slice(2, 8),
         name: crypto.randomUUID(),
-        mimeType, size: blob.size, durationMs: createdAt - active.startedAt, createdAt,
+        mimeType, size: blob.size, durationMs: Math.max(0, createdAt - active.startedAt - active.pausedDurationMs - (active.pausedAt === null ? 0 : createdAt - active.pausedAt)), createdAt,
       };
       const db = await this.database();
       const tx = db.transaction('recordings', 'readwrite');
