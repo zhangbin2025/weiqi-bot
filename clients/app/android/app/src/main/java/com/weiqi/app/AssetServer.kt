@@ -4,6 +4,14 @@ import android.content.Context
 import com.weiqi.app.util.Logger
 import fi.iki.elonen.NanoHTTPD
 import okhttp3.OkHttpClient
+import okhttp3.Credentials
+import org.json.JSONObject
+import java.io.IOException
+import java.net.InetSocketAddress
+import java.net.Proxy
+import java.net.ProxySelector
+import java.net.SocketAddress
+import java.net.URI
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
@@ -39,7 +47,46 @@ class AssetServer(
         .writeTimeout(60, TimeUnit.SECONDS)
         .followRedirects(true)
         .followSslRedirects(true)
+        // 动态读取本地代理配置；localhost / AssetServer 本身始终直连。
+        .proxySelector(object : ProxySelector() {
+            override fun select(uri: URI): List<Proxy> {
+                val config = readNetworkProxyConfig()
+                val host = config?.optString("host").orEmpty()
+                val port = config?.optInt("port", 0) ?: 0
+                val local = uri.host.equals("localhost", true)
+                    || uri.host == "127.0.0.1" || uri.host == "::1"
+                if (config?.optBoolean("enabled") != true || host.isBlank()
+                    || port !in 1..65535 || local) {
+                    return listOf(Proxy.NO_PROXY)
+                }
+                return listOf(Proxy(Proxy.Type.HTTP, InetSocketAddress(host, port)))
+            }
+
+            override fun connectFailed(uri: URI?, sa: SocketAddress?, ioe: IOException?) = Unit
+        })
+        .proxyAuthenticator { route, response ->
+            val config = readNetworkProxyConfig()
+            val username = config?.optString("username").orEmpty()
+            var prior = response.priorResponse
+            var attempts = 1
+            while (prior != null) {
+                attempts++
+                prior = prior.priorResponse
+            }
+            if (response.code == 407 && route?.proxy?.type() == Proxy.Type.HTTP
+                && username.isNotBlank() && attempts <= 2
+                && response.request.header("Proxy-Authorization") == null) {
+                response.request.newBuilder()
+                    .header("Proxy-Authorization", Credentials.basic(username, config?.optString("password").orEmpty()))
+                    .build()
+            } else null
+        }
         .build()
+
+    private fun readNetworkProxyConfig(): JSONObject? = runCatching {
+        val file = File(context.filesDir, "network-proxy.json")
+        if (file.isFile) JSONObject(file.readText()) else null
+    }.getOrNull()
 
     private val versionManager = VersionManager(context, client)
     private val fileServer = FileServer(context, client, cacheDir)
