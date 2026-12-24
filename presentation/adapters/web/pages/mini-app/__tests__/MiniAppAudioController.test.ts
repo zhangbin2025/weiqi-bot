@@ -9,11 +9,14 @@ const originalCreateObjectURL = Object.getOwnPropertyDescriptor(URL, 'createObje
 const controllers: MiniAppAudioController[] = [];
 
 class FakeMediaRecorder extends EventTarget {
+  static latest: FakeMediaRecorder | null = null;
   state: RecordingState = 'inactive';
   mimeType = 'audio/webm';
   static isTypeSupported(): boolean { return true; }
-  constructor(_stream: MediaStream, _options?: MediaRecorderOptions) { super(); }
+  constructor(_stream: MediaStream, _options?: MediaRecorderOptions) { super(); FakeMediaRecorder.latest = this; }
   start(): void { this.state = 'recording'; }
+  pause(): void { this.state = 'paused'; this.dispatchEvent(new Event('pause')); }
+  resume(): void { this.state = 'recording'; this.dispatchEvent(new Event('resume')); }
   stop(): void {
     this.state = 'inactive';
     const data = new Event('dataavailable');
@@ -156,6 +159,36 @@ describe('MiniAppAudioController', () => {
     expect(await appA.list()).toHaveLength(0);
     appA.dispose();
     appB.dispose();
+  });
+
+  it('pauses and resumes a recording without ending it', async () => {
+    const track = { stop: vi.fn() };
+    const stream = { getTracks: () => [track] } as unknown as MediaStream;
+    Object.defineProperty(navigator, 'mediaDevices', {
+      configurable: true,
+      value: { getUserMedia: vi.fn(async () => stream) },
+    });
+    vi.stubGlobal('MediaRecorder', FakeMediaRecorder);
+
+    const controller = new MiniAppAudioController('picture-book-reading');
+    controllers.push(controller);
+    await controller.record.start();
+    const recorder = FakeMediaRecorder.latest;
+    expect(recorder?.state).toBe('recording');
+
+    await controller.record.pause();
+    expect(recorder?.state).toBe('paused');
+    expect(await controller.list()).toHaveLength(0);
+
+    await controller.record.resume();
+    expect(recorder?.state).toBe('recording');
+    expect(await controller.list()).toHaveLength(0);
+
+    const saved = await controller.record.stop();
+    expect(saved.size).toBeGreaterThan(0);
+    expect(await controller.list()).toHaveLength(1);
+    expect(track.stop).toHaveBeenCalledOnce();
+    controller.dispose();
   });
 
   it('cancels a recording without adding it to history', async () => {
