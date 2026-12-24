@@ -74,6 +74,10 @@ export async function handleProxyCommand(raw: string, deps: ProxyCommandDeps): P
     }
     const config = loadNetworkProxyConfig();
     if (!sub || sub === 'status') {
+      if (deps.openStatusDialog) {
+        deps.openStatusDialog();
+        return true;
+      }
       await deps.renderMessage([
         '🌐 **本机网络代理状态**',
         '',
