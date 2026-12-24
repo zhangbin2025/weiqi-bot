@@ -40,31 +40,37 @@ class AssetServer(
 
     private val cacheDir = File(context.filesDir, "web")
 
+    // 未启用应用代理时，继续沿用 Android 系统原有代理设置。
+    private val systemProxySelector = ProxySelector.getDefault()
+    private val networkProxySelector = object : ProxySelector() {
+        override fun select(uri: URI): List<Proxy> {
+            val config = readNetworkProxyConfig()
+            val local = uri.host.equals("localhost", true)
+                || uri.host == "127.0.0.1" || uri.host == "::1"
+            if (local) return listOf(Proxy.NO_PROXY)
+
+            val host = config?.optString("host").orEmpty()
+            val port = config?.optInt("port", 0) ?: 0
+            val validHost = host.matches(Regex("^[A-Za-z0-9.-]+$"))
+                || host.matches(Regex("^[0-9a-fA-F:]+$"))
+            if (config?.optBoolean("enabled") == true && validHost && port in 1..65535) {
+                return listOf(Proxy(Proxy.Type.HTTP, InetSocketAddress(host, port)))
+            }
+            return systemProxySelector?.select(uri) ?: listOf(Proxy.NO_PROXY)
+        }
+
+        override fun connectFailed(uri: URI?, sa: SocketAddress?, ioe: IOException?) {
+            systemProxySelector?.connectFailed(uri, sa, ioe)
+        }
+    }
+
     private val client = OkHttpClient.Builder()
         .connectTimeout(30, TimeUnit.SECONDS)
         .readTimeout(60, TimeUnit.SECONDS)
         .writeTimeout(60, TimeUnit.SECONDS)
         .followRedirects(true)
         .followSslRedirects(true)
-        // 动态读取本地代理配置；localhost / AssetServer 本身始终直连。
-        .proxySelector(object : ProxySelector() {
-            override fun select(uri: URI): List<Proxy> {
-                val config = readNetworkProxyConfig()
-                val host = config?.optString("host").orEmpty()
-                val port = config?.optInt("port", 0) ?: 0
-                val local = uri.host.equals("localhost", true)
-                    || uri.host == "127.0.0.1" || uri.host == "::1"
-                val validHost = host.matches(Regex("^[A-Za-z0-9.-]+$"))
-                    || host.matches(Regex("^[0-9a-fA-F:]+$"))
-                if (config?.optBoolean("enabled") != true || !validHost
-                    || port !in 1..65535 || local) {
-                    return listOf(Proxy.NO_PROXY)
-                }
-                return listOf(Proxy(Proxy.Type.HTTP, InetSocketAddress(host, port)))
-            }
-
-            override fun connectFailed(uri: URI?, sa: SocketAddress?, ioe: IOException?) = Unit
-        })
+        .proxySelector(networkProxySelector)
         .proxyAuthenticator { route, response ->
             val config = readNetworkProxyConfig()
             val username = config?.optString("username").orEmpty()
