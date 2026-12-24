@@ -11,6 +11,15 @@ import { BridgeRouter } from './ipc/bridge-router';
 import { AppConfig } from './config';
 import { setMainWindow } from './window-registry';
 import { shouldBypassProxyRequest } from './utils/proxy-bypass';
+import { applyNetworkProxy, readNetworkProxyConfig } from './utils/network-proxy';
+
+app.on('login', (event, _webContents, _details, authInfo, callback) => {
+  if (!authInfo.isProxy) return;
+  const proxy = readNetworkProxyConfig();
+  if (!proxy?.username) return;
+  event.preventDefault();
+  callback(proxy.username, proxy.password || '');
+});
 
 const gotTheLock = app.requestSingleInstanceLock();
 if (!gotTheLock) {
@@ -584,6 +593,7 @@ let loadingWindow: BrowserWindow | null = null;
 app.whenReady().then(async () => {
   try {
     app.setAppUserModelId('com.weiqi.desktop');
+    await applyNetworkProxy();
 
     // 阶段1：创建并启动 AssetServer
     const assetServer = new AssetServer();
