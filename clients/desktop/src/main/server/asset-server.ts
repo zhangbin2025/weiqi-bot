@@ -19,6 +19,9 @@ import { randomUUID } from 'crypto';
 import { AppConfig } from '../config';
 import { VersionManager } from '../version-manager';
 import AdmZip from 'adm-zip';
+import { HttpProxyAgent } from 'http-proxy-agent';
+import { HttpsProxyAgent } from 'https-proxy-agent';
+import { readNetworkProxyConfig } from '../utils/network-proxy';
 
 /**
  * MIME 类型映射（对齐 Android MimeTypeHelper）
@@ -441,7 +444,7 @@ export class AssetServer {
       let loadedBytes = 0;
       let totalBytes = 0;
 
-      client.get(url, { headers: { 'Accept-Encoding': 'identity' } }, (response) => {
+      client.get(url, { headers: { 'Accept-Encoding': 'identity' }, agent: this.createProxyAgent(url) }, (response) => {
         if (response.statusCode === 301 || response.statusCode === 302 || response.statusCode === 307 || response.statusCode === 308) {
           const location = response.headers.location;
           if (location) {
@@ -511,6 +514,26 @@ export class AssetServer {
    * 是微信公众号文章的 302 -> 302 -> 200 链路。对齐 Android ProxyHandler 使用的
    * OkHttpClient（AssetServer.kt 显式 followRedirects(true) / followSslRedirects(true)）。
    */
+  private createProxyAgent(targetUrl: string): http.Agent | undefined {
+    const config = readNetworkProxyConfig();
+    if (!config) return undefined;
+    try {
+      const proxyHost = config.host.includes(':') && !config.host.startsWith('[')
+        ? '[' + config.host + ']'
+        : config.host;
+      const proxyUrl = new URL('http://' + proxyHost + ':' + config.port);
+      if (config.username) {
+        proxyUrl.username = config.username;
+        proxyUrl.password = config.password || '';
+      }
+      return new URL(targetUrl).protocol === 'https:'
+        ? new HttpsProxyAgent(proxyUrl) as unknown as http.Agent
+        : new HttpProxyAgent(proxyUrl) as unknown as http.Agent;
+    } catch {
+      return undefined;
+    }
+  }
+
   private handleProxy(req: http.IncomingMessage, res: http.ServerResponse): void {
     const query = url.parse(req.url || '', true).query;
     const targetUrl = query.url as string;
@@ -654,6 +677,7 @@ export class AssetServer {
         path: currentUrl.pathname + currentUrl.search,
         method: req.method,
         headers: forwardHeaders,
+        agent: this.createProxyAgent(currentUrl.toString()),
       };
 
       const proxyReq = client.request(options, (proxyRes) => {
