@@ -15,6 +15,8 @@ vi.mock('electron', () => ({
   app: { getPath: () => '/tmp/weiqi-proxy-test' },
 }));
 vi.mock('adm-zip', () => ({ default: class AdmZip {} }));
+vi.mock('http-proxy-agent', () => ({ HttpProxyAgent: class HttpProxyAgent {} }));
+vi.mock('https-proxy-agent', () => ({ HttpsProxyAgent: class HttpsProxyAgent {} }));
 vi.mock('../config', () => ({ AppConfig: { remoteBase: '', localPort: 8765, localHost: '127.0.0.1', localServerUrl: '' } }));
 vi.mock('../version-manager', () => ({ VersionManager: class {} }));
 
