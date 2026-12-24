@@ -23,7 +23,7 @@ export class HostResourceInputDialog {
       <div class="host-resource-input__backdrop"></div>
       <section class="host-resource-input__panel" role="dialog" aria-modal="true" aria-label="输入材料">
         <header><strong>输入材料</strong><button type="button" data-action="close" aria-label="关闭">×</button></header>
-        <div class="host-resource-input__hint">可以输入文字、粘贴表格，或附加 PDF、图片、CSV / TSV 文件。</div>
+        <div class="host-resource-input__hint">可以输入文字，或附加 PDF、图片、文本文件。</div>
         <div class="attach-mode" id="attachMode">
           <label for="pdfMode">PDF 处理方式</label>
           <select id="pdfMode">
@@ -33,7 +33,7 @@ export class HostResourceInputDialog {
         </div>
         <div id="attachPreview"></div>
         <div class="host-resource-input__progress" id="attachProgress" role="status" aria-live="polite"></div>
-        <textarea id="userInput" rows="3" placeholder="输入内容，或粘贴微信文章链接 / 对阵表……"></textarea>
+        <textarea id="userInput" rows="3" placeholder="输入内容，或粘贴需要识别的材料……"></textarea>
         <div class="host-resource-input__actions">
           <button type="button" id="attachBtn" class="host-resource-input__attach">📎 附加文件</button>
           <input type="file" id="attachInput" accept="application/pdf,image/png,image/jpeg,image/gif,image/webp,image/bmp,.txt,.csv,.tsv,text/plain,text/csv,text/tab-separated-values" multiple hidden>
@@ -73,7 +73,10 @@ export class HostResourceInputDialog {
     this.root.querySelector<HTMLElement>('[data-action="close"]')!.hidden = fileConfirm;
     this.root.querySelector<HTMLElement>('[data-action="cancel"]')!.textContent = options.cancelText || '取消';
     this.root.querySelector<HTMLElement>('[data-action="submit"]')!.textContent = options.submitText || (fileConfirm ? '发送' : '提交材料');
+    this.root.querySelector<HTMLElement>('.host-resource-input__hint')!.textContent = options.hint || '可以输入文字，或附加 PDF、图片、文本文件。';
+    this.root.querySelector<HTMLElement>('#attachBtn')!.textContent = options.attachText || '📎 附加文件';
     const textarea = this.root.querySelector<HTMLTextAreaElement>('#userInput')!;
+    textarea.placeholder = options.placeholder || '输入内容，或粘贴需要识别的材料……';
     const hiddenInConfirm = ['.host-resource-input__hint', '#attachMode', '#userInput', '#attachBtn', '#attachProgress'];
     for (const selector of hiddenInConfirm) {
       const element = this.root.querySelector<HTMLElement>(selector);
