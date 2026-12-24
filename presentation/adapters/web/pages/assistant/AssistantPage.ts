@@ -21,7 +21,7 @@ import { AssistantRenderer } from './AssistantRenderer';
 import { UIController } from './UIController';
 import { LLMConfigureDialog } from './LLMConfigureDialog';
 import { NetworkProxyConfigureDialog } from './NetworkProxyConfigureDialog';
-import { loadNetworkProxyConfig } from '../../../../../infrastructure/config/NetworkProxyConfig';
+import { handleProxyCommand } from '../../../../../application/assistant/ProxyCommand';
 import { TaskPollingManager } from './TaskPollingManager';
 import type { ChatMessage } from '../../../../../application/assistant/ChatHistoryManager';
 import { ExportService } from '../../../../../services/export/ExportService';
@@ -48,20 +48,9 @@ export class AssistantPage {
     void this.useCase.showLLMStatus();
   });
   private networkProxyConfigureDialog = new NetworkProxyConfigureDialog(() => {
-    const config = loadNetworkProxyConfig();
-    const enabled = config.enabled && !!config.host && !!config.port;
-    const authConfigured = !!(config.username || config.password);
-    void this.renderAndStoreMessage([
-      '🌐 **本机网络代理状态**',
-      '',
-      enabled ? '- 状态：🟢 已启用（HTTP 代理）' : '- 状态：⚪ 已关闭（系统默认）',
-      config.host && config.port ? '- 服务器：' + config.host + ':' + config.port : '- 服务器：未配置',
-      authConfigured ? '- 认证：已配置凭据' : '- 认证：未配置',
-      '',
-      '- 配置：/proxy configure',
-      '- 启用：/proxy on　·　关闭：/proxy off',
-      '- 代理支持转发 HTTP 和 HTTPS 网站请求。',
-    ].join('\\n'));
+    void handleProxyCommand('/proxy status', {
+      renderMessage: (content) => this.renderAndStoreMessage(content),
+    });
   });
   
   // 懒加载：待渲染的历史消息
