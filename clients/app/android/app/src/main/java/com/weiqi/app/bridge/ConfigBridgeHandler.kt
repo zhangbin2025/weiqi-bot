@@ -35,7 +35,7 @@ class ConfigBridgeHandler(
 
         try {
             // 解析消息：config:{action}:{...}
-            val parts = message.split(":")
+            val parts = message.split(":", limit = 4)
             if (parts.size < 2) {
                 return GeckoResult.fromValue(prompt.confirm("{\"error\":\"Invalid format\"}"))
             }
@@ -53,7 +53,15 @@ class ConfigBridgeHandler(
                         put("remoteBase", AppConfig.remoteBase)
                         put("versionUrl", AppConfig.versionUrl)
                     }
-                    Logger.d(TAG, "Returning config: $config")
+                    val filename = parts.getOrNull(2)
+                    if (!filename.isNullOrBlank()) {
+                        if (File(filename).name != filename) {
+                            return GeckoResult.fromValue(prompt.confirm("{\\"error\\":\\"Invalid filename\\"}"))
+                        }
+                        val file = File(context.filesDir, filename)
+                        config.put("content", if (file.isFile) file.readText() else JSONObject.NULL)
+                    }
+                    Logger.d(TAG, "Returning config")
                     result.complete(prompt.confirm(config.toString()))
                 }
 
@@ -71,7 +79,7 @@ class ConfigBridgeHandler(
                     try {
                         val file = File(context.filesDir, filename)
                         file.writeText(content)
-                        Logger.d(TAG, "Set $filename = \"$content\"")
+                        Logger.d(TAG, "Saved config file: $filename")
                         result.complete(prompt.confirm(JSONObject().put("success", true).put("file", filename).toString()))
                     } catch (e: Exception) {
                         Logger.e(TAG, "Failed to set $filename", e)
