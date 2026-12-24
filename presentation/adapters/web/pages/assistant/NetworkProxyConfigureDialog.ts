@@ -30,10 +30,9 @@ export class NetworkProxyConfigureDialog {
           <button type="button" class="llm-config-close" aria-label="关闭">×</button>
         </header>
         <div class="llm-config-fields">
-          <label class="llm-config-field">
-            <span><input name="enabled" type="checkbox" style="width:auto;margin-right:8px">启用代理</span>
-            <small>启用后，App / Windows 桌面端的外部网络请求通过此代理转发；本地资源服务保持直连。</small>
-          </label>
+          <p class="llm-config-field">
+            <small>保存后立即启用代理。App / Windows 桌面端的外部网络请求通过此代理转发；本地资源服务保持直连。</small>
+          </p>
           <label class="llm-config-field">
             <span>代理服务器地址 <em>必填</em></span>
             <input name="host" type="text" autocomplete="off" required placeholder="例如：127.0.0.1">
@@ -55,19 +54,17 @@ export class NetworkProxyConfigureDialog {
         <div class="llm-config-error" role="alert" aria-live="polite"></div>
         <footer class="llm-config-actions">
           <button type="button" class="llm-config-cancel">取消</button>
-          <button type="submit" class="llm-config-save">保存并应用</button>
+          <button type="submit" class="llm-config-save">保存并启用</button>
         </footer>
       </form>`;
 
     const form = dialog.querySelector('form')!;
-    const enabledInput = form.elements.namedItem('enabled') as HTMLInputElement;
     const hostInput = form.elements.namedItem('host') as HTMLInputElement;
     const portInput = form.elements.namedItem('port') as HTMLInputElement;
     const usernameInput = form.elements.namedItem('username') as HTMLInputElement;
     const passwordInput = form.elements.namedItem('password') as HTMLInputElement;
     const error = dialog.querySelector<HTMLElement>('.llm-config-error')!;
 
-    enabledInput.checked = current.enabled;
     hostInput.value = current.host;
     portInput.value = String(current.port);
     usernameInput.value = current.username;
@@ -106,14 +103,14 @@ export class NetworkProxyConfigureDialog {
       }
       try {
         saveNetworkProxyConfig({
-          enabled: enabledInput.checked,
+          enabled: true,
           host,
           port,
           username: usernameInput.value.trim(),
           password: passwordInput.value,
         });
         close();
-        new WebToast().success('网络代理配置已保存并应用');
+        new WebToast().success('网络代理配置已保存并启用');
       } catch (cause) {
         error.textContent = '保存失败：' + (cause instanceof Error ? cause.message : String(cause));
       }
