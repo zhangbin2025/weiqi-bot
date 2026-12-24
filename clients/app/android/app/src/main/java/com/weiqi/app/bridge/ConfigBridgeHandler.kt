@@ -75,6 +75,9 @@ class ConfigBridgeHandler(
 
                     val filename = parts[2]
                     val content = parts[3]
+                    if (File(filename).name != filename) {
+                        return GeckoResult.fromValue(prompt.confirm(JSONObject().put("error", "Invalid filename").toString()))
+                    }
 
                     try {
                         val file = File(context.filesDir, filename)
