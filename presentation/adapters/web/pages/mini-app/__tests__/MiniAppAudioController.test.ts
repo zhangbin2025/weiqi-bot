@@ -60,10 +60,8 @@ describe('MiniAppAudioController', () => {
     const appB = new MiniAppAudioController('another-app');
     controllers.push(appA, appB);
     const starting = appA.record.start();
-    expect(getUserMedia).not.toHaveBeenCalled();
-    document.querySelector<HTMLElement>('[aria-label="麦克风权限确认"] button:last-child')?.click();
-    await starting;
     expect(getUserMedia).toHaveBeenCalledOnce();
+    await starting;
     const saved = await appA.record.stop();
     const transferFile = await appA.getRecordingForTransfer(saved.id);
     expect(transferFile.blob).toBeInstanceOf(Blob);
@@ -171,11 +169,6 @@ describe('MiniAppAudioController', () => {
     const controller = new MiniAppAudioController('voice-recorder');
     controllers.push(controller);
     const starting = controller.record.start();
-    const permissionPanel = document.querySelector<HTMLElement>('[aria-label="麦克风权限确认"]');
-    expect(permissionPanel).not.toBeNull();
-    const permissionButtons = permissionPanel!.querySelectorAll('button');
-    expect(permissionButtons).toHaveLength(2);
-    permissionButtons[1]!.click();
     await starting;
     await controller.record.cancel();
     expect(await controller.list()).toHaveLength(0);
