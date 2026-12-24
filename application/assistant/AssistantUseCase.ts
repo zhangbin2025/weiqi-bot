@@ -43,6 +43,7 @@ export interface AssistantUseCaseConfig {
   dialog?: IDialog; // 对话框(可选)
   openLLMConfigureDialog?: () => void;
   openProxyConfigureDialog?: () => void;
+  openProxyStatusDialog?: () => void;
 }
 /**
  * AI 助手用例
@@ -88,6 +89,7 @@ export class AssistantUseCase implements IAssistantUseCase {
       dialog: config.dialog,
       openLLMConfigureDialog: config.openLLMConfigureDialog,
       openProxyConfigureDialog: config.openProxyConfigureDialog,
+      openProxyStatusDialog: config.openProxyStatusDialog,
     });
   }
 
