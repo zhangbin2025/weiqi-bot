@@ -92,7 +92,8 @@ export class NetworkProxyConfigureDialog {
       error.textContent = '';
       const host = hostInput.value.trim();
       const port = Number(portInput.value);
-      if (!host || /[\s/\\]/.test(host) || host.includes('://')) {
+      const validHost = /^[a-zA-Z0-9.-]+$/.test(host) || /^[0-9a-fA-F:]+$/.test(host);
+      if (!host || !validHost) {
         error.textContent = '请填写有效的代理服务器地址，不要包含协议前缀或路径。';
         hostInput.focus();
         return;
