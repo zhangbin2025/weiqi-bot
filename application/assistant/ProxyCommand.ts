@@ -76,7 +76,7 @@ export async function handleProxyCommand(raw: string, deps: ProxyCommandDeps): P
         '- 配置：/proxy configure',
         '- 启用：/proxy on　·　关闭：/proxy off',
         '- 代理支持转发 HTTP 和 HTTPS 网站请求。',
-      ].join('\\n'));
+      ].join('\n'));
       return true;
     }
     if (sub === 'configure') {
