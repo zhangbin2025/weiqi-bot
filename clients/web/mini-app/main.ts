@@ -38,6 +38,9 @@ async function start(): Promise<void> {
       { createBasicPrimitives },
       { createHostWorkflowOperators },
       { initializeChatPagePrompts },
+      { WebBootstrap },
+      { createGameDeps },
+      { MiniAppPuzzleService },
     ] = await Promise.all([
       import('../../../application/skill/kv/KvKit'),
       import('../../../application/mini-app/MiniAppStore'),
@@ -51,6 +54,9 @@ async function start(): Promise<void> {
       import('../../../application/skill/primitives/BasicPrimitives'),
       import('../../../application/plugin/HostWorkflowOperators'),
       import('../../../presentation/adapters/web/pages/assistant/chat-page/ChatPagePromptInitializer'),
+      import('../shared/Bootstrap'),
+      import('../shared/deps/game'),
+      import('../../../application/mini-app/MiniAppPuzzleService'),
     ]);
 
     installTokenUsageRecorder();
@@ -62,6 +68,18 @@ async function start(): Promise<void> {
 
     const { gateway, webTools } = initializeChatPageNetwork(undefined, proxyUrl);
     const kv = getKvKit();
+    const gameRoot = document.createElement('div');
+    gameRoot.id = 'mini-app-game-bootstrap-root';
+    gameRoot.style.cssText = 'display:none';
+    document.body.append(gameRoot);
+    let puzzleService;
+    try {
+      const gameContext = await WebBootstrap.init({ containerId: gameRoot.id, proxyUrl });
+      const { gameService } = await createGameDeps(gameContext);
+      puzzleService = new MiniAppPuzzleService(gameService);
+    } finally {
+      gameRoot.remove();
+    }
     const skillRuntime = await createChatPageSkillRuntime({
       kvKit: kv,
       webTools,
@@ -78,7 +96,7 @@ async function start(): Promise<void> {
     });
     const page = new MiniAppPage(
       root, new MiniAppStore(kv.service), gateway, kv, webTools,
-      skillRuntime.skillDeps, operatorRuntime.registry,
+      skillRuntime.skillDeps, operatorRuntime.registry, puzzleService,
     );
     await page.init();
     root.dataset['startup'] = 'ready';
