@@ -438,9 +438,9 @@ footer {
 
 /* 多轮预览是四列布局，黑白双方同宽，台次和结果列按短内容收窄。 */
 .event-draft-preview--rounds {
-  --draft-round-table: 12%;
-  --draft-round-player: 35%;
-  --draft-round-result: 18%;
+  --draft-round-table: 16%;
+  --draft-round-player: 30%;
+  --draft-round-result: 24%;
 }
 .event-draft-preview--rounds .event-draft-table .c-table { width: var(--draft-round-table); }
 .event-draft-preview--rounds .event-draft-table .c-black,
