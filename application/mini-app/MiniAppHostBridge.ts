@@ -10,6 +10,7 @@ import { CONVERSATION_SYSTEM_PROMPT, isContextOverflowError } from '../chat/Conv
 import { LLMExecutionRuntime, type LLMExecutionEvent } from '../llm/LLMExecutionRuntime';
 import { getPromptText } from '../prompt/PromptManager';
 import { MiniAppStore } from './MiniAppStore';
+import type { MiniAppPuzzleService } from './MiniAppPuzzleService';
 import { prepareLocalFiles } from '../chat/ChatInputPreparer';
 import { attachmentsToModelParts } from '../chat/ChatAttachment';
 import type { PdfPageSelection } from '../chat/PdfImageConverter';
@@ -34,6 +35,7 @@ export class MiniAppHostBridge {
     private readonly skills?: SkillDeps,
     private readonly operatorRegistry?: OperatorRegistry,
     private readonly selectPdfPages?: PdfPageSelection,
+    private readonly puzzleService?: MiniAppPuzzleService,
   ) {
     this.store = new MiniAppStore(kv.service);
     this.runtime = new LLMExecutionRuntime(gateway, kv.outputService);
@@ -137,6 +139,13 @@ export class MiniAppHostBridge {
             ? { onEvent: options }
             : options ?? {};
           return this.executeLLM(appId, request, settings.onEvent, settings.signal);
+        },
+      },
+      puzzle: {
+        random: async (options) => {
+          await assertInstalled();
+          if (!this.puzzleService) throw new Error('宿主未提供围棋题库能力');
+          return this.puzzleService.random(options);
         },
       },
       get: async (key) => {
