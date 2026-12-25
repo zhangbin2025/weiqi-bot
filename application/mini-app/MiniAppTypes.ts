@@ -4,7 +4,7 @@ export interface MiniAppResourceFile {
   arrayBuffer(): Promise<ArrayBuffer>;
 }
 
-export interface MiniAppOutputRequest { title?: string; subtitle?: string; markdown: string; }
+export interface MiniAppOutputRequest { title?: string; subtitle?: string; markdown: string; chatHandoff?: unknown; }
 
 export interface MiniAppInputRequestOptions {
   mode?: 'default' | 'file-confirm';
