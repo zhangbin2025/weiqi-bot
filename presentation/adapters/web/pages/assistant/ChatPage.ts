@@ -469,7 +469,15 @@ export class ChatPage {
       openHandoff: async (draftKey) => {
         const kvKit = this.kvKit;
         if (!kvKit) throw new Error('本地交接存储尚未就绪');
-        const handoff = await kvKit.service.readRaw('handoffs', draftKey);
+        let handoff = await kvKit.service.readRaw('handoffs', draftKey);
+        const sessionStorageKey = `weiqi-bot-miniapp-handoff:${draftKey}`;
+        if (handoff === null || handoff === undefined) {
+          const fallback = sessionStorage.getItem(sessionStorageKey);
+          if (fallback !== null) {
+            try { handoff = JSON.parse(fallback) as unknown; }
+            catch { throw new Error('交接资料格式损坏'); }
+          }
+        }
         if (!handoff || typeof handoff !== 'object' || Array.isArray(handoff)) {
           throw new Error('交接资料不存在或已过期');
         }
@@ -495,6 +503,7 @@ export class ChatPage {
         if (context.length > 200_000) throw new Error('交接资料过大，无法创建会话');
         await this.sessions.newSessionWithInitialContext(title, context);
         await kvKit.service.remove('handoffs', draftKey);
+        sessionStorage.removeItem(sessionStorageKey);
       },
     });
 
