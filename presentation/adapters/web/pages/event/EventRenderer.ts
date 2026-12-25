@@ -375,7 +375,7 @@ export function buildDraftPreviewHtml(draft: EventDraft, selectedRound?: number)
           + `<td class="num c-result">${esc(result)}</td>`
           + `<td class="c-white">${esc(match.p2Name || '轮空')}</td></tr>`;
       }).join('');
-    const headRow = `<tr><th class="num c-table">台次</th><th class="c-black">黑方</th><th class="num c-result">结果</th><th class="c-white">白方</th></tr>`;
+    const headRow = `<tr><th class="num c-table">台号</th><th class="c-black">黑方</th><th class="num c-result">结果</th><th class="c-white">白方</th></tr>`;
     return `
       <div class="event-draft-preview event-draft-preview--rounds">
         <div class="event-draft-head">
