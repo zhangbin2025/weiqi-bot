@@ -113,7 +113,21 @@ export class EventPage implements IPage {
   /** 从统一 KV handoffs 域读取模型整理的草稿；URL 只携带不透明引用。 */
   private async loadDraft(draftKey: string): Promise<void> {
     try {
-      const raw = await this.kvKit.service.readRaw('handoffs', draftKey);
+      let raw = await this.kvKit.service.readRaw('handoffs', draftKey);
+      // 小程序桥接层在 handoffs 持久化失败时，会把同一份交接数据暂存到
+      // sessionStorage；整页导航仍在同一标签页内，因此这里需要读取对应回退值。
+      if (raw === null) {
+        const storageKey = `weiqi-bot-miniapp-handoff:${draftKey}`;
+        try {
+          const fallback = window.sessionStorage.getItem(storageKey);
+          if (fallback !== null) {
+            raw = JSON.parse(fallback) as unknown;
+            window.sessionStorage.removeItem(storageKey);
+          }
+        } catch {
+          // 回退值不存在、不可访问或 JSON 损坏时，继续按草稿缺失处理。
+        }
+      }
       if (raw === null) {
         this.renderer.toast.error('赛事草稿不存在或已过期，请回到聊天重新生成');
         return;
