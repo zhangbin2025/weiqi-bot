@@ -161,7 +161,7 @@ export class MiniAppAudioController implements MiniAppAudioApi {
     const binary = atob(data);
     const bytes = new Uint8Array(binary.length);
     for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
-    return saveMiniAppReceivedAudio(this.appId, new Blob([bytes], { type: mimeType }), name, mimeType);
+    return saveMiniAppReceivedAudio(this.appId, new Blob([bytes.buffer as ArrayBuffer], { type: mimeType }), name, mimeType);
   }
 
   getRecordingForTransfer(id: string): Promise<MiniAppAudioTransferFile> {
