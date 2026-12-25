@@ -345,6 +345,38 @@ export function isValidArea(area: string): boolean {
  * 所有尺寸/比例都是明说的布局约束（集中成 CSS 变量，可争议可改），不是拟合值。
  */
 export function buildDraftPreviewHtml(draft: EventDraft): string {
+  if (draft.rounds?.length) {
+    const totalMatches = draft.rounds.reduce((sum, round) => sum + round.matches.length, 0);
+    const rows = draft.rounds.flatMap((round) => [
+      `<tr class="event-draft-round"><td colspan="4">第 ${round.round} 轮 · ${round.matches.length} 场</td></tr>`,
+      ...round.matches.map((match) => {
+        const result = match.p2Name
+          ? (match.p1Score === 2 ? '黑胜' : match.p2Score === 2 ? '白胜' : '未登记')
+          : '轮空 · 2分';
+        return `<tr><td class="num c-table">${esc(String(match.table))}</td>`
+          + `<td class="c-name">${esc(match.p1Name)}</td>`
+          + `<td class="num c-score">${esc(result)}</td>`
+          + `<td class="c-name">${esc(match.p2Name || '轮空')}</td></tr>`;
+      }),
+    ]).join('');
+    const headRow = `<tr><th class="num c-table">台次</th><th class="c-name">黑方</th><th class="num c-score">结果</th><th class="c-name">白方</th></tr>`;
+    return `
+      <div class="event-draft-preview">
+        <div class="event-draft-head">
+          <h3>整场比赛预览</h3>
+          <p class="event-draft-meta"><strong>${esc(draft.title)}</strong> · ${esc(draft.groupName)} · 共 ${draft.rounds.length} 轮</p>
+          <p class="event-draft-hint">共 ${totalMatches} 场记录，包含全部轮次、已登记胜负和轮空；确认后将整体替换该分组的旧轮次。</p>
+        </div>
+        <table class="event-draft-table event-draft-table--head"><thead>${headRow}</thead></table>
+        <div class="event-draft-scroll" role="region" aria-label="整场比赛全部轮次" tabindex="0">
+          <table class="event-draft-table event-draft-table--body"><tbody>${rows}</tbody></table>
+        </div>
+        <div class="event-draft-foot">
+          <button type="button" data-action="confirmDraft" class="event-draft-confirm">确认导入全部轮次</button>
+        </div>
+      </div>
+    `;
+  }
   const rows = draft.matches.map((match) => {
     const p1Score = draft.pdfScores[match.p1Name] ?? 0;
     const p2Score = match.p2Name ? (draft.pdfScores[match.p2Name] ?? 0) : 0;
