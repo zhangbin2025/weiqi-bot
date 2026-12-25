@@ -109,7 +109,10 @@ export class MiniAppPage {
       this.resourceInput = new HostResourceInputDialog(this.root);
       const hasExternalFile = this.initialExternalFile !== null;
       if (this.initialExternalFile) { this.resourceInput.seedFiles([this.initialExternalFile]); this.initialExternalFile = null; }
-      this.outputDialog = new HostMarkdownOutputDialog(this.root);
+      this.outputDialog = new HostMarkdownOutputDialog(this.root, async (handoff) => {
+        const draftKey = await this.bridge.createHandoff(handoff);
+        window.location.assign('/assistant/chat.html?draftKey=' + encodeURIComponent(draftKey));
+      });
       const audio = new MiniAppAudioController(id);
       this.audio = audio;
       const p2p = new MiniAppP2PController(audio);
