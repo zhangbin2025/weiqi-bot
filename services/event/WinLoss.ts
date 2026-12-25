@@ -29,6 +29,7 @@ export interface ScoreRound {
   round: number;
   matches: Match[];
   pdfScores: Record<string, number>;
+  explicitResults?: boolean;
 }
 
 /** 累计分快照来源：PDF 解析产物与图片模型草稿的最小公共形态 */
@@ -97,6 +98,7 @@ export function recalcWinLoss(
 
   for (let i = 0; i < rounds.length - 1; i++) {
     const curRound = rounds[i]!;
+    if (curRound.explicitResults) continue;
     const nextPdfScores = rounds[i + 1]!.pdfScores;
 
     for (const m of curRound.matches) {
@@ -145,8 +147,10 @@ export function recalcWinLoss(
   }
 
   const lastRound = rounds[rounds.length - 1]!;
-  for (const m of lastRound.matches) {
-    m.p1Score = 0;
-    m.p2Score = 0;
+  if (!lastRound.explicitResults) {
+    for (const m of lastRound.matches) {
+      m.p1Score = 0;
+      m.p2Score = 0;
+    }
   }
 }
