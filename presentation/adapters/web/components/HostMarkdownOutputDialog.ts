@@ -44,7 +44,9 @@ export class HostMarkdownOutputDialog {
     const close = document.createElement('button');
     close.className = 'host-markdown-output__close';
     close.type = 'button';
-    close.textContent = '关闭';
+    close.setAttribute('aria-label', '关闭');
+    close.title = '关闭';
+    close.innerHTML = '<svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>';
     close.addEventListener('click', () => this.hide());
     const actions = document.createElement('div');
     actions.className = 'host-markdown-output__actions';
@@ -59,8 +61,9 @@ export class HostMarkdownOutputDialog {
       this.chatButton.disabled = true;
       try { await this.onChat(this.currentChatHandoff); }
       catch (error) {
-        this.chatButton.disabled = false;
-        this.chatButton.title = error instanceof Error ? error.message : String(error);
+        const message = error instanceof Error ? error.message : String(error);
+        this.chatButton.title = message;
+        this.subtitle.textContent = `打开 Chat 失败：${message}`;
       }
     });
     actions.append(this.chatButton, close);
@@ -114,7 +117,7 @@ export class HostMarkdownOutputDialog {
       .host-markdown-output__chat:hover{background:#e0ecff}
       .host-markdown-output__chat:disabled{opacity:.55}
       .host-markdown-output__chat[hidden]{display:none}
-      .host-markdown-output__close{flex:none;min-height:36px;padding:6px 12px;border:0;border-radius:9px;background:#f1f3f7;color:#526078;font-size:13px}
+      .host-markdown-output__close{display:grid;place-items:center;flex:none;width:36px;height:36px;padding:0;border:0;border-radius:9px;background:#f1f3f7;color:#526078}
       .host-markdown-output__content{min-height:0;overflow:auto;overscroll-behavior:contain;overflow-wrap:anywhere;word-break:break-word}
       .host-markdown-output__content>.markdown-content{max-width:100%;min-width:0;font-size:14px;line-height:1.65;color:#344054}
       .host-markdown-output__content .markdown-content p{margin:.45em 0}
