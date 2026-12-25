@@ -455,6 +455,13 @@ export class WebBoard implements IBoard {
       });
     }
   }
+  /** 等待棋盘图片资源就绪并导出当前画布，供宿主安全生成静态棋盘预览。 */
+  async toDataURL(): Promise<string> {
+    try { await this.imageRenderer.load(this.size); } catch { /* 保留 Canvas 降级绘制 */ }
+    this.render();
+    return this.canvas.toDataURL('image/png');
+  }
+
   destroy(): void {
     this.canvas.remove();
   }
