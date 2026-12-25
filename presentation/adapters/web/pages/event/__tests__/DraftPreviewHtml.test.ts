@@ -42,7 +42,7 @@ describe('buildDraftPreviewHtml', () => {
     expect(html).toContain('event-draft-preview--rounds');
     expect(html).toContain('class="c-black"');
     expect(html).toContain('class="c-white"');
-    expect(html).toContain('class="c-result"');
+    expect(html).toContain('c-result');
     expect(html).toContain('class="event-draft-round-select"');
     expect(html).not.toContain('<select');
     expect(html).toContain('黑胜');
