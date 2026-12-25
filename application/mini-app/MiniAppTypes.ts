@@ -50,6 +50,25 @@ export interface MiniAppLLMResult {
   files?: MiniAppLLMFile[];
 }
 
+export interface MiniAppPuzzleRandomOptions {
+  type?: string;
+  difficulty?: string;
+}
+
+export interface MiniAppPuzzleStone {
+  x: number;
+  y: number;
+  color: 'black' | 'white';
+}
+
+export interface MiniAppPuzzleResult {
+  boardSize: 9 | 13 | 19;
+  nextPlayer: 'black' | 'white';
+  stones: MiniAppPuzzleStone[];
+  /** 由宿主 WebBoard 渲染，仅用于小程序展示；不得传给 LLM。 */
+  imageDataUrl: string;
+}
+
 /** 控制宿主执行进度 UI；事件订阅与进度 UI 显示相互独立。 */
 export interface MiniAppLLMOptions {
   /** 默认 true；设为 false 时仅隐藏宿主进度弹层，不影响执行。 */
@@ -111,6 +130,7 @@ export type MiniAppRequest =
   | { id: string; type: 'clipboard.write'; text: string }
   | { id: string; type: 'output.show'; request: MiniAppOutputRequest }
   | { id: string; type: 'llm.execute'; request: MiniAppLLMRequest; options?: Pick<MiniAppLLMOptions, 'showProgress' | 'timeoutMs'> }
+  | { id: string; type: 'puzzle.random'; options?: MiniAppPuzzleRandomOptions }
   | { id: string; type: 'storage.get'; key: string }
   | { id: string; type: 'storage.set'; key: string; value: unknown }
   | { id: string; type: 'network.fetch'; url: string; headers?: Record<string, string> }
@@ -222,6 +242,7 @@ export interface MiniAppHostApi {
   llm: {
     execute(request: MiniAppLLMRequest, options?: MiniAppLLMOptions | ((event: MiniAppLLMEvent) => void)): Promise<MiniAppLLMResult>;
   };
+  puzzle: { random(options?: MiniAppPuzzleRandomOptions): Promise<MiniAppPuzzleResult> };
   get(key: string): Promise<unknown | null>;
   set(key: string, value: unknown): Promise<void>;
   fetch(url: string, headers?: Record<string, string>): Promise<MiniAppNetworkResponse>;
