@@ -1,4 +1,5 @@
 import { MiniAppHostBridge } from '../../../../../application/mini-app/MiniAppHostBridge';
+import type { MiniAppPuzzleService } from '../../../../../application/mini-app/MiniAppPuzzleService';
 import type { MiniAppStore } from '../../../../../application/mini-app/MiniAppStore';
 import { MiniAppSandbox, type MiniAppTheme } from './MiniAppSandbox';
 import { MiniAppAudioController } from './MiniAppAudioController';
@@ -44,6 +45,7 @@ export class MiniAppPage {
     webTools: WebFetchToolDeps,
     skills: SkillDeps,
     operatorRegistry: OperatorRegistry,
+    puzzleService?: MiniAppPuzzleService,
   ) {
     this.bridge = new MiniAppHostBridge(
       gateway, kv, webTools, skills, operatorRegistry,
@@ -59,6 +61,7 @@ export class MiniAppPage {
         });
         return typeof value === 'string' ? value : null;
       },
+      puzzleService,
     );
   }
 
