@@ -251,12 +251,24 @@ class PromptHandler(
             addCategory(Intent.CATEGORY_OPENABLE)
             val types = prompt.mimeTypes
             if (types != null && types.isNotEmpty()) {
-                val firstType = types[0]
-                if (firstType.contains("/")) {
-                    type = firstType
-                    putExtra(Intent.EXTRA_MIME_TYPES, types)
-                } else {
+                val acceptsJson = types.any { mime ->
+                    mime.equals("application/json", ignoreCase = true) ||
+                        mime.equals("text/json", ignoreCase = true) ||
+                        mime.endsWith("+json", ignoreCase = true)
+                }
+                if (acceptsJson) {
+                    // Android 文件提供方对 .json 的 MIME 标注不统一；
+                    // 严格使用 application/json 会导致部分文件管理器无法选中 JSON。
+                    // 放宽系统选择器过滤，最终格式由网页导入逻辑校验。
                     type = "*/*"
+                } else {
+                    val firstType = types[0]
+                    if (firstType.contains("/")) {
+                        type = firstType
+                        putExtra(Intent.EXTRA_MIME_TYPES, types)
+                    } else {
+                        type = "*/*"
+                    }
                 }
             } else {
                 type = "*/*"
