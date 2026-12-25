@@ -77,6 +77,8 @@ async function start(): Promise<void> {
       const gameContext = await WebBootstrap.init({ containerId: gameRoot.id, proxyUrl });
       const { gameService } = await createGameDeps(gameContext);
       puzzleService = new MiniAppPuzzleService(gameService);
+    } catch (error) {
+      console.warn('初始化围棋题库能力失败（不影响其他小程序）', error);
     } finally {
       gameRoot.remove();
     }
