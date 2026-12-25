@@ -23,7 +23,7 @@ function draft(overrides: Partial<EventDraft> = {}): EventDraft {
 }
 
 describe('buildDraftPreviewHtml', () => {
-  it('整场导入预览包含每一轮及明确胜负', () => {
+  it('整场导入预览默认只显示第一轮，并提供全部轮次筛选', () => {
     const html = buildDraftPreviewHtml(draft({
       rounds: [
         { round: 1, explicitResults: true, pdfScores: {}, matches: [
@@ -35,9 +35,28 @@ describe('buildDraftPreviewHtml', () => {
       ],
     }));
     expect(html).toContain('共 2 轮');
-    expect(html).toContain('第 1 轮');
-    expect(html).toContain('第 2 轮');
+    expect(html).toContain('第 1 轮（1 场）');
+    expect(html).toContain('第 2 轮（1 场）');
+    expect(html).toContain('第 1 轮 · 1 场对阵');
     expect(html).toContain('黑胜');
+    expect(html).not.toContain('李四</td>');
+    expect(html).toContain('确认导入全部轮次');
+  });
+
+  it('选择其他轮次时只渲染该轮对阵，导入按钮仍导入全部轮次', () => {
+    const html = buildDraftPreviewHtml(draft({
+      rounds: [
+        { round: 1, explicitResults: true, pdfScores: {}, matches: [
+          { bout: 1, table: 1, p1Id: 1, p1Name: '张三', p1Score: 2, p2Id: 2, p2Name: '李四', p2Score: 0 },
+        ] },
+        { round: 2, explicitResults: true, pdfScores: {}, matches: [
+          { bout: 2, table: 1, p1Id: 2, p1Name: '李四', p1Score: 0, p2Id: 1, p2Name: '张三', p2Score: 2 },
+        ] },
+      ],
+    }), 2);
+    expect(html).toContain('第 2 轮 · 1 场对阵');
+    expect(html).toContain('李四</td>');
+    expect(html).not.toContain('张三</td>');
     expect(html).toContain('确认导入全部轮次');
   });
 
