@@ -71,6 +71,12 @@ export class MiniAppHostBridge {
             || (request.subtitle !== undefined && (typeof request.subtitle !== 'string' || request.subtitle.length > 500))) {
             throw new Error('Markdown 输出内容无效或过长');
           }
+          if (request.chatHandoff !== undefined) {
+            let handoffText = '';
+            try { handoffText = JSON.stringify(request.chatHandoff) ?? ''; }
+            catch { throw new Error('聊天交接资料必须是可序列化数据'); }
+            if (!handoffText || handoffText.length > 200_000) throw new Error('聊天交接资料无效或过长');
+          }
           await requestOutput(request);
         },
       },
