@@ -115,7 +115,8 @@ export type MiniAppRequest =
   | { id: string; type: 'storage.set'; key: string; value: unknown }
   | { id: string; type: 'network.fetch'; url: string; headers?: Record<string, string> }
   | { id: string; type: 'navigation.open'; path: string; label?: string; query?: Record<string, string>; handoff?: unknown }
-  | { id: string; type: 'audio.record.start' | 'audio.record.stop' | 'audio.record.cancel' | 'audio.list' | 'audio.play' | 'audio.delete' | 'audio.rename' | 'audio.download' | 'audio.open'; recordId?: string; name?: string; filename?: string }
+  | { id: string; type: 'audio.record.start' | 'audio.record.stop' | 'audio.record.cancel' | 'audio.list' | 'audio.play' | 'audio.delete' | 'audio.rename' | 'audio.download' | 'audio.open' | 'audio.export'; recordId?: string; name?: string; filename?: string }
+  | { id: string; type: 'audio.import'; name: string; mimeType: string; data: string }
   | { id: string; type: 'audio.pause' | 'audio.resume' | 'audio.stop' }
   | { id: string; type: 'p2p.room-state.get'; roomId: string }
   | { id: string; type: 'p2p.room-state.put'; roomId: string; expectedVersion: number; data: Record<string, unknown> }
@@ -167,6 +168,8 @@ export interface MiniAppAudioApi {
   delete(id: string): Promise<void>;
   rename(id: string, name: string): Promise<MiniAppAudioRecord>;
   download(id: string): Promise<void>;
+  exportRecording(id: string): Promise<{ name: string; mimeType: string; data: string }>;
+  importRecording(name: string, mimeType: string, data: string): Promise<MiniAppAudioRecord>;
   open(id: string, filename?: string): Promise<void>;
   play(id: string): Promise<void>;
   pause(): Promise<void>;
