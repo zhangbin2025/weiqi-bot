@@ -130,7 +130,7 @@ export class EventPage implements IPage {
     }
   }
 
-  /** 用户确认后才写入赛事库；重复确认会覆盖同赛事、同分组、同轮次。 */
+  /** 用户确认后才写入赛事库；整场导入会替换目标分组的全部轮次。 */
   private async confirmDraftImport(): Promise<void> {
     const draft = this.draft;
     if (!draft || this.draftImporting) return;
@@ -160,21 +160,41 @@ export class EventPage implements IPage {
         playerIds.set(name, id);
         return id;
       };
-      const matches = draft.matches.map((match) => ({
-        ...match,
-        p1Id: idFor(match.p1Name),
-        p2Id: idFor(match.p2Name),
-      }));
-      await this.pdfService.importRound(
-        draft.title, draft.groupName, draft.round, matches, draft.pdfScores, 'draft',
-      );
+
+      if (draft.rounds?.length) {
+        const rounds = draft.rounds.map((round) => ({
+          ...round,
+          matches: round.matches.map((match) => ({
+            ...match,
+            p1Id: idFor(match.p1Name),
+            p2Id: idFor(match.p2Name),
+          })),
+        }));
+        await this.pdfService.importRounds(draft.title, draft.groupName, rounds, 'draft');
+      } else {
+        const matches = draft.matches.map((match) => ({
+          ...match,
+          p1Id: idFor(match.p1Name),
+          p2Id: idFor(match.p2Name),
+        }));
+        await this.pdfService.importRound(
+          draft.title, draft.groupName, draft.round, matches, draft.pdfScores, 'draft',
+        );
+      }
+
       const event = await this.pdfService.findEvent(draft.title);
       const importedGroup = event?.groups.find((item) => item.name === draft.groupName);
       if (event && importedGroup) {
         recalcWinLoss(importedGroup);
         await this.pdfService.saveEvent(event);
       }
-      this.renderer.toast.success(`${draft.title} / ${draft.groupName} / 第${draft.round}轮，已导入 ${matches.length} 场对阵`);
+      const roundCount = draft.rounds?.length ?? 1;
+      const matchCount = draft.rounds
+        ? draft.rounds.reduce((sum, round) => sum + round.matches.length, 0)
+        : draft.matches.length;
+      this.renderer.toast.success(
+        `${draft.title} / ${draft.groupName} / 已导入全部 ${roundCount} 轮、${matchCount} 场对阵`,
+      );
       await this.switchTab('recent');
     } catch (error) {
       this.renderer.toast.error(`导入失败：${error instanceof Error ? error.message : String(error)}`);
