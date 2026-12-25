@@ -39,7 +39,7 @@ describe('buildDraftPreviewHtml', () => {
     expect(html).toContain('第 2 轮（1 场）');
     expect(html).toContain('第 1 轮 · 1 场对阵');
     expect(html).toContain('黑胜');
-    expect(html).not.toContain('李四</td>');
+    expect(html).not.toContain('白胜');
     expect(html).toContain('确认导入全部轮次');
   });
 
@@ -56,7 +56,7 @@ describe('buildDraftPreviewHtml', () => {
     }), 2);
     expect(html).toContain('第 2 轮 · 1 场对阵');
     expect(html).toContain('李四</td>');
-    expect(html).not.toContain('张三</td>');
+    expect(html).not.toContain('黑胜');
     expect(html).toContain('确认导入全部轮次');
   });
 
