@@ -41,17 +41,17 @@ export function extractInitialPuzzlePosition(sgf: string): Omit<MiniAppPuzzleRes
   if (parsed.errors.length) return null;
   const root = parsed.tree;
   const first = root.children[0];
-  const nodes: SetupNode[] = [root, ...(first ? [first] : [])];
-
-  // 根节点或第一个子节点已经包含着法时，无法证明其摆子属性属于初始局面，直接跳过。
-  if (nodes.some(node => node.color || node.properties['B'] !== undefined || node.properties['W'] !== undefined)) return null;
+  if (root.color || root.properties['B'] !== undefined || root.properties['W'] !== undefined) return null;
+  // 首个子节点若已是着法节点，只读取根节点摆子；绝不把该着法节点的属性带入局面。
+  const firstIsMove = !!first && (first.color !== null
+    || first.properties['B'] !== undefined || first.properties['W'] !== undefined);
+  const nodes: SetupNode[] = [root, ...(first && !firstIsMove ? [first] : [])];
 
   const sizeValue = propertyValues(root.properties['SZ'] ?? first?.properties['SZ'])[0] ?? '19';
   const boardSize = Number(sizeValue);
   if (boardSize !== 9 && boardSize !== 13 && boardSize !== 19) return null;
 
   const stones = new Map<string, MiniAppPuzzleStone>();
-  const removed = new Set<string>();
   for (const node of nodes) {
     for (const [key, color] of [['AB', 'black'], ['AW', 'white']] as const) {
       for (const raw of propertyValues(node.properties[key])) {
@@ -64,10 +64,9 @@ export function extractInitialPuzzlePosition(sgf: string): Omit<MiniAppPuzzleRes
       }
     }
     for (const raw of propertyValues(node.properties['AE'])) {
-      for (const point of expandSgfPoint(raw, boardSize)) removed.add(point.x + ',' + point.y);
+      for (const point of expandSgfPoint(raw, boardSize)) stones.delete(point.x + ',' + point.y);
     }
   }
-  for (const id of removed) stones.delete(id);
   if (stones.size === 0) return null;
 
   const playerValue = propertyValues(root.properties['PL'] ?? first?.properties['PL'])[0];
