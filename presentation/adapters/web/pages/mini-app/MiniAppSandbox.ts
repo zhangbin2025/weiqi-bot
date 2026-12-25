@@ -173,7 +173,7 @@ export class MiniAppSandbox {
     this.unmount();
     const frame = document.createElement('iframe');
     frame.title = 'Mini App';
-    frame.setAttribute('sandbox', 'allow-scripts');
+    frame.setAttribute('sandbox', 'allow-scripts allow-downloads');
     frame.setAttribute('referrerpolicy', 'no-referrer');
     frame.setAttribute('width', '100%');
     frame.setAttribute('height', '100%');
