@@ -352,7 +352,7 @@ export function buildDraftPreviewHtml(draft: EventDraft): string {
       ...round.matches.map((match) => {
         const result = match.p2Name
           ? (match.p1Score === 2 ? '黑胜' : match.p2Score === 2 ? '白胜' : '未登记')
-          : '轮空 · 2分';
+          : '轮空';
         return `<tr><td class="num c-table">${esc(String(match.table))}</td>`
           + `<td class="c-name">${esc(match.p1Name)}</td>`
           + `<td class="num c-score">${esc(result)}</td>`
