@@ -144,6 +144,26 @@ export class MiniAppAudioController implements MiniAppAudioApi {
     await downloadMiniAppAudio(await this.database(), this.appId, id);
   }
 
+  async exportRecording(id: string): Promise<{ name: string; mimeType: string; data: string }> {
+    const file = await getMiniAppAudioTransferFile(this.appId, id);
+    const bytes = new Uint8Array(await file.blob.arrayBuffer());
+    let binary = '';
+    for (let offset = 0; offset < bytes.length; offset += 0x8000) {
+      binary += String.fromCharCode(...bytes.subarray(offset, Math.min(offset + 0x8000, bytes.length)));
+    }
+    return { name: file.name, mimeType: file.mimeType, data: btoa(binary) };
+  }
+
+  async importRecording(name: string, mimeType: string, data: string): Promise<MiniAppAudioRecord> {
+    if (typeof data !== 'string' || !/^[A-Za-z0-9+/]*={0,2}$/.test(data) || data.length > 180_000_000) {
+      throw new Error('录音备份数据无效或过大');
+    }
+    const binary = atob(data);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+    return saveMiniAppReceivedAudio(this.appId, new Blob([bytes], { type: mimeType }), name, mimeType);
+  }
+
   getRecordingForTransfer(id: string): Promise<MiniAppAudioTransferFile> {
     return getMiniAppAudioTransferFile(this.appId, id);
   }
