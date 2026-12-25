@@ -100,6 +100,7 @@ const BRIDGE_SCRIPT = [
   "      rename: (id, name) => sendRequest('audio.rename', { recordId: id, name }),",
   "      download: (id) => sendRequest('audio.download', { recordId: id }),",
   "      exportRecording: (id) => sendRequest('audio.export', { recordId: id }),",
+  "      exportBackup: (content, filename) => sendRequest('audio.backup.export', { content, filename }),",
   "      importRecording: (name, mimeType, data) => sendRequest('audio.import', { name, mimeType, data }),"
   "      open: (id, filename) => sendRequest('audio.open', { recordId: id, filename }),",
   "      play: (id) => sendRequest('audio.play', { recordId: id }),",
@@ -323,6 +324,11 @@ export class MiniAppSandbox {
         case 'audio.export':
           if (!request.recordId) throw new Error('录音 ID 无效');
           result = await this.hostApi.audio.exportRecording(request.recordId);
+          break;
+        case 'audio.backup.export':
+          if (typeof request.content !== 'string' || typeof request.filename !== 'string') throw new Error('绘本备份参数无效');
+          await this.hostApi.audio.exportBackup(request.content, request.filename);
+          result = true;
           break;
         case 'audio.import':
           if (typeof request.name !== 'string' || typeof request.mimeType !== 'string' || typeof request.data !== 'string') throw new Error('录音备份参数无效');
