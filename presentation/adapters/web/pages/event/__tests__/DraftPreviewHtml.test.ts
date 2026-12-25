@@ -5,7 +5,7 @@
  * 滚动条只覆盖 .event-draft-scroll 内的数据表，起点在列头下沿；整个 tab 压进一屏。
  */
 import { describe, it, expect } from 'vitest';
-import { buildDraftPreviewHtml } from '../EventRenderer';
+import { buildDraftPreviewHtml, buildDraftRoundOptions } from '../EventRenderer';
 import type { EventDraft } from '../../../../../../services/event/EventDraft';
 
 function draft(overrides: Partial<EventDraft> = {}): EventDraft {
@@ -35,8 +35,9 @@ describe('buildDraftPreviewHtml', () => {
       ],
     }));
     expect(html).toContain('共 2 轮');
-    expect(html).toContain('第 1 轮（1 场）');
-    expect(html).toContain('第 2 轮（1 场）');
+    expect(html).toContain('aria-label="选择预览轮次"');
+    expect(html).not.toContain('第 1 轮（1 场）');
+    expect(html).not.toContain('第 2 轮（1 场）');
     expect(html).toContain('第 1 轮 · 1 场对阵');
     expect(html).toContain('event-draft-preview--rounds');
     expect(html).toContain('class="c-black"');
@@ -47,6 +48,20 @@ describe('buildDraftPreviewHtml', () => {
     expect(html).toContain('黑胜');
     expect(html).not.toContain('白胜');
     expect(html).toContain('确认导入全部轮次');
+  });
+
+
+  it('自绘轮次选择器包含每一轮及对应场数', () => {
+    expect(buildDraftRoundOptions([
+      { round: 1, explicitResults: true, pdfScores: {}, matches: [{ bout: 1, table: 1, p1Id: 1, p1Name: '张三', p1Score: 2, p2Id: 2, p2Name: '李四', p2Score: 0 }] },
+      { round: 2, explicitResults: true, pdfScores: {}, matches: [
+        { bout: 2, table: 1, p1Id: 2, p1Name: '李四', p1Score: 0, p2Id: 1, p2Name: '张三', p2Score: 2 },
+        { bout: 2, table: 2, p1Id: 3, p1Name: '王五', p1Score: 2, p2Id: 4, p2Name: '赵六', p2Score: 0 },
+      ] },
+    ])).toEqual([
+      { value: '1', label: '第 1 轮（1 场）' },
+      { value: '2', label: '第 2 轮（2 场）' },
+    ]);
   });
 
   it('选择其他轮次时只渲染该轮对阵，导入按钮仍导入全部轮次', () => {
