@@ -99,6 +99,46 @@ export class PdfEventService {
     return event;
   }
 
+  /** 整场比赛全量导入：仅替换目标分组的全部轮次，避免旧轮次残留。 */
+  async importRounds(
+    title: string,
+    groupName: string,
+    rounds: Array<Pick<PdfRound, 'round' | 'matches' | 'pdfScores' | 'explicitResults'>>,
+    source: PdfRound['source'] = 'draft',
+  ): Promise<PdfEvent> {
+    const db = await this.ensureDb();
+    const all = await this.listEvents();
+    let event = all.find(item => item.title === title) ?? null;
+    const now = Date.now();
+    const importedRounds: PdfRound[] = [...rounds]
+      .sort((a, b) => a.round - b.round)
+      .map(round => ({
+        ...round,
+        importedAt: now,
+        source,
+      }));
+
+    if (!event) {
+      event = {
+        id: uuid(),
+        title,
+        groups: [{ id: uuid(), name: groupName, rounds: importedRounds }],
+        createdAt: now,
+        updatedAt: now,
+      };
+    } else {
+      const group = event.groups.find(item => item.name === groupName);
+      if (group) group.rounds = importedRounds;
+      else event.groups.push({ id: uuid(), name: groupName, rounds: importedRounds });
+      event.updatedAt = now;
+    }
+
+    const store = getObjectStore(db, STORE_NAME, 'readwrite');
+    await promisifyRequest(store.put(event));
+    await promisifyTransaction(store.transaction);
+    return event;
+  }
+
   async saveEvent(event: PdfEvent): Promise<void> {
     const db = await this.ensureDb();
     event.updatedAt = Date.now();
