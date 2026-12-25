@@ -69,6 +69,7 @@ const BRIDGE_SCRIPT = [
   '    }).catch(error => { if (timer !== undefined) window.clearTimeout(timer); pending.delete(id); reject(error instanceof Error ? error : new Error(String(error))); });',
   '  });',
   '  window.miniapp = Object.freeze({',
+  "    puzzle: Object.freeze({ random: (options = {}) => sendRequest('puzzle.random', { options }) }),",
   "    clipboard: Object.freeze({ writeText: (text) => sendRequest('clipboard.write', { text }) }),",
   '    p2p: Object.freeze({',
   "      getRoomState: (roomId) => sendRequest('p2p.room-state.get', { roomId }),",
@@ -271,6 +272,9 @@ export class MiniAppSandbox {
         case 'output.show':
           await this.hostApi.output.show(request.request);
           result = true;
+          break;
+        case 'puzzle.random':
+          result = await this.hostApi.puzzle.random(request.options);
           break;
         case 'llm.execute':
           result = await this.hostApi.llm.execute(restoreMiniAppLLMRequest(request.request), {
