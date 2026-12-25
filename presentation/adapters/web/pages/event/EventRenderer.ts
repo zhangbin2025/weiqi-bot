@@ -13,6 +13,7 @@ import type { EventDraft } from '../../../../../services/event/EventDraft';
 import type { EventHistoryEntry } from '../../../../../application/event';
 import type { Event } from '../../../../../services/event/types';
 import type { PdfEvent } from '../../../../../services/event/PdfEventTypes';
+import { Select, type SelectInstance } from '@ui';
 
 /** 支持的比赛省份列表 */
 export const EVENT_AREAS = [
@@ -61,6 +62,7 @@ export class EventRenderer {
   readonly resultCard: ICard;
   readonly toast: IToast;
   private fileInput: HTMLInputElement | undefined;
+  private draftRoundSelect: SelectInstance | undefined;
 
   constructor(
     private readonly cb: EventRendererCallbacks,
@@ -156,14 +158,24 @@ export class EventRenderer {
 
   /** 展示 LLM 识别的赛事草稿；最终写库必须由用户显式确认。 */
   renderDraftPreview(draft: EventDraft, selectedRound?: number): void {
+    this.draftRoundSelect?.destroy();
+    this.draftRoundSelect = undefined;
     this.importCard.setContent(buildDraftPreviewHtml(draft, selectedRound));
     this.importCard.render();
     this.showTab('import');
     if (draft.rounds?.length) {
-      const select = document.querySelector<HTMLSelectElement>('.event-draft-round-select');
-      select?.addEventListener('change', () => {
-        this.renderDraftPreview(draft, Number(select.value));
-      });
+      const activeRound = draft.rounds.find((round) => round.round === selectedRound) ?? draft.rounds[0]!;
+      const wrapper = document.querySelector<HTMLElement>('.event-draft-round-select');
+      if (wrapper) {
+        this.draftRoundSelect = Select.mount(wrapper, {
+          options: draft.rounds.map((round) => ({
+            value: String(round.round),
+            label: `第 ${round.round} 轮（${round.matches.length} 场）`,
+          })),
+          value: String(activeRound.round),
+          onChange: (value) => this.renderDraftPreview(draft, Number(value)),
+        }) ?? undefined;
+      }
     }
   }
 
@@ -359,23 +371,21 @@ export function buildDraftPreviewHtml(draft: EventDraft, selectedRound?: number)
           ? (match.p1Score === 2 ? '黑胜' : match.p2Score === 2 ? '白胜' : '未登记')
           : '轮空';
         return `<tr><td class="num c-table">${esc(String(match.table))}</td>`
-          + `<td class="c-name">${esc(match.p1Name)}</td>`
-          + `<td class="num c-score">${esc(result)}</td>`
-          + `<td class="c-name">${esc(match.p2Name || '轮空')}</td></tr>`;
+          + `<td class="c-black">${esc(match.p1Name)}</td>`
+          + `<td class="num c-result">${esc(result)}</td>`
+          + `<td class="c-white">${esc(match.p2Name || '轮空')}</td></tr>`;
       }).join('');
-    const roundOptions = draft.rounds.map((round) =>
-      `<option value="${round.round}" ${round.round === activeRound.round ? 'selected' : ''}>第 ${round.round} 轮（${round.matches.length} 场）</option>`,
-    ).join('');
-    const headRow = `<tr><th class="num c-table">台次</th><th class="c-name">黑方</th><th class="num c-score">结果</th><th class="c-name">白方</th></tr>`;
+    const headRow = `<tr><th class="num c-table">台次</th><th class="c-black">黑方</th><th class="num c-result">结果</th><th class="c-white">白方</th></tr>`;
     return `
-      <div class="event-draft-preview">
+      <div class="event-draft-preview event-draft-preview--rounds">
         <div class="event-draft-head">
           <h3>整场比赛预览</h3>
           <p class="event-draft-meta"><strong>${esc(draft.title)}</strong> · ${esc(draft.groupName)} · 共 ${draft.rounds.length} 轮</p>
           <p class="event-draft-hint">共 ${totalMatches} 场记录，包含全部轮次、已登记胜负和轮空；确认后将整体替换该分组的旧轮次。</p>
-          <label class="event-draft-round-filter">查看轮次
-            <select class="event-draft-round-select" aria-label="选择预览轮次">${roundOptions}</select>
-          </label>
+          <div class="event-draft-round-filter">
+            <span>查看轮次</span>
+            <div class="event-draft-round-select" aria-label="选择预览轮次"></div>
+          </div>
           <p class="event-draft-round-caption">第 ${activeRound.round} 轮 · ${activeRound.matches.length} 场对阵</p>
         </div>
         <table class="event-draft-table event-draft-table--head"><thead>${headRow}</thead></table>
