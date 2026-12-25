@@ -168,10 +168,7 @@ export class EventRenderer {
       const wrapper = document.querySelector<HTMLElement>('.event-draft-round-select');
       if (wrapper) {
         this.draftRoundSelect = Select.mount(wrapper, {
-          options: draft.rounds.map((round) => ({
-            value: String(round.round),
-            label: `第 ${round.round} 轮（${round.matches.length} 场）`,
-          })),
+          options: buildDraftRoundOptions(draft.rounds),
           value: String(activeRound.round),
           onChange: (value) => this.renderDraftPreview(draft, Number(value)),
         }) ?? undefined;
@@ -343,6 +340,14 @@ export class EventRenderer {
       this.fileInput = undefined;
     }
   }
+}
+
+/** 构建自绘轮次选择器选项；选项文本由 Select 组件渲染，不属于预览 HTML。 */
+export function buildDraftRoundOptions(rounds: NonNullable<EventDraft['rounds']>): { value: string; label: string }[] {
+  return rounds.map((round) => ({
+    value: String(round.round),
+    label: `第 ${round.round} 轮（${round.matches.length} 场）`,
+  }));
 }
 
 /** 校验省份是否在支持的列表中 */
