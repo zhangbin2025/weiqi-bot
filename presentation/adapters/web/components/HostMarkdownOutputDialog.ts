@@ -4,6 +4,7 @@ export interface HostMarkdownOutputRequest {
   title?: string;
   subtitle?: string;
   markdown: string;
+  chatHandoff?: unknown;
 }
 
 /** 小程序输出弹层：Markdown 正文复用 Chat 的渲染器与样式。 */
@@ -12,12 +13,14 @@ export class HostMarkdownOutputDialog {
   private readonly title: HTMLElement;
   private readonly subtitle: HTMLElement;
   private readonly content: HTMLElement;
+  private readonly chatButton: HTMLButtonElement;
+  private currentChatHandoff: unknown;
   private readonly markdownRenderer = new MessageContentRenderer(() => {});
   private readonly onKeydown = (event: KeyboardEvent): void => {
     if (event.key === 'Escape' && !this.root.hidden) this.hide();
   };
 
-  constructor(host: HTMLElement) {
+  constructor(host: HTMLElement, private readonly onChat?: (handoff: unknown) => Promise<void>) {
     this.root = document.createElement('div');
     this.root.className = 'host-markdown-output';
     this.root.hidden = true;
@@ -43,7 +46,25 @@ export class HostMarkdownOutputDialog {
     close.type = 'button';
     close.textContent = '关闭';
     close.addEventListener('click', () => this.hide());
-    header.append(heading, close);
+    const actions = document.createElement('div');
+    actions.className = 'host-markdown-output__actions';
+    this.chatButton = document.createElement('button');
+    this.chatButton.className = 'host-markdown-output__chat';
+    this.chatButton.type = 'button';
+    this.chatButton.setAttribute('aria-label', '在 Chat 中继续讨论');
+    this.chatButton.title = '在 Chat 中继续讨论';
+    this.chatButton.innerHTML = '<svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.4 8.4 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.4 8.4 0 0 1-3.8-.9L3 21l1.9-5.7a8.4 8.4 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.4 8.4 0 0 1 3.8-.9h.5a8.5 8.5 0 0 1 8 8z"/></svg>';
+    this.chatButton.addEventListener('click', async () => {
+      if (this.currentChatHandoff === undefined || !this.onChat) return;
+      this.chatButton.disabled = true;
+      try { await this.onChat(this.currentChatHandoff); }
+      catch (error) {
+        this.chatButton.disabled = false;
+        this.chatButton.title = error instanceof Error ? error.message : String(error);
+      }
+    });
+    actions.append(this.chatButton, close);
+    header.append(heading, actions);
     this.content = document.createElement('article');
     this.content.className = 'host-markdown-output__content';
     this.content.setAttribute('aria-live', 'polite');
@@ -58,6 +79,10 @@ export class HostMarkdownOutputDialog {
     this.title.textContent = request.title?.trim() || 'AI 输出';
     this.subtitle.textContent = request.subtitle?.trim() || '';
     this.content.replaceChildren();
+    this.currentChatHandoff = request.chatHandoff;
+    this.chatButton.hidden = request.chatHandoff === undefined || !this.onChat;
+    this.chatButton.disabled = false;
+    this.chatButton.title = '在 Chat 中继续讨论';
     this.root.hidden = false;
     // 兼容模型偶尔输出的全角星号强调标记（＊文字＊），统一转成标准 Markdown。
     const markdown = request.markdown.replace(/＊([^＊]+)＊/g, '**$1**');
@@ -84,6 +109,11 @@ export class HostMarkdownOutputDialog {
       .host-markdown-output__heading{min-width:0}
       .host-markdown-output__heading strong{font-size:18px;color:#26364b}
       .host-markdown-output__subtitle{margin:4px 0 0;color:#8995a4;font-size:11px}
+      .host-markdown-output__actions{display:flex;align-items:center;gap:8px;flex:none}
+      .host-markdown-output__chat{display:grid;place-items:center;width:36px;height:36px;padding:0;border:0;border-radius:9px;background:#eef5ff;color:#356bb4}
+      .host-markdown-output__chat:hover{background:#e0ecff}
+      .host-markdown-output__chat:disabled{opacity:.55}
+      .host-markdown-output__chat[hidden]{display:none}
       .host-markdown-output__close{flex:none;min-height:36px;padding:6px 12px;border:0;border-radius:9px;background:#f1f3f7;color:#526078;font-size:13px}
       .host-markdown-output__content{min-height:0;overflow:auto;overscroll-behavior:contain;overflow-wrap:anywhere;word-break:break-word}
       .host-markdown-output__content>.markdown-content{max-width:100%;min-width:0;font-size:14px;line-height:1.65;color:#344054}
