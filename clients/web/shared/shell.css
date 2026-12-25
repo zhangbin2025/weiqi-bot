@@ -387,6 +387,36 @@ footer {
 .event-draft-meta { color: #333; margin-bottom: 2px; }
 .event-draft-hint { color: #666; font-size: 0.85em; margin-bottom: 8px; }
 
+/* 多轮预览：使用与 event detail 一致的自绘 Select。 */
+.event-draft-round-filter {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 6px 0 8px;
+  font-size: 13px;
+  color: #555;
+}
+.event-draft-round-select {
+  width: 190px;
+  max-width: calc(100% - 72px);
+  min-width: 0;
+}
+.event-draft-round-select .ui-select { width: 100%; min-width: 0; }
+.event-draft-round-select .ui-select__trigger {
+  box-sizing: border-box;
+  min-width: 0;
+  height: 32px;
+  min-height: 32px;
+  padding: 6px 30px 6px 10px;
+  font-size: 13px;
+}
+.event-draft-round-select .ui-select__option {
+  padding: 6px 10px;
+  font-size: 13px;
+  white-space: normal;
+  word-break: break-word;
+}
+
 /* 两张表共用固定列宽，保证列头与数据列一一对齐。 */
 .event-draft-table {
   width: 100%;
@@ -405,6 +435,22 @@ footer {
 .event-draft-table .c-table { width: var(--draft-col-num); }
 .event-draft-table .c-score { width: var(--draft-col-num); }
 .event-draft-table .c-name  { width: var(--draft-col-name); }
+
+/* 多轮预览是四列布局，黑白双方同宽，台次和结果列按短内容收窄。 */
+.event-draft-preview--rounds {
+  --draft-round-table: 12%;
+  --draft-round-player: 35%;
+  --draft-round-result: 18%;
+}
+.event-draft-preview--rounds .event-draft-table .c-table { width: var(--draft-round-table); }
+.event-draft-preview--rounds .event-draft-table .c-black,
+.event-draft-preview--rounds .event-draft-table .c-white {
+  width: var(--draft-round-player);
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-overflow: clip;
+}
+.event-draft-preview--rounds .event-draft-table .c-result { width: var(--draft-round-result); }
 .event-draft-table .num { text-align: right; font-variant-numeric: tabular-nums; }
 
 /* 固定列表头：独立一张表，不滚动。 */
