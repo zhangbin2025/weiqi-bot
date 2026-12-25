@@ -40,7 +40,19 @@ export class MiniAppHostBridge {
   }
 
   async createHandoff(value: unknown): Promise<string> {
-    return this.kv.service.putMiniAppHandoff(value);
+    try {
+      return await this.kv.service.putMiniAppHandoff(value);
+    } catch (error) {
+      // localStorage 配额耗尽时，使用同一标签页导航期间仍可访问的 sessionStorage。
+      const key = `miniapp.${Date.now().toString(36)}.${Math.random().toString(36).slice(2, 10)}`;
+      const storageKey = `weiqi-bot-miniapp-handoff:${key}`;
+      try {
+        sessionStorage.setItem(storageKey, JSON.stringify(value));
+        return key;
+      } catch {
+        throw error;
+      }
+    }
   }
 
   createApi(
