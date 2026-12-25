@@ -72,7 +72,7 @@ async function start(): Promise<void> {
     gameRoot.id = 'mini-app-game-bootstrap-root';
     gameRoot.style.cssText = 'display:none';
     document.body.append(gameRoot);
-    let puzzleService;
+    let puzzleService: InstanceType<typeof MiniAppPuzzleService> | undefined;
     try {
       const gameContext = await WebBootstrap.init({ containerId: gameRoot.id, proxyUrl });
       const { gameService } = await createGameDeps(gameContext);
