@@ -31,6 +31,29 @@ describe('PdfEventService draft source and persistence', () => {
     vi.unstubAllGlobals();
   });
 
+  it('replaces all rounds in the target group without leaving stale rounds or removing other groups', async () => {
+    await service.importRound('整场赛事', '公开组', 1, [makeMatch()], {});
+    await service.importRound('整场赛事', '女子组', 1, [makeMatch()], {});
+    const makeRound = (round: number) => ({
+      round,
+      matches: [{ ...makeMatch(), bout: round, p1Score: 2, p2Score: 0 }],
+      pdfScores: {},
+      explicitResults: true as const,
+    });
+
+    const imported = await service.importRounds('整场赛事', '公开组', [
+      makeRound(1), makeRound(2),
+    ]);
+    const publicGroup = imported.groups.find(group => group.name === '公开组')!;
+    expect(publicGroup.rounds.map(round => round.round)).toEqual([1, 2]);
+    expect(publicGroup.rounds.every(round => round.explicitResults)).toBe(true);
+    expect(imported.groups.some(group => group.name === '女子组')).toBe(true);
+
+    const replaced = await service.importRounds('整场赛事', '公开组', [makeRound(1)]);
+    expect(replaced.groups.find(group => group.name === '公开组')?.rounds.map(round => round.round))
+      .toEqual([1]);
+  });
+
   it('keeps the existing importRound signature read-only by default', async () => {
     const event = await service.importRound('测试赛事', '公开组', 1, [makeMatch()], {});
     expect(event.groups[0]!.rounds[0]!.source).toBe('pdf');
