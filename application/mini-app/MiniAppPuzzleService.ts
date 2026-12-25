@@ -45,9 +45,10 @@ export function extractInitialPuzzlePosition(sgf: string): Omit<MiniAppPuzzleRes
   // 首个子节点若已是着法节点，只读取根节点摆子；绝不把该着法节点的属性带入局面。
   const firstIsMove = !!first && (first.color !== null
     || first.properties['B'] !== undefined || first.properties['W'] !== undefined);
-  const nodes: SetupNode[] = [root, ...(first && !firstIsMove ? [first] : [])];
+  const setupFirst = first && !firstIsMove ? first : undefined;
+  const nodes: SetupNode[] = [root, ...(setupFirst ? [setupFirst] : [])];
 
-  const sizeValue = propertyValues(root.properties['SZ'] ?? first?.properties['SZ'])[0] ?? '19';
+  const sizeValue = propertyValues(root.properties['SZ'] ?? setupFirst?.properties['SZ'])[0] ?? '19';
   const boardSize = Number(sizeValue);
   if (boardSize !== 9 && boardSize !== 13 && boardSize !== 19) return null;
 
@@ -69,8 +70,8 @@ export function extractInitialPuzzlePosition(sgf: string): Omit<MiniAppPuzzleRes
   }
   if (stones.size === 0) return null;
 
-  const playerValue = propertyValues(root.properties['PL'] ?? first?.properties['PL'])[0];
-  const handicap = Number(propertyValues(root.properties['HA'] ?? first?.properties['HA'])[0] ?? '0');
+  const playerValue = propertyValues(root.properties['PL'] ?? setupFirst?.properties['PL'])[0];
+  const handicap = Number(propertyValues(root.properties['HA'] ?? setupFirst?.properties['HA'])[0] ?? '0');
   const nextPlayer = playerValue === 'W' || (!playerValue && handicap > 0) ? 'white' : 'black';
   return { boardSize, nextPlayer, stones: [...stones.values()].sort((a, b) => a.y - b.y || a.x - b.x) };
 }
