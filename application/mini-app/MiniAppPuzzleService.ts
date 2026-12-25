@@ -83,7 +83,7 @@ export class MiniAppPuzzleService {
     const type = options.type?.trim() ?? '';
     const difficulty = options.difficulty?.trim().toUpperCase() ?? '';
     if (type && !PUZZLE_FILTER_TYPES.some(item => item.value === type)) throw new Error('题型筛选值无效');
-    if (difficulty && !/^\\d+[KD]\\+?$/.test(difficulty)) throw new Error('难度筛选值无效');
+    if (difficulty && !/^\d+[KD]\+?$/.test(difficulty)) throw new Error('难度筛选值无效');
 
     const keyword = buildPuzzleKeyword(type ? [type] : [], difficulty ? [difficulty] : []);
     const items = await this.gameService.listLibraryGameItems('life-and-death');
