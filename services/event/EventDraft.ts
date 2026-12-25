@@ -170,6 +170,11 @@ export function validateEventDraft(
   if (groupRaw !== undefined && typeof groupRaw !== 'string') {
     errors.push('分组名(groupName)必须是字符串');
   }
+  if (Array.isArray(raw['rounds'])) {
+    if (errors.length) return { ok: false, errors };
+    const groupName = typeof groupRaw === 'string' && groupRaw.trim() ? groupRaw : DEFAULT_GROUP_NAME;
+    return validateFullEventDraft(raw, titleRaw as string, groupName);
+  }
 
   const roundRaw = raw['round'];
   if (typeof roundRaw !== 'number' || !Number.isInteger(roundRaw) || roundRaw <= 0) {
@@ -244,8 +249,6 @@ export function validateEventDraft(
   const round = roundRaw;
   const groupName =
     typeof groupRaw === 'string' && groupRaw.trim() !== '' ? groupRaw : DEFAULT_GROUP_NAME;
-
-  if (Array.isArray(raw['rounds'])) return validateFullEventDraft(raw, title, groupName);
 
   // 按姓名稳定编号：先出现的给正数 id（从 1 起），同名跨场一致；轮空/缺失用 0
   const nameToId = new Map<string, number>();
