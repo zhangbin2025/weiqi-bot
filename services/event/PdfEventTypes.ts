@@ -45,6 +45,8 @@ export interface PdfRound {
   importedAt: number;
   /** 导入来源：仅图片草稿导入允许在详情页修正姓名；旧数据按 PDF 处理 */
   source?: 'draft' | 'pdf';
+  /** 该轮胜负由对阵编排直接提供，回算累计分时不得覆盖。 */
+  explicitResults?: boolean;
 }
 
 /** sessionStorage 传递给 detail 页的数据 */
