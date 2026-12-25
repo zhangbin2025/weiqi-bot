@@ -154,6 +154,12 @@ export class MiniAppAudioController implements MiniAppAudioApi {
     return { name: file.name, mimeType: file.mimeType, data: btoa(binary) };
   }
 
+  async exportBackup(content: string, filename: string): Promise<void> {
+    if (typeof content !== 'string' || content.length > 240_000_000) throw new Error('绘本备份内容无效或过大');
+    const result = await this.fileExporter.exportText(content, filename, { mimeType: 'application/json;charset=utf-8' });
+    if (!result.success) throw new Error(result.error || '绘本备份导出失败');
+  }
+
   async importRecording(name: string, mimeType: string, data: string): Promise<MiniAppAudioRecord> {
     if (typeof data !== 'string' || !/^[A-Za-z0-9+/]*={0,2}$/.test(data) || data.length > 180_000_000) {
       throw new Error('录音备份数据无效或过大');
