@@ -68,19 +68,21 @@ async function start(): Promise<void> {
 
     const { gateway, webTools } = initializeChatPageNetwork(undefined, proxyUrl);
     const kv = getKvKit();
-    const gameRoot = document.createElement('div');
-    gameRoot.id = 'mini-app-game-bootstrap-root';
-    gameRoot.style.cssText = 'display:none';
-    document.body.append(gameRoot);
     let puzzleService: InstanceType<typeof MiniAppPuzzleService> | undefined;
-    try {
-      const gameContext = await WebBootstrap.init({ containerId: gameRoot.id, proxyUrl });
-      const { gameService } = await createGameDeps(gameContext);
-      puzzleService = new MiniAppPuzzleService(gameService);
-    } catch (error) {
-      console.warn('初始化围棋题库能力失败（不影响其他小程序）', error);
-    } finally {
-      gameRoot.remove();
+    if (new URLSearchParams(window.location.search).get('id') === 'ai-say-problem') {
+      const gameRoot = document.createElement('div');
+      gameRoot.id = 'mini-app-game-bootstrap-root';
+      gameRoot.style.cssText = 'display:none';
+      document.body.append(gameRoot);
+      try {
+        const gameContext = await WebBootstrap.init({ containerId: gameRoot.id, proxyUrl });
+        const { gameService } = await createGameDeps(gameContext);
+        puzzleService = new MiniAppPuzzleService(gameService);
+      } catch (error) {
+        console.warn('初始化围棋题库能力失败', error);
+      } finally {
+        gameRoot.remove();
+      }
     }
     const skillRuntime = await createChatPageSkillRuntime({
       kvKit: kv,
