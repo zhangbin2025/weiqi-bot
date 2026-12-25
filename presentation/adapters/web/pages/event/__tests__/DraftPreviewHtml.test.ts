@@ -23,6 +23,24 @@ function draft(overrides: Partial<EventDraft> = {}): EventDraft {
 }
 
 describe('buildDraftPreviewHtml', () => {
+  it('整场导入预览包含每一轮及明确胜负', () => {
+    const html = buildDraftPreviewHtml(draft({
+      rounds: [
+        { round: 1, explicitResults: true, pdfScores: {}, matches: [
+          { bout: 1, table: 1, p1Id: 1, p1Name: '张三', p1Score: 2, p2Id: 2, p2Name: '李四', p2Score: 0 },
+        ] },
+        { round: 2, explicitResults: true, pdfScores: {}, matches: [
+          { bout: 2, table: 1, p1Id: 2, p1Name: '李四', p1Score: 0, p2Id: 1, p2Name: '张三', p2Score: 2 },
+        ] },
+      ],
+    }));
+    expect(html).toContain('共 2 轮');
+    expect(html).toContain('第 1 轮');
+    expect(html).toContain('第 2 轮');
+    expect(html).toContain('黑胜');
+    expect(html).toContain('确认导入全部轮次');
+  });
+
   it('双 table：固定列头表 + 滚动区内的数据表', () => {
     const html = buildDraftPreviewHtml(draft());
     expect(html).toContain('class="event-draft-preview"');
