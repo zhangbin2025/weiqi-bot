@@ -436,21 +436,29 @@ footer {
 .event-draft-table .c-score { width: var(--draft-col-num); }
 .event-draft-table .c-name  { width: var(--draft-col-name); }
 
-/* 多轮预览是四列布局，黑白双方同宽，台次和结果列按短内容收窄。 */
-.event-draft-preview--rounds {
-  --draft-round-table: 16%;
-  --draft-round-player: 30%;
-  --draft-round-result: 24%;
+/* 多轮预览按内容自动分配列宽，不再预设百分比。台号列保留完整标题和编号。 */
+.event-draft-preview--rounds .event-draft-table {
+  table-layout: auto;
 }
-.event-draft-preview--rounds .event-draft-table .c-table { width: var(--draft-round-table); }
+.event-draft-preview--rounds .event-draft-table .c-table {
+  width: 1%;
+  min-width: 3.2em;
+  padding-left: 4px;
+  padding-right: 4px;
+  white-space: nowrap;
+  text-overflow: clip;
+}
 .event-draft-preview--rounds .event-draft-table .c-black,
 .event-draft-preview--rounds .event-draft-table .c-white {
-  width: var(--draft-round-player);
+  width: auto;
   white-space: normal;
   overflow-wrap: anywhere;
   text-overflow: clip;
 }
-.event-draft-preview--rounds .event-draft-table .c-result { width: var(--draft-round-result); }
+.event-draft-preview--rounds .event-draft-table .c-result {
+  width: auto;
+  white-space: nowrap;
+}
 .event-draft-table .num { text-align: right; font-variant-numeric: tabular-nums; }
 
 /* 固定列表头：独立一张表，不滚动。 */
