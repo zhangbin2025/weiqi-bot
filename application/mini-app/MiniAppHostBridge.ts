@@ -12,6 +12,7 @@ import { getPromptText } from '../prompt/PromptManager';
 import { MiniAppStore } from './MiniAppStore';
 import type { MiniAppPuzzleService } from './MiniAppPuzzleService';
 import type { GitHubToolKitProvider } from '../../infrastructure/github/GitHubToolKitProvider';
+import type { MiniAppExplainerService } from './MiniAppExplainerService';
 import { prepareLocalFiles } from '../chat/ChatInputPreparer';
 import { attachmentsToModelParts } from '../chat/ChatAttachment';
 import type { PdfPageSelection } from '../chat/PdfImageConverter';
@@ -38,6 +39,7 @@ export class MiniAppHostBridge {
     private readonly selectPdfPages?: PdfPageSelection,
     private readonly puzzleService?: MiniAppPuzzleService,
     private readonly githubToolKitProvider?: GitHubToolKitProvider,
+    private readonly explainerService?: MiniAppExplainerService,
   ) {
     this.store = new MiniAppStore(kv.service);
     this.runtime = new LLMExecutionRuntime(gateway, kv.outputService);
@@ -148,6 +150,22 @@ export class MiniAppHostBridge {
           await assertInstalled();
           if (!this.puzzleService) throw new Error('宿主未提供围棋题库能力');
           return this.puzzleService.random(options);
+        },
+      },
+      explainer: {
+        status: async () => {
+          await assertInstalled();
+          if (appId !== 'ai-say-problem' || !this.explainerService) {
+            return { available: false, error: '宿主未配置实验说题模型' };
+          }
+          return this.explainerService.status();
+        },
+        analyze: async (problem) => {
+          await assertInstalled();
+          if (appId !== 'ai-say-problem' || !this.explainerService) {
+            throw new Error('宿主未配置实验说题模型');
+          }
+          return this.explainerService.analyze(problem);
         },
       },
       github: {
