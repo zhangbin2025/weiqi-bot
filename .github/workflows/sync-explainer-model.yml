@@ -74,13 +74,12 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          changed="$(git status --porcelain -- clients/web/public/weiqi-explainer)"
-          if [[ -z "$changed" ]]; then
+          git add -f clients/web/public/weiqi-explainer
+          if git diff --cached --quiet -- clients/web/public/weiqi-explainer; then
             echo "The latest v2 candidate is already packaged."
             exit 0
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add clients/web/public/weiqi-explainer
           git commit -m "chore: sync experimental explainer model ${{ steps.release.outputs.tag }}"
           git push origin HEAD:main
