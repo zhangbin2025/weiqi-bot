@@ -48,6 +48,10 @@ function createHostApi() {
     get: vi.fn(async () => null),
     set: vi.fn(async () => {}),
     fetch: vi.fn(async () => ({ url: '', status: 200, statusText: 'OK', contentType: 'text/plain', ok: true, text: '' })),
+    explainer: {
+      status: vi.fn(async () => ({ available: true, model: { modelId: 'weiqi-explainer', version: '0.1.0' } })),
+      analyze: vi.fn(async (problem) => ({ understanding: { problemId: problem.problemId }, model: { modelId: 'weiqi-explainer', version: '0.1.0' } })),
+    },
     github: {
       status: vi.fn(async () => ({ enabled: true })),
       savePrediction: vi.fn(async () => ({ path: 'teacher/experience/predictions/p-1.json', commitSha: 'commit-1', contentSha256: 'a'.repeat(64) })),
@@ -249,6 +253,30 @@ describe('MiniAppSandbox execution progress visibility', () => {
     container.remove();
   });
 
+
+  it('routes experimental neural inference requests through the host bridge', async () => {
+    const { api } = createHostApi();
+    const sandbox = new MiniAppSandbox(api);
+    const container = document.createElement('div');
+    document.body.append(container);
+    sandbox.mount(container, '<!doctype html><html><body></body></html>');
+    const frame = container.querySelector('iframe')!;
+    expect(frame.srcdoc).toContain("analyze: (problem) => sendRequest('explainer.analyze'");
+    const send = (payload: Record<string, unknown>) => window.dispatchEvent(new MessageEvent('message', {
+      source: frame.contentWindow,
+      data: { channel: 'weiqi-mini-app:request', payload },
+    }));
+    send({ id: 'explainer-status', type: 'explainer.status' });
+    await vi.waitFor(() => expect(api.explainer.status).toHaveBeenCalledTimes(1));
+    const problem = {
+      problemId: 'p-1', boardSize: 9, nextPlayer: 'black',
+      stones: [], variations: [],
+    };
+    send({ id: 'explainer-analyze', type: 'explainer.analyze', problem });
+    await vi.waitFor(() => expect(api.explainer.analyze).toHaveBeenCalledWith(problem));
+    sandbox.unmount();
+    container.remove();
+  });
 
   it('将说题预测和二元反馈提交请求路由到宿主 GitHub 接口', async () => {
     const { api } = createHostApi();
