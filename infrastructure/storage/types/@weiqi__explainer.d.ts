@@ -24,6 +24,8 @@ declare module '@weiqi/explainer' {
   export interface ExplainerModelInfo {
     modelId: string;
     version: string;
+    artifactSha256?: string;
+    manifestSha256?: string;
   }
 
   export interface ExplainerInstance {
