@@ -196,8 +196,16 @@ export class MiniAppHostBridge {
     const id = record[idField];
     if (record.schemaVersion !== '1.0.0' || record.recordType !== recordType
       || typeof id !== 'string' || !/^[A-Za-z0-9._-]{8,100}$/.test(id)
-      || typeof record.createdAt !== 'string') {
+      || typeof record.createdAt !== 'string' || !Number.isFinite(Date.parse(record.createdAt))
+      || !record.problem || typeof record.problem !== 'object' || Array.isArray(record.problem)) {
       throw new Error('说题记录格式或 ID 无效');
+    }
+    if (kind === 'predictions' && typeof record.output !== 'string') {
+      throw new Error('预测记录缺少模型输出');
+    }
+    if (kind === 'feedback' && (record.verdict !== 'correct' && record.verdict !== 'incorrect'
+      || typeof record.predictionId !== 'string')) {
+      throw new Error('反馈记录只能标记 correct 或 incorrect，并必须关联预测 ID');
     }
     const content = JSON.stringify(record, null, 2) + '\n';
     if (new TextEncoder().encode(content).byteLength > 500_000) throw new Error('说题记录超过 500 KB');
@@ -206,7 +214,8 @@ export class MiniAppHostBridge {
     if (!kit) throw new Error('GitHub 插件未启用或尚未配置凭据');
     const path = `teacher/experience/${kind}/${id}.json`;
     const repository = 'zhangbin2025/weiqi-evolution';
-    const contentDigest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(content));
+    if (!globalThis.crypto?.subtle) throw new Error('当前环境不支持说题记录 SHA-256 校验');
+    const contentDigest = await globalThis.crypto.subtle.digest('SHA-256', new TextEncoder().encode(content));
     const contentSha256 = [...new Uint8Array(contentDigest)].map((value) => value.toString(16).padStart(2, '0')).join('');
 
     const read = kit.executors['github_get'];
@@ -218,7 +227,7 @@ export class MiniAppHostBridge {
         if (!value || typeof value !== 'object' || (value as Record<string, unknown>)['content'] !== content) {
           throw new Error('GitHub 中已存在同 ID 但内容不同的记录，拒绝覆盖');
         }
-        return { path, commitSha: 'existing', contentSha256 };
+        return { path, contentSha256 };
       }
     }
 
