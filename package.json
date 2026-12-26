@@ -26,6 +26,7 @@
     "build:cli": "bash devtools/build-cli.sh",
     "upgrade:katago": "bash devtools/upgrade-katago-android.sh",
     "build:photo": "node devtools/build-photo.mjs",
+    "build:explainer": "node devtools/build-explainer.mjs",
     "dev:restart": "bash devtools/restart-dev.sh",
     "deploy:login": "npm --prefix devtools/deployment/cloudflare run login",
     "deploy": "npm --prefix devtools/deployment/cloudflare run deploy",
