@@ -73,7 +73,12 @@ export function extractInitialPuzzlePosition(sgf: string): Pick<MiniAppPuzzleRes
 
   const playerValue = propertyValues(root.properties['PL'] ?? setupFirst?.properties['PL'])[0];
   const handicap = Number(propertyValues(root.properties['HA'] ?? setupFirst?.properties['HA'])[0] ?? '0');
-  const nextPlayer = playerValue === 'W' || (!playerValue && handicap > 0) ? 'white' : 'black';
+  const firstMove = firstIsMove ? first : setupFirst?.children[0];
+  const nextPlayer = playerValue === 'W' || (!playerValue && handicap > 0)
+    ? 'white'
+    : playerValue === 'B'
+      ? 'black'
+      : firstMove?.color === 'W' ? 'white' : 'black';
   return { boardSize, nextPlayer, stones: [...stones.values()].sort((a, b) => a.y - b.y || a.x - b.x) };
 }
 
