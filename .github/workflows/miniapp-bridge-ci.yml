@@ -1,0 +1,30 @@
+name: Mini-app host bridge CI
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "application/mini-app/**"
+      - "presentation/adapters/web/pages/mini-app/**"
+      - "clients/web/mini-app/**"
+      - "infrastructure/github/**"
+      - "infrastructure/storage/types/@weiqi__explainer.d.ts"
+      - "devtools/build-explainer.mjs"
+      - ".github/workflows/miniapp-bridge-ci.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  typecheck-and-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npx vitest run presentation/adapters/web/pages/mini-app/__tests__/MiniAppSandbox.test.ts
