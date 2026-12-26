@@ -87,6 +87,18 @@ export interface MiniAppPuzzleResult {
   imageDataUrl: string;
 }
 
+export interface MiniAppGitHubWriteResult {
+  path: string;
+  commitSha: string;
+  contentSha256: string;
+}
+
+export interface MiniAppGitHubApi {
+  status(): Promise<{ enabled: boolean }>;
+  savePrediction(record: Record<string, unknown>): Promise<MiniAppGitHubWriteResult>;
+  saveFeedback(record: Record<string, unknown>): Promise<MiniAppGitHubWriteResult>;
+}
+
 /** 控制宿主执行进度 UI；事件订阅与进度 UI 显示相互独立。 */
 export interface MiniAppLLMOptions {
   /** 默认 true；设为 false 时仅隐藏宿主进度弹层，不影响执行。 */
@@ -149,6 +161,8 @@ export type MiniAppRequest =
   | { id: string; type: 'output.show'; request: MiniAppOutputRequest }
   | { id: string; type: 'llm.execute'; request: MiniAppLLMRequest; options?: Pick<MiniAppLLMOptions, 'showProgress' | 'timeoutMs'> }
   | { id: string; type: 'puzzle.random'; options?: MiniAppPuzzleRandomOptions }
+  | { id: string; type: 'github.status' }
+  | { id: string; type: 'github.prediction.save' | 'github.feedback.save'; record: Record<string, unknown> }
   | { id: string; type: 'storage.get'; key: string }
   | { id: string; type: 'storage.set'; key: string; value: unknown }
   | { id: string; type: 'network.fetch'; url: string; headers?: Record<string, string> }
@@ -261,6 +275,7 @@ export interface MiniAppHostApi {
     execute(request: MiniAppLLMRequest, options?: MiniAppLLMOptions | ((event: MiniAppLLMEvent) => void)): Promise<MiniAppLLMResult>;
   };
   puzzle: { random(options?: MiniAppPuzzleRandomOptions): Promise<MiniAppPuzzleResult> };
+  github: MiniAppGitHubApi;
   get(key: string): Promise<unknown | null>;
   set(key: string, value: unknown): Promise<void>;
   fetch(url: string, headers?: Record<string, string>): Promise<MiniAppNetworkResponse>;
