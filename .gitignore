@@ -56,5 +56,5 @@ clients/web/public/vendor/ort/*.wasm
 /devtools/deployment/cloudflare/public/*
 !/devtools/deployment/cloudflare/public/.gitkeep
 
-# Locally copied, qualified explainer model assets (not source-controlled)
+# Locally copied explainer model assets (qualified or explicitly enabled experimental candidate; not source-controlled)
 clients/web/public/weiqi-explainer/
