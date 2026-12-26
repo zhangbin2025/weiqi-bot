@@ -70,6 +70,11 @@ const BRIDGE_SCRIPT = [
   '  });',
   '  window.miniapp = Object.freeze({',
   "    puzzle: Object.freeze({ random: (options = {}) => sendRequest('puzzle.random', { options }) }),",
+  '    github: Object.freeze({',
+  "      status: () => sendRequest('github.status', {}),",
+  "      savePrediction: (record) => sendRequest('github.prediction.save', { record }),",
+  "      saveFeedback: (record) => sendRequest('github.feedback.save', { record }),",
+  '    }),',
   "    clipboard: Object.freeze({ writeText: (text) => sendRequest('clipboard.write', { text }) }),",
   '    p2p: Object.freeze({',
   "      getRoomState: (roomId) => sendRequest('p2p.room-state.get', { roomId }),",
@@ -275,6 +280,15 @@ export class MiniAppSandbox {
           break;
         case 'puzzle.random':
           result = await this.hostApi.puzzle.random(request.options);
+          break;
+        case 'github.status':
+          result = await this.hostApi.github.status();
+          break;
+        case 'github.prediction.save':
+          result = await this.hostApi.github.savePrediction(request.record);
+          break;
+        case 'github.feedback.save':
+          result = await this.hostApi.github.saveFeedback(request.record);
           break;
         case 'llm.execute':
           result = await this.hostApi.llm.execute(restoreMiniAppLLMRequest(request.request), {
