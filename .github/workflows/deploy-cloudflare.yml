@@ -40,11 +40,15 @@ jobs:
           CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         shell: bash
         run: |
-          if [[ -z "$CF_TOKEN" || -z "$CF_ACCOUNT" ]]; then
+          missing=()
+          [[ -n "$CF_TOKEN" ]] || missing+=("CLOUDFLARE_API_TOKEN")
+          [[ -n "$CF_ACCOUNT" ]] || missing+=("CLOUDFLARE_ACCOUNT_ID")
+          if (( ${#missing[@]} > 0 )); then
             echo "configured=false" >> "$GITHUB_OUTPUT"
-            echo "Cloudflare deployment skipped: repository secrets are not configured."
+            echo "Cloudflare deployment skipped; missing repository secrets: ${missing[*]}"
           else
             echo "configured=true" >> "$GITHUB_OUTPUT"
+            echo "Cloudflare credentials are configured."
           fi
       - name: Mark direct deployment request
         id: direct
