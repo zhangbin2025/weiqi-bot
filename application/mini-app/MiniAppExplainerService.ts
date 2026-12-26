@@ -25,7 +25,7 @@ export class MiniAppExplainerService {
 
   async analyze(problem: ExplainerProblem): Promise<MiniAppExplainerResult> {
     const result = await this.explainer.infer(problem);
-    const understandingModel = result.understanding.model;
+    const understandingModel = result.understanding['model'];
     const model = {
       ...result.model,
       ...(understandingModel && typeof understandingModel === 'object'
