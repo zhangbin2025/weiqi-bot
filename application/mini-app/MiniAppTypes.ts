@@ -71,7 +71,7 @@ export interface MiniAppPuzzleVariation {
 }
 
 export interface MiniAppPuzzleResult {
-  /** 稳定题目身份，来自题库条目的原始 URL。 */
+  /** 稳定题目 ID，与 weiqi-evolution 导入题库时使用的 ID 一致。 */
   problemId: string;
   sourceReference: string;
   title: string;
