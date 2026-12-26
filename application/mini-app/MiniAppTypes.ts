@@ -89,7 +89,7 @@ export interface MiniAppPuzzleResult {
 
 export interface MiniAppGitHubWriteResult {
   path: string;
-  commitSha: string;
+  commitSha?: string;
   contentSha256: string;
 }
 
