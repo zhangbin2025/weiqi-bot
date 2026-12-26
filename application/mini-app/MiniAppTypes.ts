@@ -61,10 +61,28 @@ export interface MiniAppPuzzleStone {
   color: 'black' | 'white';
 }
 
+export interface MiniAppPuzzleVariation {
+  id: string;
+  role: 'correct' | 'incorrect' | 'alternative' | 'unknown';
+  moves: Array<
+    | { color: 'black' | 'white'; kind: 'pass' }
+    | { color: 'black' | 'white'; kind: 'play'; x: number; y: number }
+  >;
+}
+
 export interface MiniAppPuzzleResult {
+  /** 稳定题目身份，来自题库条目的原始 URL。 */
+  problemId: string;
+  sourceReference: string;
+  title: string;
+  puzzleType: string;
+  difficulty: string;
+  date: string;
   boardSize: 9 | 13 | 19;
   nextPlayer: 'black' | 'white';
   stones: MiniAppPuzzleStone[];
+  /** 完整根到叶答案分支；role 来自 SGF 中的正解/失败/变化图注释。 */
+  variations: MiniAppPuzzleVariation[];
   /** 由宿主 WebBoard 渲染，仅用于小程序展示；不得传给 LLM。 */
   imageDataUrl: string;
 }
