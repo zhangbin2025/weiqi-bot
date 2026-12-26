@@ -1,3 +1,4 @@
+# A push to this workflow file also performs an immediate one-shot sync.
 name: Sync experimental explainer model
 
 on:
