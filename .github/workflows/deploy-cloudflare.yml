@@ -15,6 +15,10 @@ on:
       - "index.html"
       - ".github/workflows/deploy-cloudflare.yml"
   workflow_dispatch:
+  workflow_run:
+    workflows: ["Sync experimental explainer model"]
+    types: [completed]
+    branches: [main]
 
 permissions:
   contents: read
@@ -25,6 +29,7 @@ concurrency:
 
 jobs:
   deploy:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -41,41 +46,64 @@ jobs:
           else
             echo "configured=true" >> "$GITHUB_OUTPUT"
           fi
+      - name: Mark direct deployment request
+        id: direct
+        if: steps.credentials.outputs.configured == 'true' && github.event_name != 'workflow_run'
+        run: echo "needed=true" >> "$GITHUB_OUTPUT"
+      - name: Compare live and repository model manifests
+        id: compare
+        if: steps.credentials.outputs.configured == 'true' && github.event_name == 'workflow_run'
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -fsSL https://raw.githubusercontent.com/zhangbin2025/weiqi-bot/main/clients/web/public/weiqi-explainer/manifest.json -o /tmp/source-manifest.json
+          if curl -fsSL -H "Cache-Control: no-cache" https://bot.weiqi.lol/weiqi-explainer/manifest.json -o /tmp/live-manifest.json; then
+            if cmp -s /tmp/source-manifest.json /tmp/live-manifest.json; then
+              echo "needed=false" >> "$GITHUB_OUTPUT"
+              echo "Live model manifest is current; no deployment needed."
+            else
+              echo "needed=true" >> "$GITHUB_OUTPUT"
+              echo "Live model manifest differs; deployment is needed."
+            fi
+          else
+            echo "needed=true" >> "$GITHUB_OUTPUT"
+            echo "Live model manifest is unavailable; deployment is needed."
+          fi
       - name: Checkout weiqi-bot
-        if: steps.credentials.outputs.configured == 'true'
+        if: steps.credentials.outputs.configured == 'true' && (steps.direct.outputs.needed == 'true' || steps.compare.outputs.needed == 'true')
         uses: actions/checkout@v4
         with:
           path: weiqi-bot
       - name: Checkout shared evolution inference
-        if: steps.credentials.outputs.configured == 'true'
+        if: steps.credentials.outputs.configured == 'true' && (steps.direct.outputs.needed == 'true' || steps.compare.outputs.needed == 'true')
         uses: actions/checkout@v4
         with:
           repository: zhangbin2025/weiqi-evolution
           ref: main
           path: weiqi-evolution
       - name: Checkout photo inference package
-        if: steps.credentials.outputs.configured == 'true'
+        if: steps.credentials.outputs.configured == 'true' && (steps.direct.outputs.needed == 'true' || steps.compare.outputs.needed == 'true')
         uses: actions/checkout@v4
         with:
           repository: zhangbin2025/weiqi-photo
           ref: main
           path: weiqi-photo
       - name: Checkout worker package
-        if: steps.credentials.outputs.configured == 'true'
+        if: steps.credentials.outputs.configured == 'true' && (steps.direct.outputs.needed == 'true' || steps.compare.outputs.needed == 'true')
         uses: actions/checkout@v4
         with:
           repository: zhangbin2025/weiqi-worker
           ref: main
           path: weiqi-worker
       - name: Set up Node
-        if: steps.credentials.outputs.configured == 'true'
+        if: steps.credentials.outputs.configured == 'true' && (steps.direct.outputs.needed == 'true' || steps.compare.outputs.needed == 'true')
         uses: actions/setup-node@v4
         with:
           node-version: "22"
           cache: npm
           cache-dependency-path: weiqi-bot/package-lock.json
       - name: Restore current photo model asset
-        if: steps.credentials.outputs.configured == 'true'
+        if: steps.credentials.outputs.configured == 'true' && (steps.direct.outputs.needed == 'true' || steps.compare.outputs.needed == 'true')
         working-directory: weiqi-photo
         shell: bash
         run: |
@@ -84,15 +112,15 @@ jobs:
           curl --retry 3 --retry-delay 2 -fsSL https://bot.weiqi.lol/photo/cnn.onnx -o training/out-cnn/cnn.onnx
           test -s training/out-cnn/cnn.onnx
       - name: Install host dependencies
-        if: steps.credentials.outputs.configured == 'true'
+        if: steps.credentials.outputs.configured == 'true' && (steps.direct.outputs.needed == 'true' || steps.compare.outputs.needed == 'true')
         working-directory: weiqi-bot
         run: npm ci --no-audit --no-fund
       - name: Typecheck host
-        if: steps.credentials.outputs.configured == 'true'
+        if: steps.credentials.outputs.configured == 'true' && (steps.direct.outputs.needed == 'true' || steps.compare.outputs.needed == 'true')
         working-directory: weiqi-bot
         run: npm run typecheck
       - name: Deploy validated web build
-        if: steps.credentials.outputs.configured == 'true'
+        if: steps.credentials.outputs.configured == 'true' && (steps.direct.outputs.needed == 'true' || steps.compare.outputs.needed == 'true')
         working-directory: weiqi-bot
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
