@@ -13,6 +13,7 @@ import type { KvKit } from '../../../../../application/skill/kv/KvKit';
 import type { SkillDeps } from '../../../../../application/chat/ChatUseCase';
 import type { OperatorRegistry } from '../../../../../application/plugin/OperatorRegistry';
 import type { GitHubToolKitProvider } from '../../../../../infrastructure/github/GitHubToolKitProvider';
+import type { MiniAppExplainerService } from '../../../../../application/mini-app/MiniAppExplainerService';
 import { validateWebFetchUrl, type WebFetchToolDeps } from '../../../../../application/chat/WebFetchTool';
 import { takeExternalFileHandoff } from '../../../../../application/chat/ExternalFileHandoff';
 
@@ -48,6 +49,7 @@ export class MiniAppPage {
     operatorRegistry: OperatorRegistry,
     puzzleService?: MiniAppPuzzleService,
     githubToolKitProvider?: GitHubToolKitProvider,
+    explainerService?: MiniAppExplainerService,
   ) {
     this.bridge = new MiniAppHostBridge(
       gateway, kv, webTools, skills, operatorRegistry,
@@ -65,6 +67,7 @@ export class MiniAppPage {
       },
       puzzleService,
       githubToolKitProvider,
+      explainerService,
     );
   }
 
