@@ -4,17 +4,17 @@
   "version": "0.2.0",
   "modelFile": "understanding-v2.onnx",
   "modelSizeBytes": 1321263,
-  "modelSha256": "731fb37d5641f975b1601b6fb678f07a6a413b02aaa757a0dae13f84a01a02d3",
-  "checkpointSha256": "a35d8912bc09565741cddd34815810633ddb87146a1ea752ec26f9f348b41392",
+  "modelSha256": "974472ca51de02780d8af6b88136929d0773c7924d62f1f185eaf10aea644520",
+  "checkpointSha256": "d538ded6328afd1dc64c1521451a5afcb7f8d78d7e7d1f8dd85ed5dfaf3e25a0",
   "modelFiles": [
     {
       "role": "model",
       "file": "understanding-v2.onnx",
       "sizeBytes": 1321263,
-      "sha256": "731fb37d5641f975b1601b6fb678f07a6a413b02aaa757a0dae13f84a01a02d3"
+      "sha256": "974472ca51de02780d8af6b88136929d0773c7924d62f1f185eaf10aea644520"
     }
   ],
-  "sourceRunId": "20261226T152833743984Z-fb8a7d52",
+  "sourceRunId": "20261226T154150181607Z-fb8a7d52",
   "inputSchemaVersion": "1.0.0",
   "outputSchemaVersion": "2.0.0",
   "preprocessingVersion": "board-4plane-variation-moves-v2",
@@ -25,8 +25,8 @@
     13,
     19
   ],
-  "exportedAt": "2026-12-26T15:28:37.682498+00:00",
+  "exportedAt": "2026-12-26T15:41:54.451569+00:00",
   "promotionStatus": "candidate",
-  "sourceCommit": "acf21c66dac6025931db59c43fb90bab3bcecf39",
+  "sourceCommit": "140a276062d26161a5d09de484f4786d68dcdf9b",
   "datasetManifestId": "fb8a7d5245c75853bf60d4474dc19a05f83940f268078ac501c98554fa88a772"
 }
