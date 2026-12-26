@@ -41,6 +41,7 @@ async function start(): Promise<void> {
       { WebBootstrap },
       { createGameDeps },
       { MiniAppPuzzleService },
+      { GitHubToolKitProvider },
     ] = await Promise.all([
       import('../../../application/skill/kv/KvKit'),
       import('../../../application/mini-app/MiniAppStore'),
@@ -57,6 +58,7 @@ async function start(): Promise<void> {
       import('../shared/Bootstrap'),
       import('../shared/deps/game'),
       import('../../../application/mini-app/MiniAppPuzzleService'),
+      import('../../../infrastructure/github/GitHubToolKitProvider'),
     ]);
 
     installTokenUsageRecorder();
@@ -68,6 +70,7 @@ async function start(): Promise<void> {
 
     const { gateway, webTools } = initializeChatPageNetwork(undefined, proxyUrl);
     const kv = getKvKit();
+    const githubToolKitProvider = new GitHubToolKitProvider(kv.service);
     let puzzleService: InstanceType<typeof MiniAppPuzzleService> | undefined;
     if (new URLSearchParams(window.location.search).get('id') === 'ai-say-problem') {
       const gameRoot = document.createElement('div');
@@ -100,7 +103,7 @@ async function start(): Promise<void> {
     });
     const page = new MiniAppPage(
       root, new MiniAppStore(kv.service), gateway, kv, webTools,
-      skillRuntime.skillDeps, operatorRuntime.registry, puzzleService,
+      skillRuntime.skillDeps, operatorRuntime.registry, puzzleService, githubToolKitProvider,
     );
     await page.init();
     root.dataset['startup'] = 'ready';
