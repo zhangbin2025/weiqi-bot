@@ -48,6 +48,11 @@ function createHostApi() {
     get: vi.fn(async () => null),
     set: vi.fn(async () => {}),
     fetch: vi.fn(async () => ({ url: '', status: 200, statusText: 'OK', contentType: 'text/plain', ok: true, text: '' })),
+    github: {
+      status: vi.fn(async () => ({ enabled: true })),
+      savePrediction: vi.fn(async () => ({ path: 'teacher/experience/predictions/p-1.json', commitSha: 'commit-1', contentSha256: 'a'.repeat(64) })),
+      saveFeedback: vi.fn(async () => ({ path: 'teacher/experience/feedback/f-1.json', commitSha: 'commit-2', contentSha256: 'b'.repeat(64) })),
+    },
     navigate: vi.fn(async () => {}),
   } as unknown as MiniAppHostApi;
   return { api, execute };
@@ -244,6 +249,32 @@ describe('MiniAppSandbox execution progress visibility', () => {
     container.remove();
   });
 
+
+  it('将说题预测和二元反馈提交请求路由到宿主 GitHub 接口', async () => {
+    const { api } = createHostApi();
+    const sandbox = new MiniAppSandbox(api);
+    const container = document.createElement('div');
+    document.body.append(container);
+    sandbox.mount(container, '<!doctype html><html><body></body></html>');
+    const frame = container.querySelector('iframe')!;
+    expect(frame.srcdoc).toContain("savePrediction: (record) => sendRequest('github.prediction.save'");
+    expect(frame.srcdoc).toContain("saveFeedback: (record) => sendRequest('github.feedback.save'");
+    const send = (payload: Record<string, unknown>) => window.dispatchEvent(new MessageEvent('message', {
+      source: frame.contentWindow,
+      data: { channel: 'weiqi-mini-app:request', payload },
+    }));
+
+    send({ id: 'github-status', type: 'github.status' });
+    await vi.waitFor(() => expect(api.github.status).toHaveBeenCalledTimes(1));
+    const prediction = { schemaVersion: '1.0.0', recordType: 'user-puzzle-prediction', predictionId: 'prediction-12345678' };
+    send({ id: 'github-prediction', type: 'github.prediction.save', record: prediction });
+    await vi.waitFor(() => expect(api.github.savePrediction).toHaveBeenCalledWith(prediction));
+    const feedback = { schemaVersion: '1.0.0', recordType: 'user-puzzle-feedback', feedbackId: 'feedback-12345678' };
+    send({ id: 'github-feedback', type: 'github.feedback.save', record: feedback });
+    await vi.waitFor(() => expect(api.github.saveFeedback).toHaveBeenCalledWith(feedback));
+    sandbox.unmount();
+    container.remove();
+  });
 
   it('将持久化房间状态读写和解散请求路由到宿主', async () => {
     const { api } = createHostApi();
