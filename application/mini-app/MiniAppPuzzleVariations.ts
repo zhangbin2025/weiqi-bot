@@ -1,19 +1,8 @@
 import { parseSGF } from '../../domain/sgf';
 import type { ISGFNode } from '../../domain/sgf';
+import type { MiniAppPuzzleVariation } from './MiniAppTypes';
 
-/** 小程序使用的标准化题目变化；坐标原点为左上角。 */
-export interface MiniAppPuzzleMove {
-  color: 'black' | 'white';
-  kind: 'play' | 'pass';
-  x?: number;
-  y?: number;
-}
-
-export interface MiniAppPuzzleVariation {
-  id: string;
-  role: 'correct' | 'incorrect' | 'alternative' | 'unknown';
-  moves: MiniAppPuzzleMove[];
-}
+type MiniAppPuzzleMove = MiniAppPuzzleVariation['moves'][number];
 
 function values(value: string | string[] | undefined): string[] {
   return value === undefined ? [] : Array.isArray(value) ? value : [value];
