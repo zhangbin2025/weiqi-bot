@@ -1,3 +1,5 @@
+import type { ExplainerModelInfo, ExplainerProblem } from '@weiqi/explainer';
+
 export interface MiniAppResourceFile {
   name: string;
   type: string;
@@ -93,6 +95,14 @@ export interface MiniAppGitHubWriteResult {
   contentSha256: string;
 }
 
+export interface MiniAppExplainerApi {
+  status(): Promise<{ available: boolean; model?: ExplainerModelInfo; error?: string }>;
+  analyze(problem: ExplainerProblem): Promise<{
+    understanding: Record<string, unknown>;
+    model: ExplainerModelInfo;
+  }>;
+}
+
 export interface MiniAppGitHubApi {
   status(): Promise<{ enabled: boolean }>;
   savePrediction(record: Record<string, unknown>): Promise<MiniAppGitHubWriteResult>;
@@ -161,6 +171,8 @@ export type MiniAppRequest =
   | { id: string; type: 'output.show'; request: MiniAppOutputRequest }
   | { id: string; type: 'llm.execute'; request: MiniAppLLMRequest; options?: Pick<MiniAppLLMOptions, 'showProgress' | 'timeoutMs'> }
   | { id: string; type: 'puzzle.random'; options?: MiniAppPuzzleRandomOptions }
+  | { id: string; type: 'explainer.status' }
+  | { id: string; type: 'explainer.analyze'; problem: ExplainerProblem }
   | { id: string; type: 'github.status' }
   | { id: string; type: 'github.prediction.save' | 'github.feedback.save'; record: Record<string, unknown> }
   | { id: string; type: 'storage.get'; key: string }
@@ -275,6 +287,7 @@ export interface MiniAppHostApi {
     execute(request: MiniAppLLMRequest, options?: MiniAppLLMOptions | ((event: MiniAppLLMEvent) => void)): Promise<MiniAppLLMResult>;
   };
   puzzle: { random(options?: MiniAppPuzzleRandomOptions): Promise<MiniAppPuzzleResult> };
+  explainer: MiniAppExplainerApi;
   github: MiniAppGitHubApi;
   get(key: string): Promise<unknown | null>;
   set(key: string, value: unknown): Promise<void>;
