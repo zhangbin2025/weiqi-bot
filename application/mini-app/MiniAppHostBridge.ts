@@ -188,7 +188,7 @@ export class MiniAppHostBridge {
     appId: string,
     kind: 'predictions' | 'feedback',
     record: Record<string, unknown>,
-  ): Promise<{ path: string; commitSha: string; contentSha256: string }> {
+  ): Promise<{ path: string; commitSha?: string; contentSha256: string }> {
     if (appId !== 'ai-say-problem') throw new Error('当前小程序无权提交说题反馈');
     if (!record || typeof record !== 'object' || Array.isArray(record)) throw new Error('反馈记录必须是 JSON 对象');
     const recordType = kind === 'predictions' ? 'user-puzzle-prediction' : 'user-puzzle-feedback';
