@@ -55,3 +55,6 @@ clients/web/public/vendor/ort/*.wasm
 # Cloudflare Worker deployment output (keep the tracked placeholder)
 /devtools/deployment/cloudflare/public/*
 !/devtools/deployment/cloudflare/public/.gitkeep
+
+# Locally copied, qualified explainer model assets (not source-controlled)
+clients/web/public/weiqi-explainer/
