@@ -37,7 +37,7 @@ function expandSgfPoint(value: string, size: number): Array<{ x: number; y: numb
 }
 
 /** 只从 SGF 根节点及首个非着法节点提取摆子；绝不沿主分支读取着法。 */
-export function extractInitialPuzzlePosition(sgf: string): Omit<MiniAppPuzzleResult, 'imageDataUrl'> | null {
+export function extractInitialPuzzlePosition(sgf: string): Pick<MiniAppPuzzleResult, 'boardSize' | 'nextPlayer' | 'stones'> | null {
   const parsed = parseSGF(sgf);
   if (parsed.errors.length) return null;
   const root = parsed.tree;
