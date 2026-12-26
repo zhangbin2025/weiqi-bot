@@ -122,6 +122,7 @@ export default defineConfig({
         '..',                      // clients/（保留原有：weiqi-worker 等引用）
         path.resolve(__dirname),   // 项目根（插件沙箱 Worker 及其依赖）
         path.resolve(__dirname, '../weiqi-photo'),  // weiqi-photo 库（@weiqi/photo alias 目标，兄弟目录）
+        path.resolve(__dirname, '../weiqi-evolution'), // weiqi-evolution 浏览器推理模块
       ],
     },
     headers: {
@@ -201,6 +202,8 @@ export default defineConfig({
       '@weiqi/worker': path.resolve(__dirname, '../weiqi-worker/src'),
       // weiqi-photo main 不再是 npm 包；直接 alias 到库入口（ES module）
       '@weiqi/photo': path.resolve(__dirname, '../weiqi-photo/inference/src/index.mjs'),
+      // 说题模型推理代码与训练工程同仓库维护，运行时由本机应用资源提供 ONNX 文件
+      '@weiqi/explainer': path.resolve(__dirname, '../weiqi-evolution/inference/src/index.mjs'),
       '@ui': path.resolve(__dirname, 'clients/web/shared/ui'),
     },
   },
