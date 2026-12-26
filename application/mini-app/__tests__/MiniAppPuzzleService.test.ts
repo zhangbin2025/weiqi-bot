@@ -28,6 +28,11 @@ describe('extractInitialPuzzlePosition', () => {
     });
   });
 
+  it('未指定 PL 与让子时，从第一手着法推断先手方', () => {
+    const result = extractInitialPuzzlePosition('(;SZ[9]AB[dd];W[ee])');
+    expect(result?.nextPlayer).toBe('white');
+  });
+
   it('拒绝无法证明为初始局面的根节点着法与空棋盘', () => {
     expect(extractInitialPuzzlePosition('(;SZ[19]B[dd]AB[pp])')).toBeNull();
     expect(extractInitialPuzzlePosition('(;SZ[19];W[dd])')).toBeNull();
