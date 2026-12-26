@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/** Copy a qualified weiqi-evolution ONNX model into the local web app assets. */
+/** Copy a qualified model or an explicitly allowed experimental candidate into local web assets. */
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, copyFileSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
@@ -22,8 +22,12 @@ if (!existsSync(join(SOURCE_DIR, 'manifest.json'))) {
 }
 
 const manifest = JSON.parse(readFileSync(join(SOURCE_DIR, 'manifest.json'), 'utf8'));
-if (manifest.schemaVersion !== '1.0.0' || manifest.promotionStatus !== 'qualified') {
-  throw new Error('Only a schema 1.0.0 model with promotionStatus=qualified can be packaged');
+const allowCandidate = process.env.WEIQI_EXPLAINER_ALLOW_CANDIDATE === '1';
+const allowedStatus = manifest.promotionStatus === 'qualified'
+  || (allowCandidate && manifest.promotionStatus === 'candidate');
+if (manifest.schemaVersion !== '1.0.0' || !allowedStatus
+  || !/^[a-fA-F0-9]{64}$/.test(manifest.checkpointSha256 || '')) {
+  throw new Error('A qualified model is required unless WEIQI_EXPLAINER_ALLOW_CANDIDATE=1 explicitly enables a candidate with a checkpoint hash');
 }
 if (!Array.isArray(manifest.modelFiles)) throw new Error('Model manifest has no modelFiles list');
 
@@ -48,4 +52,4 @@ for (const file of manifest.modelFiles) {
   }
 }
 writeFileSync(join(OUT_DIR, 'manifest.json'), JSON.stringify(manifest, null, 2) + '\n');
-console.log(`Qualified explainer ${manifest.modelId}@${manifest.version} copied to clients/web/public/weiqi-explainer/`);
+console.log(`${manifest.promotionStatus === 'qualified' ? 'Qualified' : 'EXPERIMENTAL candidate'} explainer ${manifest.modelId}@${manifest.version} copied to clients/web/public/weiqi-explainer/`);
