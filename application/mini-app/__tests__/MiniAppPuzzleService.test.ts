@@ -6,7 +6,7 @@ describe('extractInitialPuzzlePosition', () => {
     const result = extractInitialPuzzlePosition('(;SZ[19]AB[dd][pd]AW[dp];W[qq])');
     expect(result).toEqual({
       boardSize: 19,
-      nextPlayer: 'black',
+      nextPlayer: 'white',
       stones: [
         { x: 3, y: 3, color: 'black' },
         { x: 15, y: 3, color: 'black' },
