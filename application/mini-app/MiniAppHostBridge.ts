@@ -11,6 +11,7 @@ import { LLMExecutionRuntime, type LLMExecutionEvent } from '../llm/LLMExecution
 import { getPromptText } from '../prompt/PromptManager';
 import { MiniAppStore } from './MiniAppStore';
 import type { MiniAppPuzzleService } from './MiniAppPuzzleService';
+import type { GitHubToolKitProvider } from '../../infrastructure/github/GitHubToolKitProvider';
 import { prepareLocalFiles } from '../chat/ChatInputPreparer';
 import { attachmentsToModelParts } from '../chat/ChatAttachment';
 import type { PdfPageSelection } from '../chat/PdfImageConverter';
@@ -36,6 +37,7 @@ export class MiniAppHostBridge {
     private readonly operatorRegistry?: OperatorRegistry,
     private readonly selectPdfPages?: PdfPageSelection,
     private readonly puzzleService?: MiniAppPuzzleService,
+    private readonly githubToolKitProvider?: GitHubToolKitProvider,
   ) {
     this.store = new MiniAppStore(kv.service);
     this.runtime = new LLMExecutionRuntime(gateway, kv.outputService);
@@ -148,6 +150,20 @@ export class MiniAppHostBridge {
           return this.puzzleService.random(options);
         },
       },
+      github: {
+        status: async () => ({
+          enabled: appId === 'ai-say-problem'
+            && Boolean(await this.githubToolKitProvider?.isConfiguredAndEnabled()),
+        }),
+        savePrediction: async (record) => {
+          await assertInstalled();
+          return this.savePuzzleExperience(appId, 'predictions', record);
+        },
+        saveFeedback: async (record) => {
+          await assertInstalled();
+          return this.savePuzzleExperience(appId, 'feedback', record);
+        },
+      },
       get: async (key) => {
         await assertInstalled();
         return this.store.getData(appId, key);
@@ -166,6 +182,61 @@ export class MiniAppHostBridge {
         await navigate(path, label, query, handoff);
       },
     };
+  }
+
+  private async savePuzzleExperience(
+    appId: string,
+    kind: 'predictions' | 'feedback',
+    record: Record<string, unknown>,
+  ): Promise<{ path: string; commitSha: string; contentSha256: string }> {
+    if (appId !== 'ai-say-problem') throw new Error('当前小程序无权提交说题反馈');
+    if (!record || typeof record !== 'object' || Array.isArray(record)) throw new Error('反馈记录必须是 JSON 对象');
+    const recordType = kind === 'predictions' ? 'user-puzzle-prediction' : 'user-puzzle-feedback';
+    const idField = kind === 'predictions' ? 'predictionId' : 'feedbackId';
+    const id = record[idField];
+    if (record.schemaVersion !== '1.0.0' || record.recordType !== recordType
+      || typeof id !== 'string' || !/^[A-Za-z0-9._-]{8,100}$/.test(id)
+      || typeof record.createdAt !== 'string') {
+      throw new Error('说题记录格式或 ID 无效');
+    }
+    const content = JSON.stringify(record, null, 2) + '\n';
+    if (new TextEncoder().encode(content).byteLength > 500_000) throw new Error('说题记录超过 500 KB');
+    const provider = this.githubToolKitProvider;
+    const kit = await provider?.getToolKitIfEnabled();
+    if (!kit) throw new Error('GitHub 插件未启用或尚未配置凭据');
+    const path = `teacher/experience/${kind}/${id}.json`;
+    const repository = 'zhangbin2025/weiqi-evolution';
+    const contentDigest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(content));
+    const contentSha256 = [...new Uint8Array(contentDigest)].map((value) => value.toString(16).padStart(2, '0')).join('');
+
+    const read = kit.executors['github_get'];
+    if (read) {
+      const existing = await read(JSON.stringify({ action: 'file', repository, path, ref: 'main' }));
+      if (existing.ok) {
+        let value: unknown;
+        try { value = JSON.parse(existing.observation); } catch { throw new Error('GitHub 已存在的说题记录无法验证'); }
+        if (!value || typeof value !== 'object' || (value as Record<string, unknown>)['content'] !== content) {
+          throw new Error('GitHub 中已存在同 ID 但内容不同的记录，拒绝覆盖');
+        }
+        return { path, commitSha: 'existing', contentSha256 };
+      }
+    }
+
+    const write = kit.executors['github_write'];
+    if (!write) throw new Error('GitHub 插件缺少文件写入能力');
+    const result = await write(JSON.stringify({
+      action: 'create', repository, branch: 'main', path, content,
+      message: `experience: record ${kind} ${id}`,
+    }));
+    if (!result.ok) throw new Error(result.observation || 'GitHub 提交失败');
+    let response: unknown;
+    try { response = JSON.parse(result.observation); } catch { throw new Error('GitHub 未返回可验证的提交结果'); }
+    const commit = response && typeof response === 'object'
+      ? (response as Record<string, unknown>)['commit'] : undefined;
+    const commitSha = commit && typeof commit === 'object'
+      ? (commit as Record<string, unknown>)['sha'] : undefined;
+    if (typeof commitSha !== 'string' || !commitSha) throw new Error('GitHub 提交成功但缺少 Commit SHA');
+    return { path, commitSha, contentSha256 };
   }
 
   private async executeLLM(
