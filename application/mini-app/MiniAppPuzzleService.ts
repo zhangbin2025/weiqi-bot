@@ -112,7 +112,7 @@ export class MiniAppPuzzleService {
         problemId: 'wqbot-' + sourceId,
         sourceReference: item.url,
         title: item.title,
-        puzzleType: tags.type,
+        puzzleType: tags.type.replace(/题$/, ''),
         difficulty: tags.difficulty,
         date: item.date,
         ...position,
