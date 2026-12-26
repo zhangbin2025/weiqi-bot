@@ -25,11 +25,12 @@ const manifest = JSON.parse(readFileSync(join(SOURCE_DIR, 'manifest.json'), 'utf
 const allowCandidate = process.env.WEIQI_EXPLAINER_ALLOW_CANDIDATE === '1';
 const allowedStatus = manifest.promotionStatus === 'qualified'
   || (allowCandidate && manifest.promotionStatus === 'candidate');
-const requiredRoles = manifest.schemaVersion === '1.0.0'
+const modelRoles = manifest.schemaVersion === '1.0.0'
   ? new Set(['encoder', 'decoder'])
   : manifest.schemaVersion === '2.0.0'
     ? new Set(['model'])
     : null;
+const requiredRoles = modelRoles ? new Set(modelRoles) : null;
 if (!requiredRoles || !allowedStatus
   || !/^[a-fA-F0-9]{64}$/.test(manifest.checkpointSha256 || '')) {
   throw new Error('A qualified model is required unless WEIQI_EXPLAINER_ALLOW_CANDIDATE=1 explicitly enables a candidate with a checkpoint hash');
@@ -50,7 +51,7 @@ if (requiredRoles.size) throw new Error(`Missing model roles: ${[...requiredRole
 
 mkdirSync(OUT_DIR, { recursive: true });
 for (const file of manifest.modelFiles) {
-  if (requiredRoles.has(file.role)) {
+  if (modelRoles.has(file.role)) {
     copyFileSync(join(SOURCE_DIR, file.file), join(OUT_DIR, file.file));
   }
 }
