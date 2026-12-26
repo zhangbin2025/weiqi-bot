@@ -1,4 +1,5 @@
 import { parseSGF } from '../../domain/sgf';
+import { extractPuzzleVariations } from './MiniAppPuzzleVariations';
 import { WebBoard } from '../../presentation/adapters/web/components/Board';
 import type { GameService } from '../../services/game/GameService';
 import {
@@ -97,7 +98,20 @@ export class MiniAppPuzzleService {
       if (!fetched.success || !fetched.sgfContent) continue;
       const position = extractInitialPuzzlePosition(fetched.sgfContent);
       if (!position) continue;
-      return { ...position, imageDataUrl: await this.renderBoard(position.boardSize, position.stones) };
+      const variations = extractPuzzleVariations(fetched.sgfContent);
+      if (variations.length === 0) continue;
+      const tags = splitPuzzleTags(item.subtitle);
+      return {
+        problemId: item.url,
+        sourceReference: item.url,
+        title: item.title,
+        puzzleType: tags.type,
+        difficulty: tags.difficulty,
+        date: item.date,
+        ...position,
+        variations,
+        imageDataUrl: await this.renderBoard(position.boardSize, position.stones),
+      };
     }
     throw new Error('暂时无法读取符合条件的题目，请更换筛选条件重试');
   }
