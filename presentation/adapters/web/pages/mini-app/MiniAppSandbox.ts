@@ -70,6 +70,10 @@ const BRIDGE_SCRIPT = [
   '  });',
   '  window.miniapp = Object.freeze({',
   "    puzzle: Object.freeze({ random: (options = {}) => sendRequest('puzzle.random', { options }) }),",
+  '    explainer: Object.freeze({',
+  "      status: () => sendRequest('explainer.status', {}),",
+  "      analyze: (problem) => sendRequest('explainer.analyze', { problem }),",
+  '    }),',
   '    github: Object.freeze({',
   "      status: () => sendRequest('github.status', {}),",
   "      savePrediction: (record) => sendRequest('github.prediction.save', { record }),",
@@ -280,6 +284,12 @@ export class MiniAppSandbox {
           break;
         case 'puzzle.random':
           result = await this.hostApi.puzzle.random(request.options);
+          break;
+        case 'explainer.status':
+          result = await this.hostApi.explainer.status();
+          break;
+        case 'explainer.analyze':
+          result = await this.hostApi.explainer.analyze(request.problem);
           break;
         case 'github.status':
           result = await this.hostApi.github.status();
