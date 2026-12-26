@@ -212,17 +212,17 @@ export class MiniAppHostBridge {
     const recordType = kind === 'predictions' ? 'user-puzzle-prediction' : 'user-puzzle-feedback';
     const idField = kind === 'predictions' ? 'predictionId' : 'feedbackId';
     const id = record[idField];
-    if (record.schemaVersion !== '1.0.0' || record.recordType !== recordType
+    if (record['schemaVersion'] !== '1.0.0' || record['recordType'] !== recordType
       || typeof id !== 'string' || !/^[A-Za-z0-9._-]{8,100}$/.test(id)
-      || typeof record.createdAt !== 'string' || !Number.isFinite(Date.parse(record.createdAt))
-      || !record.problem || typeof record.problem !== 'object' || Array.isArray(record.problem)) {
+      || typeof record['createdAt'] !== 'string' || !Number.isFinite(Date.parse(record['createdAt']))
+      || !record['problem'] || typeof record['problem'] !== 'object' || Array.isArray(record['problem'])) {
       throw new Error('说题记录格式或 ID 无效');
     }
-    if (kind === 'predictions' && typeof record.output !== 'string') {
+    if (kind === 'predictions' && typeof record['output'] !== 'string') {
       throw new Error('预测记录缺少模型输出');
     }
-    if (kind === 'feedback' && (record.verdict !== 'correct' && record.verdict !== 'incorrect'
-      || typeof record.predictionId !== 'string')) {
+    if (kind === 'feedback' && (record['verdict'] !== 'correct' && record['verdict'] !== 'incorrect'
+      || typeof record['predictionId'] !== 'string')) {
       throw new Error('反馈记录只能标记 correct 或 incorrect，并必须关联预测 ID');
     }
     const content = JSON.stringify(record, null, 2) + '\n';
