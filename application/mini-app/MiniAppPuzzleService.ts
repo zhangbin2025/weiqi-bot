@@ -100,9 +100,11 @@ export class MiniAppPuzzleService {
       if (!position) continue;
       const variations = extractPuzzleVariations(fetched.sgfContent);
       if (variations.length === 0) continue;
+      const sourceId = item.url.match(/^lib:\/\/life-and-death\/([0-9a-f]{32})$/i)?.[1];
+      if (!sourceId) continue;
       const tags = splitPuzzleTags(item.subtitle);
       return {
-        problemId: item.url,
+        problemId: 'wqbot-' + sourceId,
         sourceReference: item.url,
         title: item.title,
         puzzleType: tags.type,
