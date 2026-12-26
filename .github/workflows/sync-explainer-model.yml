@@ -28,9 +28,11 @@ jobs:
       - name: Find latest v2 candidate release
         id: release
         shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          releases="$(curl -fsSL https://api.github.com/repos/zhangbin2025/weiqi-evolution/releases?per_page=50)"
+          releases="$(curl -fsSL -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" https://api.github.com/repos/zhangbin2025/weiqi-evolution/releases?per_page=50)"
           release="$(printf '%s' "$releases" | jq -c '[.[] | select(.prerelease == true and (.tag_name | startswith("v2-candidate-")))] | sort_by(.created_at) | last // empty')"
           if [[ -z "$release" ]]; then
             echo "found=false" >> "$GITHUB_OUTPUT"
@@ -51,11 +53,13 @@ jobs:
       - name: Download and verify candidate assets
         if: steps.release.outputs.found == 'true'
         shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           mkdir -p /tmp/weiqi-explainer-v2
-          curl -fsSL "${{ steps.release.outputs.manifest_url }}" -o /tmp/weiqi-explainer-v2/manifest.json
-          curl -fsSL "${{ steps.release.outputs.model_url }}" -o /tmp/weiqi-explainer-v2/understanding-v2.onnx
+          curl -fsSL -H "Authorization: Bearer $GH_TOKEN" "${{ steps.release.outputs.manifest_url }}" -o /tmp/weiqi-explainer-v2/manifest.json
+          curl -fsSL -H "Authorization: Bearer $GH_TOKEN" "${{ steps.release.outputs.model_url }}" -o /tmp/weiqi-explainer-v2/understanding-v2.onnx
           jq -e '.schemaVersion == "2.0.0" and .promotionStatus == "candidate"' /tmp/weiqi-explainer-v2/manifest.json >/dev/null
       - name: Package model into local web assets
         if: steps.release.outputs.found == 'true'
