@@ -286,7 +286,10 @@ export interface MiniAppHostApi {
   llm: {
     execute(request: MiniAppLLMRequest, options?: MiniAppLLMOptions | ((event: MiniAppLLMEvent) => void)): Promise<MiniAppLLMResult>;
   };
-  puzzle: { random(options?: MiniAppPuzzleRandomOptions): Promise<MiniAppPuzzleResult> };
+  puzzle: {
+    random(options?: MiniAppPuzzleRandomOptions): Promise<MiniAppPuzzleResult>;
+    render(position: Pick<MiniAppPuzzleResult, 'boardSize' | 'stones'>): Promise<string>;
+  };
   explainer: MiniAppExplainerApi;
   github: MiniAppGitHubApi;
   get(key: string): Promise<unknown | null>;
