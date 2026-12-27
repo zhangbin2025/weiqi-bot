@@ -176,7 +176,6 @@ export class MiniAppPage {
       (theme) => this.applyMiniAppTheme(theme));
       this.sandbox.mount(surface, bundle.files);
       if (id === 'ai-say-problem' && this.explainerService) {
-        surface.style.position = 'relative';
         const modelVersion = this.element('span', 'mini-app-model-version', '结构化理解模型：读取中');
         modelVersion.setAttribute('role', 'status');
         modelVersion.style.cssText = 'position:absolute;top:8px;right:8px;z-index:20;padding:4px 8px;border-radius:999px;background:rgba(20,28,24,.72);color:#fff;font-size:11px;line-height:1.4;pointer-events:none;';
