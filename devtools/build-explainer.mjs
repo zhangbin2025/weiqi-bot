@@ -12,8 +12,8 @@ const SOURCE_DIR = resolve(
 );
 const OUT_DIR = join(ROOT, 'clients/web/public/weiqi-explainer');
 
-function sha256(path) {
-  return createHash('sha256').update(readFileSync(path)).digest('hex');
+function sha256(bytes) {
+  return createHash('sha256').update(bytes).digest('hex');
 }
 
 if (!existsSync(join(SOURCE_DIR, 'manifest.json'))) {
@@ -27,7 +27,7 @@ const allowedStatus = manifest.promotionStatus === 'qualified'
   || (allowCandidate && manifest.promotionStatus === 'candidate');
 const modelRoles = manifest.schemaVersion === '1.0.0'
   ? new Set(['encoder', 'decoder'])
-  : manifest.schemaVersion === '2.0.0'
+  : ['2.0.0', '3.0.0'].includes(manifest.schemaVersion)
     ? new Set(['model'])
     : null;
 const requiredRoles = modelRoles ? new Set(modelRoles) : null;
@@ -41,8 +41,11 @@ for (const file of manifest.modelFiles) {
   if (basename(file.file) !== file.file) throw new Error(`Invalid model filename: ${file.file}`);
   const source = join(SOURCE_DIR, file.file);
   if (!existsSync(source)) throw new Error(`Missing ${file.role} model file: ${source}`);
-  const size = readFileSync(source).byteLength;
-  if (size !== file.sizeBytes || sha256(source) !== file.sha256) {
+  const assetBytes = readFileSync(source);
+  const modelBytes = file.file.endsWith('.b64')
+    ? Buffer.from(assetBytes.toString('utf8').trim(), 'base64')
+    : assetBytes;
+  if (modelBytes.byteLength !== file.sizeBytes || sha256(modelBytes) !== file.sha256) {
     throw new Error(`Model integrity check failed: ${file.file}`);
   }
   requiredRoles.delete(file.role);
