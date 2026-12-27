@@ -179,6 +179,8 @@ export type MiniAppRequest =
   | { id: string; type: 'explainer.analyze'; problem: ExplainerProblem }
   | { id: string; type: 'github.status' }
   | { id: string; type: 'github.prediction.save' | 'github.feedback.save'; record: Record<string, unknown> }
+  | { id: string; type: 'github.file.read' | 'github.directory.list'; path: string }
+  | { id: string; type: 'github.workflow-runs.list'; perPage?: number }
   | { id: string; type: 'storage.get'; key: string }
   | { id: string; type: 'storage.set'; key: string; value: unknown }
   | { id: string; type: 'network.fetch'; url: string; headers?: Record<string, string> }
