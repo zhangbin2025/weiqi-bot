@@ -78,6 +78,9 @@ const BRIDGE_SCRIPT = [
   "      status: () => sendRequest('github.status', {}),",
   "      savePrediction: (record) => sendRequest('github.prediction.save', { record }),",
   "      saveFeedback: (record) => sendRequest('github.feedback.save', { record }),",
+  "      readFile: (path) => sendRequest('github.file.read', { path }),",
+  "      listDirectory: (path) => sendRequest('github.directory.list', { path }),",
+  "      listWorkflowRuns: (perPage) => sendRequest('github.workflow-runs.list', { perPage }),",
   '    }),',
   "    clipboard: Object.freeze({ writeText: (text) => sendRequest('clipboard.write', { text }) }),",
   '    p2p: Object.freeze({',
@@ -302,6 +305,15 @@ export class MiniAppSandbox {
           break;
         case 'github.feedback.save':
           result = await this.hostApi.github.saveFeedback(request.record);
+          break;
+        case 'github.file.read':
+          result = await this.hostApi.github.readFile(request.path);
+          break;
+        case 'github.directory.list':
+          result = await this.hostApi.github.listDirectory(request.path);
+          break;
+        case 'github.workflow-runs.list':
+          result = await this.hostApi.github.listWorkflowRuns(request.perPage);
           break;
         case 'llm.execute':
           result = await this.hostApi.llm.execute(restoreMiniAppLLMRequest(request.request), {
