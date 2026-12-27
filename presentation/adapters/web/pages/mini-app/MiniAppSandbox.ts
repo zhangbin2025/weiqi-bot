@@ -69,7 +69,7 @@ const BRIDGE_SCRIPT = [
   '    }).catch(error => { if (timer !== undefined) window.clearTimeout(timer); pending.delete(id); reject(error instanceof Error ? error : new Error(String(error))); });',
   '  });',
   '  window.miniapp = Object.freeze({',
-  "    puzzle: Object.freeze({ random: (options = {}) => sendRequest('puzzle.random', { options }) }),",
+  "    puzzle: Object.freeze({ random: (options = {}) => sendRequest('puzzle.random', { options }), render: (position) => sendRequest('puzzle.render', { position }) }),",
   '    explainer: Object.freeze({',
   "      status: () => sendRequest('explainer.status', {}),",
   "      analyze: (problem) => sendRequest('explainer.analyze', { problem }),",
@@ -284,6 +284,9 @@ export class MiniAppSandbox {
           break;
         case 'puzzle.random':
           result = await this.hostApi.puzzle.random(request.options);
+          break;
+        case 'puzzle.render':
+          result = await this.hostApi.puzzle.render(request.position);
           break;
         case 'explainer.status':
           result = await this.hostApi.explainer.status();
