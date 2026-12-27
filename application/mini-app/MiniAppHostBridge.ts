@@ -72,6 +72,18 @@ export class MiniAppHostBridge {
     const assertInstalled = async (): Promise<void> => {
       if (!await this.store.get(appId)) throw new Error('小程序不存在');
     };
+    const executeGitHubRead = async (toolName: 'github_get' | 'github_list', args: Record<string, unknown>): Promise<unknown> => {
+      await assertInstalled();
+      if (appId !== 'ai-say-problem') throw new Error('当前小程序无权读取说题进化数据');
+      const toolkit = await this.githubToolKitProvider?.getToolKitIfEnabled();
+      if (!toolkit) throw new Error('请先启用 GitHub 插件并配置凭证');
+      const executor = toolkit.executors[toolName];
+      if (!executor) throw new Error('GitHub 读取工具不可用：' + toolName);
+      const outcome = await executor(JSON.stringify(args));
+      if (!outcome.ok) throw new Error(outcome.observation || 'GitHub 读取失败');
+      try { return JSON.parse(outcome.observation) as unknown; }
+      catch { throw new Error('GitHub 返回的数据格式无效'); }
+    };
     return {
       input: {
         request: async (options) => {
@@ -185,6 +197,25 @@ export class MiniAppHostBridge {
         saveFeedback: async (record) => {
           await assertInstalled();
           return this.savePuzzleExperience(appId, 'feedback', record);
+        },
+        readFile: async (path) => {
+          const result = await executeGitHubRead('github_get', { action: 'file', repository: 'zhangbin2025/weiqi-evolution', path, ref: 'main' });
+          if (!result || typeof result !== 'object' || typeof (result as Record<string, unknown>)['content'] !== 'string') {
+            throw new Error('GitHub 未返回文件内容：' + path);
+          }
+          return (result as Record<string, unknown>)['content'] as string;
+        },
+        listDirectory: async (path) => {
+          const result = await executeGitHubRead('github_list', { action: 'contents', repository: 'zhangbin2025/weiqi-evolution', path, ref: 'main', page: 1, per_page: 100 });
+          if (!Array.isArray(result)) throw new Error('GitHub 未返回目录列表：' + path);
+          return result;
+        },
+        listWorkflowRuns: async (perPage = 20) => {
+          const result = await executeGitHubRead('github_list', { action: 'workflow_runs', repository: 'zhangbin2025/weiqi-evolution', page: 1, per_page: Math.max(1, Math.min(100, Math.floor(perPage))) });
+          if (!result || typeof result !== 'object' || !Array.isArray((result as Record<string, unknown>)['workflow_runs'])) {
+            throw new Error('GitHub 未返回 Actions 运行记录');
+          }
+          return result as { workflow_runs: Record<string, unknown>[] };
         },
       },
       get: async (key) => {
