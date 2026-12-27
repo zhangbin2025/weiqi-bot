@@ -151,6 +151,11 @@ export class MiniAppHostBridge {
           if (!this.puzzleService) throw new Error('宿主未提供围棋题库能力');
           return this.puzzleService.random(options);
         },
+        render: async (position) => {
+          await assertInstalled();
+          if (!this.puzzleService) throw new Error('宿主未提供围棋棋盘渲染能力');
+          return this.puzzleService.render(position);
+        },
       },
       explainer: {
         status: async () => {
