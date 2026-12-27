@@ -107,6 +107,9 @@ export interface MiniAppGitHubApi {
   status(): Promise<{ enabled: boolean }>;
   savePrediction(record: Record<string, unknown>): Promise<MiniAppGitHubWriteResult>;
   saveFeedback(record: Record<string, unknown>): Promise<MiniAppGitHubWriteResult>;
+  readFile(path: string): Promise<string>;
+  listDirectory(path: string): Promise<unknown[]>;
+  listWorkflowRuns(perPage?: number): Promise<{ workflow_runs: Record<string, unknown>[] }>;
 }
 
 /** 控制宿主执行进度 UI；事件订阅与进度 UI 显示相互独立。 */
