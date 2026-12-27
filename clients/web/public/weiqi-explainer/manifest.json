@@ -1,23 +1,23 @@
 {
-  "schemaVersion": "2.0.0",
+  "schemaVersion": "3.0.0",
   "modelId": "weiqi-explainer",
-  "version": "0.2.1",
-  "modelFile": "understanding-v2.onnx",
-  "modelSizeBytes": 1321263,
-  "modelSha256": "dc87188b5d420a1a94a148b5aef10805549916b9b7fdca9f9f21f07e70a9b7ec",
-  "checkpointSha256": "bf6b54d30eeb5107a35d2ec3f9a4b804bd2edc46fce8ff5bbf275a834d1a6dd7",
+  "version": "0.3.2",
+  "modelFile": "understanding-v3.onnx.b64",
+  "modelSizeBytes": 1530320,
+  "modelSha256": "2be1a85eb0069980d089b6ac8e2d5ca58bb50ccec70953c2e4a7b53a4095d20a",
+  "checkpointSha256": "61ba473f48473b9bc21f72d5ef0fbd41c8eef8ed960d1333ad4fee0fb878b2a4",
   "modelFiles": [
     {
       "role": "model",
-      "file": "understanding-v2.onnx",
-      "sizeBytes": 1321263,
-      "sha256": "dc87188b5d420a1a94a148b5aef10805549916b9b7fdca9f9f21f07e70a9b7ec"
+      "file": "understanding-v3.onnx.b64",
+      "sizeBytes": 1530320,
+      "sha256": "2be1a85eb0069980d089b6ac8e2d5ca58bb50ccec70953c2e4a7b53a4095d20a"
     }
   ],
-  "sourceRunId": "20261227T022730377876Z-d6b84f02",
+  "sourceRunId": "20261227T053503726323Z-cfbbd244",
   "inputSchemaVersion": "1.0.0",
-  "outputSchemaVersion": "2.0.0",
-  "preprocessingVersion": "board-4plane-variation-moves-v2",
+  "outputSchemaVersion": "3.0.0",
+  "preprocessingVersion": "board-4plane-multi-variation-moves-v3",
   "onnxOpset": 17,
   "exporterVersion": "2.16.0+cpu",
   "supportedBoardSizes": [
@@ -25,9 +25,8 @@
     13,
     19
   ],
-  "exportedAt": "2026-12-27T02:27:31.370967+00:00",
+  "exportedAt": "2026-12-27T05:35:05.950244+00:00",
   "promotionStatus": "candidate",
-  "parentModelVersion": "0.2.0",
-  "sourceCommit": "24c8d8ac685817736c63b29fa2ad34e71c7cc185",
-  "datasetManifestId": "d6b84f024eb335ec77d50a4d18dfeb17d463d48a308abb3f972ff40f86a642db"
+  "sourceCommit": "77f85316634c4a05587eb6068e45770e744b1603",
+  "datasetManifestId": "cfbbd244bbf9fa8f830c455502c4680faa5e8349e68b616a30e35dbedf72070c"
 }
