@@ -139,7 +139,7 @@ export class MiniAppPuzzleService {
     stones: MiniAppPuzzleStone[],
   ): Promise<string> {
     const container = document.createElement('div');
-    container.style.cssText = 'position:fixed;left:-10000px;top:0;width:360px;height:360px;';
+    container.style.cssText = 'position:fixed;left:-10000px;top:0;width:720px;height:720px;';
     document.body.append(container);
     const board = new WebBoard(container);
     try {
