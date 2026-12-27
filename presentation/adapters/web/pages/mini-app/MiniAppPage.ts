@@ -49,7 +49,7 @@ export class MiniAppPage {
     operatorRegistry: OperatorRegistry,
     puzzleService?: MiniAppPuzzleService,
     githubToolKitProvider?: GitHubToolKitProvider,
-    explainerService?: MiniAppExplainerService,
+    private readonly explainerService?: MiniAppExplainerService,
   ) {
     this.bridge = new MiniAppHostBridge(
       gateway, kv, webTools, skills, operatorRegistry,
@@ -175,6 +175,18 @@ export class MiniAppPage {
       } : undefined,
       (theme) => this.applyMiniAppTheme(theme));
       this.sandbox.mount(surface, bundle.files);
+      if (id === 'ai-say-problem' && this.explainerService) {
+        surface.style.position = 'relative';
+        const modelVersion = this.element('span', 'mini-app-model-version', '结构化理解模型：读取中');
+        modelVersion.setAttribute('role', 'status');
+        modelVersion.style.cssText = 'position:absolute;top:8px;right:8px;z-index:20;padding:4px 8px;border-radius:999px;background:rgba(20,28,24,.72);color:#fff;font-size:11px;line-height:1.4;pointer-events:none;';
+        surface.append(modelVersion);
+        void this.explainerService.status().then(status => {
+          modelVersion.textContent = status.available && status.model
+            ? `结构化理解模型 v${status.model.version}`
+            : '结构化理解模型不可用';
+        }).catch(() => { modelVersion.textContent = '结构化理解模型不可用'; });
+      }
       if (hasExternalFile) this.sandbox.notifyExternalFile();
       if (this.progress) surface.append(this.progress.element);
     } catch (error) {
