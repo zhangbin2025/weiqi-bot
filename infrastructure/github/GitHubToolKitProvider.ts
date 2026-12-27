@@ -233,7 +233,7 @@ const githubListTool: ModelToolDefinition = {
   parameters: {
     type: 'object', additionalProperties: false,
     properties: {
-      action: { type: 'string', enum: ['contents', 'branches', 'commits'], description: '列表类型。' },
+      action: { type: 'string', enum: ['contents', 'branches', 'commits', 'workflow_runs'], description: '列表类型。' },
       repository: { type: 'string', description: '仓库，格式 owner/repo。' },
       path: { type: 'string', description: 'contents 类型可选的目录路径，根目录省略。' },
       ref: { type: 'string', description: 'contents 类型的分支或 Commit。' },
@@ -382,6 +382,8 @@ export function createGitHubToolKit(token: string, fetcher: FetchLike = globalTh
           path = '/repos/' + repo + '/commits';
           const ref = optionalString(args, 'ref');
           if (ref) query['sha'] = ref;
+        } else if (action === 'workflow_runs') {
+          path = '/repos/' + repo + '/actions/runs';
         } else {
           throw new Error('action 只能是 contents、branches 或 commits');
         }
