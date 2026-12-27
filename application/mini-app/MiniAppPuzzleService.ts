@@ -123,6 +123,17 @@ export class MiniAppPuzzleService {
     throw new Error('暂时无法读取符合条件的题目，请更换筛选条件重试');
   }
 
+  async render(position: Pick<MiniAppPuzzleResult, 'boardSize' | 'stones'>): Promise<string> {
+    const size = position?.boardSize;
+    if (size !== 9 && size !== 13 && size !== 19) throw new Error('棋盘尺寸无效');
+    if (!Array.isArray(position.stones) || position.stones.some(stone =>
+      !Number.isInteger(stone.x) || !Number.isInteger(stone.y)
+      || stone.x < 0 || stone.x >= size || stone.y < 0 || stone.y >= size
+      || (stone.color !== 'black' && stone.color !== 'white')
+    )) throw new Error('棋盘棋子数据无效');
+    return this.renderBoard(size, position.stones);
+  }
+
   private async renderBoard(
     size: MiniAppPuzzleResult['boardSize'],
     stones: MiniAppPuzzleStone[],
