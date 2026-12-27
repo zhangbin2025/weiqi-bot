@@ -171,6 +171,7 @@ export type MiniAppRequest =
   | { id: string; type: 'output.show'; request: MiniAppOutputRequest }
   | { id: string; type: 'llm.execute'; request: MiniAppLLMRequest; options?: Pick<MiniAppLLMOptions, 'showProgress' | 'timeoutMs'> }
   | { id: string; type: 'puzzle.random'; options?: MiniAppPuzzleRandomOptions }
+  | { id: string; type: 'puzzle.render'; position: Pick<MiniAppPuzzleResult, 'boardSize' | 'stones'> }
   | { id: string; type: 'explainer.status' }
   | { id: string; type: 'explainer.analyze'; problem: ExplainerProblem }
   | { id: string; type: 'github.status' }
