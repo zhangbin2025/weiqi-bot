@@ -1,14 +1,12 @@
-# A push to this workflow file also performs an immediate one-shot sync.
+# V3 candidate 0.3.8 is deliberately pinned for the AI-say-problem mini-app trial.
+# Do not auto-promote newer candidates; teacher evaluation must happen first.
 name: Sync experimental explainer model
 
 on:
-  schedule:
-    - cron: "*/15 * * * *"
   workflow_dispatch:
   push:
     branches: [main]
     paths:
-      - "devtools/build-explainer.mjs"
       - ".github/workflows/sync-explainer-model.yml"
 
 permissions:
@@ -26,78 +24,58 @@ jobs:
         uses: actions/checkout@v4
         with:
           ref: main
-      - name: Find latest v2 candidate release
-        id: release
-        shell: bash
+      - name: Download V3 candidate artifact
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          releases="$(curl -fsSL -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" https://api.github.com/repos/zhangbin2025/weiqi-evolution/releases?per_page=50)"
-          mkdir -p /tmp/weiqi-explainer-release-check
-          release=""
-          manifest_url=""
-          model_url=""
-          while IFS= read -r candidate; do
-            candidate_manifest_url="$(printf '%s' "$candidate" | jq -r '.assets[] | select(.name == "manifest.json") | .browser_download_url' | head -n 1)"
-            candidate_model_url="$(printf '%s' "$candidate" | jq -r '.assets[] | select(.name == "understanding-v2.onnx") | .browser_download_url' | head -n 1)"
-            if [[ -z "$candidate_manifest_url" || -z "$candidate_model_url" ]]; then
-              continue
-            fi
-            if ! curl -fsSL "$candidate_manifest_url" -o /tmp/weiqi-explainer-release-check/manifest.json; then
-              continue
-            fi
-            if jq -e '.schemaVersion == "2.0.0" and .promotionStatus == "candidate" and (.parentModelVersion != null and .parentModelVersion != "")' /tmp/weiqi-explainer-release-check/manifest.json >/dev/null; then
-              release="$candidate"
-              manifest_url="$candidate_manifest_url"
-              model_url="$candidate_model_url"
-              break
-            fi
-          done < <(printf '%s' "$releases" | jq -cr '[.[] | select(.prerelease == true and (.tag_name | startswith("v2-candidate-")))] | sort_by(.created_at) | reverse[]')
-          if [[ -z "$release" ]]; then
-            echo "found=false" >> "$GITHUB_OUTPUT"
-            echo "No evolved v2 candidate release with a parent model is available yet."
-            exit 0
-          fi
-          tag="$(printf '%s' "$release" | jq -r '.tag_name')"
-          if [[ -z "$manifest_url" || -z "$model_url" ]]; then
-            echo "Latest candidate release is missing its manifest or ONNX model." >&2
-            exit 1
-          fi
-          echo "found=true" >> "$GITHUB_OUTPUT"
-          echo "tag=$tag" >> "$GITHUB_OUTPUT"
-          echo "manifest_url=$manifest_url" >> "$GITHUB_OUTPUT"
-          echo "model_url=$model_url" >> "$GITHUB_OUTPUT"
-      - name: Download and verify candidate assets
-        if: steps.release.outputs.found == 'true'
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          mkdir -p /tmp/weiqi-explainer-v2
-          curl -fsSL -H "Authorization: Bearer $GH_TOKEN" "${{ steps.release.outputs.manifest_url }}" -o /tmp/weiqi-explainer-v2/manifest.json
-          curl -fsSL -H "Authorization: Bearer $GH_TOKEN" "${{ steps.release.outputs.model_url }}" -o /tmp/weiqi-explainer-v2/understanding-v2.onnx
-          jq -e '.schemaVersion == "2.0.0" and .promotionStatus == "candidate"' /tmp/weiqi-explainer-v2/manifest.json >/dev/null
-      - name: Package model into local web assets
-        if: steps.release.outputs.found == 'true'
-        env:
-          WEIQI_EXPLAINER_EXPORT_DIR: /tmp/weiqi-explainer-v2
-          WEIQI_EXPLAINER_ALLOW_CANDIDATE: "1"
-        run: |
-          node --check devtools/build-explainer.mjs
-          node devtools/build-explainer.mjs
-      - name: Commit candidate assets to main
-        if: steps.release.outputs.found == 'true'
         shell: bash
         run: |
           set -euo pipefail
-          git add -f clients/web/public/weiqi-explainer
-          if git diff --cached --quiet -- clients/web/public/weiqi-explainer; then
-            echo "The latest v2 candidate is already packaged."
+          mkdir -p /tmp/v3-candidate
+          curl --retry 3 --retry-delay 2 -fsSL \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            https://api.github.com/repos/zhangbin2025/weiqi-evolution/actions/artifacts/17971822882/zip \
+            -o /tmp/v3-candidate.zip
+          unzip -q /tmp/v3-candidate.zip -d /tmp/v3-candidate
+          test -s /tmp/v3-candidate/exports-v3/current/manifest.json
+          test -s /tmp/v3-candidate/exports-v3/current/understanding-v3.onnx
+      - name: Verify and package model 0.3.8
+        shell: bash
+        run: |
+          set -euo pipefail
+          export_dir=/tmp/v3-candidate/exports-v3/current
+          manifest="$export_dir/manifest.json"
+          jq -e '
+            .schemaVersion == "3.0.0" and
+            .modelId == "weiqi-explainer" and
+            .version == "0.3.8" and
+            .promotionStatus == "candidate" and
+            .outputSchemaVersion == "3.0.0" and
+            .preprocessingVersion == "board-4plane-multi-variation-moves-v3" and
+            (.checkpointSha256 | test("^[a-fA-F0-9]{64}$")) and
+            (.modelFiles | length == 1) and
+            .modelFiles[0].file == "understanding-v3.onnx"
+          ' "$manifest" >/dev/null
+          model="$export_dir/understanding-v3.onnx"
+          expected_size="$(jq -r '.modelFiles[0].sizeBytes' "$manifest")"
+          expected_sha="$(jq -r '.modelFiles[0].sha256' "$manifest")"
+          actual_size="$(wc -c < "$model" | tr -d ' ')"
+          actual_sha="$(sha256sum "$model" | cut -d' ' -f1)"
+          test "$actual_size" = "$expected_size"
+          test "$actual_sha" = "$expected_sha"
+          mkdir -p clients/web/public/weiqi-explainer
+          cp "$manifest" clients/web/public/weiqi-explainer/manifest.json
+          cp "$model" clients/web/public/weiqi-explainer/understanding-v3.onnx
+      - name: Commit model assets to main
+        shell: bash
+        run: |
+          set -euo pipefail
+          git add -f clients/web/public/weiqi-explainer/manifest.json clients/web/public/weiqi-explainer/understanding-v3.onnx
+          if git diff --cached --quiet; then
+            echo "V3 model 0.3.8 is already packaged."
             exit 0
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -m "chore: sync experimental explainer model ${{ steps.release.outputs.tag }}"
+          git commit -m "chore: install V3 explainer model 0.3.8 for mini-app trial"
           git push origin HEAD:main
