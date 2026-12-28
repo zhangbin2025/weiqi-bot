@@ -87,6 +87,7 @@ const RESOURCES = [
 // ⚠️ 这里只是「不预加载」，dist-web/ 里的文件本身保留：deploy-cloudflare.mjs 会把
 // 整个 dist-web 部署到 Worker；本地 FileServer / desktop AssetServer 缓存未命中时
 // 按相对路径回源 remoteBase，首次用到才下载，即「按需下载」。
+// explainer: reserved asset path only; the mini-app downloads its explicitly selected model online.
 const PRELOAD_EXCLUDE_DIRS = [
   'models', 'tfjs', 'photo', 'vendor', 'explainer',
   // 定式库：trie-*.json.gz + quiz-*.json.gz，约 5MB
