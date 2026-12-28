@@ -33,6 +33,7 @@ export class MiniAppExplainerService {
   private explainer: ExplainerInstance | null = null;
   private currentModel: ExplainerModelInfo | null = null;
   private activeInferences = 0;
+  private loading: Promise<void> | null = null;
   private switching: Promise<void> | null = null;
 
   private readSelectedVersion(): string {
@@ -108,6 +109,17 @@ export class MiniAppExplainerService {
 
   private async ensureLoaded(): Promise<void> {
     if (this.explainer && this.currentModel) return;
+    if (this.loading) return this.loading;
+    const loading = this.loadSelectedModel();
+    this.loading = loading;
+    try {
+      await loading;
+    } finally {
+      if (this.loading === loading) this.loading = null;
+    }
+  }
+
+  private async loadSelectedModel(): Promise<void> {
     const options = await this.listModels();
     const requested = this.readSelectedVersion();
     const selected = options.find(item => item.version === requested)
@@ -146,6 +158,7 @@ export class MiniAppExplainerService {
 
   async selectModel(version: string): Promise<ExplainerModelInfo> {
     if (this.activeInferences > 0) throw new Error('当前正在进行说题推理，请稍后再切换模型');
+    if (this.loading) await this.loading;
     if (this.switching) await this.switching;
     const operation = (async () => {
       const options = await this.listModels();
@@ -189,6 +202,7 @@ export class MiniAppExplainerService {
   }
 
   async dispose(): Promise<void> {
+    if (this.loading) await this.loading.catch(() => undefined);
     if (this.switching) await this.switching.catch(() => undefined);
     const current = this.explainer;
     this.explainer = null;
