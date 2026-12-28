@@ -56,9 +56,9 @@ export class MiniAppExplainerService {
       }
       return catalog.models
         .filter(item => typeof item.version === 'string'
-          && /^\\d+\\.\\d+\\.\\d+$/.test(item.version)
+          && /^\d+\.\d+\.\d+$/.test(item.version)
           && typeof item.runId === 'string'
-          && /^\\d{8}T\\d{12}Z-[a-f0-9]{8}$/i.test(item.runId))
+          && /^\d{8}T\d{12}Z-[a-f0-9]{8}$/i.test(item.runId))
         .sort((a, b) => this.compareVersions(b.version, a.version));
     } catch (error) {
       console.warn('读取V3模型目录失败，暂时使用内置兼容模型：', error);
