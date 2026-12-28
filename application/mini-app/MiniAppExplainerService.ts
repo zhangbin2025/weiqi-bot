@@ -74,7 +74,9 @@ export class MiniAppExplainerService {
     const left = a.split('.').map(Number);
     const right = b.split('.').map(Number);
     for (let index = 0; index < 3; index++) {
-      if (left[index] !== right[index]) return left[index] - right[index];
+      const leftPart = left[index] ?? 0;
+      const rightPart = right[index] ?? 0;
+      if (leftPart !== rightPart) return leftPart - rightPart;
     }
     return 0;
   }
@@ -132,7 +134,8 @@ export class MiniAppExplainerService {
     try {
       if (this.switching) await this.switching;
       await this.ensureLoaded();
-      return { available: true, model: this.currentModel ?? undefined };
+      if (!this.currentModel) throw new Error('结构化理解模型尚未装载');
+      return { available: true, model: this.currentModel };
     } catch (error) {
       return {
         available: false,
