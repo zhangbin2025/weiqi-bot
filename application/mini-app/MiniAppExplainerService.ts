@@ -2,7 +2,6 @@ import { createExplainer, type ExplainerInstance, type ExplainerModelInfo, type 
 
 const CATALOG_URL = 'https://raw.githubusercontent.com/zhangbin2025/weiqi-evolution/main/models/catalog-v3.json';
 const MODEL_ASSET_ROOT = 'https://raw.githubusercontent.com/zhangbin2025/weiqi-evolution/main/';
-const DEFAULT_VERSION = '0.3.37';
 const SELECTED_VERSION_KEY = 'weiqi-explainer-selected-version-v3';
 
 export interface MiniAppExplainerModelOption {
@@ -15,7 +14,6 @@ export interface MiniAppExplainerModelOption {
   benchmarkProblemCount?: number | null;
   generalizationQualified?: boolean;
   promotionStatus?: string;
-  localFallback?: boolean;
 }
 
 interface ModelCatalog {
@@ -36,9 +34,9 @@ export class MiniAppExplainerService {
   private loading: Promise<void> | null = null;
   private switching: Promise<void> | null = null;
 
-  private readSelectedVersion(): string {
-    try { return localStorage.getItem(SELECTED_VERSION_KEY) || DEFAULT_VERSION; }
-    catch { return DEFAULT_VERSION; }
+  private readSelectedVersion(): string | null {
+    try { return localStorage.getItem(SELECTED_VERSION_KEY); }
+    catch { return null; }
   }
 
   private saveSelectedVersion(version: string): void {
@@ -61,13 +59,8 @@ export class MiniAppExplainerService {
           && /^\d{8}T\d{12}Z-[a-f0-9]{8}$/i.test(item.runId))
         .sort((a, b) => this.compareVersions(b.version, a.version));
     } catch (error) {
-      console.warn('读取V3模型目录失败，暂时使用内置兼容模型：', error);
-      return [{
-        version: DEFAULT_VERSION,
-        runId: 'local',
-        localFallback: true,
-        promotionStatus: 'candidate',
-      }];
+      console.warn('读取V3模型目录失败：', error);
+      return [];
     }
   }
 
@@ -83,7 +76,6 @@ export class MiniAppExplainerService {
   }
 
   private assetBaseUrl(option: MiniAppExplainerModelOption): string {
-    if (option.localFallback || option.runId === 'local') return '/weiqi-explainer/';
     return `${MODEL_ASSET_ROOT}models/candidates-v3/${option.runId}/onnx/`;
   }
 
@@ -100,9 +92,6 @@ export class MiniAppExplainerService {
       return { explainer, model };
     } catch (error) {
       await explainer.dispose().catch(() => undefined);
-      if (option.version === DEFAULT_VERSION && !option.localFallback) {
-        return this.createModel({ ...option, runId: 'local', localFallback: true });
-      }
       throw error;
     }
   }
@@ -122,24 +111,12 @@ export class MiniAppExplainerService {
   private async loadSelectedModel(): Promise<void> {
     const options = await this.listModels();
     const requested = this.readSelectedVersion();
-    const selected = options.find(item => item.version === requested)
-      ?? options.find(item => item.version === DEFAULT_VERSION)
-      ?? options[0];
-    if (!selected) throw new Error('模型目录中没有可用模型');
-    try {
-      const loaded = await this.createModel(selected);
-      this.explainer = loaded.explainer;
-      this.currentModel = loaded.model;
-      if (selected.version !== requested) this.saveSelectedVersion(selected.version);
-    } catch (error) {
-      if (selected.version === DEFAULT_VERSION) throw error;
-      const fallback = options.find(item => item.version === DEFAULT_VERSION);
-      if (!fallback) throw error;
-      const loaded = await this.createModel(fallback);
-      this.explainer = loaded.explainer;
-      this.currentModel = loaded.model;
-      this.saveSelectedVersion(fallback.version);
-    }
+    const selected = options.find(item => item.version === requested) ?? options[0];
+    if (!selected) throw new Error('在线模型目录中没有可用模型');
+    const loaded = await this.createModel(selected);
+    this.explainer = loaded.explainer;
+    this.currentModel = loaded.model;
+    if (selected.version !== requested) this.saveSelectedVersion(selected.version);
   }
 
   async status(): Promise<{ available: boolean; model?: ExplainerModelInfo; error?: string }> {

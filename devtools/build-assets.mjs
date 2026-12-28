@@ -88,7 +88,7 @@ const RESOURCES = [
 // 整个 dist-web 部署到 Worker；本地 FileServer / desktop AssetServer 缓存未命中时
 // 按相对路径回源 remoteBase，首次用到才下载，即「按需下载」。
 const PRELOAD_EXCLUDE_DIRS = [
-  'models', 'tfjs', 'photo', 'vendor',
+  'models', 'tfjs', 'photo', 'vendor', 'explainer',
   // 定式库：trie-*.json.gz + quiz-*.json.gz，约 5MB
   'shared/assets/data/joseki',
   // 题库：死活题 life-and-death 分块 + meta，约 8.7MB
