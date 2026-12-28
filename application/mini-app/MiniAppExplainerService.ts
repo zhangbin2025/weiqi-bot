@@ -109,14 +109,14 @@ export class MiniAppExplainerService {
   }
 
   private async loadSelectedModel(): Promise<void> {
-    const options = await this.listModels();
     const requested = this.readSelectedVersion();
-    const selected = options.find(item => item.version === requested) ?? options[0];
-    if (!selected) throw new Error('在线模型目录中没有可用模型');
+    if (!requested) throw new Error('请先从模型版本列表中选择并下载装载模型');
+    const options = await this.listModels();
+    const selected = options.find(item => item.version === requested);
+    if (!selected) throw new Error(`已选模型 v${requested} 不在在线目录中，请重新选择版本`);
     const loaded = await this.createModel(selected);
     this.explainer = loaded.explainer;
     this.currentModel = loaded.model;
-    if (selected.version !== requested) this.saveSelectedVersion(selected.version);
   }
 
   async status(): Promise<{ available: boolean; model?: ExplainerModelInfo; error?: string }> {
