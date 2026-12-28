@@ -112,15 +112,10 @@ export class MiniAppExplainerModelDialog {
       try {
         const model = await this.service.selectModel(option.version);
         this.onSelected(model);
-        currentVersion = model.version;
         status.textContent = `已成功装载：v${model.version}`;
+        const refreshed = await this.service.listModels();
         list.replaceChildren();
-        // Rebuild every row so the active version is clearly marked.
-        for (const child of Array.from(list.children)) child.remove();
-        // The parent dialog will be refreshed on the next open; keep this selection visible now.
-        state.textContent = '当前使用';
-        button.textContent = '正在使用';
-        button.disabled = true;
+        for (const item of refreshed) list.append(this.renderOption(item, model.version, status, list));
       } catch (error) {
         status.textContent = error instanceof Error ? error.message : String(error);
         button.disabled = false;
