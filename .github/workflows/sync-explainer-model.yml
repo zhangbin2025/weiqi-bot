@@ -28,7 +28,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          release="https://github.com/zhangbin2025/weiqi-evolution/releases/download/v3-candidate-20261228T003720220237Z-cdbf8173"
+          release="https://github.com/zhangbin2025/weiqi-evolution/releases/download/v3-candidate-20261228T010750110011Z-b2cf2bfc"
           export_dir=/tmp/v3-candidate
           mkdir -p "$export_dir"
           curl --retry 3 --retry-delay 2 -fsSL "$release/manifest.json" -o "$export_dir/manifest.json"
@@ -36,7 +36,7 @@ jobs:
           jq -e '
             .schemaVersion == "3.0.0" and
             .modelId == "weiqi-explainer" and
-            .version == "0.3.37" and
+            .version == "0.3.38" and
             .promotionStatus == "candidate" and
             .outputSchemaVersion == "3.0.0" and
             .preprocessingVersion == "board-4plane-multi-variation-moves-v3" and
@@ -60,10 +60,10 @@ jobs:
           set -euo pipefail
           git add -f clients/web/public/weiqi-explainer/manifest.json clients/web/public/weiqi-explainer/understanding-v3.onnx
           if git diff --cached --quiet; then
-            echo "V3 model 0.3.37 is already packaged."
+            echo "V3 model 0.3.38 is already packaged."
             exit 0
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -m "chore: install V3 explainer model 0.3.37 for mini-app evolution"
+          git commit -m "chore: install V3 explainer model 0.3.38 for mini-app evolution"
           git push origin HEAD:main
