@@ -97,6 +97,9 @@ export class MiniAppExplainerService {
       return { explainer, model };
     } catch (error) {
       await explainer.dispose().catch(() => undefined);
+      if (option.version === DEFAULT_VERSION && !option.localFallback) {
+        return this.createModel({ ...option, runId: 'local', localFallback: true });
+      }
       throw error;
     }
   }
