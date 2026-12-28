@@ -1,20 +1,20 @@
 {
   "schemaVersion": "3.0.0",
   "modelId": "weiqi-explainer",
-  "version": "0.3.38",
+  "version": "0.3.37",
   "modelFile": "understanding-v3.onnx",
   "modelSizeBytes": 1530320,
-  "modelSha256": "d5535d673d77524d4cc86426756760fc4a80a62ed5ba917bb5ed6bfb537bb01d",
-  "checkpointSha256": "907f416d84df0722d795182ee92f67ab648f0995ef0accb7dcbe5c549a7fb23b",
+  "modelSha256": "bd6dadac110e7e9f2c037e5a1d05bfe8fa5fe2afab65885c1597add1c3ff7b1d",
+  "checkpointSha256": "23f14095c61e420e4c0c8bf1a171c711565399ccf5b2bdcbec28ef66bd2a6e40",
   "modelFiles": [
     {
       "role": "model",
       "file": "understanding-v3.onnx",
       "sizeBytes": 1530320,
-      "sha256": "d5535d673d77524d4cc86426756760fc4a80a62ed5ba917bb5ed6bfb537bb01d"
+      "sha256": "bd6dadac110e7e9f2c037e5a1d05bfe8fa5fe2afab65885c1597add1c3ff7b1d"
     }
   ],
-  "sourceRunId": "20261228T010750110011Z-b2cf2bfc",
+  "sourceRunId": "20261228T003720220237Z-cdbf8173",
   "inputSchemaVersion": "1.0.0",
   "outputSchemaVersion": "3.0.0",
   "preprocessingVersion": "board-4plane-multi-variation-moves-v3",
@@ -25,8 +25,8 @@
     13,
     19
   ],
-  "exportedAt": "2026-12-28T01:07:52.022996+00:00",
+  "exportedAt": "2026-12-28T00:37:21.999277+00:00",
   "promotionStatus": "candidate",
-  "sourceCommit": "3f39febc59411c82a65713b98c7fdfc1fc1512df",
-  "datasetManifestId": "b2cf2bfcbe2eddfb78abe37382efcafc5c923fed02041e8d301f7752c301882d"
+  "sourceCommit": "d6f4bb3f11072bd57751e3dffe41cb96cefec789",
+  "datasetManifestId": "cdbf8173b537b91c66a8e6b6907b018c9a317e37991993798658610aacdefcc0"
 }
