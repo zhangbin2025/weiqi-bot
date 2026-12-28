@@ -14,6 +14,7 @@ import type { SkillDeps } from '../../../../../application/chat/ChatUseCase';
 import type { OperatorRegistry } from '../../../../../application/plugin/OperatorRegistry';
 import type { GitHubToolKitProvider } from '../../../../../infrastructure/github/GitHubToolKitProvider';
 import type { MiniAppExplainerService } from '../../../../../application/mini-app/MiniAppExplainerService';
+import { MiniAppExplainerModelDialog } from './MiniAppExplainerModelDialog';
 import { validateWebFetchUrl, type WebFetchToolDeps } from '../../../../../application/chat/WebFetchTool';
 import { takeExternalFileHandoff } from '../../../../../application/chat/ExternalFileHandoff';
 
@@ -29,6 +30,7 @@ export class MiniAppPage {
   private initialExternalFile: File | null = null;
   private debugLogQueue: Promise<void> = Promise.resolve();
   private readonly dialog = new WebDialog();
+  private explainerModelDialog: MiniAppExplainerModelDialog | null = null;
   private miniAppThemeActive = false;
   private readonly hostHtmlBackground = document.documentElement.style.backgroundColor;
   private readonly hostBodyBackground = document.body.style.backgroundColor;
@@ -176,15 +178,20 @@ export class MiniAppPage {
       (theme) => this.applyMiniAppTheme(theme));
       this.sandbox.mount(surface, bundle.files);
       if (id === 'ai-say-problem' && this.explainerService) {
-        const modelVersion = this.element('span', 'mini-app-model-version', '结构化理解模型：读取中');
-        modelVersion.setAttribute('role', 'status');
-        modelVersion.style.cssText = 'position:absolute;top:8px;right:8px;z-index:20;padding:4px 8px;border-radius:999px;background:rgba(20,28,24,.72);color:#fff;font-size:11px;line-height:1.4;pointer-events:none;';
+        const modelVersion = this.element('button', 'mini-app-model-version', '结构化理解模型：读取中');
+        modelVersion.type = 'button';
+        modelVersion.setAttribute('aria-label', '选择结构化理解模型版本');
+        modelVersion.style.cssText = 'position:absolute;top:8px;right:8px;z-index:20;padding:5px 9px;border:0;border-radius:999px;background:rgba(20,28,24,.82);color:#fff;font-size:11px;line-height:1.4;cursor:pointer;pointer-events:auto;';
         surface.append(modelVersion);
+        this.explainerModelDialog = new MiniAppExplainerModelDialog(this.root, this.explainerService, model => {
+          modelVersion.textContent = `结构化理解模型 v${model.version} · 切换`;
+        });
+        modelVersion.addEventListener('click', () => { void this.explainerModelDialog?.show(); });
         void this.explainerService.status().then(status => {
           modelVersion.textContent = status.available && status.model
-            ? `结构化理解模型 v${status.model.version}`
-            : '结构化理解模型不可用';
-        }).catch(() => { modelVersion.textContent = '结构化理解模型不可用'; });
+            ? `结构化理解模型 v${status.model.version} · 切换`
+            : '结构化理解模型不可用 · 管理';
+        }).catch(() => { modelVersion.textContent = '结构化理解模型不可用 · 管理'; });
       }
       if (hasExternalFile) this.sandbox.notifyExternalFile();
       if (this.progress) surface.append(this.progress.element);
@@ -233,6 +240,8 @@ export class MiniAppPage {
   }
 
   private closeApp(): void {
+    this.explainerModelDialog?.close();
+    this.explainerModelDialog = null;
     this.resetMiniAppTheme();
     this.sandbox?.unmount();
     this.sandbox = null;
