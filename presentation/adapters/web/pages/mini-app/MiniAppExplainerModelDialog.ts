@@ -24,6 +24,7 @@ export class MiniAppExplainerModelDialog {
       'background:var(--panel-bg,#fff)',
       'color:var(--text-color,#222)',
       'box-shadow:0 18px 60px rgba(0,0,0,.28)',
+      'overflow:hidden',
     ].join(';');
     dialog.addEventListener('click', event => {
       if (event.target === dialog) dialog.close();
@@ -34,7 +35,7 @@ export class MiniAppExplainerModelDialog {
     });
 
     const panel = document.createElement('section');
-    panel.style.cssText = 'padding:18px;display:flex;flex-direction:column;gap:14px;max-height:80vh;overflow:auto;';
+    panel.style.cssText = 'box-sizing:border-box;padding:18px;display:flex;flex-direction:column;gap:14px;max-height:min(80vh,720px);overflow-y:auto;overscroll-behavior:contain;';
     const header = document.createElement('header');
     header.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:12px;';
     const title = document.createElement('strong');
