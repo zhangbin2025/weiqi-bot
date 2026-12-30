@@ -160,16 +160,16 @@ export class MiniAppExplainerService {
             throw new Error('V4规则事实格式无效');
           }
           const record = fact as Record<string, unknown>;
-          if (typeof record.replayStatus !== 'string' || !Array.isArray(record.steps)) {
+          if (typeof record['replayStatus'] !== 'string' || !Array.isArray(record['steps'])) {
             throw new Error('V4规则事实缺少变化回放状态或逐手记录');
           }
           if (record.replayStatus === 'legal') {
-            if (!Array.isArray(record.unreturnableConnections) || !Array.isArray(record.snapbackSequences)) {
+            if (!Array.isArray(record['unreturnableConnections']) || !Array.isArray(record['snapbackSequences'])) {
               throw new Error('V4规则事实缺少接不归或扑后反提核验字段');
             }
             if ((record.steps as unknown[]).some(step =>
               !step || typeof step !== 'object'
-              || !Array.isArray((step as Record<string, unknown>).netCaptureCandidates))) {
+              || !Array.isArray((step as Record<string, unknown>)['netCaptureCandidates']))) {
               throw new Error('V4规则事实缺少逐手枷吃候选字段');
             }
           }
