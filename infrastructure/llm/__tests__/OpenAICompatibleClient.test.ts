@@ -1,6 +1,16 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { OpenAICompatibleClient } from '../OpenAICompatibleClient';
-import { installLLMProxy, resetLLMProxyUrl } from '../LLMProxyUrl';
+
+
+
+function configureRemoteProxy(url: string): void {
+  const values = new Map<string, string>([['weiqi.web.proxy.override', url]]);
+  vi.stubGlobal('localStorage', {
+    getItem: (key: string) => values.get(key) ?? null,
+    setItem: (key: string, value: string) => { values.set(key, String(value)); },
+    removeItem: (key: string) => { values.delete(key); },
+  });
+}
 
 function mockFetchOnce(payload: unknown, status = 200): void {
   vi.stubGlobal('fetch', vi.fn(async () => ({
@@ -164,7 +174,6 @@ describe('真截断（content 为空 + finish_reason=length）', () => {
 describe('CORS 修复：LLM 请求走 /proxy 反向代理', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
-    resetLLMProxyUrl();
   });
 
   const ENDPOINT = 'https://tokenhub.tencentmaas.com/plan/v3/chat/completions';
@@ -175,7 +184,7 @@ describe('CORS 修复：LLM 请求走 /proxy 反向代理', () => {
   });
 
   it('登记代理后 fetch 的是同源代理 URL，不再是云端端点', async () => {
-    installLLMProxy('https://api.weiqi.lol');
+    configureRemoteProxy('https://api.weiqi.lol');
     const spy = vi.fn(async () => ({
       ok: true, status: 200, text: async () => '',
       json: async () => completion('{}', 'stop'),
@@ -188,7 +197,7 @@ describe('CORS 修复：LLM 请求走 /proxy 反向代理', () => {
   });
 
   it('走代理时 POST / Authorization / JSON body 逐字不变', async () => {
-    installLLMProxy('https://api.weiqi.lol');
+    configureRemoteProxy('https://api.weiqi.lol');
     const spy = vi.fn(async () => ({
       ok: true, status: 200, text: async () => '',
       json: async () => completion('{}', 'stop'),
@@ -213,7 +222,7 @@ describe('CORS 修复：LLM 请求走 /proxy 反向代理', () => {
   });
 
   it('400 降级重试也走同一个代理 URL（不会重试时退回直连）', async () => {
-    installLLMProxy('https://api.weiqi.lol');
+    configureRemoteProxy('https://api.weiqi.lol');
     const spy = vi.fn()
       .mockImplementationOnce(async () => ({
         ok: false, status: 400, text: async () => 'unsupported field: reasoning_effort',
@@ -304,7 +313,6 @@ describe('reasoning_effort 关闭思考', () => {
 describe('OpenAICompatibleClient 代理读取超时', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
-    resetLLMProxyUrl();
   });
 
   it('经代理发送请求超时头，默认值为 300 秒', async () => {
@@ -314,7 +322,7 @@ describe('OpenAICompatibleClient 代理读取超时', () => {
       json: async () => completion('{}', 'stop'),
     }));
     vi.stubGlobal('fetch', spy);
-    installLLMProxy('http://localhost:8088/proxy');
+    configureRemoteProxy('http://localhost:8088/proxy');
     const client = new OpenAICompatibleClient({
       baseUrl: 'https://api.example.com/v1', apiKey: 'k', model: 'm',
     });
@@ -331,7 +339,7 @@ describe('OpenAICompatibleClient 代理读取超时', () => {
       json: async () => completion('{}', 'stop'),
     }));
     vi.stubGlobal('fetch', spy);
-    installLLMProxy('http://localhost:8088/proxy');
+    configureRemoteProxy('http://localhost:8088/proxy');
     const client = new OpenAICompatibleClient({
       baseUrl: 'https://api.example.com/v1', apiKey: 'k', model: 'm', timeoutMs: 600_000,
     });

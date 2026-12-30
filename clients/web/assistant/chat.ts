@@ -8,7 +8,6 @@
 
 import { ChatPage } from '../../../presentation/adapters/web/pages/assistant/ChatPage';
 import { resolveProxyUrl } from '../shared/resolveProxyUrl';
-import { installLLMProxy } from '../../../infrastructure/llm/LLMProxyUrl';
 import { installTokenUsageRecorder } from '../../../infrastructure/token/installTokenUsageRecorder';
 
 // Token 统计旁路：越早装配越好，覆盖本页初始化期间可能发生的任何 LLM 请求。
@@ -20,11 +19,7 @@ const page = new ChatPage();
 // IndexedDB / 插件初始化也可能慢。这些都不该让用户点 📎 毫无反应。
 page.bindEarlyUI();
 // 三端代理分流在 vite 域算好，登记给 LLM 层（注册表在 tsc 域，不能碰
-// import.meta.env）。登记的是同一个 Promise：LLM 请求侧 await 它，页面初始化
-// 不等它，App 桥接再慢也不会拖住 UI，且第一次请求绝不会先于注入发出。
 const proxyResolution = resolveProxyUrl();
-installLLMProxy(proxyResolution);
-// 网络工具用的 proxyUrl 仍是已解析的字符串，继续沿用原有注入路径。
 proxyResolution.then((proxyUrl) => page.init({ proxyUrl })).catch((error) => {
   console.error('[ChatPage] 初始化失败:', error);
   const banner = document.getElementById('notReady');

@@ -14,16 +14,12 @@
  * （image_url + data URI）与原生 PDF（file + file_data）。tool 消息仍保持
  * 纯文本：端点普遍不接受 role='tool' 里的多模态 part，观察文本单独走 text。
  *
- * 2026-11-19：端点不支持 CORS 时，请求 URL 统一经 await resolveLLMRequestUrl()
- * 走项目已有的 /proxy 反向代理（代理服务器透传 POST / Authorization / body、
- * 回 Access-Control-Allow-Origin）。前端直连 OPTIONS 预检拿不到 ACAO，改
- * headers / mode / no-cors 都救不了。代理地址由 vite 域入口登记到注册表，本文件
- * 仍在 tsc 依赖图内，不引用 import.meta.env。未登记时代理不启用 = 直连原行为；
- * 登记的是 Promise，请求侧 await 保证第一次请求不会先于注入发出。
+ * LLM 与普通业务请求共用 localStorage 中的远程 URL 代理地址；代理端透传
+ * POST、Authorization 和 body，并返回 CORS 响应头。
  */
 
 import { buildChatCompletionsUrl, DEFAULT_LLM_TIMEOUT_MS } from './LLMCredentialStore';
-import { resolveLLMRequestUrl } from './LLMProxyUrl';
+import { wrapWithRemoteProxy } from '../config/WebProxyOverride';
 import { emitTokenUsage } from '../../application/token/TokenUsageSink';
 import { normalizeTokenValue } from '../../application/token/TokenUsageStats';
 
@@ -379,7 +375,7 @@ export class OpenAICompatibleClient {
       // 'minimal'/'low' 反而会烧满预算导致 content 为空
       if (withNoThinking) body['reasoning_effort'] = 'none';
 
-      const requestUrl = await resolveLLMRequestUrl(this.endpoint);
+      const requestUrl = wrapWithRemoteProxy(this.endpoint);
       const response = await fetch(requestUrl, {
         method: 'POST',
         headers: {
@@ -452,7 +448,7 @@ export class OpenAICompatibleClient {
       // 回应「超时后统计疑似多算」）。400 降级是递归 return this.request(...)，
       // 只会记最终成功那次；chat() 对空内容抛错发生在 request() 已返回之后，
       // 那次请求确实消耗了 token，仍记一条。
-      // provider 取构造时解析的原始 host，不取 resolveLLMRequestUrl 后的代理地址。
+      // provider 取构造时解析的原始 host，不取 wrapWithRemoteProxy 后的代理地址。
       // 数值一律 normalizeTokenValue：token 计数按定义是非负整数，端点给负数 /
       // NaN / 字符串 / Infinity 一律记 0（拒绝非法值，不是估算、不是补齐），
       // 避免脏值把「总消耗」与「按用途分项」搅乱。

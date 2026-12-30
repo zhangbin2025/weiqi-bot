@@ -1,6 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { buildLLMStatusText, isLLMCommand, redactCommand, handleLLMCommand } from '../LLMCommand';
-import { isLLMProxyEnabled } from '../../../infrastructure/llm/LLMProxyUrl';
 import { saveLLMCredentials } from '../../../infrastructure/llm/LLMCredentialStore';
 import { loadPluginMaxAttempts, resetPluginMaxAttemptsForTest } from '../../plugin/PluginConfig';
 import {
@@ -40,7 +39,6 @@ describe('buildLLMStatusText', () => {
       expect(status).toContain('### 统计与安全');
       expect(status).toContain('- **请求超时**：');
       expect(status).toContain('- **最大输出 Token**：');
-      expect(status).toContain('- **请求代理**：');
     } finally {
       vi.unstubAllGlobals();
     }
@@ -94,7 +92,7 @@ describe('/llm 帮助信息与配置入口', () => {
     expect(shown).toContain('/llm timeout');
     expect(shown).toContain('/llm repairs');
     expect(shown).toContain('/llm task-upgrade');
-    expect(shown).toContain('/llm proxy on|off|status');
+    expect(shown).not.toContain('/llm proxy');
     expect(shown).toContain('/llm trace');
     expect(shown).toContain('/llm trace clear');
     expect(shown).toContain('/llm workflow-depth');
@@ -313,51 +311,6 @@ describe('/llm retention（Token 统计保留天数）', () => {
   });
 });
 
-
-describe('/llm proxy（LLM 请求代理 bypass）', () => {
-  const storage = new Map<string, string>();
-  beforeEach(() => {
-    storage.clear();
-    vi.stubGlobal('localStorage', {
-      getItem: (key: string) => storage.get(key) ?? null,
-      setItem: (key: string, value: string) => { storage.set(key, String(value)); },
-      removeItem: (key: string) => { storage.delete(key); },
-    });
-  });
-  afterEach(() => vi.unstubAllGlobals());
-
-  it('默认启用代理，off 持久化关闭，on 恢复', async () => {
-    expect(isLLMProxyEnabled()).toBe(true);
-    let shown = '';
-    await handleLLMCommand('/llm proxy off', { renderMessage: async (content) => { shown = content; } });
-    expect(isLLMProxyEnabled()).toBe(false);
-    expect(storage.get('weiqi.llm.proxy.enabled')).toBe('false');
-    expect(shown).toContain('已关闭');
-
-    await handleLLMCommand('/llm proxy on', { renderMessage: async (content) => { shown = content; } });
-    expect(isLLMProxyEnabled()).toBe(true);
-    expect(storage.get('weiqi.llm.proxy.enabled')).toBe('true');
-    expect(shown).toContain('**LLM 请求代理已开启**');
-    expect(shown).toContain('- 后续 LLM 请求将经过当前环境代理。');
-    expect(shown).not.toContain('\\\\|');
-  });
-
-  it('status 显示当前代理状态，且不要求先配置 LLM', async () => {
-    let shown = '';
-    await handleLLMCommand('/llm proxy status', { renderMessage: async (content) => { shown = content; } });
-    expect(shown).toContain('已启用');
-    await handleLLMCommand('/llm proxy off', { renderMessage: async () => {} });
-    await handleLLMCommand('/llm proxy status', { renderMessage: async (content) => { shown = content; } });
-    expect(shown).toContain('已关闭');
-  });
-
-  it('无效参数不改变当前设置', async () => {
-    let shown = '';
-    await handleLLMCommand('/llm proxy maybe', { renderMessage: async (content) => { shown = content; } });
-    expect(shown).toContain('用法');
-    expect(isLLMProxyEnabled()).toBe(true);
-  });
-});
 
 describe('/llm trace 文件导出', () => {
   it('只触发 JSON 文件下载，不把日志正文写入聊天消息', async () => {

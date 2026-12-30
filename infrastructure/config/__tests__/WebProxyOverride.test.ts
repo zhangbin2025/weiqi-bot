@@ -4,6 +4,7 @@ import {
   loadWebProxyOverride,
   saveWebProxyOverride,
   clearWebProxyOverride,
+  wrapWithRemoteProxy,
 } from '../WebProxyOverride';
 
 function installMemoryLocalStorage(): void {
@@ -60,5 +61,26 @@ describe('WebProxyOverride store', () => {
   it('损坏的值当作未设置', () => {
     localStorage.setItem('weiqi.web.proxy.override', 'not-a-url');
     expect(loadWebProxyOverride()).toBeNull();
+  });
+});
+
+describe('wrapWithRemoteProxy', () => {
+  beforeEach(() => installMemoryLocalStorage());
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('使用共享配置包装目标 URL', () => {
+    saveWebProxyOverride('https://proxy.example/v1');
+    const target = 'https://llm.example/v1/chat/completions';
+    expect(wrapWithRemoteProxy(target)).toBe(
+      `https://proxy.example/v1/?url=${encodeURIComponent(target)}`,
+    );
+  });
+
+  it('未设置代理或目标已包装时不重复包装', () => {
+    const target = 'https://llm.example/api';
+    expect(wrapWithRemoteProxy(target)).toBe(target);
+    saveWebProxyOverride('https://proxy.example');
+    const wrapped = wrapWithRemoteProxy(target);
+    expect(wrapWithRemoteProxy(wrapped)).toBe(wrapped);
   });
 });

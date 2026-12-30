@@ -36,7 +36,6 @@ import {
   savePluginMaxAttempts,
   normalizePluginMaxAttempts,
 } from '../plugin/PluginConfig';
-import { isLLMProxyEnabled, setLLMProxyEnabled } from '../../infrastructure/llm/LLMProxyUrl';
 import { loadTaskUpgradeThreshold, saveTaskUpgradeThreshold, DEFAULT_TASK_UPGRADE_THRESHOLD, MIN_TASK_UPGRADE_THRESHOLD, MAX_TASK_UPGRADE_THRESHOLD } from '../chat/TaskUpgradeConfig';
 import {
   loadTokenRetentionDays,
@@ -80,7 +79,6 @@ function usage(): string {
     '- `/llm timeout <秒>`：设置请求超时（5～300 秒，默认 300 秒）。不带参数可查看当前值。',
     '- `/llm maxtokens <数>`：设置最大输出 Token（512～16384，默认 4096）。不带参数可查看当前值。',
     '- `/llm thinking on|off`：开启或关闭推理模型的思考过程；默认关闭。',
-    '- `/llm proxy on|off|status`：开启代理、关闭代理（直连 LLM 端点）或查看状态；默认开启。',
     '',
     '**Agent 与 Workflow 限制**',
     '- `/llm repairs <1-500>`：设置模型自主决策次数（默认 100）。',
@@ -144,7 +142,6 @@ export function buildLLMStatusText(): string | null {
     `- **请求超时**：${(config.timeoutMs ?? DEFAULT_LLM_TIMEOUT_MS) / 1000} 秒（\`/llm timeout <秒>\`）`,
     `- **最大输出 Token**：${config.maxTokens ?? DEFAULT_LLM_MAX_TOKENS}（\`/llm maxtokens <数>\`）`,
     `- **思考过程**：${normalizeDisableThinking(config.disableThinking) ? '关闭' : '开启'}（\`/llm thinking on|off\`）`,
-    `- **请求代理**：${isLLMProxyEnabled() ? '🟢 启用' : '⚪ 直连'}（\`/llm proxy on|off|status\`）`,
     '',
     '### Agent 执行限制',
     `- **自主决策次数**：${loadPluginMaxAttempts() + 1}（默认 ${DEFAULT_PLUGIN_MAX_ATTEMPTS + 1}，\`/llm repairs <数>\`）`,
@@ -224,35 +221,6 @@ export async function handleLLMCommand(raw: string, deps: LLMCommandDeps): Promi
     const stamp = record.startedAt.replace(/[:.]/g, '-');
     deps.downloadFile(`weiqi-agent-trace-${stamp}.json`, content, 'application/json;charset=utf-8');
     await deps.renderMessage(`✅ 已导出最近一次 Agent 日志（${record.events.length} 条记录，JSON 文件）。`);
-    return true;
-  }
-
-  // /llm proxy on|off|status：只控制 LLM 请求是否经过当前环境代理。
-  if (sub === 'proxy') {
-    const action = parts[2]?.toLowerCase() ?? 'status';
-    if (parts.length > 3 || !['on', 'off', 'status'].includes(action)) {
-      await deps.renderMessage('❌ 用法：`/llm proxy on|off|status`');
-      return true;
-    }
-    if (action === 'status') {
-      await deps.renderMessage(
-        `**LLM 请求代理**：${isLLMProxyEnabled() ? '🟢 已启用（走当前环境代理）' : '⚪ 已关闭（直连配置的 LLM 端点）'}。\n\n` +
-        '- 关闭代理：`/llm proxy off`\n' +
-        '- 恢复代理：`/llm proxy on`',
-      );
-      return true;
-    }
-    try {
-      const enabled = action === 'on';
-      setLLMProxyEnabled(enabled);
-      await deps.renderMessage(
-        `✅ **LLM 请求代理已${enabled ? '开启' : '关闭'}**。\n\n${enabled
-          ? '- 后续 LLM 请求将经过当前环境代理。'
-          : '- 后续 LLM 请求将直连配置的端点。\n- web_fetch 和其它业务代理不受影响。'}`,
-      );
-    } catch (error) {
-      await deps.renderMessage(`❌ 保存 LLM 代理设置失败：${error instanceof Error ? error.message : String(error)}`);
-    }
     return true;
   }
 

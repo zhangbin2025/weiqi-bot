@@ -30,7 +30,6 @@ async function start(): Promise<void> {
       { MiniAppStore },
       { MiniAppPage },
       { initializeChatPageNetwork },
-      { installLLMProxy },
       { installTokenUsageRecorder },
       { resolveProxyUrl },
       { createChatPageSkillRuntime },
@@ -48,7 +47,6 @@ async function start(): Promise<void> {
       import('../../../application/mini-app/MiniAppStore'),
       import('../../../presentation/adapters/web/pages/mini-app/MiniAppPage'),
       import('../../../presentation/adapters/web/pages/assistant/chat-page/ChatPageNetworkInitializer'),
-      import('../../../infrastructure/llm/LLMProxyUrl'),
       import('../../../infrastructure/token/installTokenUsageRecorder'),
       import('../shared/resolveProxyUrl'),
       import('../../../presentation/adapters/web/pages/assistant/chat-page/ChatPageSkillRuntimeInitializer'),
@@ -65,10 +63,7 @@ async function start(): Promise<void> {
 
     installTokenUsageRecorder();
     await initializeChatPagePrompts();
-    // 小程序网络请求与 LLM 共用同一代理解析结果（纯 Web 覆盖值 / 原生本地代理）。
-    const proxyResolution = resolveProxyUrl();
-    installLLMProxy(proxyResolution);
-    const proxyUrl = await proxyResolution;
+    const proxyUrl = await resolveProxyUrl();
 
     const { gateway, webTools } = initializeChatPageNetwork(undefined, proxyUrl);
     const kv = getKvKit();
