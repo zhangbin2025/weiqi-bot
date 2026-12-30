@@ -5,6 +5,7 @@ import {
   saveWebProxyOverride,
   clearWebProxyOverride,
   wrapWithRemoteProxy,
+  buildProxyRequestUrl,
 } from '../WebProxyOverride';
 
 function installMemoryLocalStorage(): void {
@@ -82,5 +83,47 @@ describe('wrapWithRemoteProxy', () => {
     saveWebProxyOverride('https://proxy.example');
     const wrapped = wrapWithRemoteProxy(target);
     expect(wrapWithRemoteProxy(wrapped)).toBe(wrapped);
+  });
+});
+
+
+describe('buildProxyRequestUrl（三端最终请求地址）', () => {
+  beforeEach(() => installMemoryLocalStorage());
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('纯 Web 直接请求远程代理，且运行中读取最新配置', () => {
+    vi.stubGlobal('navigator', { userAgent: 'Mozilla/5.0' });
+    saveWebProxyOverride('https://remote-a.example/proxy');
+    const target = 'https://site.example/data';
+    expect(buildProxyRequestUrl(target, 'https://fallback.example'))
+      .toBe(`https://remote-a.example/proxy/?url=${encodeURIComponent(target)}`);
+    saveWebProxyOverride('https://remote-b.example/proxy');
+    expect(buildProxyRequestUrl(target, 'https://fallback.example'))
+      .toBe(`https://remote-b.example/proxy/?url=${encodeURIComponent(target)}`);
+  });
+
+  it('Android / Windows 先包装远程代理，再交给本地代理服务', () => {
+    vi.stubGlobal('navigator', { userAgent: 'WeiqiApp/1.0' });
+    saveWebProxyOverride('https://remote.example/proxy');
+    const target = 'https://site.example/data';
+    const remote = `https://remote.example/proxy/?url=${encodeURIComponent(target)}`;
+    expect(buildProxyRequestUrl(target, 'http://127.0.0.1:8765/proxy'))
+      .toBe(`http://127.0.0.1:8765/proxy/?url=${encodeURIComponent(remote)}`);
+  });
+
+  it('App 未配置远程代理时仍只经过本地代理', () => {
+    vi.stubGlobal('navigator', { userAgent: 'WeiqiApp/1.0' });
+    const target = 'https://site.example/data';
+    expect(buildProxyRequestUrl(target, 'http://localhost:8088/proxy'))
+      .toBe(`http://localhost:8088/proxy/?url=${encodeURIComponent(target)}`);
+  });
+
+  it('已包装的远程 URL 不会重复包装', () => {
+    vi.stubGlobal('navigator', { userAgent: 'WeiqiApp/1.0' });
+    saveWebProxyOverride('https://remote.example/proxy');
+    const target = 'https://site.example/data';
+    const remote = `https://remote.example/proxy/?url=${encodeURIComponent(target)}`;
+    expect(buildProxyRequestUrl(remote, 'http://localhost:8088/proxy'))
+      .toBe(`http://localhost:8088/proxy/?url=${encodeURIComponent(remote)}`);
   });
 });
