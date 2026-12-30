@@ -67,6 +67,8 @@ function fromWireToolCall(call: ToolCall): ModelToolCall {
 }
 
 export class OpenAIModelGateway implements IModelGateway {
+  constructor(private readonly proxyUrl?: string) {}
+
   isReady(): boolean {
     const config = loadLLMConfig();
     if (!config || !config.model) return false;
@@ -114,6 +116,7 @@ export class OpenAIModelGateway implements IModelGateway {
       // token 统计按调用用途分组：网关把 ModelRequest.task 透给底层客户端，
       // 用途标签只进本地统计，不进请求体。
       task: req.task,
+      ...(this.proxyUrl ? { proxyUrl: this.proxyUrl } : {}),
     });
 
     const chatMessages = toChatMessages(req.messages);
