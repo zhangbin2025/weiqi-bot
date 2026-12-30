@@ -86,9 +86,9 @@ export class MiniAppExplainerModelDialog {
     const metrics = document.createElement('p');
     const parts: string[] = [];
     if (typeof option.benchmarkHeldOutScore === 'number') {
-      parts.push(`挑战集 ${this.percent(option.benchmarkHeldOutScore)}（${option.benchmarkProblemCount ?? '?'}题）`);
+      parts.push(`挑战集主概念准确率 ${this.percent(option.benchmarkHeldOutScore)}（${option.benchmarkProblemCount ?? '?'}题）`);
     } else {
-      parts.push('挑战集尚无评估');
+      parts.push(option.challengeStatus === 'not-created' ? '独立挑战集尚未建立' : '挑战集尚无可用评估');
     }
     if (typeof option.trainingHeldOutScore === 'number') {
       parts.push(`留出集 ${this.percent(option.trainingHeldOutScore)}`);
@@ -101,6 +101,9 @@ export class MiniAppExplainerModelDialog {
     }
     if (typeof option.primaryConceptAccuracy === 'number') {
       parts.push(`主要概念准确率 ${this.percent(option.primaryConceptAccuracy)}`);
+    }
+    if (typeof option.challengeConceptRoleMicroF1 === 'number') {
+      parts.push(`挑战集概念角色 F1 ${this.percent(option.challengeConceptRoleMicroF1)}`);
     }
     if (typeof option.developmentProblemCount === 'number') {
       parts.push(`开发集 ${option.developmentProblemCount}题`);
