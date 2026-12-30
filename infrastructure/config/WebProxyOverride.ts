@@ -1,12 +1,11 @@
 /**
- * 纯 Web 代理地址的用户覆盖值（localStorage）。
+ * 统一远程 URL 代理地址（localStorage）。
  * @module infrastructure/config/WebProxyOverride
  *
- * 语义：这是「用户数据」——在功能助手页用 /proxy 设置后一直生效，只有用户
- * 主动 /proxy reset 或清除浏览器数据才回落环境默认。无过期、无自动回落。
- *
- * 只作用于纯 Web：是否读取这个值由 vite 域的 resolveProxyUrl() 决定（App /
- * 桌面分支在最前面短路，根本不读）。本文件保持纯 tsc 域，不碰 import.meta.env。
+ * 语义：这是「用户数据」——通过 /proxy 设置后在纯 Web、Android WebView 和
+ * Electron renderer 中共用，只有主动 /proxy reset 或清除站点数据才会清除。
+ * 普通业务请求与 LLM 请求都从这里读取远程代理地址；本地代理入口仍由各端保留。
+ * 本文件保持纯 tsc 域，不碰 import.meta.env。
  *
  * 校验口径（都可复算、无经验阈值）：
  * - new URL() 标准解析，非法地址直接拒绝；

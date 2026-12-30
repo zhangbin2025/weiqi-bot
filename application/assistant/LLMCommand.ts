@@ -72,7 +72,7 @@ function usage(): string {
     '',
     '**接入与状态**',
     '- `/llm configure`：打开配置弹层，设置 Base URL、API Key 和 Model。',
-    '- `/llm status`：查看当前 LLM 配置、代理状态和执行限制。',
+    '- `/llm status`：查看当前 LLM 配置和执行限制。',
     '- `/llm off`：关闭 LLM 并清除本地凭据。',
     '',
     '**请求参数**',

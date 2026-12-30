@@ -43,7 +43,7 @@ describe('normalizeProxyUrl', () => {
   });
 });
 
-describe('WebProxyOverride store', () => {
+describe('shared proxy URL store', () => {
   beforeEach(() => installMemoryLocalStorage());
   afterEach(() => vi.unstubAllGlobals());
 
