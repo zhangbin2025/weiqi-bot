@@ -77,6 +77,19 @@ describe('wrapWithRemoteProxy', () => {
     );
   });
 
+  it('本机与私网地址不进入远程代理', () => {
+    saveWebProxyOverride('https://proxy.example');
+    const targets = [
+      'http://127.0.0.1:8765/shared/assets/data/games/index.json.gz',
+      'http://localhost:8765/shared/assets/data/games/index.json.gz',
+      'http://192.168.1.20:8765/shared/assets/data/games/index.json.gz',
+    ];
+    for (const target of targets) {
+      expect(wrapWithRemoteProxy(target)).toBe(target);
+      expect(buildProxyRequestUrl(target, 'http://127.0.0.1:8765/proxy')).toBe(target);
+    }
+  });
+
   it('未设置代理或目标已包装时不重复包装', () => {
     const target = 'https://llm.example/api';
     expect(wrapWithRemoteProxy(target)).toBe(target);
