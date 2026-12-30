@@ -18,6 +18,7 @@
 
 import type { WebFetchToolDeps } from './WebFetchTool';
 import { validateWebFetchUrl, resolveProxyUserAgent } from './WebFetchTool';
+import { buildProxyRequestUrl } from '../../infrastructure/config/WebProxyOverride';
 
 /** 工具能处理的资源种类。unsupported 明确回观察，不猜内容。 */
 export type ResourceKind = 'pdf' | 'image' | 'unsupported';
@@ -131,7 +132,7 @@ export async function fetchResourceFromUrl(
     return { ok: false, error: `URL 无效：${reason}` };
   }
 
-  const target = `${deps.proxyUrl}/?url=${encodeURIComponent(url)}`;
+  const target = buildProxyRequestUrl(url, deps.proxyUrl);
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), deps.timeoutMs);
   const fetchImpl = deps.fetchImpl ?? globalThis.fetch;
