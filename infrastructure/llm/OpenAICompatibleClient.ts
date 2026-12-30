@@ -19,7 +19,7 @@
  */
 
 import { buildChatCompletionsUrl, DEFAULT_LLM_TIMEOUT_MS } from './LLMCredentialStore';
-import { buildProxyRequestUrl } from '../config/WebProxyOverride';
+import { buildProxyRequestUrl, wrapWithRemoteProxy } from '../config/WebProxyOverride';
 import { emitTokenUsage } from '../../application/token/TokenUsageSink';
 import { normalizeTokenValue } from '../../application/token/TokenUsageStats';
 
@@ -379,7 +379,9 @@ export class OpenAICompatibleClient {
       // 'minimal'/'low' 反而会烧满预算导致 content 为空
       if (withNoThinking) body['reasoning_effort'] = 'none';
 
-      const requestUrl = buildProxyRequestUrl(this.endpoint, this.proxyUrl ?? this.endpoint);
+      const requestUrl = this.proxyUrl
+        ? buildProxyRequestUrl(this.endpoint, this.proxyUrl)
+        : wrapWithRemoteProxy(this.endpoint);
       const response = await fetch(requestUrl, {
         method: 'POST',
         headers: {
