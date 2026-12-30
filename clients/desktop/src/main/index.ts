@@ -348,7 +348,7 @@ function createMainWindow() {
               true
             );
             if (typeof configured === 'string' && configured.trim()) {
-              const remoteProxyUrl = configured.trim().replace(/\\/+$/, '');
+              const remoteProxyUrl = configured.trim().replace(/\/+$/, '');
               const parsed = new URL(remoteProxyUrl);
               if (
                 (parsed.protocol === 'http:' || parsed.protocol === 'https:')
