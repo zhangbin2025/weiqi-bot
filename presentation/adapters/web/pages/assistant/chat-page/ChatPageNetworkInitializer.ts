@@ -27,7 +27,12 @@ export function initializeChatPageNetwork(
   const fallbackProxyUrl = injectedProxyUrl ?? 'https://api.weiqi.lol';
   const config = loadLLMConfig();
   const webTools = {
-    get proxyUrl(): string { return injectedProxyUrl ?? loadWebProxyOverride() ?? fallbackProxyUrl; },
+    get proxyUrl(): string {
+      const isApp = typeof navigator !== 'undefined' && navigator.userAgent.includes('WeiqiApp');
+      return isApp
+        ? injectedProxyUrl ?? fallbackProxyUrl
+        : loadWebProxyOverride() ?? injectedProxyUrl ?? fallbackProxyUrl;
+    },
     timeoutMs: config?.timeoutMs ?? DEFAULT_LLM_TIMEOUT_MS,
   };
   const appSniffer = new AppSnifferProvider();
