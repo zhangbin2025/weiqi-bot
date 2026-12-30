@@ -35,6 +35,7 @@ import { getToolPromptSurface } from '@application/prompt/ToolPromptBundles';
 import type { ModelToolDefinition } from '../model/IModelGateway';
 import { CONTEXT_LIMITS } from './ConversationPrompt';
 import { defaultWebFetchCache, type CachedWebResource, type WebFetchCache } from './WebFetchCache';
+import { buildProxyRequestUrl } from '../../infrastructure/config/WebProxyOverride';
 
 
 /**
@@ -270,7 +271,7 @@ export async function fetchWebText(
   const timer = setTimeout(() => controller.abort(), deps.timeoutMs);
   try {
     const response = await (deps.fetchImpl ?? globalThis.fetch)(
-      `${deps.proxyUrl}/?url=${encodeURIComponent(url)}`,
+      buildProxyRequestUrl(url, deps.proxyUrl),
       { method: 'GET', headers, signal: controller.signal, cache: 'no-store' },
     );
     const contentType = response.headers.get('content-type') ?? '';
