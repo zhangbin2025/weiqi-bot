@@ -337,8 +337,37 @@ function createMainWindow() {
           callback({});
           return;
         }
-        const proxyUrl = `http://127.0.0.1:8765/proxy/?url=${encodeURIComponent(url)}`;
-        callback({ redirectURL: proxyUrl });
+        // 读取 renderer 的统一远程代理配置（/proxy 命令写入 localStorage）。
+        // 主进程的全局拦截器也必须遵循同一配置，否则会绕过 ProxyProvider。
+        const webContents = mainWindow?.webContents;
+        void (async () => {
+          let targetUrl = url;
+          try {
+            const configured = await webContents?.executeJavaScript(
+              `localStorage.getItem('weiqi.web.proxy.override')`,
+              true
+            );
+            if (typeof configured === 'string' && configured.trim()) {
+              const remoteProxyUrl = configured.trim().replace(/\\/+$/, '');
+              const parsed = new URL(remoteProxyUrl);
+              if (
+                (parsed.protocol === 'http:' || parsed.protocol === 'https:')
+                && !parsed.username
+                && !parsed.password
+                && !parsed.search
+                && !parsed.hash
+                && !url.startsWith(`${remoteProxyUrl}/?url=`)
+              ) {
+                targetUrl = `${remoteProxyUrl}/?url=${encodeURIComponent(url)}`;
+              }
+            }
+          } catch {
+            // Renderer 尚未就绪、localStorage 不可用或配置无效时，保持原有本地代理行为。
+          }
+
+          const localProxyUrl = `http://127.0.0.1:8765/proxy/?url=${encodeURIComponent(targetUrl)}`;
+          callback({ redirectURL: localProxyUrl });
+        })();
         return;
       }
       
