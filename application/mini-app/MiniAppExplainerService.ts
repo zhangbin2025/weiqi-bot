@@ -80,12 +80,14 @@ export class MiniAppExplainerService {
     this.currentModel = loaded.model;
   }
 
-  async status(): Promise<{ available: boolean; model?: ExplainerModelInfo; error?: string }> {
+  async status(): Promise<{ available: boolean; model?: ExplainerModelInfo; family?: 'v3' | 'v4'; error?: string }> {
     try {
       if (this.switching) await this.switching;
       await this.ensureLoaded();
       if (!this.currentModel) throw new Error('结构化理解模型尚未装载');
-      return { available: true, model: this.currentModel };
+      const stored = this.readSelectedVersion() ?? '';
+      const family = stored.startsWith('v4:') ? 'v4' : 'v3';
+      return { available: true, model: this.currentModel, family };
     } catch (error) {
       return {
         available: false,
@@ -94,14 +96,14 @@ export class MiniAppExplainerService {
     }
   }
 
-  async selectModel(version: string): Promise<ExplainerModelInfo> {
+  async selectModel(version: string, family: 'v3' | 'v4' = 'v3'): Promise<ExplainerModelInfo> {
     if (this.activeInferences > 0) throw new Error('当前正在进行说题推理，请稍后再切换模型');
     if (this.loading) await this.loading;
     if (this.switching) await this.switching;
     const operation = (async () => {
       const options = await this.listModels();
-      const option = options.find(item => item.version === version);
-      if (!option) throw new Error(`模型版本 ${version} 不在可用目录中`);
+      const option = options.find(item => item.version === version && (item.family ?? 'v3') === family);
+      if (!option) throw new Error(`${family.toUpperCase()} 模型版本 ${version} 不在可用目录中`);
       const loaded = await this.createModel(option);
       const previous = this.explainer;
       this.explainer = loaded.explainer;
