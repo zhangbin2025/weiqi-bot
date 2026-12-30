@@ -23,7 +23,7 @@ export function initializeChatPageNetwork(
   gatewayOverride: IModelGateway | undefined,
   injectedProxyUrl: string | undefined,
 ): ChatPageNetworkRuntime {
-  const gateway = gatewayOverride ?? new OpenAIModelGateway();
+  const gateway = gatewayOverride ?? new OpenAIModelGateway(injectedProxyUrl);
   const fallbackProxyUrl = injectedProxyUrl ?? 'https://api.weiqi.lol';
   const config = loadLLMConfig();
   const webTools = {
