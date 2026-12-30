@@ -918,7 +918,7 @@ export class AssetServer {
       const tempFile = `${destFile}.${process.pid}.${randomUUID()}.downloading`;
       const file = fs.createWriteStream(tempFile);
 
-      client.get(zipUrl, { headers: { 'Accept-Encoding': 'identity' } }, (response) => {
+      client.get(zipUrl, { headers: { 'Accept-Encoding': 'identity' }, agent: this.createProxyAgent(zipUrl) }, (response) => {
         // 处理重定向
         if (response.statusCode === 301 || response.statusCode === 302 || response.statusCode === 307 || response.statusCode === 308) {
           const location = response.headers.location;
