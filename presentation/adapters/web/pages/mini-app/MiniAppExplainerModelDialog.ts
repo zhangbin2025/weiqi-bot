@@ -44,7 +44,7 @@ export class MiniAppExplainerModelDialog {
     close.addEventListener('click', () => dialog.close());
     header.append(title, close);
     const description = document.createElement('p');
-    description.textContent = '选择要下载并装载的模型。切换只影响本机小程序，不会部署或修改线上模型。';
+    description.textContent = '选择要下载并装载的模型。V4 当前为实验性棋理概念分类器，不等同于完整说题模型；切换只影响本机小程序。';
     description.style.cssText = 'margin:0;color:var(--muted-color,#777);font-size:13px;line-height:1.6;';
     const status = document.createElement('p');
     status.textContent = '正在读取当前模型和版本目录……';
@@ -77,9 +77,9 @@ export class MiniAppExplainerModelDialog {
     const top = document.createElement('div');
     top.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:8px;';
     const name = document.createElement('strong');
-    name.textContent = `模型 v${option.version}`;
+    name.textContent = (option.family === 'v4' ? 'V4 实验模型 ' : 'V3 模型 ') + 'v' + option.version;
     const state = document.createElement('span');
-    state.textContent = option.version === currentVersion ? '当前使用' : (option.generalizationQualified ? '泛化已达标' : '候选模型');
+    state.textContent = option.version === currentVersion ? '当前使用' : (option.family === 'v4' ? '实验候选' : (option.generalizationQualified ? '泛化已达标' : '候选模型'));
     state.style.cssText = 'font-size:11px;color:var(--muted-color,#777);';
     top.append(name, state);
 
@@ -96,6 +96,7 @@ export class MiniAppExplainerModelDialog {
     if (typeof option.trainingExampleCount === 'number') {
       parts.push(`训练样本 ${option.trainingExampleCount}题`);
     }
+    if (option.family === 'v4') parts.push('仅预测棋理概念/角色，变化因果仍需规则与教师核验');
     metrics.textContent = parts.join(' · ');
     metrics.style.cssText = 'margin:0;color:var(--muted-color,#777);font-size:12px;line-height:1.5;';
 
