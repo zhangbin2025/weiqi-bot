@@ -42,6 +42,8 @@
  * 非 Web 宿主）保持直连，行为与改动前逐字一致。
  */
 
+import { wrapWithRemoteProxy } from '../config/WebProxyOverride';
+
 type ProxyResolution =
   | { ok: true; proxyUrl?: string }
   | { ok: false; error: unknown };
@@ -109,5 +111,7 @@ export async function resolveLLMRequestUrl(endpoint: string): Promise<string> {
     throw new Error('LLM 代理地址解析失败，无法发起请求；请刷新页面重试');
   }
   if (result.proxyUrl === undefined) return endpoint;
-  return `${result.proxyUrl}/?url=${encodeURIComponent(endpoint)}`;
+  const isApp = typeof navigator !== 'undefined' && navigator.userAgent.includes('WeiqiApp');
+  const targetUrl = isApp ? wrapWithRemoteProxy(endpoint) : endpoint;
+  return `${result.proxyUrl}/?url=${encodeURIComponent(targetUrl)}`;
 }
