@@ -132,7 +132,7 @@ export class OpenAICompatibleClient {
   /** new URL(baseUrl).host；标准解析，解析失败回落 'unknown' */
   private readonly provider: string;
   private readonly task: string;
-  private readonly proxyUrl?: string;
+  private readonly proxyUrl: string | undefined;
 
   constructor(config: OpenAICompatibleConfig) {
     this.endpoint = buildChatCompletionsUrl(config.baseUrl);
