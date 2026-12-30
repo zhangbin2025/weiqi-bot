@@ -23,6 +23,7 @@ import {
 } from '../../interfaces';
 import type { IProxyProviderConfig } from './ProxyProviderTypes';
 import { createWebSocketWrapper, extractHeaders } from './ProxyProviderUtils';
+import { wrapWithRemoteProxy } from '../../../config/WebProxyOverride';
 
 /**
  * 浏览器代理提供者
@@ -242,17 +243,24 @@ export class ProxyProvider extends BaseProvider {
     if (originalUrl.includes(this.proxyUrl.replace('https://', '').replace('http://', ''))) {
       return originalUrl;
     }
-    
-    if (originalUrl.startsWith('http://') || originalUrl.startsWith('https://')) {
-      return `${this.proxyUrl}/?url=${encodeURIComponent(originalUrl)}`;
+
+    const isAbsolute = originalUrl.startsWith('http://') || originalUrl.startsWith('https://');
+    const isRelative = originalUrl.startsWith('/') || originalUrl.startsWith('.') || !originalUrl.includes('://');
+    const absoluteUrl = isRelative
+      ? new URL(
+          originalUrl,
+          (typeof window !== 'undefined' && window.location)
+            ? window.location.origin + window.location.pathname
+            : 'http://localhost/',
+        ).toString()
+      : originalUrl;
+    const targetUrl = this.isAppEnvironment()
+      ? wrapWithRemoteProxy(absoluteUrl)
+      : absoluteUrl;
+
+    if (isAbsolute || isRelative) {
+      return `${this.proxyUrl}/?url=${encodeURIComponent(targetUrl)}`;
     }
-    
-    // 相对路径：先解析成绝对路径（相对于当前页面），再代理
-    if (originalUrl.startsWith('/') || originalUrl.startsWith('.') || !originalUrl.includes('://')) {
-      const base = (typeof window !== "undefined" && window.location) ? window.location.origin + window.location.pathname : "http://localhost/"; const absoluteUrl = new URL(originalUrl, base).toString();
-      return `${this.proxyUrl}/?url=${encodeURIComponent(absoluteUrl)}`;
-    }
-    
     return `${this.proxyUrl}${originalUrl}`;
   }
 }
