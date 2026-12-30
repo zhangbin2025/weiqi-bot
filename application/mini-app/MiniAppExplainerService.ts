@@ -150,6 +150,31 @@ export class MiniAppExplainerService {
           ? understandingModel as Partial<ExplainerModelInfo>
           : {}),
       };
+      if (String(model.modelId || '').includes('v4')) {
+        const verifiedFacts = result.understanding['verifiedVariationFacts'];
+        if (!Array.isArray(verifiedFacts)) {
+          throw new Error('V4解释器未返回逐变化规则事实，已停止说题以避免无规则依据的输出');
+        }
+        for (const fact of verifiedFacts) {
+          if (!fact || typeof fact !== 'object') {
+            throw new Error('V4规则事实格式无效');
+          }
+          const record = fact as Record<string, unknown>;
+          if (typeof record.replayStatus !== 'string' || !Array.isArray(record.steps)) {
+            throw new Error('V4规则事实缺少变化回放状态或逐手记录');
+          }
+          if (record.replayStatus === 'legal') {
+            if (!Array.isArray(record.unreturnableConnections) || !Array.isArray(record.snapbackSequences)) {
+              throw new Error('V4规则事实缺少接不归或扑后反提核验字段');
+            }
+            if ((record.steps as unknown[]).some(step =>
+              !step || typeof step !== 'object'
+              || !Array.isArray((step as Record<string, unknown>).netCaptureCandidates))) {
+              throw new Error('V4规则事实缺少逐手枷吃候选字段');
+            }
+          }
+        }
+      }
       return { understanding: result.understanding, model };
     } finally {
       this.activeInferences--;
