@@ -64,10 +64,30 @@ export function clearWebProxyOverride(): void {
 }
 
 
+/** 本机 / 私网资源属于站内链路，不得送往远程 URL 代理。 */
+function isLocalTargetUrl(targetUrl: string): boolean {
+  try {
+    const url = new URL(targetUrl);
+    const host = url.hostname.toLowerCase().replace(/^\[|\]$/g, '');
+    if (host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.local')
+      || host === '::1' || host.startsWith('::ffff:127.')) return true;
+    const ipv4 = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(host);
+    if (!ipv4) return /^f[cd][0-9a-f]*:/.test(host) || /^fe[89ab][0-9a-f]*:/.test(host);
+    const a = Number(ipv4[1]);
+    const b = Number(ipv4[2]);
+    return a === 0 || a === 10 || a === 127 || a >= 224
+      || (a === 172 && b >= 16 && b <= 31)
+      || (a === 192 && b === 168)
+      || (a === 169 && b === 254);
+  } catch {
+    return false;
+  }
+}
+
 /** 将目标 URL 包装为远程 URL 代理请求；未配置时原样返回。 */
 export function wrapWithRemoteProxy(targetUrl: string): string {
   const proxyUrl = loadWebProxyOverride();
-  if (!proxyUrl || targetUrl.startsWith(`${proxyUrl}/?url=`)) return targetUrl;
+  if (isLocalTargetUrl(targetUrl) || !proxyUrl || targetUrl.startsWith(`${proxyUrl}/?url=`)) return targetUrl;
   return `${proxyUrl}/?url=${encodeURIComponent(targetUrl)}`;
 }
 
@@ -78,6 +98,7 @@ export function wrapWithRemoteProxy(targetUrl: string): string {
  * 纯 Web：直接使用远程代理入口。未配置远程覆盖时保留各端原有入口。
  */
 export function buildProxyRequestUrl(targetUrl: string, proxyUrl: string): string {
+  if (isLocalTargetUrl(targetUrl)) return targetUrl;
   const isApp = typeof navigator !== 'undefined'
     && navigator.userAgent.includes('WeiqiApp');
   if (isApp) {
