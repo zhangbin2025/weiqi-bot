@@ -19,7 +19,7 @@
  */
 
 import { buildChatCompletionsUrl, DEFAULT_LLM_TIMEOUT_MS } from './LLMCredentialStore';
-import { wrapWithRemoteProxy } from '../config/WebProxyOverride';
+import { buildProxyRequestUrl } from '../config/WebProxyOverride';
 import { emitTokenUsage } from '../../application/token/TokenUsageSink';
 import { normalizeTokenValue } from '../../application/token/TokenUsageStats';
 
@@ -97,6 +97,8 @@ export interface OpenAICompatibleConfig {
    * 意图识别传 'intent'。缺省 'unspecified'。
    */
   task?: string;
+  /** App 本地代理入口；App 请求先远程包装，再交由本地 AssetServer 转发。 */
+  proxyUrl?: string;
 }
 
 /** request() 的公共返回，两条链路各自投影成自己的结果类型 */
@@ -130,6 +132,7 @@ export class OpenAICompatibleClient {
   /** new URL(baseUrl).host；标准解析，解析失败回落 'unknown' */
   private readonly provider: string;
   private readonly task: string;
+  private readonly proxyUrl?: string;
 
   constructor(config: OpenAICompatibleConfig) {
     this.endpoint = buildChatCompletionsUrl(config.baseUrl);
@@ -140,6 +143,7 @@ export class OpenAICompatibleClient {
     this.maxTokens = config.maxTokens ?? 4096;
     this.disableThinking = config.disableThinking ?? true;
     this.task = config.task ?? 'unspecified';
+    this.proxyUrl = config.proxyUrl;
     try {
       this.provider = new URL(config.baseUrl).host || 'unknown';
     } catch {
@@ -375,7 +379,7 @@ export class OpenAICompatibleClient {
       // 'minimal'/'low' 反而会烧满预算导致 content 为空
       if (withNoThinking) body['reasoning_effort'] = 'none';
 
-      const requestUrl = wrapWithRemoteProxy(this.endpoint);
+      const requestUrl = buildProxyRequestUrl(this.endpoint, this.proxyUrl ?? this.endpoint);
       const response = await fetch(requestUrl, {
         method: 'POST',
         headers: {
