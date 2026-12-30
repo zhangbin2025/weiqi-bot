@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { MiniAppExplainerService } from '../MiniAppExplainerService';
+import { listMiniAppExplainerModels } from '../MiniAppExplainerCatalog';
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -30,9 +30,13 @@ describe('MiniAppExplainerService model catalog', () => {
         }],
       }), { status: 200 }),
     ];
-    vi.stubGlobal('fetch', vi.fn(async () => responses.shift()));
+    const fetcher = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) => {
+      const response = responses.shift();
+      if (!response) throw new Error('Unexpected catalog request');
+      return response;
+    });
 
-    const options = await new MiniAppExplainerService().listModels();
+    const options = await listMiniAppExplainerModels(fetcher as unknown as typeof fetch);
 
     expect(options).toHaveLength(2);
     expect(options[0].family).toBe('v4');
