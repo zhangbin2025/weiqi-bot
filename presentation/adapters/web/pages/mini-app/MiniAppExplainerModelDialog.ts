@@ -59,16 +59,18 @@ export class MiniAppExplainerModelDialog {
     const [current, options] = await Promise.all([this.service.status(), this.service.listModels()]);
     if (!this.dialog || this.dialog !== dialog) return;
     let currentVersion = current.model?.version ?? '';
+    let currentFamily = current.family ?? 'v3';
     status.textContent = current.available
       ? `当前装载：v${currentVersion}`
       : `当前模型不可用：${current.error ?? '未知错误'}`;
     list.replaceChildren();
-    for (const option of options) list.append(this.renderOption(option, currentVersion, status, list));
+    for (const option of options) list.append(this.renderOption(option, currentVersion, currentFamily, status, list));
   }
 
   private renderOption(
     option: MiniAppExplainerModelOption,
     currentVersion: string,
+    currentFamily: 'v3' | 'v4',
     status: HTMLElement,
     list: HTMLElement,
   ): HTMLElement {
@@ -79,7 +81,8 @@ export class MiniAppExplainerModelDialog {
     const name = document.createElement('strong');
     name.textContent = (option.family === 'v4' ? 'V4 实验模型 ' : 'V3 模型 ') + 'v' + option.version;
     const state = document.createElement('span');
-    state.textContent = option.version === currentVersion ? '当前使用' : (option.family === 'v4' ? '实验候选' : (option.generalizationQualified ? '泛化已达标' : '候选模型'));
+    const isCurrent = option.version === currentVersion && (option.family ?? 'v3') === currentFamily;
+    state.textContent = isCurrent ? '当前使用' : (option.family === 'v4' ? '实验候选' : (option.generalizationQualified ? '泛化已达标' : '候选模型'));
     state.style.cssText = 'font-size:11px;color:var(--muted-color,#777);';
     top.append(name, state);
 
@@ -117,18 +120,19 @@ export class MiniAppExplainerModelDialog {
     const date = document.createElement('span');
     date.textContent = option.createdAt ? new Date(option.createdAt).toLocaleString() : '归档模型';
     date.style.cssText = 'font-size:11px;color:var(--muted-color,#888);';
-    const button = this.makeButton(option.version === currentVersion ? '正在使用' : '下载并装载', option.version === currentVersion);
+    const button = this.makeButton(isCurrent ? '正在使用' : '下载并装载', isCurrent);
     button.addEventListener('click', async () => {
       button.disabled = true;
       button.textContent = '下载、校验并装载中……';
       status.textContent = `正在装载 v${option.version}，完成前继续保留当前模型。`;
       try {
-        const model = await this.service.selectModel(option.version);
+        const model = await this.service.selectModel(option.version, option.family ?? 'v3');
         this.onSelected(model);
         status.textContent = `已成功装载：v${model.version}`;
         const refreshed = await this.service.listModels();
+        const selectedStatus = await this.service.status();
         list.replaceChildren();
-        for (const item of refreshed) list.append(this.renderOption(item, model.version, status, list));
+        for (const item of refreshed) list.append(this.renderOption(item, model.version, selectedStatus.family ?? 'v3', status, list));
       } catch (error) {
         status.textContent = error instanceof Error ? error.message : String(error);
         button.disabled = false;
