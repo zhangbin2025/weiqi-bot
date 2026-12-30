@@ -127,7 +127,22 @@ export class MiniAppExplainerService {
     if (!active) throw new Error('结构化理解模型尚未装载');
     this.activeInferences++;
     try {
-      const result = await active.infer(problem);
+      // The inference package must not mutate the caller's board or variation data.
+      // Keep a private snapshot so saved puzzle records remain byte-for-byte aligned
+      // with the board that was submitted for analysis.
+      const isolatedProblem: ExplainerProblem = {
+        ...problem,
+        stones: problem.stones.map(stone => ({ ...stone })),
+        variations: problem.variations.map(variation => ({
+          ...variation,
+          moves: variation.moves.map(move => ({ ...move })),
+        })),
+      };
+      const inputSnapshot = JSON.stringify(isolatedProblem);
+      const result = await active.infer(isolatedProblem);
+      if (JSON.stringify(isolatedProblem) !== inputSnapshot) {
+        throw new Error('围棋解释器修改了输入棋盘或变化，已中止本次分析以避免题目记录与规则事实不一致');
+      }
       const understandingModel = result.understanding['model'];
       const model = {
         ...result.model,
