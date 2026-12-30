@@ -14,6 +14,7 @@ import type { NetworkManager } from "../../../../infrastructure/network/core/Net
 import type { ISnifferProvider } from "../../../../infrastructure/network/interfaces/ISnifferProvider";
 import type { HttpResponseData } from "../../../../infrastructure/network/interfaces/SnifferTypes";
 import { IzisParser } from "./IzisParser";
+import { buildProxyRequestUrl } from "../../../../infrastructure/config/WebProxyOverride";
 
 /** izis API 基础 URL */
 const IZIS_API_URL = "http://app.izis.cn/GoWebService/getdataserver";
@@ -76,7 +77,7 @@ async function callIzisApi(gameId: number, type: number = 2, proxyUrl?: string):
     // 浏览器: 通过代理服务器转发（解决 CORS）
     // 代理格式与 ProxyProvider 一致：${proxyUrl}/?url=${encodeURIComponent(targetUrl)}
     const targetUrl = proxyUrl
-      ? `${proxyUrl}/?url=${encodeURIComponent(IZIS_API_URL)}`
+      ? buildProxyRequestUrl(IZIS_API_URL, proxyUrl)
       : IZIS_API_URL;
 
     const response = await fetch(targetUrl, {
