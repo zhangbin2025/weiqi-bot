@@ -1,12 +1,16 @@
-import { createExplainer, type ExplainerInstance, type ExplainerModelInfo, type ExplainerProblem } from '@weiqi/explainer';
+import { createExplainer, createExplainerV4, type ExplainerInstance, type ExplainerModelInfo, type ExplainerProblem } from '@weiqi/explainer';
 
 const CATALOG_URL = 'https://raw.githubusercontent.com/zhangbin2025/weiqi-evolution/main/models/catalog-v3.json';
+const V4_CATALOG_URL = 'https://raw.githubusercontent.com/zhangbin2025/weiqi-evolution/main/models/catalog-v4.json';
 const MODEL_ASSET_ROOT = 'https://raw.githubusercontent.com/zhangbin2025/weiqi-evolution/main/';
 const SELECTED_VERSION_KEY = 'weiqi-explainer-selected-version-v3';
 
 export interface MiniAppExplainerModelOption {
   version: string;
-  runId: string;
+  runId?: string;
+  family?: 'v3' | 'v4';
+  modelType?: string;
+  experimental?: boolean;
   createdAt?: string;
   trainingHeldOutScore?: number | null;
   trainingExampleCount?: number | null;
@@ -39,29 +43,54 @@ export class MiniAppExplainerService {
     catch { return null; }
   }
 
-  private saveSelectedVersion(version: string): void {
-    try { localStorage.setItem(SELECTED_VERSION_KEY, version); }
+  private saveSelectedVersion(version: string, family: 'v3' | 'v4' = 'v3'): void {
+    try { localStorage.setItem(SELECTED_VERSION_KEY, family + ':' + version); }
     catch { /* Model selection still applies for this page session. */ }
   }
 
   async listModels(): Promise<MiniAppExplainerModelOption[]> {
-    try {
-      const response = await fetch(CATALOG_URL, { cache: 'no-store' });
-      if (!response.ok) throw new Error(`模型目录读取失败（${response.status}）`);
-      const catalog = await response.json() as ModelCatalog;
-      if (catalog.schemaVersion !== '1.0.0' || catalog.modelId !== 'weiqi-explainer' || !Array.isArray(catalog.models)) {
-        throw new Error('模型目录格式不受支持');
+    const [v3Response, v4Response] = await Promise.all([
+      fetch(CATALOG_URL, { cache: 'no-store' }).catch(() => null),
+      fetch(V4_CATALOG_URL, { cache: 'no-store' }).catch(() => null),
+    ]);
+    const models: MiniAppExplainerModelOption[] = [];
+    if (v3Response?.ok) {
+      try {
+        const catalog = await v3Response.json() as ModelCatalog;
+        if (catalog.schemaVersion === '1.0.0' && catalog.modelId === 'weiqi-explainer' && Array.isArray(catalog.models)) {
+          models.push(...catalog.models
+            .filter(item => typeof item.version === 'string'
+              && /^\d+\.\d+\.\d+$/.test(item.version)
+              && typeof item.runId === 'string'
+              && /^\d{8}T\d{12}Z-[a-f0-9]{8}$/i.test(item.runId))
+            .map(item => ({ ...item, family: 'v3' as const })));
+        }
+      } catch (error) {
+        console.warn('读取V3模型目录失败：', error);
       }
-      return catalog.models
-        .filter(item => typeof item.version === 'string'
-          && /^\d+\.\d+\.\d+$/.test(item.version)
-          && typeof item.runId === 'string'
-          && /^\d{8}T\d{12}Z-[a-f0-9]{8}$/i.test(item.runId))
-        .sort((a, b) => this.compareVersions(b.version, a.version));
-    } catch (error) {
-      console.warn('读取V3模型目录失败：', error);
-      return [];
     }
+    if (v4Response?.ok) {
+      try {
+        const catalog = await v4Response.json() as ModelCatalog;
+        if (catalog.schemaVersion === '1.0.0' && catalog.modelId === 'weiqi-explainer-v4-purpose' && Array.isArray(catalog.models)) {
+          models.push(...catalog.models
+            .filter(item => typeof item.version === 'string'
+              && /^\d+\.\d+\.\d+-purpose-[a-z0-9-]+$/i.test(item.version)
+              && item.modelType === 'rule-conditioned-sequence-purpose-classifier'
+              && item.experimental === true)
+            .map(item => ({ ...item, family: 'v4' as const })));
+        }
+      } catch (error) {
+        console.warn('读取V4模型目录失败：', error);
+      }
+    }
+    return models.sort((a, b) => {
+      if (a.family !== b.family) return a.family === 'v4' ? -1 : 1;
+      if (a.createdAt && b.createdAt) return b.createdAt.localeCompare(a.createdAt);
+      return a.family === 'v3'
+        ? this.compareVersions(b.version, a.version)
+        : b.version.localeCompare(a.version);
+    });
   }
 
   private compareVersions(a: string, b: string): number {
@@ -76,14 +105,18 @@ export class MiniAppExplainerService {
   }
 
   private assetBaseUrl(option: MiniAppExplainerModelOption): string {
-    return `${MODEL_ASSET_ROOT}models/candidates-v3/${option.runId}/onnx/`;
+    return option.family === 'v4'
+      ? `${MODEL_ASSET_ROOT}models/candidates-v4/${option.version}/onnx/`
+      : `${MODEL_ASSET_ROOT}models/candidates-v3/${option.runId}/onnx/`;
   }
 
   private async createModel(option: MiniAppExplainerModelOption): Promise<{
     explainer: ExplainerInstance;
     model: ExplainerModelInfo;
   }> {
-    const explainer = createExplainer({ assetBaseUrl: this.assetBaseUrl(option), maxTokens: 4096 });
+    const explainer = option.family === 'v4'
+      ? createExplainerV4({ assetBaseUrl: this.assetBaseUrl(option) })
+      : createExplainer({ assetBaseUrl: this.assetBaseUrl(option), maxTokens: 4096 });
     try {
       const model = await explainer.initialize();
       if (model.version !== option.version) {
@@ -109,10 +142,11 @@ export class MiniAppExplainerService {
   }
 
   private async loadSelectedModel(): Promise<void> {
-    const requested = this.readSelectedVersion();
-    if (!requested) throw new Error('请先从模型版本列表中选择并下载装载模型');
+    const stored = this.readSelectedVersion();
+    if (!stored) throw new Error('请先从模型版本列表中选择并下载装载模型');
+    const [family, requested] = stored.includes(':') ? stored.split(':', 2) : ['v3', stored];
     const options = await this.listModels();
-    const selected = options.find(item => item.version === requested);
+    const selected = options.find(item => item.family === family && item.version === requested);
     if (!selected) throw new Error(`已选模型 v${requested} 不在在线目录中，请重新选择版本`);
     const loaded = await this.createModel(selected);
     this.explainer = loaded.explainer;
@@ -145,7 +179,7 @@ export class MiniAppExplainerService {
       const previous = this.explainer;
       this.explainer = loaded.explainer;
       this.currentModel = loaded.model;
-      this.saveSelectedVersion(version);
+      this.saveSelectedVersion(version, option.family ?? 'v3');
       if (previous) await previous.dispose();
       return loaded.model;
     })();
