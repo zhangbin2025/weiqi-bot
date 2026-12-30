@@ -14,6 +14,9 @@ export interface MiniAppExplainerModelOption {
   createdAt?: string;
   trainingHeldOutScore?: number | null;
   trainingExampleCount?: number | null;
+  developmentProblemCount?: number | null;
+  conceptRoleMicroF1?: number | null;
+  primaryConceptAccuracy?: number | null;
   benchmarkHeldOutScore?: number | null;
   benchmarkProblemCount?: number | null;
   generalizationQualified?: boolean;
