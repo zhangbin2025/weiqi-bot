@@ -42,8 +42,6 @@ export interface AssistantUseCaseConfig {
   performanceBrowserService?: PerformanceBrowserService; // 性能浏览服务(可选)
   dialog?: IDialog; // 对话框(可选)
   openLLMConfigureDialog?: () => void;
-  openProxyConfigureDialog?: () => void;
-  openProxyStatusDialog?: () => void;
 }
 /**
  * AI 助手用例
@@ -88,8 +86,6 @@ export class AssistantUseCase implements IAssistantUseCase {
       performanceBrowserService: config.performanceBrowserService,
       dialog: config.dialog,
       openLLMConfigureDialog: config.openLLMConfigureDialog,
-      openProxyConfigureDialog: config.openProxyConfigureDialog,
-      openProxyStatusDialog: config.openProxyStatusDialog,
     });
   }
 

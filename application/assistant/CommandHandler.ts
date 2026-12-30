@@ -32,8 +32,6 @@ export interface CommandHandlerConfig {
   performanceBrowserService?: PerformanceBrowserService | undefined;
   dialog?: IDialog | undefined;
   openLLMConfigureDialog?: (() => void) | undefined;
-  openProxyConfigureDialog?: (() => void) | undefined;
-  openProxyStatusDialog?: (() => void) | undefined;
 }
 
 /**
@@ -53,8 +51,6 @@ export class CommandHandler {
   private readonly taskCommandHandler: TaskCommandHandler;
   private readonly generalCommandHandler: GeneralCommandHandler;
   private openLLMConfigureDialog: (() => void) | undefined;
-  private openProxyConfigureDialog: (() => void) | undefined;
-  private openProxyStatusDialog: (() => void) | undefined;
 
   constructor(config: CommandHandlerConfig) {
     this.messageRenderer = config.messageRenderer;
@@ -77,8 +73,6 @@ export class CommandHandler {
       (url, seconds, onCancel) => this.messageRenderer.showCountdownJump(url, seconds, onCancel),
     );
     this.openLLMConfigureDialog = config.openLLMConfigureDialog;
-    this.openProxyConfigureDialog = config.openProxyConfigureDialog;
-    this.openProxyStatusDialog = config.openProxyStatusDialog;
   }
 
   /** 替换延迟初始化完成后的历史管理器。 */
@@ -117,8 +111,6 @@ export class CommandHandler {
     if (isProxyCommand(command)) {
       return await handleProxyCommand(command, {
         renderMessage: (content) => this.renderMessage(content),
-        openConfigureDialog: this.openProxyConfigureDialog,
-        openStatusDialog: this.openProxyStatusDialog,
       });
     }
 

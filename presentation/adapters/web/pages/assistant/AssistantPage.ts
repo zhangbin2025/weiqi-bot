@@ -20,8 +20,6 @@ import { EntityExtractor } from '../../../../../domain/intent/EntityExtractor';
 import { AssistantRenderer } from './AssistantRenderer';
 import { UIController } from './UIController';
 import { LLMConfigureDialog } from './LLMConfigureDialog';
-import { NetworkProxyConfigureDialog } from './NetworkProxyConfigureDialog';
-import { handleProxyCommand } from '../../../../../application/assistant/ProxyCommand';
 import { TaskPollingManager } from './TaskPollingManager';
 import type { ChatMessage } from '../../../../../application/assistant/ChatHistoryManager';
 import { ExportService } from '../../../../../services/export/ExportService';
@@ -46,11 +44,6 @@ export class AssistantPage {
   private taskPollingManager: TaskPollingManager; // 任务轮询管理器
   private llmConfigureDialog = new LLMConfigureDialog(() => {
     void this.useCase.showLLMStatus();
-  });
-  private networkProxyConfigureDialog = new NetworkProxyConfigureDialog(() => {
-    void handleProxyCommand('/proxy status', {
-      renderMessage: (content) => this.renderAndStoreMessage(content),
-    });
   });
   
   // 懒加载：待渲染的历史消息
@@ -116,7 +109,6 @@ export class AssistantPage {
       exportService, // 传入导出服务
       dialog, // 传入对话框
       openLLMConfigureDialog: () => this.llmConfigureDialog.open(),
-      openProxyConfigureDialog: () => this.networkProxyConfigureDialog.open(),
     });
     this.uiController = new UIController({
       useCase: this.useCase,
