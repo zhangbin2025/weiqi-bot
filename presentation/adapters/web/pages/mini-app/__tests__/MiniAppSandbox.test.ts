@@ -51,6 +51,7 @@ function createHostApi() {
     explainer: {
       status: vi.fn(async () => ({ available: true, model: { modelId: 'weiqi-explainer', version: '0.1.0' } })),
       analyze: vi.fn(async (problem) => ({ understanding: { problemId: problem.problemId }, model: { modelId: 'weiqi-explainer', version: '0.1.0' } })),
+      openModelDialog: vi.fn(async () => {}),
     },
     github: {
       status: vi.fn(async () => ({ enabled: true })),
@@ -262,6 +263,7 @@ describe('MiniAppSandbox execution progress visibility', () => {
     sandbox.mount(container, '<!doctype html><html><body></body></html>');
     const frame = container.querySelector('iframe')!;
     expect(frame.srcdoc).toContain("analyze: (problem) => sendRequest('explainer.analyze'");
+    expect(frame.srcdoc).toContain("openModelDialog: () => sendRequest('explainer.open-model-dialog'");
     const send = (payload: Record<string, unknown>) => window.dispatchEvent(new MessageEvent('message', {
       source: frame.contentWindow,
       data: { channel: 'weiqi-mini-app:request', payload },
@@ -274,6 +276,8 @@ describe('MiniAppSandbox execution progress visibility', () => {
     };
     send({ id: 'explainer-analyze', type: 'explainer.analyze', problem });
     await vi.waitFor(() => expect(api.explainer.analyze).toHaveBeenCalledWith(problem));
+    send({ id: 'explainer-dialog', type: 'explainer.open-model-dialog' });
+    await vi.waitFor(() => expect(api.explainer.openModelDialog).toHaveBeenCalledTimes(1));
     sandbox.unmount();
     container.remove();
   });

@@ -68,6 +68,7 @@ export class MiniAppHostBridge {
     requestOutput?: (request: MiniAppOutputRequest) => Promise<void>,
     audio?: MiniAppAudioApi,
     p2p?: MiniAppP2PApi,
+    openExplainerModelDialog?: () => Promise<void>,
   ): MiniAppHostApi {
     const assertInstalled = async (): Promise<void> => {
       if (!await this.store.get(appId)) throw new Error('小程序不存在');
@@ -183,6 +184,14 @@ export class MiniAppHostBridge {
             throw new Error('宿主未配置实验说题模型');
           }
           return this.explainerService.analyze(problem);
+        },
+        openModelDialog: async () => {
+          await assertInstalled();
+          if (appId !== 'ai-say-problem' || !this.explainerService) {
+            throw new Error('宿主未配置实验说题模型');
+          }
+          if (!openExplainerModelDialog) throw new Error('宿主未提供模型选择弹层');
+          await openExplainerModelDialog();
         },
       },
       github: {

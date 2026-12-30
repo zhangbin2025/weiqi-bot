@@ -101,6 +101,7 @@ export interface MiniAppExplainerApi {
     understanding: Record<string, unknown>;
     model: ExplainerModelInfo;
   }>;
+  openModelDialog(): Promise<void>;
 }
 
 export interface MiniAppGitHubApi {
@@ -177,6 +178,7 @@ export type MiniAppRequest =
   | { id: string; type: 'puzzle.render'; position: Pick<MiniAppPuzzleResult, 'boardSize' | 'stones'> }
   | { id: string; type: 'explainer.status' }
   | { id: string; type: 'explainer.analyze'; problem: ExplainerProblem }
+  | { id: string; type: 'explainer.open-model-dialog' }
   | { id: string; type: 'github.status' }
   | { id: string; type: 'github.prediction.save' | 'github.feedback.save'; record: Record<string, unknown> }
   | { id: string; type: 'github.file.read' | 'github.directory.list'; path: string }

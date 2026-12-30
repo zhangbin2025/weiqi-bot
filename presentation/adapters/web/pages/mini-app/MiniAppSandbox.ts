@@ -73,6 +73,7 @@ const BRIDGE_SCRIPT = [
   '    explainer: Object.freeze({',
   "      status: () => sendRequest('explainer.status', {}),",
   "      analyze: (problem) => sendRequest('explainer.analyze', { problem }),",
+  "      openModelDialog: () => sendRequest('explainer.open-model-dialog', {}),",
   '    }),',
   '    github: Object.freeze({',
   "      status: () => sendRequest('github.status', {}),",
@@ -296,6 +297,10 @@ export class MiniAppSandbox {
           break;
         case 'explainer.analyze':
           result = await this.hostApi.explainer.analyze(request.problem);
+          break;
+        case 'explainer.open-model-dialog':
+          await this.hostApi.explainer.openModelDialog();
+          result = true;
           break;
         case 'github.status':
           result = await this.hostApi.github.status();

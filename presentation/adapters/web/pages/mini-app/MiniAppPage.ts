@@ -130,6 +130,9 @@ export class MiniAppPage {
       this.p2p = p2p;
       const p2pApi = p2p.createApi();
       p2pApi.onEvent((event) => this.sandbox?.emitP2PEvent(event));
+      if (id === 'ai-say-problem' && this.explainerService) {
+        this.explainerModelDialog = new MiniAppExplainerModelDialog(this.root, this.explainerService, () => {});
+      }
       this.sandbox = new MiniAppSandbox(this.bridge.createApi(id, async (path, _label, query, handoff) => {
         if (typeof path !== 'string' || path.length > 2_048 || [...path].some(char => char.charCodeAt(0) < 32 || char.charCodeAt(0) === 127)) {
           throw new Error('导航路径不合法');
@@ -166,7 +169,10 @@ export class MiniAppPage {
       }, (options) => this.resourceInput?.request(options) ?? Promise.resolve(null), async (request) => {
         this.progress?.dismiss();
         await this.outputDialog?.show(request);
-      }, audio, p2pApi),
+      }, audio, p2pApi, async () => {
+        if (id !== 'ai-say-problem' || !this.explainerModelDialog) throw new Error('宿主未提供模型选择弹层');
+        await this.explainerModelDialog.show();
+      }),
       (executionId) => this.progress?.begin(executionId),
       (executionId, event) => this.progress?.handle(executionId, event),
       (executionId, error, stopped) => this.progress?.finish(executionId, error, stopped),
@@ -177,21 +183,6 @@ export class MiniAppPage {
       } : undefined,
       (theme) => this.applyMiniAppTheme(theme));
       this.sandbox.mount(surface, bundle.files);
-      if (id === 'ai-say-problem' && this.explainerService) {
-        const modelVersion = this.element('button', 'mini-app-model-version', '棋');
-        modelVersion.type = 'button';
-        modelVersion.setAttribute('aria-label', '选择说题模型');
-        modelVersion.title = '选择说题模型';
-        modelVersion.style.cssText = 'position:absolute;top:8px;right:8px;z-index:20;display:grid;place-items:center;width:36px;height:36px;padding:0;border:0;border-radius:0;background:transparent;color:var(--green,#466b52);font-size:23px;font-weight:800;line-height:1;cursor:pointer;pointer-events:auto;';
-        surface.append(modelVersion);
-        this.explainerModelDialog = new MiniAppExplainerModelDialog(this.root, this.explainerService, () => {
-          modelVersion.textContent = '棋';
-        });
-        modelVersion.addEventListener('click', () => { void this.explainerModelDialog?.show(); });
-        void this.explainerService.status().then(() => {
-          modelVersion.textContent = '棋';
-        }).catch(() => { modelVersion.textContent = '棋'; });
-      }
       if (hasExternalFile) this.sandbox.notifyExternalFile();
       if (this.progress) surface.append(this.progress.element);
     } catch (error) {
