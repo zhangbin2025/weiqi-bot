@@ -67,6 +67,19 @@ describe('executeWebFetch', () => {
       .toBe('https://api.weiqi.lol/?url=https%3A%2F%2Fexample.com%2F');
   });
 
+  it('App 请求先包装远程代理，再交给本地代理服务', async () => {
+    vi.stubGlobal('navigator', { userAgent: 'WeiqiApp/1.0' });
+    vi.stubGlobal('localStorage', {
+      getItem: (key: string) => key === 'weiqi.web.proxy.override' ? 'https://remote.example/proxy' : null,
+    });
+    const d = deps();
+    d.proxyUrl = 'http://127.0.0.1:8765/proxy';
+    await executeWebFetch({ url: 'https://example.com/weather' }, d);
+    const remote = `https://remote.example/proxy/?url=${encodeURIComponent('https://example.com/weather')}`;
+    expect((d.fetchImpl as ReturnType<typeof vi.fn>).mock.calls[0]![0])
+      .toBe(`http://127.0.0.1:8765/proxy/?url=${encodeURIComponent(remote)}`);
+  });
+
   it('自定义请求头兼容旧代理并支持通用扩展头', async () => {
     const d = deps();
     await executeWebFetch({
