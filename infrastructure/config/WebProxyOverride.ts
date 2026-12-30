@@ -70,3 +70,21 @@ export function wrapWithRemoteProxy(targetUrl: string): string {
   if (!proxyUrl || targetUrl.startsWith(`${proxyUrl}/?url=`)) return targetUrl;
   return `${proxyUrl}/?url=${encodeURIComponent(targetUrl)}`;
 }
+
+
+/**
+ * 构造最终透明代理请求 URL。
+ * App：远程代理先包装目标，再由本地 AssetServer 承接；
+ * 纯 Web：直接使用远程代理入口。未配置远程覆盖时保留各端原有入口。
+ */
+export function buildProxyRequestUrl(targetUrl: string, proxyUrl: string): string {
+  const isApp = typeof navigator !== 'undefined'
+    && navigator.userAgent.includes('WeiqiApp');
+  if (isApp) {
+    const remoteTarget = wrapWithRemoteProxy(targetUrl);
+    return `${proxyUrl.replace(/\/+$/, '')}/?url=${encodeURIComponent(remoteTarget)}`;
+  }
+  const endpoint = loadWebProxyOverride() ?? proxyUrl;
+  if (targetUrl.startsWith(`${endpoint}/?url=`)) return targetUrl;
+  return `${endpoint.replace(/\/+$/, '')}/?url=${encodeURIComponent(targetUrl)}`;
+}
