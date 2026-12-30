@@ -41,4 +41,8 @@ declare module '@weiqi/explainer' {
     assetBaseUrl?: string;
     maxTokens?: number;
   }): ExplainerInstance;
+
+  export function createExplainerV4(options?: {
+    assetBaseUrl?: string;
+  }): ExplainerInstance;
 }
