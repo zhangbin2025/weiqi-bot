@@ -178,20 +178,19 @@ export class MiniAppPage {
       (theme) => this.applyMiniAppTheme(theme));
       this.sandbox.mount(surface, bundle.files);
       if (id === 'ai-say-problem' && this.explainerService) {
-        const modelVersion = this.element('button', 'mini-app-model-version', '结构化理解模型：读取中');
+        const modelVersion = this.element('button', 'mini-app-model-version', '🧠');
         modelVersion.type = 'button';
-        modelVersion.setAttribute('aria-label', '选择结构化理解模型版本');
-        modelVersion.style.cssText = 'position:absolute;top:8px;right:8px;z-index:20;padding:5px 9px;border:0;border-radius:999px;background:rgba(20,28,24,.82);color:#fff;font-size:11px;line-height:1.4;cursor:pointer;pointer-events:auto;';
+        modelVersion.setAttribute('aria-label', '选择说题模型');
+        modelVersion.title = '选择说题模型';
+        modelVersion.style.cssText = 'position:absolute;top:8px;right:8px;z-index:20;display:grid;place-items:center;width:36px;height:36px;padding:0;border:1px solid rgba(255,255,255,.24);border-radius:50%;background:rgba(20,28,24,.82);color:#fff;font-size:19px;line-height:1;cursor:pointer;pointer-events:auto;';
         surface.append(modelVersion);
-        this.explainerModelDialog = new MiniAppExplainerModelDialog(this.root, this.explainerService, model => {
-          modelVersion.textContent = `结构化理解模型 v${model.version} · 切换`;
+        this.explainerModelDialog = new MiniAppExplainerModelDialog(this.root, this.explainerService, () => {
+          modelVersion.textContent = '🧠';
         });
         modelVersion.addEventListener('click', () => { void this.explainerModelDialog?.show(); });
-        void this.explainerService.status().then(status => {
-          modelVersion.textContent = status.available && status.model
-            ? `结构化理解模型 v${status.model.version} · 切换`
-            : '结构化理解模型不可用 · 管理';
-        }).catch(() => { modelVersion.textContent = '结构化理解模型不可用 · 管理'; });
+        void this.explainerService.status().then(() => {
+          modelVersion.textContent = '🧠';
+        }).catch(() => { modelVersion.textContent = '🧠'; });
       }
       if (hasExternalFile) this.sandbox.notifyExternalFile();
       if (this.progress) surface.append(this.progress.element);
