@@ -339,7 +339,7 @@ export async function executeWebFetch(args: Record<string, unknown>, deps: WebFe
     return { observation, ok: false, detail: `参数无效：${reason}` };
   }
 
-  const target = `${deps.proxyUrl}/?url=${encodeURIComponent(url)}`;
+  const target = buildProxyRequestUrl(url, deps.proxyUrl);
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), deps.timeoutMs);
   const fetchImpl = deps.fetchImpl ?? globalThis.fetch;
