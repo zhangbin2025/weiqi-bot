@@ -63,3 +63,11 @@ export function clearWebProxyOverride(): void {
   if (typeof localStorage === 'undefined') return;
   localStorage.removeItem(STORAGE_KEY);
 }
+
+
+/** 将目标 URL 包装为远程 URL 代理请求；未配置时原样返回。 */
+export function wrapWithRemoteProxy(targetUrl: string): string {
+  const proxyUrl = loadWebProxyOverride();
+  if (!proxyUrl || targetUrl.startsWith(`${proxyUrl}/?url=`)) return targetUrl;
+  return `${proxyUrl}/?url=${encodeURIComponent(targetUrl)}`;
+}
