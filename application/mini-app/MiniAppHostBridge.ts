@@ -258,8 +258,10 @@ export class MiniAppHostBridge {
       throw new Error('预测记录缺少模型输出');
     }
     if (kind === 'feedback' && (record['verdict'] !== 'correct' && record['verdict'] !== 'incorrect'
-      || typeof record['predictionId'] !== 'string')) {
-      throw new Error('反馈记录只能标记 correct 或 incorrect，并必须关联预测 ID');
+      || typeof record['predictionId'] !== 'string'
+      || (record['userComment'] !== undefined
+        && (typeof record['userComment'] !== 'string' || record['userComment'].length > 2000)))) {
+      throw new Error('反馈记录必须包含有效的 correct/incorrect 标记，文字说明最多 2000 字，并关联预测 ID');
     }
     const content = JSON.stringify(record, null, 2) + '\n';
     if (new TextEncoder().encode(content).byteLength > 500_000) throw new Error('说题记录超过 500 KB');
