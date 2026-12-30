@@ -96,6 +96,15 @@ export class MiniAppExplainerModelDialog {
     if (typeof option.trainingExampleCount === 'number') {
       parts.push(`训练样本 ${option.trainingExampleCount}题`);
     }
+    if (typeof option.conceptRoleMicroF1 === 'number') {
+      parts.push(`概念角色 F1 ${this.percent(option.conceptRoleMicroF1)}`);
+    }
+    if (typeof option.primaryConceptAccuracy === 'number') {
+      parts.push(`主要概念准确率 ${this.percent(option.primaryConceptAccuracy)}`);
+    }
+    if (typeof option.developmentProblemCount === 'number') {
+      parts.push(`开发集 ${option.developmentProblemCount}题`);
+    }
     if (option.family === 'v4') parts.push('仅预测棋理概念/角色，变化因果仍需规则与教师核验');
     metrics.textContent = parts.join(' · ');
     metrics.style.cssText = 'margin:0;color:var(--muted-color,#777);font-size:12px;line-height:1.5;';
