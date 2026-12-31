@@ -167,6 +167,9 @@ export class MiniAppExplainerService {
             if (!Array.isArray(record['unreturnableConnections']) || !Array.isArray(record['snapbackSequences'])) {
               throw new Error('V4规则事实缺少接不归或扑后反提核验字段');
             }
+            if (!Array.isArray(record['netSequenceEvidence'])) {
+              throw new Error('V4规则事实缺少逐变化枷吃序列核验证据');
+            }
             if ((record['steps'] as unknown[]).some(step =>
               !step || typeof step !== 'object'
               || !Array.isArray((step as Record<string, unknown>)['netCaptureCandidates']))) {
