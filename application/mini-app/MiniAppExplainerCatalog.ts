@@ -68,7 +68,8 @@ export async function listMiniAppExplainerModels(
         models.push(...catalog.models
           .filter(item => typeof item.version === 'string'
             && /^\d+\.\d+\.\d+-purpose-[a-z0-9-]+$/i.test(item.version)
-            && item.modelType === 'rule-conditioned-sequence-purpose-classifier'
+            && typeof item.modelType === 'string'
+            && /^rule-conditioned-(?:attention-|branch-consistent-)?sequence-purpose-classifier$/.test(item.modelType)
             && item.experimental === true)
           .map(item => ({ ...item, family: 'v4' as const })));
       }
