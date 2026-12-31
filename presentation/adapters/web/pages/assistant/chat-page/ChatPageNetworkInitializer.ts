@@ -1,7 +1,7 @@
 import type { IModelGateway } from '../../../../../../application/model/IModelGateway';
 import { OpenAIModelGateway } from '../../../../../../infrastructure/llm/OpenAIModelGateway';
 import { loadLLMConfig, DEFAULT_LLM_TIMEOUT_MS } from '../../../../../../infrastructure/llm/LLMCredentialStore';
-import { loadWebProxyOverride } from '../../../../../../infrastructure/config/WebProxyOverride';
+import { loadActiveWebProxyOverride } from '../../../../../../infrastructure/config/WebProxyOverride';
 import { AppSnifferProvider } from '../../../../../../infrastructure/network/adapters/app/AppSnifferProvider';
 import {
   createBrowserCapturePrimitives,
@@ -31,7 +31,7 @@ export function initializeChatPageNetwork(
       const isApp = typeof navigator !== 'undefined' && navigator.userAgent.includes('WeiqiApp');
       return isApp
         ? injectedProxyUrl ?? fallbackProxyUrl
-        : loadWebProxyOverride() ?? injectedProxyUrl ?? fallbackProxyUrl;
+        : loadActiveWebProxyOverride() ?? injectedProxyUrl ?? fallbackProxyUrl;
     },
     timeoutMs: config?.timeoutMs ?? DEFAULT_LLM_TIMEOUT_MS,
   };

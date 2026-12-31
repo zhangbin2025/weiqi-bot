@@ -2,9 +2,10 @@
  * 统一远程 URL 代理地址（localStorage）。
  * @module infrastructure/config/WebProxyOverride
  *
- * 语义：这是「用户数据」——通过 /proxy 设置后在纯 Web、Android WebView 和
- * Electron renderer 中共用，只有主动 /proxy reset 或清除站点数据才会清除。
- * 普通业务请求与 LLM 请求都从这里读取远程代理地址；本地代理入口仍由各端保留。
+ * 语义：这是「用户数据」——通过 `/proxy <url>` 设置后在纯 Web、Android WebView 和
+ * Electron renderer 中共用；`/proxy off` / `/proxy on` 只切换启用开关，不清除已保存的
+ * 代理地址，重新 `/proxy on` 会恢复原地址。只有清除站点数据才会删除地址。
+ * 普通业务请求与 LLM 请求都从这里读取生效的代理地址；本地代理入口仍由各端保留。
  * 本文件保持纯 tsc 域，不碰 import.meta.env。
  *
  * 校验口径（都可复算、无经验阈值）：
@@ -16,6 +17,29 @@
  */
 
 const STORAGE_KEY = 'weiqi.web.proxy.override';
+const ENABLED_KEY = 'weiqi.web.proxy.enabled';
+
+/** 读取代理启用开关；默认启用，显式关闭后返回 false。 */
+export function isWebProxyOverrideEnabled(): boolean {
+  try {
+    if (typeof localStorage === 'undefined') return true;
+    return localStorage.getItem(ENABLED_KEY) !== 'off';
+  } catch {
+    return true;
+  }
+}
+
+/** 切换代理启用开关；只改开关，不触碰已保存的代理地址。 */
+export function setWebProxyOverrideEnabled(enabled: boolean): void {
+  if (typeof localStorage === 'undefined') return;
+  if (enabled) localStorage.removeItem(ENABLED_KEY);
+  else localStorage.setItem(ENABLED_KEY, 'off');
+}
+
+/** 读取生效的代理地址：开关关闭时返回 null，但保留用户配置的地址。 */
+export function loadActiveWebProxyOverride(): string | null {
+  return isWebProxyOverrideEnabled() ? loadWebProxyOverride() : null;
+}
 
 /** 归一化并校验用户输入的代理地址；返回去掉尾斜杠的原始串（保留大小写）。 */
 export function normalizeProxyUrl(input: string): string {
@@ -86,7 +110,7 @@ function isLocalTargetUrl(targetUrl: string): boolean {
 
 /** 将目标 URL 包装为远程 URL 代理请求；未配置时原样返回。 */
 export function wrapWithRemoteProxy(targetUrl: string): string {
-  const proxyUrl = loadWebProxyOverride();
+  const proxyUrl = loadActiveWebProxyOverride();
   if (isLocalTargetUrl(targetUrl) || !proxyUrl || targetUrl.startsWith(`${proxyUrl}/?url=`)) return targetUrl;
   return `${proxyUrl}/?url=${encodeURIComponent(targetUrl)}`;
 }
@@ -105,7 +129,7 @@ export function buildProxyRequestUrl(targetUrl: string, proxyUrl: string): strin
     const remoteTarget = wrapWithRemoteProxy(targetUrl);
     return `${proxyUrl.replace(/\/+$/, '')}/?url=${encodeURIComponent(remoteTarget)}`;
   }
-  const endpoint = loadWebProxyOverride() ?? proxyUrl;
+  const endpoint = loadActiveWebProxyOverride() ?? proxyUrl;
   if (targetUrl.startsWith(`${endpoint}/?url=`)) return targetUrl;
   return `${endpoint.replace(/\/+$/, '')}/?url=${encodeURIComponent(targetUrl)}`;
 }
