@@ -13,7 +13,7 @@ function fakePage(width: number, height: number) {
 
 describe('MiniAppPdfExport', () => {
   beforeEach(() => {
-    vi.clearAllMocks();
+    vi.resetAllMocks();
     (globalThis as unknown as { document?: unknown }).document = {
       createElement: () => ({
         width: 0,
