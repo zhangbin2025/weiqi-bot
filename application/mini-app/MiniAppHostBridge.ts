@@ -16,6 +16,7 @@ import type { MiniAppExplainerService } from './MiniAppExplainerService';
 import { prepareLocalFiles } from '../chat/ChatInputPreparer';
 import { attachmentsToModelParts } from '../chat/ChatAttachment';
 import type { PdfPageSelection } from '../chat/PdfImageConverter';
+import { exportSelectedPdfPages, type MiniAppPdfExportDeps } from './MiniAppPdfExport';
 import type {
   MiniAppHostApi, MiniAppAudioApi, MiniAppP2PApi, MiniAppInputResult, MiniAppInputRequestOptions, MiniAppOutputRequest, MiniAppLLMEvent, MiniAppLLMOptions, MiniAppLLMRequest, MiniAppLLMResult,
 } from './MiniAppTypes';
@@ -40,6 +41,7 @@ export class MiniAppHostBridge {
     private readonly puzzleService?: MiniAppPuzzleService,
     private readonly githubToolKitProvider?: GitHubToolKitProvider,
     private readonly explainerService?: MiniAppExplainerService,
+    private readonly pdfExportDeps?: MiniAppPdfExportDeps,
   ) {
     this.store = new MiniAppStore(kv.service);
     this.runtime = new LLMExecutionRuntime(gateway, kv.outputService);
@@ -69,6 +71,7 @@ export class MiniAppHostBridge {
     audio?: MiniAppAudioApi,
     p2p?: MiniAppP2PApi,
     openExplainerModelDialog?: () => Promise<void>,
+    pdfExportDeps?: MiniAppPdfExportDeps,
   ): MiniAppHostApi {
     const assertInstalled = async (): Promise<void> => {
       if (!await this.store.get(appId)) throw new Error('小程序不存在');
@@ -91,6 +94,17 @@ export class MiniAppHostBridge {
           await assertInstalled();
           if (!requestInput) throw new Error('宿主未提供资源输入能力');
           return requestInput(options);
+        },
+      },
+      pdf: {
+        exportPages: async (file, options) => {
+          await assertInstalled();
+          const deps = pdfExportDeps ?? this.pdfExportDeps;
+          if (!deps) throw new Error('宿主未提供 PDF 导出能力');
+          const source = file instanceof File
+            ? file
+            : new File([await file.arrayBuffer()], file.name, { type: file.type || 'application/pdf' });
+          return exportSelectedPdfPages({ file: source, ...options }, deps);
         },
       },
       output: {
