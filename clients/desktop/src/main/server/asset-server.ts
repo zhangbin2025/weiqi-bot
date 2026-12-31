@@ -627,9 +627,12 @@ export class AssetServer {
         const targetName = name.slice(targetHeaderPrefix.length);
         if (!targetName || targetName.startsWith('proxy-')
           || ['host', 'connection', 'content-length', 'transfer-encoding', 'upgrade',
-            'keep-alive', 'te', 'trailer', 'cookie', 'authorization'].includes(targetName)) {
+            'keep-alive', 'te', 'trailer', 'cookie'].includes(targetName)) {
           continue;
         }
+        // Authorization 只接受同源代理请求中由调用方显式封装的头；
+        // 跨 host 重定向仍按 credentialHeaders 规则隔离凭据。
+        if (targetName === 'authorization' && !sameOrigin) continue;
         headers[targetName] = value;
       }
 
