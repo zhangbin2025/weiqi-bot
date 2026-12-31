@@ -97,7 +97,7 @@ describe('AssetServer.handleProxy 内部跟随重定向', () => {
 
   it('Authorization 不会随跨 host 重定向泄漏', async () => {
     const seen: Array<http.IncomingHttpHeaders> = [];
-    let secondServer: http.Server;
+    let secondServer: http.Server | null = null;
     await new Promise<void>((resolve) => {
       secondServer = http.createServer((req, res) => {
         seen.push({ ...req.headers });
