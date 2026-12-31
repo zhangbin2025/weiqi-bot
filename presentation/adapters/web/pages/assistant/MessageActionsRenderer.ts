@@ -98,7 +98,17 @@ export class MessageActionsRenderer {
       event.stopPropagation();
       try {
         const content = messageDiv.querySelector<HTMLElement>('.message-content')?.innerText ?? '';
-        await navigator.clipboard.writeText(content);
+        const electronAPI = (window as any).electronAPI;
+        if (electronAPI?.isDesktop && typeof electronAPI.bridge === 'function') {
+          const result = electronAPI.bridge(`clipboard:write:${JSON.stringify(content)}`);
+          const response = JSON.parse(result || '{}');
+          if (response.error || response.success !== true) {
+            throw new Error(response.error || '桌面剪贴板写入失败');
+          }
+        } else {
+          if (!navigator.clipboard?.writeText) throw new Error('当前环境不支持剪贴板写入');
+          await navigator.clipboard.writeText(content);
+        }
         copyButton.title = '已复制';
         copyButton.setAttribute('aria-label', '已复制');
         copyButton.classList.add('is-copied');
