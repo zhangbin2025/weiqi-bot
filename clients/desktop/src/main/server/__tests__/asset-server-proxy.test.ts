@@ -97,25 +97,37 @@ describe('AssetServer.handleProxy 内部跟随重定向', () => {
 
   it('Authorization 不会随跨 host 重定向泄漏', async () => {
     const seen: Array<http.IncomingHttpHeaders> = [];
+    let secondServer: http.Server;
+    await new Promise<void>((resolve) => {
+      secondServer = http.createServer((req, res) => {
+        seen.push({ ...req.headers });
+        res.writeHead(200, { 'Content-Type': 'text/plain' });
+        res.end('ok');
+      });
+      secondServer.listen(0, '127.0.0.1', resolve);
+    });
+    const secondAddress = secondServer!.address();
+    if (!secondAddress || typeof secondAddress === 'string') throw new Error('no second upstream port');
+
     handler = (req, res) => {
       seen.push({ ...req.headers });
-      if (req.url === '/redirect') {
-        res.writeHead(302, { Location: `http://localhost:${new URL(upstreamBase).port}/final` });
-        res.end();
-        return;
-      }
-      res.writeHead(200, { 'Content-Type': 'text/plain' });
-      res.end('ok');
+      res.writeHead(302, { Location: `http://127.0.0.1:${secondAddress.port}/final` });
+      res.end();
     };
 
-    const { status, body } = await requestProxy(`${upstreamBase}/redirect`, {
-      'x-target-header-authorization': 'Bearer test-token',
-    });
-    expect(status).toBe(200);
-    expect(body).toBe('ok');
-    expect(seen).toHaveLength(2);
-    expect(seen[0]['authorization']).toBe('Bearer test-token');
-    expect(seen[1]['authorization']).toBeUndefined();
+    try {
+      const { status, body } = await requestProxy(`${upstreamBase}/redirect`, {
+        'x-target-header-authorization': 'Bearer test-token',
+      });
+      expect(status).toBe(200);
+      expect(body).toBe('ok');
+      expect(seen).toHaveLength(2);
+      expect(seen[0]['authorization']).toBe('Bearer test-token');
+      expect(seen[1]['authorization']).toBeUndefined();
+    } finally {
+      await new Promise<void>((resolve, reject) =>
+        secondServer!.close((err) => err ? reject(err) : resolve()));
+    }
   });
 
   it('上游 302 -> 302 -> 200：返回最终 200 的正文与 content-type，而不是中间 302', async () => {
