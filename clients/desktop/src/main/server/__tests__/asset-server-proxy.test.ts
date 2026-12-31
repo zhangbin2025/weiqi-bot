@@ -77,6 +77,47 @@ function requestProxy(
 const FINAL_HTML = '<html><body><div id="js_content">正文在这里</div></body></html>';
 
 describe('AssetServer.handleProxy 内部跟随重定向', () => {
+
+  it('显式封装的 Authorization 会转发到原始目标', async () => {
+    const seen: Array<http.IncomingHttpHeaders> = [];
+    handler = (req, res) => {
+      seen.push({ ...req.headers });
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ login: 'ok' }));
+    };
+
+    const { status, body } = await requestProxy(`${upstreamBase}/user`, {
+      'x-target-header-authorization': 'Bearer test-token',
+    });
+    expect(status).toBe(200);
+    expect(JSON.parse(body)).toEqual({ login: 'ok' });
+    expect(seen).toHaveLength(1);
+    expect(seen[0]['authorization']).toBe('Bearer test-token');
+  });
+
+  it('Authorization 不会随跨 host 重定向泄漏', async () => {
+    const seen: Array<http.IncomingHttpHeaders> = [];
+    handler = (req, res) => {
+      seen.push({ ...req.headers });
+      if (req.url === '/redirect') {
+        res.writeHead(302, { Location: `http://localhost:${new URL(upstreamBase).port}/final` });
+        res.end();
+        return;
+      }
+      res.writeHead(200, { 'Content-Type': 'text/plain' });
+      res.end('ok');
+    };
+
+    const { status, body } = await requestProxy(`${upstreamBase}/redirect`, {
+      'x-target-header-authorization': 'Bearer test-token',
+    });
+    expect(status).toBe(200);
+    expect(body).toBe('ok');
+    expect(seen).toHaveLength(2);
+    expect(seen[0]['authorization']).toBe('Bearer test-token');
+    expect(seen[1]['authorization']).toBeUndefined();
+  });
+
   it('上游 302 -> 302 -> 200：返回最终 200 的正文与 content-type，而不是中间 302', async () => {
     handler = (req, res) => {
       if (req.url === '/article') {
