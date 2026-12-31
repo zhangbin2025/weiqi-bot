@@ -13,6 +13,15 @@ const LOCAL_SERVER_ORIGINS = [
   'http://localhost:8765',
 ];
 
+/** GitHub REST API 由插件显式携带 Bearer Token；必须保留原始请求头，不能跨源重定向到本地代理。 */
+function isGitHubApiRequest(url: string): boolean {
+  try {
+    return new URL(url).origin === 'https://api.github.com';
+  } catch {
+    return false;
+  }
+}
+
 /** 是否为 OpenAI 兼容的 chat/completions 端点。 */
 function isChatCompletionsEndpoint(url: string): boolean {
   try {
@@ -31,6 +40,7 @@ export function isLocalServerRequest(url: string): boolean {
 /** 仅按 URL 判断应直连放行的请求。 */
 export function shouldBypassProxy(url: string): boolean {
   if (isLocalServerRequest(url)) return true;
+  if (isGitHubApiRequest(url)) return true;
   return isChatCompletionsEndpoint(url);
 }
 
