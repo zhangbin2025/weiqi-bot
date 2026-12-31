@@ -61,7 +61,11 @@ const BRIDGE_SCRIPT = [
   '    pending.set(id, { resolve, reject, onEvent, timer });',
   '    Promise.resolve().then(async () => {',
   '      let body = payload;',
-  "      if (type === 'llm.execute' && Array.isArray(payload.request?.files)) {",
+  "      if (type === 'pdf.exportPages' && payload.file) {
+        const file = payload.file;
+        body = { ...payload, file: { __weiqiFile: true, name: String(file.name || 'file'), type: String(file.type || 'application/pdf'), bytes: await file.arrayBuffer() } };
+      }
+      if (type === 'llm.execute' && Array.isArray(payload.request?.files)) {",
   "        const files = await Promise.all(payload.request.files.map(async file => ({ __weiqiFile: true, name: String(file.name || 'file'), type: String(file.type || 'application/octet-stream'), bytes: await file.arrayBuffer() })));",
   '        body = { ...payload, request: { ...payload.request, files } };',
   '      }',
@@ -102,6 +106,7 @@ const BRIDGE_SCRIPT = [
   "      onEvent: (listener) => { if (typeof listener !== 'function') throw new Error('事件监听器必须是函数'); p2pListeners.add(listener); return () => p2pListeners.delete(listener); },",
   '    }),',
   "    input: Object.freeze({ request: (options) => sendRequest('input.request', { options }) }),",
+  "    pdf: Object.freeze({ exportPages: (file, options = {}) => sendRequest('pdf.exportPages', { file, ...options }) }),",
   "    output: Object.freeze({ show: (request) => sendRequest('output.show', { request }) }),",
   '    audio: Object.freeze({',
   '      record: Object.freeze({',
@@ -277,6 +282,13 @@ export class MiniAppSandbox {
       switch (request.type) {
         case 'input.request':
           result = await serializeMiniAppInputResult(await this.hostApi.input.request(request.options));
+          break;
+        case 'pdf.exportPages':
+          result = await this.hostApi.pdf.exportPages(restoreMiniAppPdfFile(request.file), {
+            pages: request.pages,
+            ...(request.filename !== undefined ? { filename: request.filename } : {}),
+            ...(request.open !== undefined ? { open: request.open } : {}),
+          });
           break;
         case 'clipboard.write':
           if (typeof request.text !== 'string' || !request.text) throw new Error('复制内容无效');
