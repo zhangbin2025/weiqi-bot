@@ -13,6 +13,13 @@ describe('shouldBypassProxy', () => {
     expect(shouldBypassProxy('https://api.x.com/v1/chat/completions?foo=1')).toBe(true);
   });
 
+  it('GitHub REST API 直连，保留插件显式携带的 Authorization', () => {
+    expect(shouldBypassProxy('https://api.github.com/user')).toBe(true);
+    expect(shouldBypassProxy('https://api.github.com/repos/octocat/hello-world')).toBe(true);
+    expect(shouldBypassProxy('https://github.com/octocat/hello-world')).toBe(false);
+    expect(shouldBypassProxy('https://api.github.com.evil.example/user')).toBe(false);
+  });
+
   it('本地资产服务器请求放行', () => {
     expect(shouldBypassProxy('http://127.0.0.1:8765/assistant/index.html')).toBe(true);
     expect(shouldBypassProxy('http://localhost:8765/proxy/?url=https%3A%2F%2Fapi.x.com')).toBe(true);
