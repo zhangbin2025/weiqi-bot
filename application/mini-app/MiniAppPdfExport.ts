@@ -1,5 +1,5 @@
-import { parsePdfPageRange } from '../chat/PdfImageConverter';
-import { loadPdfJs } from '../chat/PdfJsLoader';
+import { parsePdfPageRange, PDF_IMAGE_DPI } from '../chat/PdfImageConverter';
+import { loadPdfJs, type PdfJsPageLike } from '../chat/PdfJsLoader';
 
 export interface MiniAppPdfExportRequest {
   file: File;
@@ -20,19 +20,37 @@ export interface MiniAppPdfExportDeps {
   openDownloadedFile?(filename: string, mimeType: string): Promise<{ success: boolean; error?: string }>;
 }
 
-const PDF_HEADER = '%PDF-1.7\n%\xE2\xE3\xCF\xD3\n';
+const PDF_HEADER = '%PDF-1.4\n%\xE2\xE3\xCF\xD3\n';
 const MAX_PDF_BYTES = 100 * 1024 * 1024;
 const MAX_EXPORT_PAGES = 500;
+const MAX_RENDER_EDGE = 2200;
+const JPEG_QUALITY = 0.95;
 
 function ascii(text: string): Uint8Array {
   return new TextEncoder().encode(text);
 }
 
-function escapePdfString(text: string): string {
-  return text.replace(/[\\()]/g, (char) => '\\' + char).replace(/[^\x20-\x7E]/g, '?');
+function concatBytes(parts: Uint8Array[]): Uint8Array {
+  const total = parts.reduce((sum, part) => sum + part.byteLength, 0);
+  const out = new Uint8Array(total);
+  let offset = 0;
+  for (const part of parts) {
+    out.set(part, offset);
+    offset += part.byteLength;
+  }
+  return out;
 }
 
-/** 将现有 PDF 的指定页面原样复制为仅含这些页的新 PDF（不栅格化、不重绘）。 */
+function canvasToJpegBytes(canvas: HTMLCanvasElement): Promise<Uint8Array> {
+  return new Promise((resolve, reject) => {
+    canvas.toBlob((blob) => {
+      if (!blob) { reject(new Error('PDF 页面图片编码失败')); return; }
+      blob.arrayBuffer().then((buffer) => resolve(new Uint8Array(buffer)), reject);
+    }, 'image/jpeg', JPEG_QUALITY);
+  });
+}
+
+/** 将所选 PDF 页面渲染为高分辨率 JPEG 后组装成新的单文件 PDF，供打印。 */
 export async function exportSelectedPdfPages(
   request: MiniAppPdfExportRequest,
   deps: MiniAppPdfExportDeps,
@@ -53,11 +71,31 @@ export async function exportSelectedPdfPages(
   const sourceBytes = new Uint8Array(await file.arrayBuffer());
   const pdfJs = await loadPdfJs();
   const source = await pdfJs.getDocument({ data: sourceBytes, isEvalSupported: false }).promise;
-  const orderedPages: number[] = [];
   try {
-    const range = parsePdfPageRange(pages.join(','), source.numPages);
-    orderedPages.push(...range);
-    const output = buildSelectedPagesPdf(source, orderedPages);
+    const orderedPages = parsePdfPageRange(pages.join(','), source.numPages);
+    const rendered: Array<{ jpeg: Uint8Array; width: number; height: number }> = [];
+    for (const pageNumber of orderedPages) {
+      const page = await source.getPage(pageNumber) as PdfJsPageLike;
+      const scale = PDF_IMAGE_DPI / 72;
+      const initial = page.getViewport({ scale });
+      const edgeScale = Math.min(1, MAX_RENDER_EDGE / Math.max(initial.width, initial.height));
+      const viewport = edgeScale < 1 ? page.getViewport({ scale: scale * edgeScale }) : initial;
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.ceil(viewport.width);
+      canvas.height = Math.ceil(viewport.height);
+      const context = canvas.getContext('2d');
+      if (!context) throw new Error(`无法创建第 ${pageNumber} 页的画布`);
+      try {
+        context.fillStyle = '#ffffff';
+        context.fillRect(0, 0, canvas.width, canvas.height);
+        await page.render({ canvasContext: context, viewport }).promise;
+        rendered.push({ jpeg: await canvasToJpegBytes(canvas), width: canvas.width, height: canvas.height });
+      } finally {
+        canvas.width = 0;
+        canvas.height = 0;
+      }
+    }
+    const output = buildJpegPdf(rendered);
     const blob = new Blob([output], { type: 'application/pdf' });
     const exported = await deps.exportBlob(blob, filename);
     if (!exported.success) throw new Error(exported.error || '新 PDF 导出失败');
@@ -71,63 +109,66 @@ export async function exportSelectedPdfPages(
   }
 }
 
-/**
- * 从 PDF.js 文档中读取所选页面的内容流与资源，写入标准 PDF 1.7 文件。
- * 保留原始页面内容（文字、矢量、图片、字体资源），避免图片栅格化造成打印模糊。
- */
-function buildSelectedPagesPdf(
-  source: { numPages: number; getPage(page: number): Promise<unknown> },
-  pages: number[],
-): Uint8Array {
+interface RenderedPage {
+  jpeg: Uint8Array;
+  width: number;
+  height: number;
+}
+
+/** 极简 PDF 1.4 写器：每页一张 JPEG 图像，保留原始页面宽高比与顺序。 */
+function buildJpegPdf(pages: RenderedPage[]): Uint8Array {
   const chunks: Uint8Array[] = [ascii(PDF_HEADER)];
   const offsets: number[] = [0];
   let cursor = chunks[0]!.byteLength;
-  const objectIds = new Map<number, number>();
-  let nextObjectId = 1;
-
-  const allocate = (key: number): number => {
-    const existing = objectIds.get(key);
-    if (existing) return existing;
-    const id = nextObjectId++;
-    objectIds.set(key, id);
-    return id;
-  };
 
   const writeObject = (id: number, body: Uint8Array | string): void => {
     offsets[id] = cursor;
     const prefix = ascii(`${id} 0 obj\n`);
     const suffix = ascii('\nendobj\n');
-    const bodyBytes = typeof body === 'string' ? ascii(body) : body;
-    chunks.push(prefix, bodyBytes, suffix);
-    cursor += prefix.byteLength + bodyBytes.byteLength + suffix.byteLength;
+    const bytes = typeof body === 'string' ? ascii(body) : body;
+    chunks.push(prefix, bytes, suffix);
+    cursor += prefix.byteLength + bytes.byteLength + suffix.byteLength;
   };
 
-  // 1: Catalog，2: Pages；页面对象从 3 开始
-  const catalogId = allocate(1);
-  const pagesId = allocate(2);
-  const pageObjectIds: number[] = [];
-  const fontRefs = new Map<string, number>();
-  const xObjectRefs = new Map<string, number>();
-  const streamObjectEntries: Array<{ id: number; stream: Uint8Array; dict: string }> = [];
-
-  for (const pageNumber of pages) {
-    const page = source.getPage(pageNumber) as Promise<SelectedPdfPageLike>;
-    void page; // getPage 在同步构建里不可 await；由下方异步版本统一处理
+  const pageIds: number[] = [];
+  const imageIds: number[] = [];
+  const contentIds: number[] = [];
+  for (let index = 0; index < pages.length; index++) {
+    pageIds.push(3 + index * 3);
+    contentIds.push(4 + index * 3);
+    imageIds.push(5 + index * 3);
   }
+  writeObject(1, '<< /Type /Catalog /Pages 2 0 R >>');
+  writeObject(2, `<< /Type /Pages /Kids [${pageIds.map((id) => `${id} 0 R`).join(' ')}] /Count ${pages.length} >>`);
 
-  // 该函数只作为占位，实际实现见 buildSelectedPagesPdfAsync
-  void writeObject;
-  void pagesId;
-  void catalogId;
-  void pageObjectIds;
-  void fontRefs;
-  void xObjectRefs;
-  void streamObjectEntries;
-  throw new Error('PDF 页面导出尚未实现');
-}
+  pages.forEach((page, index) => {
+    const pageId = pageIds[index]!;
+    const contentId = contentIds[index]!;
+    const imageId = imageIds[index]!;
+    writeObject(pageId,
+      `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${page.width} ${page.height}] `
+      + `/Resources << /XObject << /Im0 ${imageId} 0 R >> >> /Contents ${contentId} 0 R >>`);
+    const content = ascii(`q\n${page.width} 0 0 ${page.height} 0 0 cm\n/Im0 Do\nQ\n`);
+    writeObject(contentId, concatBytes([
+      ascii(`<< /Length ${content.byteLength} >>\nstream\n`),
+      content,
+      ascii('\nendstream'),
+    ]));
+    writeObject(imageId, concatBytes([
+      ascii(`<< /Type /XObject /Subtype /Image /Width ${page.width} /Height ${page.height} `
+        + `/ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${page.jpeg.byteLength} >>\nstream\n`),
+      page.jpeg,
+      ascii('\nendstream'),
+    ]));
+  });
 
-interface SelectedPdfPageLike {
-  getContentStream?(): Promise<{ bytes: Uint8Array } | null>;
-  commonResources?: Record<string, unknown>;
-  resources?: Record<string, unknown>;
+  const xrefOffset = cursor;
+  const objectCount = imageIds[imageIds.length - 1] ?? 2;
+  const xrefLines = [`xref\n0 ${objectCount + 1}\n0000000000 65535 f \n`];
+  for (let id = 1; id <= objectCount; id++) {
+    xrefLines.push(`${String(offsets[id] ?? 0).padStart(10, '0')} 00000 n \n`);
+  }
+  const trailer = `trailer\n<< /Size ${objectCount + 1} /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF\n`;
+  chunks.push(ascii(xrefLines.join('') + trailer));
+  return concatBytes(chunks);
 }
