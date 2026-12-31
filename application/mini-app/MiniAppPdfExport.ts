@@ -104,8 +104,11 @@ export async function exportSelectedPdfPages(
     const exported = await deps.exportBlob(blob, filename);
     if (!exported.success) throw new Error(exported.error || '新 PDF 导出失败');
     if (open && deps.openDownloadedFile) {
-      const opened = await deps.openDownloadedFile(filename, 'application/pdf');
-      if (!opened.success) throw new Error(opened.error || '无法打开新 PDF');
+      try {
+        await deps.openDownloadedFile(filename, 'application/pdf');
+      } catch {
+        // 新 PDF 已保存成功，打开失败不应影响导出结果。
+      }
     }
     return { name: filename, mimeType: 'application/pdf', size: blob.size, pages: orderedPages };
   } finally {
