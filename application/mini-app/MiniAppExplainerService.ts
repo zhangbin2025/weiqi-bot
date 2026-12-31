@@ -41,6 +41,7 @@ export class MiniAppExplainerService {
     explainer: ExplainerInstance;
     model: ExplainerModelInfo;
   }> {
+    // The V4 runtime and its accepted manifest architectures are supplied by weiqi-evolution at build time.
     const explainer = option.family === 'v4'
       ? createExplainerV4({ assetBaseUrl: this.assetBaseUrl(option) })
       : createExplainer({ assetBaseUrl: this.assetBaseUrl(option), maxTokens: 4096 });
