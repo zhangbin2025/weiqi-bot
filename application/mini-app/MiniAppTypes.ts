@@ -171,6 +171,7 @@ export interface MiniAppDiagnosticEntry {
 
 export type MiniAppRequest =
   | { id: string; type: 'input.request'; options?: MiniAppInputRequestOptions }
+  | { id: string; type: 'pdf.exportPages'; file: MiniAppResourceFile; pages: number[]; filename?: string; open?: boolean }
   | { id: string; type: 'clipboard.write'; text: string }
   | { id: string; type: 'output.show'; request: MiniAppOutputRequest }
   | { id: string; type: 'llm.execute'; request: MiniAppLLMRequest; options?: Pick<MiniAppLLMOptions, 'showProgress' | 'timeoutMs'> }
@@ -286,8 +287,22 @@ export interface MiniAppP2PApi {
   onEvent(listener: (event: MiniAppP2PEvent) => void): () => void;
 }
 
+export interface MiniAppPdfExportOptions {
+  pages: number[];
+  filename?: string;
+  open?: boolean;
+}
+
+export interface MiniAppPdfExportResult {
+  name: string;
+  mimeType: string;
+  size: number;
+  pages: number[];
+}
+
 export interface MiniAppHostApi {
   input: { request(options?: MiniAppInputRequestOptions): Promise<MiniAppInputResult | null> };
+  pdf: { exportPages(file: MiniAppResourceFile, options: MiniAppPdfExportOptions): Promise<MiniAppPdfExportResult> };
   output: { show(request: MiniAppOutputRequest): Promise<void> };
   audio: MiniAppAudioApi;
   p2p: MiniAppP2PApi;
