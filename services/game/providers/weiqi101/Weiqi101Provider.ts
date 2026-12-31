@@ -263,7 +263,6 @@ export class Weiqi101Provider extends BaseProvider implements IWeiqi101Provider 
     // 回退：使用页面数据
     const metadata = this.parser.parseMetadata(playInfo, playId, this.name);
     const sgfContent = this.sgfGenerator.generate(playInfo.points || [], metadata);
-
     return {
       success: true,
       source: this.name,
@@ -324,12 +323,12 @@ export class Weiqi101Provider extends BaseProvider implements IWeiqi101Provider 
           const block = parts[i]!;
 
           // 提取日期
-          const dateMatch = block.match(/<div class="time[^"]*">\s*([^<]+?)\s*<\/div>/);
+          const dateMatch = block.match(/<div class="time[^"]*">[\s\S]*?<a[^>]*>\s*([^<]+?)\s*<\/a>/);
           const dateStr = dateMatch ? dateMatch[1]!.trim() : '';
           if (!dateStr) continue;
 
           // 提取每道题
-          const thumRegex = /<div class="qipan-thum">[\s\S]*?<a href="(\/qday\/[^"]+)"[^>]*>[\s\S]*?<div>([^<]+)<\/div>\s*<div>(Q-[^<]+)<\/div>/g;
+          const thumRegex = /<div class="qipan-thum">[\s\S]*?<a href="(\/qday\/[^"]+)"[^>]*>[\s\S]*?<div class="flex text-mini justify-between">\s*<div>([^<]+)<\/div>\s*<div>(Q-[^<]+)<\/div>/g;
           let thumMatch;
           while ((thumMatch = thumRegex.exec(block)) !== null) {
             if (results.length >= maxCount) break;
@@ -354,11 +353,15 @@ export class Weiqi101Provider extends BaseProvider implements IWeiqi101Provider 
           }
         }
 
-        // 检查是否有下一页
+        // 检查是否有下一页（兼容旧版 x-data="Pagination(total, cur)" 与新版 pagination-next 链接）
         const pageMatch = html.match(/<div class="pagination"[^>]*x-data="Pagination\((\d+),\s*(\d+)\)"/);
-        const totalPages = pageMatch ? parseInt(pageMatch[1]!, 10) : 1;
-        const curPage = pageMatch ? parseInt(pageMatch[2]!, 10) : 1;
-        if (curPage >= totalPages) break;
+        if (pageMatch) {
+          const totalPages = parseInt(pageMatch[1]!, 10);
+          const curPage = parseInt(pageMatch[2]!, 10);
+          if (curPage >= totalPages) break;
+        } else if (!/<a class="pagination-next"[^>]*href="([^"]+)"/.test(html)) {
+          break;
+        }
       }
     } catch (error) {
       console.error('[Weiqi101Provider] fetchQdayList failed:', error);
