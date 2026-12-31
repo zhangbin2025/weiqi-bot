@@ -16,8 +16,20 @@ export class ClipboardHandler {
     switch (action) {
       case 'read':
         return clipboard.readText() || '';
-      default:
+      default: {
+        if (action.startsWith('write:')) {
+          try {
+            const text = JSON.parse(action.substring('write:'.length));
+            if (typeof text !== 'string') throw new Error('Clipboard content must be a string');
+            clipboard.writeText(text);
+            return JSON.stringify({ success: true });
+          } catch (error) {
+            return JSON.stringify({ error: error instanceof Error ? error.message : String(error) });
+          }
+        }
         return JSON.stringify({ error: `Unknown clipboard action: ${action}` });
+      }
+
     }
   }
 }
