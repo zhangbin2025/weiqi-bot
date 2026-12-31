@@ -20,7 +20,7 @@ export interface MiniAppPdfExportDeps {
   openDownloadedFile?(filename: string, mimeType: string): Promise<{ success: boolean; error?: string }>;
 }
 
-const PDF_HEADER = '%PDF-1.4\n%\xE2\xE3\xCF\xD3\n';
+const PDF_HEADER = '%PDF-1.4\n%PDF-EXPORT\n';
 const MAX_PDF_BYTES = 100 * 1024 * 1024;
 const MAX_EXPORT_PAGES = 500;
 const MAX_RENDER_EDGE = 2200;
