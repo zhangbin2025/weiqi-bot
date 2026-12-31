@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { handleProxyCommand } from '../ProxyCommand';
 import {
   isWebProxyOverrideEnabled,
@@ -16,8 +16,16 @@ function createDeps() {
 }
 
 describe('handleProxyCommand on/off', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
   beforeEach(() => {
-    localStorage.clear();
+    const values = new Map<string, string>();
+    vi.stubGlobal('localStorage', {
+      getItem: (key: string) => values.get(key) ?? null,
+      setItem: (key: string, value: string) => { values.set(key, String(value)); },
+      removeItem: (key: string) => { values.delete(key); },
+      clear: () => { values.clear(); },
+    });
   });
 
   it('off 停用代理但保留已保存地址，on 恢复原地址', async () => {
