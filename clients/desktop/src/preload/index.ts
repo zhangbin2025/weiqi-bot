@@ -7,6 +7,48 @@
 
 import { ipcRenderer } from 'electron';
 
+/**
+ * Electron 的 onBeforeRequest 将外站 GET/HEAD 重定向到本地 /proxy 时，
+ * Chromium 不会跨源保留 Authorization。先把调用方显式设置的认证头封装成
+ * 同源可发送的 X-Target-Header，再交给本地代理还原；不接触 Cookie。
+ */
+const originalFetch = window.fetch.bind(window);
+window.fetch = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+  const request = new Request(input, init);
+  const authorization = request.headers.get('authorization');
+  if (!authorization || !['GET', 'HEAD'].includes(request.method.toUpperCase())) {
+    return originalFetch(request);
+  }
+
+  let target: URL;
+  try {
+    target = new URL(request.url);
+  } catch {
+    return originalFetch(request);
+  }
+  if ((target.protocol !== 'http:' && target.protocol !== 'https:')
+    || target.hostname === '127.0.0.1' || target.hostname === 'localhost') {
+    return originalFetch(request);
+  }
+
+  const headers = new Headers(request.headers);
+  headers.delete('authorization');
+  headers.set('x-target-header-authorization', authorization);
+  const proxyUrl = `http://127.0.0.1:8765/proxy/?url=${encodeURIComponent(target.toString())}`;
+  const proxyRequest = new Request(proxyUrl, {
+    method: request.method,
+    headers,
+    credentials: request.credentials,
+    cache: request.cache,
+    redirect: request.redirect,
+    referrerPolicy: request.referrerPolicy,
+    integrity: request.integrity,
+    keepalive: request.keepalive,
+    signal: request.signal,
+  });
+  return originalFetch(proxyRequest);
+};
+
 // 桥接前缀列表
 const BRIDGE_PREFIXES = [
   'task:',
