@@ -26,13 +26,17 @@ const MAX_EXPORT_PAGES = 500;
 const MAX_RENDER_EDGE = 2200;
 const JPEG_QUALITY = 0.95;
 
-function ascii(text: string): Uint8Array {
-  return new TextEncoder().encode(text);
+function ascii(text: string): Uint8Array<ArrayBuffer> {
+  const encoded = new TextEncoder().encode(text);
+  const buffer = new ArrayBuffer(encoded.byteLength);
+  new Uint8Array(buffer).set(encoded);
+  return new Uint8Array(buffer);
 }
 
-function concatBytes(parts: Uint8Array[]): Uint8Array {
+function concatBytes(parts: Uint8Array[]): Uint8Array<ArrayBuffer> {
   const total = parts.reduce((sum, part) => sum + part.byteLength, 0);
-  const out = new Uint8Array(total);
+  const buffer = new ArrayBuffer(total);
+  const out = new Uint8Array(buffer);
   let offset = 0;
   for (const part of parts) {
     out.set(part, offset);
@@ -41,7 +45,7 @@ function concatBytes(parts: Uint8Array[]): Uint8Array {
   return out;
 }
 
-function canvasToJpegBytes(canvas: HTMLCanvasElement): Promise<Uint8Array> {
+function canvasToJpegBytes(canvas: HTMLCanvasElement): Promise<Uint8Array<ArrayBuffer>> {
   return new Promise((resolve, reject) => {
     canvas.toBlob((blob) => {
       if (!blob) { reject(new Error('PDF 页面图片编码失败')); return; }
@@ -73,7 +77,7 @@ export async function exportSelectedPdfPages(
   const source = await pdfJs.getDocument({ data: sourceBytes, isEvalSupported: false }).promise;
   try {
     const orderedPages = parsePdfPageRange(pages.join(','), source.numPages);
-    const rendered: Array<{ jpeg: Uint8Array; width: number; height: number }> = [];
+    const rendered: Array<{ jpeg: Uint8Array<ArrayBuffer>; width: number; height: number }> = [];
     for (const pageNumber of orderedPages) {
       const page = await source.getPage(pageNumber) as PdfJsPageLike;
       const scale = PDF_IMAGE_DPI / 72;
@@ -96,7 +100,7 @@ export async function exportSelectedPdfPages(
       }
     }
     const output = buildJpegPdf(rendered);
-    const blob = new Blob([output], { type: 'application/pdf' });
+    const blob = new Blob([output.buffer as ArrayBuffer], { type: 'application/pdf' });
     const exported = await deps.exportBlob(blob, filename);
     if (!exported.success) throw new Error(exported.error || '新 PDF 导出失败');
     if (open && deps.openDownloadedFile) {
@@ -110,13 +114,13 @@ export async function exportSelectedPdfPages(
 }
 
 interface RenderedPage {
-  jpeg: Uint8Array;
+  jpeg: Uint8Array<ArrayBuffer>;
   width: number;
   height: number;
 }
 
 /** 极简 PDF 1.4 写器：每页一张 JPEG 图像，保留原始页面宽高比与顺序。 */
-function buildJpegPdf(pages: RenderedPage[]): Uint8Array {
+function buildJpegPdf(pages: RenderedPage[]): Uint8Array<ArrayBuffer> {
   const chunks: Uint8Array[] = [ascii(PDF_HEADER)];
   const offsets: number[] = [0];
   let cursor = chunks[0]!.byteLength;
