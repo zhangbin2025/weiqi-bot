@@ -10,6 +10,7 @@ function createHostApi() {
   });
   const api = {
     input: { request: vi.fn(async () => null) },
+    pdf: { exportPages: vi.fn(async () => ({ name: 'out.pdf', mimeType: 'application/pdf', size: 10, pages: [1, 3] })) },
     output: { show: vi.fn(async () => {}) },
     llm: { execute },
     p2p: {
@@ -492,6 +493,38 @@ describe('MiniAppSandbox execution progress visibility', () => {
     expect(llmRequest?.files?.[0]).toBeInstanceOf(File);
     expect(llmRequest?.files?.[0]?.name).toBe('roundtrip.pdf');
     expect(Array.from(new Uint8Array(await llmRequest!.files![0]!.arrayBuffer()))).toEqual(Array.from(new Uint8Array(returnedBytes)));
+    sandbox.unmount();
+    container.remove();
+  });
+
+  it('通过 pdf.exportPages 将 PDF 字节与页码传给宿主', async () => {
+    const { api } = createHostApi();
+    const sandbox = new MiniAppSandbox(api);
+    const container = document.createElement('div');
+    document.body.append(container);
+    sandbox.mount(container, '<!doctype html><html><body></body></html>');
+    const frame = container.querySelector('iframe')!;
+    const bytes = new frame.contentWindow!.Uint8Array([37, 80, 68, 70, 45, 49, 46, 52]).buffer;
+    window.dispatchEvent(new MessageEvent('message', {
+      source: frame.contentWindow,
+      data: {
+        channel: 'weiqi-mini-app:request',
+        payload: {
+          id: 'pdf-export-1',
+          type: 'pdf.exportPages',
+          file: { __weiqiFile: true, name: 'input.pdf', type: 'application/pdf', bytes },
+          pages: [1, 3],
+          filename: '打印版.pdf',
+          open: true,
+        },
+      },
+    }));
+    await vi.waitFor(() => expect(api.pdf.exportPages).toHaveBeenCalledTimes(1));
+    const [file, options] = vi.mocked(api.pdf.exportPages).mock.calls[0]!;
+    expect(file).toBeInstanceOf(File);
+    expect(file.name).toBe('input.pdf');
+    expect(Array.from(new Uint8Array(await file.arrayBuffer()))).toEqual([37, 80, 68, 70, 45, 49, 46, 52]);
+    expect(options).toEqual({ pages: [1, 3], filename: '打印版.pdf', open: true });
     sandbox.unmount();
     container.remove();
   });
