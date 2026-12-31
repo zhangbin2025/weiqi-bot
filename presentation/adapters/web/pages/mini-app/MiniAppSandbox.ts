@@ -10,6 +10,23 @@ export interface MiniAppTheme {
   statusBarStyle: 'dark' | 'light';
 }
 
+interface MiniAppWireFile {
+  __weiqiFile: true;
+  name: string;
+  type: string;
+  bytes: ArrayBuffer;
+}
+
+function restoreMiniAppPdfFile(file: unknown): File {
+  const wire = file as Partial<MiniAppWireFile> | undefined;
+  if (!wire || wire.__weiqiFile !== true || Object.prototype.toString.call(wire.bytes) !== '[object ArrayBuffer]') {
+    throw new Error('PDF 附件正文传输无效');
+  }
+  return new File([wire.bytes as ArrayBuffer], typeof wire.name === 'string' ? wire.name : 'document.pdf', {
+    type: typeof wire.type === 'string' ? wire.type : 'application/pdf',
+  });
+}
+
 const BRIDGE_SCRIPT = [
   '(() => {',
   '  let sequence = 0;',
