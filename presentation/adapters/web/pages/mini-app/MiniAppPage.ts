@@ -17,6 +17,7 @@ import type { MiniAppExplainerService } from '../../../../../application/mini-ap
 import { MiniAppExplainerModelDialog } from './MiniAppExplainerModelDialog';
 import { validateWebFetchUrl, type WebFetchToolDeps } from '../../../../../application/chat/WebFetchTool';
 import { takeExternalFileHandoff } from '../../../../../application/chat/ExternalFileHandoff';
+import { WebFileExporter } from '../../../../../infrastructure/utils/export/WebFileExporter';
 
 /** 小程序运行页：只按资源 ID 启动应用，不承担列表、安装或资源管理。 */
 export class MiniAppPage {
@@ -35,6 +36,7 @@ export class MiniAppPage {
   private readonly hostHtmlBackground = document.documentElement.style.backgroundColor;
   private readonly hostBodyBackground = document.body.style.backgroundColor;
   private readonly hostThemeColor = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')?.getAttribute('content') ?? null;
+  private readonly fileExporter = new WebFileExporter();
   private readonly handlePageHide = (): void => this.closeApp();
   private readonly handlePageShow = (event: PageTransitionEvent): void => {
     // 从 BFCache 恢复时，旧 P2P 控制器已在 pagehide 释放；重新加载以创建干净会话。
@@ -70,6 +72,10 @@ export class MiniAppPage {
       puzzleService,
       githubToolKitProvider,
       explainerService,
+      {
+        exportBlob: (blob, filename) => this.fileExporter.exportBlob(blob, filename),
+        openDownloadedFile: (filename, mimeType) => this.fileExporter.openDownloadedFile(filename, mimeType),
+      },
     );
   }
 
