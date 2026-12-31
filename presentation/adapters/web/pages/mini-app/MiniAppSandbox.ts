@@ -78,11 +78,11 @@ const BRIDGE_SCRIPT = [
   '    pending.set(id, { resolve, reject, onEvent, timer });',
   '    Promise.resolve().then(async () => {',
   '      let body = payload;',
-  "      if (type === 'pdf.exportPages' && payload.file) {
-        const file = payload.file;
-        body = { ...payload, file: { __weiqiFile: true, name: String(file.name || 'file'), type: String(file.type || 'application/pdf'), bytes: await file.arrayBuffer() } };
-      }
-      if (type === 'llm.execute' && Array.isArray(payload.request?.files)) {",
+  "      if (type === 'pdf.exportPages' && payload.file) {",
+  '        const file = payload.file;',
+  "        body = { ...payload, file: { __weiqiFile: true, name: String(file.name || 'file'), type: String(file.type || 'application/pdf'), bytes: await file.arrayBuffer() } };",
+  '      }',
+  "      if (type === 'llm.execute' && Array.isArray(payload.request?.files)) {",
   "        const files = await Promise.all(payload.request.files.map(async file => ({ __weiqiFile: true, name: String(file.name || 'file'), type: String(file.type || 'application/octet-stream'), bytes: await file.arrayBuffer() })));",
   '        body = { ...payload, request: { ...payload.request, files } };',
   '      }',
