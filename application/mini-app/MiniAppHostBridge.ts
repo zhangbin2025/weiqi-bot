@@ -335,12 +335,22 @@ export class MiniAppHostBridge {
         throw new Error('该来源题目已存在于 PLM 索引中');
       }
       const existing = await read(JSON.stringify({ action: 'file', repository, path, ref: 'main' }));
-      if (existing.ok) throw new Error('题目文件已存在，拒绝覆盖');
-      const created = await write(JSON.stringify({
-        action: 'create', repository, branch: 'main', path, content,
-        message: `import: add weiqi-bot puzzle ${match[1]}`,
-      }));
-      if (!created.ok) throw new Error(created.observation || '创建候选题文件失败');
+      if (existing.ok) {
+        let existingFile: unknown;
+        try { existingFile = JSON.parse(existing.observation); }
+        catch { throw new Error('已存在的候选题文件格式无效，拒绝覆盖'); }
+        if (!existingFile || typeof existingFile !== 'object'
+          || (existingFile as Record<string, unknown>)['content'] !== content) {
+          throw new Error('题目文件已存在且内容不同，拒绝覆盖');
+        }
+        // 上次创建题目文件后若索引追加失败，允许用完全相同的内容重试补齐索引。
+      } else {
+        const created = await write(JSON.stringify({
+          action: 'create', repository, branch: 'main', path, content,
+          message: `import: add weiqi-bot puzzle ${match[1]}`,
+        }));
+        if (!created.ok) throw new Error(created.observation || '创建候选题文件失败');
+      }
       entries.push({
         problemId: match[1], revision: 1, path,
         humanReviewDecision: 'pending',
