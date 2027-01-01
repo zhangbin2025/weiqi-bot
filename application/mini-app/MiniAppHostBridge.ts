@@ -281,6 +281,9 @@ export class MiniAppHostBridge {
     }
     const match = /^problems\/([A-Za-z0-9][A-Za-z0-9._-]{0,99})\/v([1-9][0-9]*)\.json$/.exec(path);
     if (!match) throw new Error('只能写入 problems/{problemId}/v{revision}.json');
+    if (!sha || !/^[a-f0-9]{40}$/i.test(sha)) {
+      throw new Error('题目审核只能更新已存在的题目文件，并且必须提供文件 SHA');
+    }
     if (typeof content !== 'string' || new TextEncoder().encode(content).byteLength > 500_000) {
       throw new Error('题目记录必须是 500 KB 以内的 JSON 文本');
     }
@@ -291,19 +294,76 @@ export class MiniAppHostBridge {
       || (record as Record<string, unknown>)['revision'] !== Number(match[2])) {
       throw new Error('题目记录 ID 或版本与 GitHub 路径不一致');
     }
-    if (sha !== undefined && !/^[a-f0-9]{40}$/i.test(sha)) throw new Error('GitHub 文件 SHA 无效');
-    const provider = this.githubToolKitProvider;
-    const kit = await provider?.getToolKitIfEnabled();
+
+    const kit = await this.githubToolKitProvider?.getToolKitIfEnabled();
     if (!kit) throw new Error('GitHub 插件未启用或尚未配置凭据');
+    const read = kit.executors['github_get'];
+    if (!read) throw new Error('GitHub 插件缺少题目读取能力');
+    const repository = 'zhangbin2025/weiqi-plm';
+    const existingResult = await read(JSON.stringify({ action: 'file', repository, path, ref: 'main' }));
+    if (!existingResult.ok) throw new Error(existingResult.observation || '无法读取待审核题目的当前版本');
+    let existing: unknown;
+    try { existing = JSON.parse(existingResult.observation); }
+    catch { throw new Error('GitHub 当前题目记录格式无效'); }
+    if (!existing || typeof existing !== 'object'
+      || (existing as Record<string, unknown>)['sha'] !== sha
+      || typeof (existing as Record<string, unknown>)['content'] !== 'string') {
+      throw new Error('题目已被其他操作更新，请刷新审核队列后重试');
+    }
+
+    let previous: unknown;
+    try { previous = JSON.parse((existing as Record<string, unknown>)['content'] as string); }
+    catch { throw new Error('GitHub 当前题目记录不是有效 JSON'); }
+    if (!previous || typeof previous !== 'object' || Array.isArray(previous)) {
+      throw new Error('GitHub 当前题目记录结构无效');
+    }
+    const currentRecord = record as Record<string, unknown>;
+    const previousRecord = previous as Record<string, unknown>;
+    const withoutReview = (value: Record<string, unknown>): string => {
+      const copy = { ...value };
+      delete copy['humanReview'];
+      return JSON.stringify(copy);
+    };
+    if (withoutReview(currentRecord) !== withoutReview(previousRecord)) {
+      throw new Error('审核操作只能追加审核事件，不能修改题目、答案、棋谱或教师审核内容');
+    }
+
+    const previousEvents = (previousRecord['humanReview'] as Record<string, unknown> | undefined)?.['events'];
+    const currentEvents = (currentRecord['humanReview'] as Record<string, unknown> | undefined)?.['events'];
+    if (!Array.isArray(previousEvents) || !Array.isArray(currentEvents)
+      || currentEvents.length !== previousEvents.length + 1
+      || JSON.stringify(currentEvents.slice(0, -1)) !== JSON.stringify(previousEvents)) {
+      throw new Error('审核记录必须只追加一条新事件，不得覆盖或删除历史决定');
+    }
+    const event = currentEvents[currentEvents.length - 1];
+    if (!event || typeof event !== 'object'
+      || !['retained', 'discarded'].includes(String((event as Record<string, unknown>)['decision']))
+      || typeof (event as Record<string, unknown>)['decidedAt'] !== 'string'
+      || !Number.isFinite(Date.parse((event as Record<string, unknown>)['decidedAt'] as string))) {
+      throw new Error('审核事件内容无效');
+    }
+    const previousEvent = previousEvents[previousEvents.length - 1] as Record<string, unknown> | undefined;
+    if (previousEvent && Date.parse((event as Record<string, unknown>)['decidedAt'] as string)
+      < Date.parse(String(previousEvent['decidedAt']))) {
+      throw new Error('审核事件时间不能早于历史审核记录');
+    }
+    if ((event as Record<string, unknown>)['decision'] === 'retained') {
+      const validation = currentRecord['validation'] as Record<string, unknown> | undefined;
+      const teacherReview = currentRecord['teacherReview'] as Record<string, unknown> | undefined;
+      if (validation?.['status'] !== 'passed' || teacherReview?.['status'] !== 'approved') {
+        throw new Error('规则验证和教师审核通过后才能保留题目');
+      }
+    }
+
     const write = kit.executors['github_write'];
     if (!write) throw new Error('GitHub 插件缺少文件写入能力');
     const result = await write(JSON.stringify({
-      action: sha ? 'update' : 'create',
-      repository: 'zhangbin2025/weiqi-plm',
+      action: 'update',
+      repository,
       branch: 'main',
       path,
       content,
-      ...(sha ? { sha } : {}),
+      sha,
       message: `review: update ${match[1]} v${match[2]}`,
     }));
     if (!result.ok) throw new Error(result.observation || 'GitHub 题目写入失败');
