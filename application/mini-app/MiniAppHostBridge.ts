@@ -282,8 +282,8 @@ export class MiniAppHostBridge {
       throw new Error('当前小程序无权写入 PLM 题目库或小程序尚未安装');
     }
     // Accept a leading slash from callers, but persist only a canonical repository-relative path.
-    const normalizedPath = typeof path === 'string' ? path.trim().replace(/^\\/+/, '') : '';
-    const match = /^problems\\/([A-Za-z0-9][A-Za-z0-9._-]{0,99})\\/v([1-9][0-9]*)\\.json$/.exec(normalizedPath);
+    const normalizedPath = typeof path === 'string' ? path.trim().replace(/^\/+/, '') : '';
+    const match = /^problems\/([A-Za-z0-9][A-Za-z0-9._-]{0,99})\/v([1-9][0-9]*)\.json$/.exec(normalizedPath);
     if (!match) throw new Error('只能写入 problems/{problemId}/v{revision}.json；收到的路径：' + JSON.stringify(path));
     path = normalizedPath;
     const problemId = match[1];
