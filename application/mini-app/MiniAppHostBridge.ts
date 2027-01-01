@@ -281,8 +281,11 @@ export class MiniAppHostBridge {
     if (appId !== 'weiqi-plm' || !await this.store.get(appId)) {
       throw new Error('当前小程序无权写入 PLM 题目库或小程序尚未安装');
     }
-    const match = /^problems\/([A-Za-z0-9][A-Za-z0-9._-]{0,99})\/v([1-9][0-9]*)\.json$/.exec(path);
-    if (!match) throw new Error('只能写入 problems/{problemId}/v{revision}.json');
+    // Accept a leading slash from callers, but persist only a canonical repository-relative path.
+    const normalizedPath = typeof path === 'string' ? path.trim().replace(/^\\/+/, '') : '';
+    const match = /^problems\\/([A-Za-z0-9][A-Za-z0-9._-]{0,99})\\/v([1-9][0-9]*)\\.json$/.exec(normalizedPath);
+    if (!match) throw new Error('只能写入 problems/{problemId}/v{revision}.json；收到的路径：' + JSON.stringify(path));
+    path = normalizedPath;
     const problemId = match[1];
     const revisionText = match[2];
     if (!problemId || !revisionText) throw new Error('题目路径缺少 ID 或版本号');
