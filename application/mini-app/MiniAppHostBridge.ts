@@ -78,12 +78,15 @@ export class MiniAppHostBridge {
     };
     const executeGitHubRead = async (toolName: 'github_get' | 'github_list', args: Record<string, unknown>): Promise<unknown> => {
       await assertInstalled();
-      if (appId !== 'ai-say-problem') throw new Error('当前小程序无权读取说题进化数据');
+      const repository = appId === 'ai-say-problem'
+        ? 'zhangbin2025/weiqi-evolution'
+        : appId === 'weiqi-plm' ? 'zhangbin2025/weiqi-plm' : undefined;
+      if (!repository) throw new Error('当前小程序无权读取 GitHub 仓库');
       const toolkit = await this.githubToolKitProvider?.getToolKitIfEnabled();
       if (!toolkit) throw new Error('请先启用 GitHub 插件并配置凭证');
       const executor = toolkit.executors[toolName];
       if (!executor) throw new Error('GitHub 读取工具不可用：' + toolName);
-      const outcome = await executor(JSON.stringify(args));
+      const outcome = await executor(JSON.stringify({ ...args, repository }));
       if (!outcome.ok) throw new Error(outcome.observation || 'GitHub 读取失败');
       try { return JSON.parse(outcome.observation) as unknown; }
       catch { throw new Error('GitHub 返回的数据格式无效'); }
@@ -210,7 +213,7 @@ export class MiniAppHostBridge {
       },
       github: {
         status: async () => ({
-          enabled: appId === 'ai-say-problem'
+          enabled: (appId === 'ai-say-problem' || appId === 'weiqi-plm')
             && Boolean(await this.githubToolKitProvider?.isConfiguredAndEnabled()),
         }),
         savePrediction: async (record) => {
@@ -222,19 +225,26 @@ export class MiniAppHostBridge {
           return this.savePuzzleExperience(appId, 'feedback', record);
         },
         readFile: async (path) => {
-          const result = await executeGitHubRead('github_get', { action: 'file', repository: 'zhangbin2025/weiqi-evolution', path, ref: 'main' });
+          if (appId === 'weiqi-plm' && !/^problems(?:\/[A-Za-z0-9._-]+(?:\/v[1-9][0-9]*\.json)?)?$/.test(path)) {
+            throw new Error('weiqi-plm 小程序只能读取 problems 题目目录');
+          }
+          const result = await executeGitHubRead('github_get', { action: 'file', path, ref: 'main' });
           if (!result || typeof result !== 'object' || typeof (result as Record<string, unknown>)['content'] !== 'string') {
             throw new Error('GitHub 未返回文件内容：' + path);
           }
           return (result as Record<string, unknown>)['content'] as string;
         },
         listDirectory: async (path) => {
-          const result = await executeGitHubRead('github_list', { action: 'contents', repository: 'zhangbin2025/weiqi-evolution', path, ref: 'main', page: 1, per_page: 100 });
+          if (appId === 'weiqi-plm' && !/^problems(?:\/[A-Za-z0-9._-]+)?$/.test(path)) {
+            throw new Error('weiqi-plm 小程序只能列出 problems 题目目录');
+          }
+          const result = await executeGitHubRead('github_list', { action: 'contents', path, ref: 'main', page: 1, per_page: 100 });
           if (!Array.isArray(result)) throw new Error('GitHub 未返回目录列表：' + path);
           return result;
         },
+        writeFile: async (path, content, sha) => this.writePlmProblemFile(appId, path, content, sha),
         listWorkflowRuns: async (perPage = 20) => {
-          const result = await executeGitHubRead('github_list', { action: 'workflow_runs', repository: 'zhangbin2025/weiqi-evolution', page: 1, per_page: Math.max(1, Math.min(100, Math.floor(perPage))) });
+          const result = await executeGitHubRead('github_list', { action: 'workflow_runs', page: 1, per_page: Math.max(1, Math.min(100, Math.floor(perPage))) });
           if (!result || typeof result !== 'object' || !Array.isArray((result as Record<string, unknown>)['workflow_runs'])) {
             throw new Error('GitHub 未返回 Actions 运行记录');
           }
@@ -259,6 +269,55 @@ export class MiniAppHostBridge {
         await navigate(path, label, query, handoff);
       },
     };
+  }
+
+  private async writePlmProblemFile(
+    appId: string,
+    path: string,
+    content: string,
+    sha?: string,
+  ): Promise<{ path: string; commitSha?: string; contentSha256: string }> {
+    await this.store.get(appId);
+    if (appId !== 'weiqi-plm') throw new Error('当前小程序无权写入 PLM 题目库');
+    const match = /^problems\/([A-Za-z0-9._-]+)\/v([1-9][0-9]*)\.json$/.exec(path);
+    if (!match) throw new Error('只能写入 problems/{problemId}/v{revision}.json');
+    if (typeof content !== 'string' || new TextEncoder().encode(content).byteLength > 500_000) {
+      throw new Error('题目记录必须是 500 KB 以内的 JSON 文本');
+    }
+    let record: unknown;
+    try { record = JSON.parse(content); } catch { throw new Error('题目记录不是有效 JSON'); }
+    if (!record || typeof record !== 'object' || Array.isArray(record)
+      || (record as Record<string, unknown>)['problemId'] !== match[1]
+      || (record as Record<string, unknown>)['revision'] !== Number(match[2])) {
+      throw new Error('题目记录 ID 或版本与 GitHub 路径不一致');
+    }
+    if (sha !== undefined && !/^[a-f0-9]{40}$/i.test(sha)) throw new Error('GitHub 文件 SHA 无效');
+    const provider = this.githubToolKitProvider;
+    const kit = await provider?.getToolKitIfEnabled();
+    if (!kit) throw new Error('GitHub 插件未启用或尚未配置凭据');
+    const write = kit.executors['github_write'];
+    if (!write) throw new Error('GitHub 插件缺少文件写入能力');
+    const result = await write(JSON.stringify({
+      action: sha ? 'update' : 'create',
+      repository: 'zhangbin2025/weiqi-plm',
+      branch: 'main',
+      path,
+      content,
+      ...(sha ? { sha } : {}),
+      message: `review: update ${match[1]} v${match[2]}`,
+    }));
+    if (!result.ok) throw new Error(result.observation || 'GitHub 题目写入失败');
+    let response: unknown;
+    try { response = JSON.parse(result.observation); } catch { throw new Error('GitHub 未返回可验证的提交结果'); }
+    const commit = response && typeof response === 'object'
+      ? (response as Record<string, unknown>)['commit'] : undefined;
+    const commitSha = commit && typeof commit === 'object'
+      ? (commit as Record<string, unknown>)['sha'] : undefined;
+    if (typeof commitSha !== 'string' || !commitSha) throw new Error('GitHub 提交成功但缺少 Commit SHA');
+    if (!globalThis.crypto?.subtle) throw new Error('当前环境不支持题目记录 SHA-256 校验');
+    const digest = await globalThis.crypto.subtle.digest('SHA-256', new TextEncoder().encode(content));
+    const contentSha256 = [...new Uint8Array(digest)].map((value) => value.toString(16).padStart(2, '0')).join('');
+    return { path, commitSha, contentSha256 };
   }
 
   private async savePuzzleExperience(
