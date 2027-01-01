@@ -282,7 +282,7 @@ export class MiniAppHostBridge {
     if (appId !== 'weiqi-plm' || !await this.store.get(appId)) {
       throw new Error('当前小程序无权写入 PLM 题目库或小程序尚未安装');
     }
-    const normalizedPath = typeof path === 'string' ? path.trim().replace(/^\\/+/, '') : '';
+    const normalizedPath = typeof path === 'string' ? path.trim().replace(/^\/+/, '') : '';
     if (normalizedPath === 'problems/index.json') {
       if (typeof content !== 'string' || new TextEncoder().encode(content).byteLength > 500_000) {
         throw new Error('PLM 索引必须是 500 KB 以内的 JSON 文本');
