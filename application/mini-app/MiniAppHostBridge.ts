@@ -368,12 +368,12 @@ export class MiniAppHostBridge {
       } else {
         const created = await write(JSON.stringify({
           action: 'create', repository, branch: 'main', path, content,
-          message: `import: add weiqi-bot puzzle ${match[1]}`,
+          message: `import: add weiqi-bot puzzle ${problemId}`,
         }));
         if (!created.ok) throw new Error(created.observation || '创建候选题文件失败');
       }
       entries.push({
-        problemId: match[1], revision: 1, path,
+        problemId: problemId, revision: 1, path,
         humanReviewDecision: 'pending',
         sourceReference: String(source?.['reference'] ?? ''),
       });
@@ -382,7 +382,7 @@ export class MiniAppHostBridge {
         action: 'update', repository, branch: 'main', path: indexPath,
         content: JSON.stringify(index, null, 2) + '\n',
         sha: (indexResponse as Record<string, unknown>)['sha'],
-        message: `import: append ${match[1]} to PLM index`,
+        message: `import: append ${problemId} to PLM index`,
       }));
       if (!indexed.ok) throw new Error('题目文件已创建，但索引追加失败：' + (indexed.observation || '请重试修复索引'));
       if (!globalThis.crypto?.subtle) throw new Error('当前环境不支持题目记录 SHA-256 校验');
@@ -500,7 +500,7 @@ export class MiniAppHostBridge {
         path: indexPath,
         content: JSON.stringify(index, null, 2) + '\n',
         sha: (indexResponse as Record<string, unknown>)['sha'],
-        message: `review: repair index for ${match[1]} v${match[2]}`,
+        message: `review: repair index for ${problemId} v${revisionText}`,
       }));
       if (!repairWrite.ok) throw new Error('题目审核记录已存在，但索引修复失败：' + (repairWrite.observation || '请刷新后重试'));
       let repairResponse: unknown;
@@ -525,7 +525,7 @@ export class MiniAppHostBridge {
       path,
       content,
       sha,
-      message: `review: update ${match[1]} v${match[2]}`,
+      message: `review: update ${problemId} v${revisionText}`,
     }));
     if (!result.ok) throw new Error(result.observation || 'GitHub 题目写入失败');
     let response: unknown;
@@ -556,7 +556,7 @@ export class MiniAppHostBridge {
       path: indexPath,
       content: JSON.stringify(index, null, 2) + '\n',
       sha: (indexResponse as Record<string, unknown>)['sha'],
-      message: `review: update index for ${match[1]} v${match[2]}`,
+      message: `review: update index for ${problemId} v${revisionText}`,
     }));
     if (!indexWrite.ok) throw new Error('题目已写回，但审核索引更新失败：' + (indexWrite.observation || '请检查 problems/index.json'));
     if (!globalThis.crypto?.subtle) throw new Error('当前环境不支持题目记录 SHA-256 校验');
