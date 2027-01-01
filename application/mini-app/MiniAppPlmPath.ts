@@ -29,3 +29,25 @@ export function parsePlmProblemPath(value: unknown): ParsedPlmProblemPath | null
   if (!Number.isSafeInteger(revision) || revision < 1) return null;
   return { path: `problems/${problemId}/v${revision}.json`, problemId, revision };
 }
+
+/**
+ * Legacy PLM clients may send a second index write after the host has already
+ * appended the candidate as part of the problem-file import. Accept it only
+ * when its problem list is already present remotely; never write the index here.
+ */
+export function isPlmIndexWriteAlreadyApplied(incomingContent: string, currentContent: string): boolean {
+  let incoming: unknown;
+  let current: unknown;
+  try {
+    incoming = JSON.parse(incomingContent);
+    current = JSON.parse(currentContent);
+  } catch {
+    return false;
+  }
+  if (!incoming || typeof incoming !== 'object' || Array.isArray(incoming)
+    || !current || typeof current !== 'object' || Array.isArray(current)) return false;
+  const incomingProblems = (incoming as Record<string, unknown>)['problems'];
+  const currentProblems = (current as Record<string, unknown>)['problems'];
+  return Array.isArray(incomingProblems) && Array.isArray(currentProblems)
+    && JSON.stringify(incomingProblems) === JSON.stringify(currentProblems);
+}

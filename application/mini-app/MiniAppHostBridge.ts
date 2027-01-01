@@ -10,7 +10,7 @@ import { CONVERSATION_SYSTEM_PROMPT, isContextOverflowError } from '../chat/Conv
 import { LLMExecutionRuntime, type LLMExecutionEvent } from '../llm/LLMExecutionRuntime';
 import { getPromptText } from '../prompt/PromptManager';
 import { MiniAppStore } from './MiniAppStore';
-import { parsePlmProblemPath } from './MiniAppPlmPath';
+import { isPlmIndexWriteAlreadyApplied, parsePlmProblemPath } from './MiniAppPlmPath';
 import type { MiniAppPuzzleService } from './MiniAppPuzzleService';
 import type { GitHubToolKitProvider } from '../../infrastructure/github/GitHubToolKitProvider';
 import type { MiniAppExplainerService } from './MiniAppExplainerService';
@@ -282,9 +282,36 @@ export class MiniAppHostBridge {
     if (appId !== 'weiqi-plm' || !await this.store.get(appId)) {
       throw new Error('当前小程序无权写入 PLM 题目库或小程序尚未安装');
     }
-    const parsedPath = parsePlmProblemPath(path);
+    const normalizedPath = typeof path === 'string' ? path.trim().replace(/^\\/+/, '') : '';
+    if (normalizedPath === 'problems/index.json') {
+      if (typeof content !== 'string' || new TextEncoder().encode(content).byteLength > 500_000) {
+        throw new Error('PLM 索引必须是 500 KB 以内的 JSON 文本');
+      }
+      const provider = this.githubToolKitProvider;
+      const kit = provider ? await provider.getToolKitIfEnabled() : undefined;
+      const read = kit?.executors['github_get'];
+      if (!read) throw new Error('GitHub 插件缺少题目读取能力');
+      const currentResult = await read(JSON.stringify({
+        action: 'file', repository: 'zhangbin2025/weiqi-plm', path: 'problems/index.json', ref: 'main',
+      }));
+      if (!currentResult.ok) throw new Error(currentResult.observation || '无法读取当前 PLM 索引');
+      let currentResponse: unknown;
+      try { currentResponse = JSON.parse(currentResult.observation); }
+      catch { throw new Error('当前 PLM 索引响应格式无效'); }
+      const currentContent = currentResponse && typeof currentResponse === 'object'
+        ? (currentResponse as Record<string, unknown>)['content'] : undefined;
+      if (typeof currentContent !== 'string'
+        || !isPlmIndexWriteAlreadyApplied(content, currentContent)) {
+        throw new Error('PLM 索引由宿主随题目导入自动追加；当前索引尚未包含本次内容，请刷新小程序后重试');
+      }
+      if (!globalThis.crypto?.subtle) throw new Error('当前环境不支持 PLM 索引 SHA-256 校验');
+      const digest = await globalThis.crypto.subtle.digest('SHA-256', new TextEncoder().encode(content));
+      const contentSha256 = [...new Uint8Array(digest)].map((value) => value.toString(16).padStart(2, '0')).join('');
+      return { path: 'problems/index.json', contentSha256 };
+    }
+    const parsedPath = parsePlmProblemPath(normalizedPath);
     if (!parsedPath) {
-      throw new Error('题目路径无效：必须是 problems/{problemId}/v{revision}.json；收到：' + JSON.stringify(path));
+      throw new Error('题目路径无效：必须是 problems/{problemId}/v{revision}.json 或已完成导入的 problems/index.json；收到：' + JSON.stringify(path));
     }
     path = parsedPath.path;
     const problemId = parsedPath.problemId;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parsePlmProblemPath } from '../MiniAppPlmPath';
+import { isPlmIndexWriteAlreadyApplied, parsePlmProblemPath } from '../MiniAppPlmPath';
 
 describe('parsePlmProblemPath', () => {
   const id = 'plm-wqbot-0123456789abcdef0123456789abcdef';
@@ -36,4 +36,13 @@ describe('parsePlmProblemPath', () => {
       revision: 12,
     });
   });
+
+  it('accepts a legacy index write only when the host already appended the same entries', () => {
+    const incoming = JSON.stringify({ problems: [{ problemId: 'plm-wqbot-a', path: 'problems/plm-wqbot-a/v1.json' }], updatedAt: 'old' });
+    const current = JSON.stringify({ problems: [{ problemId: 'plm-wqbot-a', path: 'problems/plm-wqbot-a/v1.json' }], updatedAt: 'new' });
+    expect(isPlmIndexWriteAlreadyApplied(incoming, current)).toBe(true);
+    expect(isPlmIndexWriteAlreadyApplied(incoming, JSON.stringify({ problems: [] }))).toBe(false);
+    expect(isPlmIndexWriteAlreadyApplied('{bad json', current)).toBe(false);
+  });
+
 });
