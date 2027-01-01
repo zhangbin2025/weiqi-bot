@@ -420,7 +420,7 @@ export class MiniAppHostBridge {
       repository,
       branch: 'main',
       path: indexPath,
-      content: JSON.stringify(index, null, 2) + '\\n',
+      content: JSON.stringify(index, null, 2) + '\n',
       sha: (indexResponse as Record<string, unknown>)['sha'],
       message: `review: update index for ${match[1]} v${match[2]}`,
     }));
