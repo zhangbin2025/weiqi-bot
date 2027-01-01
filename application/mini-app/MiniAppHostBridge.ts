@@ -357,6 +357,31 @@ export class MiniAppHostBridge {
       }
     }
 
+    if (previousEvents.length > 0) throw new Error('该题目已有审核记录，请刷新审核队列。');
+
+    const indexPath = 'problems/index.json';
+    const indexResult = await read(JSON.stringify({ action: 'file', repository, path: indexPath, ref: 'main' }));
+    if (!indexResult.ok) throw new Error(indexResult.observation || '无法读取题目审核索引');
+    let indexResponse: unknown;
+    try { indexResponse = JSON.parse(indexResult.observation); }
+    catch { throw new Error('题目审核索引格式无效'); }
+    if (!indexResponse || typeof indexResponse !== 'object'
+      || typeof (indexResponse as Record<string, unknown>)['sha'] !== 'string'
+      || typeof (indexResponse as Record<string, unknown>)['content'] !== 'string') {
+      throw new Error('GitHub 未返回可验证的题目审核索引');
+    }
+    let index: unknown;
+    try { index = JSON.parse((indexResponse as Record<string, unknown>)['content'] as string); }
+    catch { throw new Error('题目审核索引不是有效 JSON'); }
+    if (!index || typeof index !== 'object' || !Array.isArray((index as Record<string, unknown>)['problems'])) {
+      throw new Error('题目审核索引结构无效');
+    }
+    const indexEntry = ((index as Record<string, unknown>)['problems'] as Record<string, unknown>[])
+      .find((entry) => entry && entry['path'] === path);
+    if (!indexEntry || indexEntry['humanReviewDecision'] != null) {
+      throw new Error('题目不在待审核索引中，或已经审核，请刷新审核队列。');
+    }
+
     const write = kit.executors['github_write'];
     if (!write) throw new Error('GitHub 插件缺少文件写入能力');
     const result = await write(JSON.stringify({
@@ -376,6 +401,30 @@ export class MiniAppHostBridge {
     const commitSha = commit && typeof commit === 'object'
       ? (commit as Record<string, unknown>)['sha'] : undefined;
     if (typeof commitSha !== 'string' || !commitSha) throw new Error('GitHub 提交成功但缺少 Commit SHA');
+    let updatedProblemSha = response && typeof response === 'object'
+      ? ((response as Record<string, unknown>)['content'] as Record<string, unknown> | undefined)?.['sha'] : undefined;
+    if (typeof updatedProblemSha !== 'string' || !/^[a-f0-9]{40}$/i.test(updatedProblemSha)) {
+      const refreshed = await read(JSON.stringify({ action: 'file', repository, path, ref: 'main' }));
+      if (!refreshed.ok) throw new Error('题目已写回，但无法读取新 SHA 更新审核索引：' + (refreshed.observation || ''));
+      try { updatedProblemSha = (JSON.parse(refreshed.observation) as Record<string, unknown>)['sha']; }
+      catch { throw new Error('题目已写回，但新 SHA 无法解析，审核索引需要修复'); }
+    }
+    if (typeof updatedProblemSha !== 'string' || !/^[a-f0-9]{40}$/i.test(updatedProblemSha)) {
+      throw new Error('题目已写回，但 GitHub 未返回有效新 SHA，审核索引需要修复');
+    }
+    indexEntry['sha'] = updatedProblemSha;
+    indexEntry['humanReviewDecision'] = (event as Record<string, unknown>)['decision'];
+    (index as Record<string, unknown>)['updatedAt'] = new Date().toISOString();
+    const indexWrite = await write(JSON.stringify({
+      action: 'update',
+      repository,
+      branch: 'main',
+      path: indexPath,
+      content: JSON.stringify(index, null, 2) + '\\n',
+      sha: (indexResponse as Record<string, unknown>)['sha'],
+      message: `review: update index for ${match[1]} v${match[2]}`,
+    }));
+    if (!indexWrite.ok) throw new Error('题目已写回，但审核索引更新失败：' + (indexWrite.observation || '请检查 problems/index.json'));
     if (!globalThis.crypto?.subtle) throw new Error('当前环境不支持题目记录 SHA-256 校验');
     const digest = await globalThis.crypto.subtle.digest('SHA-256', new TextEncoder().encode(content));
     const contentSha256 = [...new Uint8Array(digest)].map((value) => value.toString(16).padStart(2, '0')).join('');
