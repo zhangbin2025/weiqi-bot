@@ -22,6 +22,12 @@ describe('MiniAppExplainerService model catalog', () => {
         modelId: 'weiqi-explainer-v4-purpose',
         models: [
           {
+            version: '0.5.23-purpose-eye-focused-loss-r53069506453',
+            modelType: 'rule-conditioned-branch-consistent-sequence-purpose-classifier',
+            experimental: true,
+            createdAt: '2027-01-01T01:36:46Z',
+          },
+          {
             version: '0.5.16-purpose-branch-consistent-r52957286788',
             modelType: 'rule-conditioned-branch-consistent-sequence-purpose-classifier',
             experimental: true,
@@ -58,6 +64,7 @@ describe('MiniAppExplainerService model catalog', () => {
     const v4 = options.filter(option => option.family === 'v4');
 
     expect(v4.map(option => option.version)).toEqual([
+      '0.5.23-purpose-eye-focused-loss-r53069506453',
       '0.5.16-purpose-branch-consistent-r52957286788',
       '0.5.15-purpose-attention-sequence-r52944817028',
       '0.5.14-purpose-tactical-rule-facts-r52943505827',
