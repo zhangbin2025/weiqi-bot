@@ -237,7 +237,8 @@ export class MiniAppHostBridge {
           if (appId === 'weiqi-plm' && !/^problems(?:\/[A-Za-z0-9][A-Za-z0-9._-]{0,99})?$/.test(path)) {
             throw new Error('weiqi-plm 小程序只能列出 problems 题目目录');
           }
-          const safePage = Math.max(1, Math.min(1000, Math.floor(page)));
+          const requestedPage = Number.isFinite(page) ? Math.floor(page) : 1;
+          const safePage = Math.max(1, Math.min(1000, requestedPage));
           const result = await executeGitHubRead('github_list', { action: 'contents', path, ref: 'main', page: safePage, per_page: 100 });
           if (!Array.isArray(result)) throw new Error('GitHub 未返回目录列表：' + path);
           return result;
