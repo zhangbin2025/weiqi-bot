@@ -102,6 +102,7 @@ const BRIDGE_SCRIPT = [
   "      saveFeedback: (record) => sendRequest('github.feedback.save', { record }),",
   "      readFile: (path) => sendRequest('github.file.read', { path }),",
   "      listDirectory: (path) => sendRequest('github.directory.list', { path }),",
+  "      writeFile: (path, content, sha) => sendRequest('github.file.write', { path, content, sha }),",
   "      listWorkflowRuns: (perPage) => sendRequest('github.workflow-runs.list', { perPage }),",
   '    }),',
   "    clipboard: Object.freeze({ writeText: (text) => sendRequest('clipboard.write', { text }) }),",
@@ -345,6 +346,9 @@ export class MiniAppSandbox {
           break;
         case 'github.directory.list':
           result = await this.hostApi.github.listDirectory(request.path);
+          break;
+        case 'github.file.write':
+          result = await this.hostApi.github.writeFile(request.path, request.content, request.sha);
           break;
         case 'github.workflow-runs.list':
           result = await this.hostApi.github.listWorkflowRuns(request.perPage);
