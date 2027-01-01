@@ -224,7 +224,7 @@ export class MiniAppHostBridge {
           throw new Error('旧说题训练反馈入口已停用；请使用 PLM 原创题目审核流程。');
         },
         readFile: async (path) => {
-          if (appId === 'weiqi-plm' && !/^problems(?:\/[A-Za-z0-9][A-Za-z0-9._-]{0,99}(?:\/v[1-9][0-9]*\.json)?)?$/.test(path)) {
+          if (appId === 'weiqi-plm' && !/^problems(?:\/index\.json|\/[A-Za-z0-9][A-Za-z0-9._-]{0,99}(?:\/v[1-9][0-9]*\.json)?)?$/.test(path)) {
             throw new Error('weiqi-plm 小程序只能读取 problems 题目目录');
           }
           const result = await executeGitHubRead('github_get', { action: 'file', path, ref: 'main' });
