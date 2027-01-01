@@ -225,7 +225,7 @@ export class MiniAppHostBridge {
           return this.savePuzzleExperience(appId, 'feedback', record);
         },
         readFile: async (path) => {
-          if (appId === 'weiqi-plm' && !/^problems(?:\/[A-Za-z0-9._-]+(?:\/v[1-9][0-9]*\.json)?)?$/.test(path)) {
+          if (appId === 'weiqi-plm' && !/^problems(?:\/[A-Za-z0-9][A-Za-z0-9._-]{0,99}(?:\/v[1-9][0-9]*\.json)?)?$/.test(path)) {
             throw new Error('weiqi-plm 小程序只能读取 problems 题目目录');
           }
           const result = await executeGitHubRead('github_get', { action: 'file', path, ref: 'main' });
@@ -235,7 +235,7 @@ export class MiniAppHostBridge {
           return (result as Record<string, unknown>)['content'] as string;
         },
         listDirectory: async (path) => {
-          if (appId === 'weiqi-plm' && !/^problems(?:\/[A-Za-z0-9._-]+)?$/.test(path)) {
+          if (appId === 'weiqi-plm' && !/^problems(?:\/[A-Za-z0-9][A-Za-z0-9._-]{0,99})?$/.test(path)) {
             throw new Error('weiqi-plm 小程序只能列出 problems 题目目录');
           }
           const result = await executeGitHubRead('github_list', { action: 'contents', path, ref: 'main', page: 1, per_page: 100 });
@@ -280,7 +280,7 @@ export class MiniAppHostBridge {
     if (appId !== 'weiqi-plm' || !await this.store.get(appId)) {
       throw new Error('当前小程序无权写入 PLM 题目库或小程序尚未安装');
     }
-    const match = /^problems\/([A-Za-z0-9._-]+)\/v([1-9][0-9]*)\.json$/.exec(path);
+    const match = /^problems\/([A-Za-z0-9][A-Za-z0-9._-]{0,99})\/v([1-9][0-9]*)\.json$/.exec(path);
     if (!match) throw new Error('只能写入 problems/{problemId}/v{revision}.json');
     if (typeof content !== 'string' || new TextEncoder().encode(content).byteLength > 500_000) {
       throw new Error('题目记录必须是 500 KB 以内的 JSON 文本');
