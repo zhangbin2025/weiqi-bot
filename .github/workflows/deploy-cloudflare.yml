@@ -51,13 +51,13 @@ jobs:
         uses: actions/checkout@v4
         with:
           path: weiqi-bot
-      - name: Checkout shared evolution inference
+      - name: Checkout PLM inference runtime
         if: steps.credentials.outputs.configured == 'true'
         uses: actions/checkout@v4
         with:
-          repository: zhangbin2025/weiqi-evolution
+          repository: zhangbin2025/weiqi-plm
           ref: main
-          path: weiqi-evolution
+          path: weiqi-plm
       - name: Checkout photo inference package
         if: steps.credentials.outputs.configured == 'true'
         uses: actions/checkout@v4
