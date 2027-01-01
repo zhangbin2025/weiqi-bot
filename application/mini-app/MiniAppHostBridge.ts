@@ -10,6 +10,7 @@ import { CONVERSATION_SYSTEM_PROMPT, isContextOverflowError } from '../chat/Conv
 import { LLMExecutionRuntime, type LLMExecutionEvent } from '../llm/LLMExecutionRuntime';
 import { getPromptText } from '../prompt/PromptManager';
 import { MiniAppStore } from './MiniAppStore';
+import { parsePlmProblemPath } from './MiniAppPlmPath';
 import type { MiniAppPuzzleService } from './MiniAppPuzzleService';
 import type { GitHubToolKitProvider } from '../../infrastructure/github/GitHubToolKitProvider';
 import type { MiniAppExplainerService } from './MiniAppExplainerService';
@@ -281,14 +282,13 @@ export class MiniAppHostBridge {
     if (appId !== 'weiqi-plm' || !await this.store.get(appId)) {
       throw new Error('当前小程序无权写入 PLM 题目库或小程序尚未安装');
     }
-    // Accept a leading slash from callers, but persist only a canonical repository-relative path.
-    const normalizedPath = typeof path === 'string' ? path.trim().replace(/^\/+/, '') : '';
-    const match = /^problems\/([A-Za-z0-9][A-Za-z0-9._-]{0,99})\/v([1-9][0-9]*)\.json$/.exec(normalizedPath);
-    if (!match) throw new Error('只能写入 problems/{problemId}/v{revision}.json；收到的路径：' + JSON.stringify(path));
-    path = normalizedPath;
-    const problemId = match[1];
-    const revisionText = match[2];
-    if (!problemId || !revisionText) throw new Error('题目路径缺少 ID 或版本号');
+    const parsedPath = parsePlmProblemPath(path);
+    if (!parsedPath) {
+      throw new Error('题目路径无效：必须是 problems/{problemId}/v{revision}.json；收到：' + JSON.stringify(path));
+    }
+    path = parsedPath.path;
+    const problemId = parsedPath.problemId;
+    const revisionText = String(parsedPath.revision);
     if (sha !== undefined && !/^[a-f0-9]{40}$/i.test(sha)) {
       throw new Error('题目审核提供的文件 SHA 格式无效');
     }
@@ -338,8 +338,22 @@ export class MiniAppHostBridge {
         throw new Error('PLM 题库索引结构无效');
       }
       const entries = (index as Record<string, unknown>)['problems'] as Record<string, unknown>[];
-      if (entries.some((entry) => entry['problemId'] === match[1])) {
-        throw new Error('该来源题目已存在于 PLM 索引中');
+      const indexedEntry = entries.find((entry) => entry['problemId'] === problemId);
+      if (indexedEntry) {
+        if (indexedEntry['path'] !== path) throw new Error('同一来源题目已存在，但索引路径不一致，拒绝覆盖');
+        const indexedFile = await read(JSON.stringify({ action: 'file', repository, path, ref: 'main' }));
+        if (!indexedFile.ok) throw new Error('题目已在索引中，但无法读取候选文件：' + (indexedFile.observation || ''));
+        let indexedRecord: unknown;
+        try { indexedRecord = JSON.parse(indexedFile.observation); }
+        catch { throw new Error('已收录的候选题文件不是有效 JSON，拒绝重复写入'); }
+        if (!indexedRecord || typeof indexedRecord !== 'object'
+          || (indexedRecord as Record<string, unknown>)['content'] !== content) {
+          throw new Error('该来源题目已收录，但内容不一致，拒绝覆盖');
+        }
+        if (!globalThis.crypto?.subtle) throw new Error('当前环境不支持题目记录 SHA-256 校验');
+        const digest = await globalThis.crypto.subtle.digest('SHA-256', new TextEncoder().encode(content));
+        const contentSha256 = [...new Uint8Array(digest)].map((value) => value.toString(16).padStart(2, '0')).join('');
+        return { path, contentSha256 };
       }
       const existing = await read(JSON.stringify({ action: 'file', repository, path, ref: 'main' }));
       if (existing.ok) {
