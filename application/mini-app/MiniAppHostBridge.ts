@@ -344,7 +344,7 @@ export class MiniAppHostBridge {
       entries.push({
         problemId: match[1], revision: 1, path,
         humanReviewDecision: 'pending',
-        sourceReference: String(source['reference'] ?? ''),
+        sourceReference: String(source?.['reference'] ?? ''),
       });
       (index as Record<string, unknown>)['updatedAt'] = new Date().toISOString();
       const indexed = await write(JSON.stringify({
