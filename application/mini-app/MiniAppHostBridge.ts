@@ -283,6 +283,9 @@ export class MiniAppHostBridge {
     }
     const match = /^problems\/([A-Za-z0-9][A-Za-z0-9._-]{0,99})\/v([1-9][0-9]*)\.json$/.exec(path);
     if (!match) throw new Error('只能写入 problems/{problemId}/v{revision}.json');
+    const problemId = match[1];
+    const revisionText = match[2];
+    if (!problemId || !revisionText) throw new Error('题目路径缺少 ID 或版本号');
     if (sha !== undefined && !/^[a-f0-9]{40}$/i.test(sha)) {
       throw new Error('题目审核提供的文件 SHA 格式无效');
     }
@@ -292,8 +295,8 @@ export class MiniAppHostBridge {
     let record: unknown;
     try { record = JSON.parse(content); } catch { throw new Error('题目记录不是有效 JSON'); }
     if (!record || typeof record !== 'object' || Array.isArray(record)
-      || (record as Record<string, unknown>)['problemId'] !== match[1]
-      || (record as Record<string, unknown>)['revision'] !== Number(match[2])) {
+      || (record as Record<string, unknown>)['problemId'] !== problemId
+      || (record as Record<string, unknown>)['revision'] !== Number(revisionText)) {
       throw new Error('题目记录 ID 或版本与 GitHub 路径不一致');
     }
 
@@ -302,7 +305,7 @@ export class MiniAppHostBridge {
       const source = current['source'] as Record<string, unknown> | undefined;
       const validation = current['validation'] as Record<string, unknown> | undefined;
       const teacherReview = current['teacherReview'] as Record<string, unknown> | undefined;
-      if (match[2] !== '1' || !match[1].startsWith('plm-wqbot-')
+      if (revisionText !== '1' || !problemId.startsWith('plm-wqbot-')
         || source?.['provider'] !== 'weiqi-bot-builtin-library'
         || validation?.['status'] !== 'pending' || teacherReview?.['status'] !== 'pending') {
         throw new Error('新收录题目必须是围棋助手来源、v1、待验证且待教师审核的候选题');
