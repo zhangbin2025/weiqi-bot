@@ -277,8 +277,9 @@ export class MiniAppHostBridge {
     content: string,
     sha?: string,
   ): Promise<{ path: string; commitSha?: string; contentSha256: string }> {
-    await this.store.get(appId);
-    if (appId !== 'weiqi-plm') throw new Error('当前小程序无权写入 PLM 题目库');
+    if (appId !== 'weiqi-plm' || !await this.store.get(appId)) {
+      throw new Error('当前小程序无权写入 PLM 题目库或小程序尚未安装');
+    }
     const match = /^problems\/([A-Za-z0-9._-]+)\/v([1-9][0-9]*)\.json$/.exec(path);
     if (!match) throw new Error('只能写入 problems/{problemId}/v{revision}.json');
     if (typeof content !== 'string' || new TextEncoder().encode(content).byteLength > 500_000) {
