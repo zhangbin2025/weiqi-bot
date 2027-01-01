@@ -308,10 +308,12 @@ export class MiniAppHostBridge {
     try { existing = JSON.parse(existingResult.observation); }
     catch { throw new Error('GitHub 当前题目记录格式无效'); }
     if (!existing || typeof existing !== 'object'
-      || (existing as Record<string, unknown>)['sha'] !== sha
+      || typeof (existing as Record<string, unknown>)['sha'] !== 'string'
       || typeof (existing as Record<string, unknown>)['content'] !== 'string') {
-      throw new Error('题目已被其他操作更新，请刷新审核队列后重试');
+      throw new Error('无法读取可验证的题目当前版本');
     }
+    const existingSha = (existing as Record<string, unknown>)['sha'] as string;
+    const staleSha = existingSha !== sha;
 
     let previous: unknown;
     try { previous = JSON.parse((existing as Record<string, unknown>)['content'] as string); }
@@ -357,7 +359,7 @@ export class MiniAppHostBridge {
       }
     }
 
-    if (previousEvents.length > 0) throw new Error('该题目已有审核记录，请刷新审核队列。');
+    if (previousEvents.length > 1) throw new Error('该题目已有多条审核记录，请检查审核历史。');
 
     const indexPath = 'problems/index.json';
     const indexResult = await read(JSON.stringify({ action: 'file', repository, path: indexPath, ref: 'main' }));
@@ -378,12 +380,50 @@ export class MiniAppHostBridge {
     }
     const indexEntry = ((index as Record<string, unknown>)['problems'] as Record<string, unknown>[])
       .find((entry) => entry && entry['path'] === path);
-    if (!indexEntry || indexEntry['humanReviewDecision'] != null) {
-      throw new Error('题目不在待审核索引中，或已经审核，请刷新审核队列。');
-    }
+    if (!indexEntry) throw new Error('题目不在审核索引中，请检查 problems/index.json');
 
     const write = kit.executors['github_write'];
     if (!write) throw new Error('GitHub 插件缺少文件写入能力');
+
+    // 题目文件已写入、索引写入失败时，允许同一审核决定安全地补齐索引。
+    if (previousEvents.length === 1) {
+      const prior = previousEvents[0] as Record<string, unknown>;
+      if (!staleSha || currentEvents.length !== 2
+        || JSON.stringify(currentEvents[0]) !== JSON.stringify(prior)
+        || (event as Record<string, unknown>)['decision'] !== prior['decision']) {
+        throw new Error('该题目已有审核记录；仅允许重试相同决定以修复审核索引。');
+      }
+      if (indexEntry['humanReviewDecision'] != null || indexEntry['sha'] !== sha) {
+        throw new Error('审核索引已发生变化，请刷新审核队列后检查该题目状态。');
+      }
+      indexEntry['sha'] = existingSha;
+      indexEntry['humanReviewDecision'] = prior['decision'];
+      (index as Record<string, unknown>)['updatedAt'] = new Date().toISOString();
+      const repairWrite = await write(JSON.stringify({
+        action: 'update',
+        repository,
+        branch: 'main',
+        path: indexPath,
+        content: JSON.stringify(index, null, 2) + '\n',
+        sha: (indexResponse as Record<string, unknown>)['sha'],
+        message: `review: repair index for ${match[1]} v${match[2]}`,
+      }));
+      if (!repairWrite.ok) throw new Error('题目审核记录已存在，但索引修复失败：' + (repairWrite.observation || '请刷新后重试'));
+      let repairResponse: unknown;
+      try { repairResponse = JSON.parse(repairWrite.observation); }
+      catch { throw new Error('索引修复已提交，但未能解析提交结果'); }
+      const repairCommit = repairResponse && typeof repairResponse === 'object'
+        ? ((repairResponse as Record<string, unknown>)['commit'] as Record<string, unknown> | undefined)?.['sha'] : undefined;
+      if (typeof repairCommit !== 'string' || !repairCommit) throw new Error('索引修复已提交，但缺少 Commit SHA');
+      if (!globalThis.crypto?.subtle) throw new Error('当前环境不支持题目记录 SHA-256 校验');
+      const digest = await globalThis.crypto.subtle.digest('SHA-256', new TextEncoder().encode((existing as Record<string, unknown>)['content'] as string));
+      const contentSha256 = [...new Uint8Array(digest)].map((value) => value.toString(16).padStart(2, '0')).join('');
+      return { path, commitSha: repairCommit, contentSha256 };
+    }
+    if (staleSha) throw new Error('题目已被其他操作更新，请刷新审核队列后重试');
+    if (indexEntry['humanReviewDecision'] != null) {
+      throw new Error('题目已经审核，请刷新审核队列。');
+    }
     const result = await write(JSON.stringify({
       action: 'update',
       repository,
