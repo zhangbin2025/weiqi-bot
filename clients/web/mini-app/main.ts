@@ -69,8 +69,9 @@ async function start(): Promise<void> {
     const kv = getKvKit();
     const githubToolKitProvider = new GitHubToolKitProvider(kv.service);
     const explainerService = new MiniAppExplainerService();
+    // 围棋题库是宿主通用能力，所有小程序均可通过 miniapp.puzzle 使用。
     let puzzleService: InstanceType<typeof MiniAppPuzzleService> | undefined;
-    if (['ai-say-problem', 'weiqi-plm'].includes(new URLSearchParams(window.location.search).get('id') ?? '')) {
+    {
       const gameRoot = document.createElement('div');
       gameRoot.id = 'mini-app-game-bootstrap-root';
       gameRoot.style.cssText = 'display:none';
