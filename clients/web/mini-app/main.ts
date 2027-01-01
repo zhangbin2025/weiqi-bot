@@ -70,7 +70,7 @@ async function start(): Promise<void> {
     const githubToolKitProvider = new GitHubToolKitProvider(kv.service);
     const explainerService = new MiniAppExplainerService();
     let puzzleService: InstanceType<typeof MiniAppPuzzleService> | undefined;
-    if (new URLSearchParams(window.location.search).get('id') === 'ai-say-problem') {
+    if (['ai-say-problem', 'weiqi-plm'].includes(new URLSearchParams(window.location.search).get('id') ?? '')) {
       const gameRoot = document.createElement('div');
       gameRoot.id = 'mini-app-game-bootstrap-root';
       gameRoot.style.cssText = 'display:none';
