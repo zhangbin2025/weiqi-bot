@@ -39,7 +39,7 @@ export class MiniAppExplainerService {
     explainer: ExplainerInstance;
     model: ExplainerModelInfo;
   }> {
-    // The V4 runtime and its accepted manifest architectures are supplied by weiqi-evolution at build time.
+    // The V4 runtime is supplied by the PLM repository at build time.
     const explainer = createExplainerV4({ assetBaseUrl: this.assetBaseUrl(option) });
     try {
       const model = await explainer.initialize();
@@ -82,7 +82,6 @@ export class MiniAppExplainerService {
       if (this.switching) await this.switching;
       await this.ensureLoaded();
       if (!this.currentModel) throw new Error('结构化理解模型尚未装载');
-      const stored = this.readSelectedVersion() ?? '';
       return { available: true, model: this.currentModel, family: 'v4' };
     } catch (error) {
       return {
