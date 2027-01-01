@@ -109,7 +109,7 @@ export interface MiniAppGitHubApi {
   savePrediction(record: Record<string, unknown>): Promise<MiniAppGitHubWriteResult>;
   saveFeedback(record: Record<string, unknown>): Promise<MiniAppGitHubWriteResult>;
   readFile(path: string): Promise<string>;
-  listDirectory(path: string): Promise<unknown[]>;
+  listDirectory(path: string, page?: number): Promise<unknown[]>;
   writeFile(path: string, content: string, sha?: string): Promise<MiniAppGitHubWriteResult>;
   listWorkflowRuns(perPage?: number): Promise<{ workflow_runs: Record<string, unknown>[] }>;
 }
@@ -183,7 +183,8 @@ export type MiniAppRequest =
   | { id: string; type: 'explainer.open-model-dialog' }
   | { id: string; type: 'github.status' }
   | { id: string; type: 'github.prediction.save' | 'github.feedback.save'; record: Record<string, unknown> }
-  | { id: string; type: 'github.file.read' | 'github.directory.list'; path: string }
+  | { id: string; type: 'github.file.read'; path: string }
+  | { id: string; type: 'github.directory.list'; path: string; page?: number }
   | { id: string; type: 'github.file.write'; path: string; content: string; sha?: string }
   | { id: string; type: 'github.workflow-runs.list'; perPage?: number }
   | { id: string; type: 'storage.get'; key: string }
