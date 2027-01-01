@@ -58,6 +58,7 @@ function createHostApi() {
       status: vi.fn(async () => ({ enabled: true })),
       savePrediction: vi.fn(async () => ({ path: 'teacher/experience/predictions/p-1.json', commitSha: 'commit-1', contentSha256: 'a'.repeat(64) })),
       saveFeedback: vi.fn(async () => ({ path: 'teacher/experience/feedback/f-1.json', commitSha: 'commit-2', contentSha256: 'b'.repeat(64) })),
+      writeFile: vi.fn(async () => ({ path: 'problems/p-1/v1.json', commitSha: 'commit-3', contentSha256: 'c'.repeat(64) })),
     },
     navigate: vi.fn(async () => {}),
   } as unknown as MiniAppHostApi;
@@ -305,6 +306,32 @@ describe('MiniAppSandbox execution progress visibility', () => {
     const feedback = { schemaVersion: '1.0.0', recordType: 'user-puzzle-feedback', feedbackId: 'feedback-12345678' };
     send({ id: 'github-feedback', type: 'github.feedback.save', record: feedback });
     await vi.waitFor(() => expect(api.github.saveFeedback).toHaveBeenCalledWith(feedback));
+    sandbox.unmount();
+    container.remove();
+  });
+
+  it('将 PLM 题目文件写入请求路由到宿主 GitHub 接口', async () => {
+    const { api } = createHostApi();
+    const sandbox = new MiniAppSandbox(api);
+    const container = document.createElement('div');
+    document.body.append(container);
+    sandbox.mount(container, '<!doctype html><html><body></body></html>');
+    const frame = container.querySelector('iframe')!;
+    expect(frame.srcdoc).toContain("writeFile: (path, content, sha) => sendRequest('github.file.write'");
+    const payload = {
+      id: 'github-write',
+      type: 'github.file.write',
+      path: 'problems/p-1/v1.json',
+      content: '{"problemId":"p-1","revision":1}',
+      sha: 'a'.repeat(40),
+    };
+    window.dispatchEvent(new MessageEvent('message', {
+      source: frame.contentWindow,
+      data: { channel: 'weiqi-mini-app:request', payload },
+    }));
+    await vi.waitFor(() => expect(api.github.writeFile).toHaveBeenCalledWith(
+      payload.path, payload.content, payload.sha,
+    ));
     sandbox.unmount();
     container.remove();
   });
