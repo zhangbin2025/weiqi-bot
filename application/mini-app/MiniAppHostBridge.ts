@@ -78,9 +78,8 @@ export class MiniAppHostBridge {
     };
     const executeGitHubRead = async (toolName: 'github_get' | 'github_list', args: Record<string, unknown>): Promise<unknown> => {
       await assertInstalled();
-      const repository = appId === 'ai-say-problem'
-        ? 'zhangbin2025/weiqi-evolution'
-        : appId === 'weiqi-plm' ? 'zhangbin2025/weiqi-plm' : undefined;
+      const repository = appId === 'ai-say-problem' || appId === 'weiqi-plm'
+        ? 'zhangbin2025/weiqi-plm' : undefined;
       if (!repository) throw new Error('当前小程序无权读取 GitHub 仓库');
       const toolkit = await this.githubToolKitProvider?.getToolKitIfEnabled();
       if (!toolkit) throw new Error('请先启用 GitHub 插件并配置凭证');
@@ -216,13 +215,13 @@ export class MiniAppHostBridge {
           enabled: (appId === 'ai-say-problem' || appId === 'weiqi-plm')
             && Boolean(await this.githubToolKitProvider?.isConfiguredAndEnabled()),
         }),
-        savePrediction: async (record) => {
+        savePrediction: async (_record) => {
           await assertInstalled();
-          return this.savePuzzleExperience(appId, 'predictions', record);
+          throw new Error('旧说题训练反馈入口已停用；请使用 PLM 原创题目审核流程。');
         },
-        saveFeedback: async (record) => {
+        saveFeedback: async (_record) => {
           await assertInstalled();
-          return this.savePuzzleExperience(appId, 'feedback', record);
+          throw new Error('旧说题训练反馈入口已停用；请使用 PLM 原创题目审核流程。');
         },
         readFile: async (path) => {
           if (appId === 'weiqi-plm' && !/^problems(?:\/[A-Za-z0-9][A-Za-z0-9._-]{0,99}(?:\/v[1-9][0-9]*\.json)?)?$/.test(path)) {
@@ -318,72 +317,6 @@ export class MiniAppHostBridge {
     if (!globalThis.crypto?.subtle) throw new Error('当前环境不支持题目记录 SHA-256 校验');
     const digest = await globalThis.crypto.subtle.digest('SHA-256', new TextEncoder().encode(content));
     const contentSha256 = [...new Uint8Array(digest)].map((value) => value.toString(16).padStart(2, '0')).join('');
-    return { path, commitSha, contentSha256 };
-  }
-
-  private async savePuzzleExperience(
-    appId: string,
-    kind: 'predictions' | 'feedback',
-    record: Record<string, unknown>,
-  ): Promise<{ path: string; commitSha?: string; contentSha256: string }> {
-    if (appId !== 'ai-say-problem') throw new Error('当前小程序无权提交说题反馈');
-    if (!record || typeof record !== 'object' || Array.isArray(record)) throw new Error('反馈记录必须是 JSON 对象');
-    const recordType = kind === 'predictions' ? 'user-puzzle-prediction' : 'user-puzzle-feedback';
-    const idField = kind === 'predictions' ? 'predictionId' : 'feedbackId';
-    const id = record[idField];
-    if (record['schemaVersion'] !== '1.0.0' || record['recordType'] !== recordType
-      || typeof id !== 'string' || !/^[A-Za-z0-9._-]{8,100}$/.test(id)
-      || typeof record['createdAt'] !== 'string' || !Number.isFinite(Date.parse(record['createdAt']))
-      || !record['problem'] || typeof record['problem'] !== 'object' || Array.isArray(record['problem'])) {
-      throw new Error('说题记录格式或 ID 无效');
-    }
-    if (kind === 'predictions' && typeof record['output'] !== 'string') {
-      throw new Error('预测记录缺少模型输出');
-    }
-    if (kind === 'feedback' && (record['verdict'] !== 'correct' && record['verdict'] !== 'incorrect'
-      || typeof record['predictionId'] !== 'string'
-      || (record['userComment'] !== undefined
-        && (typeof record['userComment'] !== 'string' || record['userComment'].length > 2000)))) {
-      throw new Error('反馈记录必须包含有效的 correct/incorrect 标记，文字说明最多 2000 字，并关联预测 ID');
-    }
-    const content = JSON.stringify(record, null, 2) + '\n';
-    if (new TextEncoder().encode(content).byteLength > 500_000) throw new Error('说题记录超过 500 KB');
-    const provider = this.githubToolKitProvider;
-    const kit = await provider?.getToolKitIfEnabled();
-    if (!kit) throw new Error('GitHub 插件未启用或尚未配置凭据');
-    const path = `teacher/experience/${kind}/${id}.json`;
-    const repository = 'zhangbin2025/weiqi-evolution';
-    if (!globalThis.crypto?.subtle) throw new Error('当前环境不支持说题记录 SHA-256 校验');
-    const contentDigest = await globalThis.crypto.subtle.digest('SHA-256', new TextEncoder().encode(content));
-    const contentSha256 = [...new Uint8Array(contentDigest)].map((value) => value.toString(16).padStart(2, '0')).join('');
-
-    const read = kit.executors['github_get'];
-    if (read) {
-      const existing = await read(JSON.stringify({ action: 'file', repository, path, ref: 'main' }));
-      if (existing.ok) {
-        let value: unknown;
-        try { value = JSON.parse(existing.observation); } catch { throw new Error('GitHub 已存在的说题记录无法验证'); }
-        if (!value || typeof value !== 'object' || (value as Record<string, unknown>)['content'] !== content) {
-          throw new Error('GitHub 中已存在同 ID 但内容不同的记录，拒绝覆盖');
-        }
-        return { path, contentSha256 };
-      }
-    }
-
-    const write = kit.executors['github_write'];
-    if (!write) throw new Error('GitHub 插件缺少文件写入能力');
-    const result = await write(JSON.stringify({
-      action: 'create', repository, branch: 'main', path, content,
-      message: `experience: record ${kind} ${id}`,
-    }));
-    if (!result.ok) throw new Error(result.observation || 'GitHub 提交失败');
-    let response: unknown;
-    try { response = JSON.parse(result.observation); } catch { throw new Error('GitHub 未返回可验证的提交结果'); }
-    const commit = response && typeof response === 'object'
-      ? (response as Record<string, unknown>)['commit'] : undefined;
-    const commitSha = commit && typeof commit === 'object'
-      ? (commit as Record<string, unknown>)['sha'] : undefined;
-    if (typeof commitSha !== 'string' || !commitSha) throw new Error('GitHub 提交成功但缺少 Commit SHA');
     return { path, commitSha, contentSha256 };
   }
 
