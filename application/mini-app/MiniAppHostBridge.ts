@@ -283,8 +283,8 @@ export class MiniAppHostBridge {
     }
     const match = /^problems\/([A-Za-z0-9][A-Za-z0-9._-]{0,99})\/v([1-9][0-9]*)\.json$/.exec(path);
     if (!match) throw new Error('只能写入 problems/{problemId}/v{revision}.json');
-    if (!sha || !/^[a-f0-9]{40}$/i.test(sha)) {
-      throw new Error('题目审核只能更新已存在的题目文件，并且必须提供文件 SHA');
+    if (sha !== undefined && !/^[a-f0-9]{40}$/i.test(sha)) {
+      throw new Error('题目审核提供的文件 SHA 格式无效');
     }
     if (typeof content !== 'string' || new TextEncoder().encode(content).byteLength > 500_000) {
       throw new Error('题目记录必须是 500 KB 以内的 JSON 文本');
@@ -307,7 +307,8 @@ export class MiniAppHostBridge {
         || validation?.['status'] !== 'pending' || teacherReview?.['status'] !== 'pending') {
         throw new Error('新收录题目必须是围棋助手来源、v1、待验证且待教师审核的候选题');
       }
-      const kit = await this.githubToolKitProvider?.getToolKitIfEnabled();
+      const provider = this.githubToolKitProvider;
+      const kit = provider ? await provider.getToolKitIfEnabled() : undefined;
       if (!kit) throw new Error('GitHub 插件未启用或尚未配置凭据');
       const read = kit.executors['github_get'];
       const write = kit.executors['github_write'];
@@ -369,7 +370,8 @@ export class MiniAppHostBridge {
       const contentSha256 = [...new Uint8Array(digest)].map((value) => value.toString(16).padStart(2, '0')).join('');
       return { path, contentSha256 };
     }
-    const kit = await this.githubToolKitProvider?.getToolKitIfEnabled();
+    const provider = this.githubToolKitProvider;
+    const kit = provider ? await provider.getToolKitIfEnabled() : undefined;
     if (!kit) throw new Error('GitHub 插件未启用或尚未配置凭据');
     const read = kit.executors['github_get'];
     if (!read) throw new Error('GitHub 插件缺少题目读取能力');
