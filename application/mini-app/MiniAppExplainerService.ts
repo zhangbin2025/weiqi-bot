@@ -1,8 +1,8 @@
-import { createExplainer, createExplainerV4, type ExplainerInstance, type ExplainerModelInfo, type ExplainerProblem } from '@weiqi/explainer';
+import { createExplainerV4, type ExplainerInstance, type ExplainerModelInfo, type ExplainerProblem } from '@weiqi/explainer';
 import { listMiniAppExplainerModels, type MiniAppExplainerModelOption } from './MiniAppExplainerCatalog';
 export type { MiniAppExplainerModelOption } from './MiniAppExplainerCatalog';
 
-const MODEL_ASSET_ROOT = 'https://raw.githubusercontent.com/zhangbin2025/weiqi-evolution/main/';
+const MODEL_ASSET_ROOT = 'https://raw.githubusercontent.com/zhangbin2025/weiqi-plm/main/';
 const SELECTED_VERSION_KEY = 'weiqi-explainer-selected-version-v3';
 
 export interface MiniAppExplainerResult {
@@ -22,8 +22,8 @@ export class MiniAppExplainerService {
     catch { return null; }
   }
 
-  private saveSelectedVersion(version: string, family: 'v3' | 'v4' = 'v3'): void {
-    try { localStorage.setItem(SELECTED_VERSION_KEY, family + ':' + version); }
+  private saveSelectedVersion(version: string): void {
+    try { localStorage.setItem(SELECTED_VERSION_KEY, 'v4:' + version); }
     catch { /* Model selection still applies for this page session. */ }
   }
 
@@ -32,9 +32,7 @@ export class MiniAppExplainerService {
   }
 
   private assetBaseUrl(option: MiniAppExplainerModelOption): string {
-    return option.family === 'v4'
-      ? `${MODEL_ASSET_ROOT}models/candidates-v4/${option.version}/onnx/`
-      : `${MODEL_ASSET_ROOT}models/candidates-v3/${option.runId}/onnx/`;
+    return `${MODEL_ASSET_ROOT}models/candidates-v4/${option.version}/onnx/`;
   }
 
   private async createModel(option: MiniAppExplainerModelOption): Promise<{
@@ -42,9 +40,7 @@ export class MiniAppExplainerService {
     model: ExplainerModelInfo;
   }> {
     // The V4 runtime and its accepted manifest architectures are supplied by weiqi-evolution at build time.
-    const explainer = option.family === 'v4'
-      ? createExplainerV4({ assetBaseUrl: this.assetBaseUrl(option) })
-      : createExplainer({ assetBaseUrl: this.assetBaseUrl(option), maxTokens: 4096 });
+    const explainer = createExplainerV4({ assetBaseUrl: this.assetBaseUrl(option) });
     try {
       const model = await explainer.initialize();
       if (model.version !== option.version) {
@@ -72,7 +68,7 @@ export class MiniAppExplainerService {
   private async loadSelectedModel(): Promise<void> {
     const stored = this.readSelectedVersion();
     if (!stored) throw new Error('请先从模型版本列表中选择并下载装载模型');
-    const [family, requested] = stored.includes(':') ? stored.split(':', 2) : ['v3', stored];
+    const [family, requested] = stored.includes(':') ? stored.split(':', 2) : ['v4', stored];
     const options = await this.listModels();
     const selected = options.find(item => item.family === family && item.version === requested);
     if (!selected) throw new Error(`已选模型 v${requested} 不在在线目录中，请重新选择版本`);
@@ -87,8 +83,7 @@ export class MiniAppExplainerService {
       await this.ensureLoaded();
       if (!this.currentModel) throw new Error('结构化理解模型尚未装载');
       const stored = this.readSelectedVersion() ?? '';
-      const family = stored.startsWith('v4:') ? 'v4' : 'v3';
-      return { available: true, model: this.currentModel, family };
+      return { available: true, model: this.currentModel, family: 'v4' };
     } catch (error) {
       return {
         available: false,
@@ -97,19 +92,19 @@ export class MiniAppExplainerService {
     }
   }
 
-  async selectModel(version: string, family: 'v3' | 'v4' = 'v3'): Promise<ExplainerModelInfo> {
+  async selectModel(version: string, family: 'v4' = 'v4'): Promise<ExplainerModelInfo> {
     if (this.activeInferences > 0) throw new Error('当前正在进行说题推理，请稍后再切换模型');
     if (this.loading) await this.loading;
     if (this.switching) await this.switching;
     const operation = (async () => {
       const options = await this.listModels();
-      const option = options.find(item => item.version === version && (item.family ?? 'v3') === family);
+      const option = options.find(item => item.version === version && (item.family ?? 'v4') === family);
       if (!option) throw new Error(`${family.toUpperCase()} 模型版本 ${version} 不在可用目录中`);
       const loaded = await this.createModel(option);
       const previous = this.explainer;
       this.explainer = loaded.explainer;
       this.currentModel = loaded.model;
-      this.saveSelectedVersion(version, option.family ?? 'v3');
+      this.saveSelectedVersion(version);
       if (previous) await previous.dispose();
       return loaded.model;
     })();
