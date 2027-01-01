@@ -77,7 +77,7 @@ export class MiniAppExplainerService {
     this.currentModel = loaded.model;
   }
 
-  async status(): Promise<{ available: boolean; model?: ExplainerModelInfo; family?: 'v3' | 'v4'; error?: string }> {
+  async status(): Promise<{ available: boolean; model?: ExplainerModelInfo; family?: 'v4'; error?: string }> {
     try {
       if (this.switching) await this.switching;
       await this.ensureLoaded();
