@@ -297,6 +297,68 @@ export class MiniAppHostBridge {
       throw new Error('题目记录 ID 或版本与 GitHub 路径不一致');
     }
 
+    if (!sha) {
+      const current = record as Record<string, unknown>;
+      const source = current['source'] as Record<string, unknown> | undefined;
+      const validation = current['validation'] as Record<string, unknown> | undefined;
+      const teacherReview = current['teacherReview'] as Record<string, unknown> | undefined;
+      if (match[2] !== '1' || !match[1].startsWith('plm-wqbot-')
+        || source?.['provider'] !== 'weiqi-bot-builtin-library'
+        || validation?.['status'] !== 'pending' || teacherReview?.['status'] !== 'pending') {
+        throw new Error('新收录题目必须是围棋助手来源、v1、待验证且待教师审核的候选题');
+      }
+      const kit = await this.githubToolKitProvider?.getToolKitIfEnabled();
+      if (!kit) throw new Error('GitHub 插件未启用或尚未配置凭据');
+      const read = kit.executors['github_get'];
+      const write = kit.executors['github_write'];
+      if (!read || !write) throw new Error('GitHub 插件缺少题目读写能力');
+      const repository = 'zhangbin2025/weiqi-plm';
+      const indexPath = 'problems/index.json';
+      const indexResult = await read(JSON.stringify({ action: 'file', repository, path: indexPath, ref: 'main' }));
+      if (!indexResult.ok) throw new Error(indexResult.observation || '无法读取 PLM 题库索引');
+      let indexResponse: unknown;
+      try { indexResponse = JSON.parse(indexResult.observation); }
+      catch { throw new Error('PLM 题库索引格式无效'); }
+      if (!indexResponse || typeof indexResponse !== 'object'
+        || typeof (indexResponse as Record<string, unknown>)['sha'] !== 'string'
+        || typeof (indexResponse as Record<string, unknown>)['content'] !== 'string') {
+        throw new Error('GitHub 未返回可验证的 PLM 题库索引');
+      }
+      let index: unknown;
+      try { index = JSON.parse((indexResponse as Record<string, unknown>)['content'] as string); }
+      catch { throw new Error('PLM 题库索引不是有效 JSON'); }
+      if (!index || typeof index !== 'object' || !Array.isArray((index as Record<string, unknown>)['problems'])) {
+        throw new Error('PLM 题库索引结构无效');
+      }
+      const entries = (index as Record<string, unknown>)['problems'] as Record<string, unknown>[];
+      if (entries.some((entry) => entry['problemId'] === match[1])) {
+        throw new Error('该来源题目已存在于 PLM 索引中');
+      }
+      const existing = await read(JSON.stringify({ action: 'file', repository, path, ref: 'main' }));
+      if (existing.ok) throw new Error('题目文件已存在，拒绝覆盖');
+      const created = await write(JSON.stringify({
+        action: 'create', repository, branch: 'main', path, content,
+        message: `import: add weiqi-bot puzzle ${match[1]}`,
+      }));
+      if (!created.ok) throw new Error(created.observation || '创建候选题文件失败');
+      entries.push({
+        problemId: match[1], revision: 1, path,
+        humanReviewDecision: 'pending',
+        sourceReference: String(source['reference'] ?? ''),
+      });
+      (index as Record<string, unknown>)['updatedAt'] = new Date().toISOString();
+      const indexed = await write(JSON.stringify({
+        action: 'update', repository, branch: 'main', path: indexPath,
+        content: JSON.stringify(index, null, 2) + '\n',
+        sha: (indexResponse as Record<string, unknown>)['sha'],
+        message: `import: append ${match[1]} to PLM index`,
+      }));
+      if (!indexed.ok) throw new Error('题目文件已创建，但索引追加失败：' + (indexed.observation || '请重试修复索引'));
+      if (!globalThis.crypto?.subtle) throw new Error('当前环境不支持题目记录 SHA-256 校验');
+      const digest = await globalThis.crypto.subtle.digest('SHA-256', new TextEncoder().encode(content));
+      const contentSha256 = [...new Uint8Array(digest)].map((value) => value.toString(16).padStart(2, '0')).join('');
+      return { path, contentSha256 };
+    }
     const kit = await this.githubToolKitProvider?.getToolKitIfEnabled();
     if (!kit) throw new Error('GitHub 插件未启用或尚未配置凭据');
     const read = kit.executors['github_get'];
