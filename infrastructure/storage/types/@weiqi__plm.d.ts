@@ -1,0 +1,36 @@
+declare module '@weiqi/plm' {
+  export interface PlmMove {
+    color: 'black' | 'white';
+    kind: 'play' | 'pass';
+    x?: number;
+    y?: number;
+  }
+  export interface PlmProblem {
+    problemId: string;
+    boardSize: 9 | 13 | 19;
+    nextPlayer: 'black' | 'white';
+    stones: Array<{ x: number; y: number; color: 'black' | 'white' }>;
+    difficulty?: string;
+    variations: Array<{
+      id: string;
+      role: 'correct' | 'incorrect' | 'alternative' | 'unknown';
+      moves: PlmMove[];
+    }>;
+  }
+  export interface PlmModelInfo {
+    modelId: 'weiqi-plm';
+    version: string;
+    trainingProblemCount: number;
+    conceptCount: number;
+    featureCount: number;
+  }
+  export interface PlmInstance {
+    initialize(): Promise<PlmModelInfo>;
+    infer(problem: PlmProblem): Promise<{
+      understanding: Record<string, unknown>;
+      model: PlmModelInfo;
+    }>;
+    dispose(): Promise<void>;
+  }
+  export function createPlm(options?: { assetBaseUrl?: string }): PlmInstance;
+}
