@@ -5,18 +5,17 @@ const { createPlmMock } = vi.hoisted(() => ({ createPlmMock: vi.fn() }));
 vi.mock('@weiqi/plm', () => ({ createPlm: createPlmMock }));
 
 const model = {
-  modelId: 'weiqi-plm' as const,
-  version: 'plm-concepts-test',
-  trainingProblemCount: 1,
+  modelId: 'weiqi-plm-v4-purpose' as const,
+  version: 'plm-v4-purpose-test',
   conceptCount: 34,
-  featureCount: 59,
+  featureCount: 191,
 };
 
 function runtime() {
   const instance = {
     initialize: vi.fn(async () => model),
     infer: vi.fn(async (problem: { problemId: string }) => ({
-      understanding: { schemaVersion: 'plm-1.0.0', input: { problemId: problem.problemId } },
+      understanding: { schemaVersion: '4.0.0', problemId: problem.problemId, primaryConcept: '做眼' },
       model,
     })),
     dispose: vi.fn(async () => {}),
@@ -47,7 +46,7 @@ describe('MiniAppPlmService', () => {
     await expect(service.status()).resolves.toEqual({ available: true, model });
     const input = structuredClone(problem);
     const result = await service.analyze(input);
-    expect(result.understanding).toMatchObject({ schemaVersion: 'plm-1.0.0', input: { problemId: 'p-1' } });
+    expect(result.understanding).toMatchObject({ schemaVersion: '4.0.0', problemId: 'p-1', primaryConcept: '做眼' });
     expect(plm.infer).toHaveBeenCalledWith(problem);
     expect(input).toEqual(problem);
     await service.dispose();
