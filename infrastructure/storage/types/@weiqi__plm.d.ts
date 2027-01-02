@@ -9,9 +9,7 @@ declare module '@weiqi/plm' {
     problemId: string;
     boardSize: 9 | 13 | 19;
     nextPlayer: 'black' | 'white';
-    difficulty?: string;
     stones: Array<{ x: number; y: number; color: 'black' | 'white' }>;
-    difficulty?: string;
     variations: Array<{
       id: string;
       role: 'correct' | 'incorrect' | 'alternative' | 'unknown';
@@ -19,11 +17,12 @@ declare module '@weiqi/plm' {
     }>;
   }
   export interface PlmModelInfo {
-    modelId: 'weiqi-plm';
+    modelId: 'weiqi-plm-v4-purpose';
     version: string;
-    trainingProblemCount: number;
     conceptCount: number;
-    featureCount: number;
+    featureCount: 191;
+    artifactSha256?: string;
+    manifestSha256?: string;
   }
   export interface PlmInstance {
     initialize(): Promise<PlmModelInfo>;
