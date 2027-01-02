@@ -1,6 +1,6 @@
 import { createPlm, type PlmInstance, type PlmModelInfo, type PlmProblem } from '@weiqi/plm';
 
-const MODEL_ASSET_ROOT = 'https://raw.githubusercontent.com/zhangbin2025/weiqi-plm/main/models/plm-concepts/current/';
+const MODEL_ASSET_ROOT = 'https://raw.githubusercontent.com/zhangbin2025/weiqi-plm/main/models/plm-v4-purpose/current/';
 
 export class MiniAppPlmService {
   private plm: PlmInstance | null = null;
@@ -12,8 +12,8 @@ export class MiniAppPlmService {
     const plm = createPlm({ assetBaseUrl: MODEL_ASSET_ROOT });
     try {
       const model = await plm.initialize();
-      if (model.modelId !== 'weiqi-plm' || !model.version.startsWith('plm-concepts-')) {
-        throw new Error('下载的不是正式PLM模型');
+      if (model.modelId !== 'weiqi-plm-v4-purpose' || !model.version.startsWith('plm-v4-purpose-')) {
+        throw new Error('下载的不是 PLM V4 Purpose 模型');
       }
       return { plm, model };
     } catch (error) {
