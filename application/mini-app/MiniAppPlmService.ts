@@ -12,7 +12,8 @@ export class MiniAppPlmService {
     const plm = createPlm({ assetBaseUrl: MODEL_ASSET_ROOT });
     try {
       const model = await plm.initialize();
-      if (model.modelId !== 'weiqi-plm-v4-purpose' || !model.version.startsWith('plm-v4-purpose-')) {
+      if (model.modelId !== 'weiqi-plm-v4-purpose' || !model.version.startsWith('plm-v4-purpose-')
+        || model.featureCount !== 191 || model.conceptCount !== 34) {
         throw new Error('下载的不是 PLM V4 Purpose 模型');
       }
       return { plm, model };
