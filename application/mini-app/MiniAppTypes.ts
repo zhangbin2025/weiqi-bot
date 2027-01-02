@@ -1,4 +1,4 @@
-import type { ExplainerModelInfo, ExplainerProblem } from '@weiqi/explainer';
+import type { PlmModelInfo, PlmProblem } from '@weiqi/plm';
 
 export interface MiniAppResourceFile {
   name: string;
@@ -95,11 +95,11 @@ export interface MiniAppGitHubWriteResult {
   contentSha256: string;
 }
 
-export interface MiniAppExplainerApi {
-  status(): Promise<{ available: boolean; model?: ExplainerModelInfo; error?: string }>;
-  analyze(problem: ExplainerProblem): Promise<{
+export interface MiniAppPlmApi {
+  status(): Promise<{ available: boolean; model?: PlmModelInfo; error?: string }>;
+  analyze(problem: PlmProblem): Promise<{
     understanding: Record<string, unknown>;
-    model: ExplainerModelInfo;
+    model: PlmModelInfo;
   }>;
   openModelDialog(): Promise<void>;
 }
@@ -178,9 +178,9 @@ export type MiniAppRequest =
   | { id: string; type: 'llm.execute'; request: MiniAppLLMRequest; options?: Pick<MiniAppLLMOptions, 'showProgress' | 'timeoutMs'> }
   | { id: string; type: 'puzzle.random'; options?: MiniAppPuzzleRandomOptions }
   | { id: string; type: 'puzzle.render'; position: Pick<MiniAppPuzzleResult, 'boardSize' | 'stones'> }
-  | { id: string; type: 'explainer.status' }
-  | { id: string; type: 'explainer.analyze'; problem: ExplainerProblem }
-  | { id: string; type: 'explainer.open-model-dialog' }
+  | { id: string; type: 'plm.status' }
+  | { id: string; type: 'plm.analyze'; problem: PlmProblem }
+  | { id: string; type: 'plm.open-model-dialog' }
   | { id: string; type: 'github.status' }
   | { id: string; type: 'github.prediction.save' | 'github.feedback.save'; record: Record<string, unknown> }
   | { id: string; type: 'github.file.read'; path: string }
@@ -316,7 +316,7 @@ export interface MiniAppHostApi {
     random(options?: MiniAppPuzzleRandomOptions): Promise<MiniAppPuzzleResult>;
     render(position: Pick<MiniAppPuzzleResult, 'boardSize' | 'stones'>): Promise<string>;
   };
-  explainer: MiniAppExplainerApi;
+  plm: MiniAppPlmApi;
   github: MiniAppGitHubApi;
   get(key: string): Promise<unknown | null>;
   set(key: string, value: unknown): Promise<void>;
