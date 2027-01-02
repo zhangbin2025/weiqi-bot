@@ -15,7 +15,13 @@ function runtime() {
   const instance = {
     initialize: vi.fn(async () => model),
     infer: vi.fn(async (problem: { problemId: string }) => ({
-      understanding: { schemaVersion: '4.0.0', problemId: problem.problemId, primaryConcept: '做眼' },
+      understanding: {
+        schemaVersion: '4.0.0', problemId: problem.problemId, primaryConcept: '做眼',
+        variationAnalyses: [{
+          variationId: 'correct', assessment: 'unresolved',
+          modelHypothesis: { primaryConcept: '做眼', variationOutcome: 'works', variationOutcomeConfidence: 0.91 },
+        }],
+      },
       model,
     })),
     dispose: vi.fn(async () => {}),
@@ -49,7 +55,13 @@ describe('MiniAppPlmService', () => {
     });
     const input = structuredClone(problem);
     const result = await service.analyze(input);
-    expect(result.understanding).toMatchObject({ schemaVersion: '4.0.0', problemId: 'p-1', primaryConcept: '做眼' });
+    expect(result.understanding).toMatchObject({
+      schemaVersion: '4.0.0', problemId: 'p-1', primaryConcept: '做眼',
+      variationAnalyses: [{
+        variationId: 'correct',
+        modelHypothesis: { primaryConcept: '做眼', variationOutcome: 'works', variationOutcomeConfidence: 0.91 },
+      }],
+    });
     expect(plm.infer).toHaveBeenCalledWith(problem);
     expect(input).toEqual(problem);
     await service.dispose();
