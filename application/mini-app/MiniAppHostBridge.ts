@@ -13,7 +13,7 @@ import { MiniAppStore } from './MiniAppStore';
 import { isPlmIndexWriteAlreadyApplied, parsePlmProblemPath } from './MiniAppPlmPath';
 import type { MiniAppPuzzleService } from './MiniAppPuzzleService';
 import type { GitHubToolKitProvider } from '../../infrastructure/github/GitHubToolKitProvider';
-import type { MiniAppExplainerService } from './MiniAppExplainerService';
+import type { MiniAppPlmService } from './MiniAppPlmService';
 import { prepareLocalFiles } from '../chat/ChatInputPreparer';
 import { attachmentsToModelParts } from '../chat/ChatAttachment';
 import type { PdfPageSelection } from '../chat/PdfImageConverter';
@@ -41,7 +41,7 @@ export class MiniAppHostBridge {
     private readonly selectPdfPages?: PdfPageSelection,
     private readonly puzzleService?: MiniAppPuzzleService,
     private readonly githubToolKitProvider?: GitHubToolKitProvider,
-    private readonly explainerService?: MiniAppExplainerService,
+    private readonly plmService?: MiniAppPlmService,
     private readonly pdfExportDeps?: MiniAppPdfExportDeps,
   ) {
     this.store = new MiniAppStore(kv.service);
@@ -71,7 +71,7 @@ export class MiniAppHostBridge {
     requestOutput?: (request: MiniAppOutputRequest) => Promise<void>,
     audio?: MiniAppAudioApi,
     p2p?: MiniAppP2PApi,
-    openExplainerModelDialog?: () => Promise<void>,
+    openPlmModelDialog?: () => Promise<void>,
     pdfExportDeps?: MiniAppPdfExportDeps,
   ): MiniAppHostApi {
     const assertInstalled = async (): Promise<void> => {
@@ -187,28 +187,28 @@ export class MiniAppHostBridge {
           return this.puzzleService.render(position);
         },
       },
-      explainer: {
+      plm: {
         status: async () => {
           await assertInstalled();
-          if (appId !== 'ai-say-problem' || !this.explainerService) {
+          if (appId !== 'ai-say-problem' || !this.plmService) {
             return { available: false, error: '宿主未配置实验说题模型' };
           }
-          return this.explainerService.status();
+          return this.plmService.status();
         },
         analyze: async (problem) => {
           await assertInstalled();
-          if (appId !== 'ai-say-problem' || !this.explainerService) {
+          if (appId !== 'ai-say-problem' || !this.plmService) {
             throw new Error('宿主未配置实验说题模型');
           }
-          return this.explainerService.analyze(problem);
+          return this.plmService.analyze(problem);
         },
         openModelDialog: async () => {
           await assertInstalled();
-          if (appId !== 'ai-say-problem' || !this.explainerService) {
+          if (appId !== 'ai-say-problem' || !this.plmService) {
             throw new Error('宿主未配置实验说题模型');
           }
-          if (!openExplainerModelDialog) throw new Error('宿主未提供模型选择弹层');
-          await openExplainerModelDialog();
+          if (!openPlmModelDialog) throw new Error('宿主未提供模型选择弹层');
+          await openPlmModelDialog();
         },
       },
       github: {
