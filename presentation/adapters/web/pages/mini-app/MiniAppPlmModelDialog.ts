@@ -66,9 +66,9 @@ export class MiniAppPlmModelDialog {
     return [
       loaded ? '当前已装载' : '模型可用',
       '版本 ' + model.version,
-      '训练题目 ' + model.trainingProblemCount,
+      '模型架构 双向GRU + attention',
       '棋理标签 ' + model.conceptCount,
-      '特征数 ' + model.featureCount,
+      '输入特征 ' + model.featureCount,
     ].join(' · ');
   }
 
