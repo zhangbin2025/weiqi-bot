@@ -191,21 +191,21 @@ export class MiniAppHostBridge {
         status: async () => {
           await assertInstalled();
           if (appId !== 'ai-say-problem' || !this.plmService) {
-            return { available: false, error: '宿主未配置实验说题模型' };
+            return { available: false, error: '宿主未配置PLM模型' };
           }
           return this.plmService.status();
         },
         analyze: async (problem) => {
           await assertInstalled();
           if (appId !== 'ai-say-problem' || !this.plmService) {
-            throw new Error('宿主未配置实验说题模型');
+            throw new Error('宿主未配置PLM模型');
           }
           return this.plmService.analyze(problem);
         },
         openModelDialog: async () => {
           await assertInstalled();
           if (appId !== 'ai-say-problem' || !this.plmService) {
-            throw new Error('宿主未配置实验说题模型');
+            throw new Error('宿主未配置PLM模型');
           }
           if (!openPlmModelDialog) throw new Error('宿主未提供模型选择弹层');
           await openPlmModelDialog();
