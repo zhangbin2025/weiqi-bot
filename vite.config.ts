@@ -202,8 +202,8 @@ export default defineConfig({
       '@weiqi/worker': path.resolve(__dirname, '../weiqi-worker/src'),
       // weiqi-photo main 不再是 npm 包；直接 alias 到库入口（ES module）
       '@weiqi/photo': path.resolve(__dirname, '../weiqi-photo/inference/src/index.mjs'),
-      // 说题 V4 推理运行时由 PLM 仓库维护
-      '@weiqi/explainer': path.resolve(__dirname, '../weiqi-plm/inference/src/index.mjs'),
+      // PLM浏览器推理由PLM仓库维护
+      '@weiqi/plm': path.resolve(__dirname, '../weiqi-plm/inference/src/index.mjs'),
       '@ui': path.resolve(__dirname, 'clients/web/shared/ui'),
     },
   },
