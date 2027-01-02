@@ -52,6 +52,17 @@ describe('MiniAppPlmService', () => {
     await service.dispose();
   });
 
+  it('rejects legacy or dimension-mismatched concept models', async () => {
+    const plm = runtime();
+    plm.initialize.mockResolvedValueOnce({ ...model, featureCount: 59 });
+    const service = new MiniAppPlmService();
+    await expect(service.status()).resolves.toMatchObject({
+      available: false,
+      error: '下载的不是 PLM V4 Purpose 模型',
+    });
+    expect(plm.dispose).toHaveBeenCalled();
+  });
+
   it('rejects reloading while an inference is active', async () => {
     const plm = runtime();
     let finish!: (value: { understanding: Record<string, unknown>; model: typeof model }) => void;
