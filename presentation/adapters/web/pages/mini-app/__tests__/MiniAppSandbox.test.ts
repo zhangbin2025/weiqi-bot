@@ -50,8 +50,8 @@ function createHostApi() {
     set: vi.fn(async () => {}),
     fetch: vi.fn(async () => ({ url: '', status: 200, statusText: 'OK', contentType: 'text/plain', ok: true, text: '' })),
     plm: {
-      status: vi.fn(async () => ({ available: true, model: { modelId: 'weiqi-plm', version: '0.1.0' } })),
-      analyze: vi.fn(async (problem) => ({ understanding: { problemId: problem.problemId }, model: { modelId: 'weiqi-plm', version: '0.1.0' } })),
+      status: vi.fn(async () => ({ available: true, model: { modelId: 'weiqi-plm', version: 'plm-test', trainingProblemCount: 1, conceptCount: 34, featureCount: 59 } })),
+      analyze: vi.fn(async (problem) => ({ understanding: { problemId: problem.problemId }, model: { modelId: 'weiqi-plm', version: 'plm-test', trainingProblemCount: 1, conceptCount: 34, featureCount: 59 } })),
       openModelDialog: vi.fn(async () => {}),
     },
     github: {
