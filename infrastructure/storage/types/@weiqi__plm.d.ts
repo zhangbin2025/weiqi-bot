@@ -9,6 +9,7 @@ declare module '@weiqi/plm' {
     problemId: string;
     boardSize: 9 | 13 | 19;
     nextPlayer: 'black' | 'white';
+    difficulty?: string;
     stones: Array<{ x: number; y: number; color: 'black' | 'white' }>;
     variations: Array<{
       id: string;
