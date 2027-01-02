@@ -41,7 +41,7 @@ async function start(): Promise<void> {
       { createGameDeps },
       { MiniAppPuzzleService },
       { GitHubToolKitProvider },
-      { MiniAppExplainerService },
+      { MiniAppPlmService },
     ] = await Promise.all([
       import('../../../application/skill/kv/KvKit'),
       import('../../../application/mini-app/MiniAppStore'),
@@ -58,7 +58,7 @@ async function start(): Promise<void> {
       import('../shared/deps/game'),
       import('../../../application/mini-app/MiniAppPuzzleService'),
       import('../../../infrastructure/github/GitHubToolKitProvider'),
-      import('../../../application/mini-app/MiniAppExplainerService'),
+      import('../../../application/mini-app/MiniAppPlmService'),
     ]);
 
     installTokenUsageRecorder();
@@ -68,7 +68,7 @@ async function start(): Promise<void> {
     const { gateway, webTools } = initializeChatPageNetwork(undefined, proxyUrl);
     const kv = getKvKit();
     const githubToolKitProvider = new GitHubToolKitProvider(kv.service);
-    const explainerService = new MiniAppExplainerService();
+    const plmService = new MiniAppPlmService();
     // 围棋题库是宿主通用能力，所有小程序均可通过 miniapp.puzzle 使用。
     let puzzleService: InstanceType<typeof MiniAppPuzzleService> | undefined;
     {
@@ -102,7 +102,7 @@ async function start(): Promise<void> {
     });
     const page = new MiniAppPage(
       root, new MiniAppStore(kv.service), gateway, kv, webTools,
-      skillRuntime.skillDeps, operatorRuntime.registry, puzzleService, githubToolKitProvider, explainerService,
+      skillRuntime.skillDeps, operatorRuntime.registry, puzzleService, githubToolKitProvider, plmService,
     );
     await page.init();
     root.dataset['startup'] = 'ready';
