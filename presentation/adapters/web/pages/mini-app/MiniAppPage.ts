@@ -13,8 +13,8 @@ import type { KvKit } from '../../../../../application/skill/kv/KvKit';
 import type { SkillDeps } from '../../../../../application/chat/ChatUseCase';
 import type { OperatorRegistry } from '../../../../../application/plugin/OperatorRegistry';
 import type { GitHubToolKitProvider } from '../../../../../infrastructure/github/GitHubToolKitProvider';
-import type { MiniAppExplainerService } from '../../../../../application/mini-app/MiniAppExplainerService';
-import { MiniAppExplainerModelDialog } from './MiniAppExplainerModelDialog';
+import type { MiniAppPlmService } from '../../../../../application/mini-app/MiniAppPlmService';
+import { MiniAppPlmModelDialog } from './MiniAppPlmModelDialog';
 import { validateWebFetchUrl, type WebFetchToolDeps } from '../../../../../application/chat/WebFetchTool';
 import { takeExternalFileHandoff } from '../../../../../application/chat/ExternalFileHandoff';
 import { WebFileExporter } from '../../../../../infrastructure/utils/export/WebFileExporter';
@@ -31,7 +31,7 @@ export class MiniAppPage {
   private initialExternalFile: File | null = null;
   private debugLogQueue: Promise<void> = Promise.resolve();
   private readonly dialog = new WebDialog();
-  private explainerModelDialog: MiniAppExplainerModelDialog | null = null;
+  private plmModelDialog: MiniAppPlmModelDialog | null = null;
   private miniAppThemeActive = false;
   private readonly hostHtmlBackground = document.documentElement.style.backgroundColor;
   private readonly hostBodyBackground = document.body.style.backgroundColor;
@@ -53,7 +53,7 @@ export class MiniAppPage {
     operatorRegistry: OperatorRegistry,
     puzzleService?: MiniAppPuzzleService,
     githubToolKitProvider?: GitHubToolKitProvider,
-    private readonly explainerService?: MiniAppExplainerService,
+    private readonly plmService?: MiniAppPlmService,
   ) {
     this.bridge = new MiniAppHostBridge(
       gateway, kv, webTools, skills, operatorRegistry,
@@ -71,7 +71,7 @@ export class MiniAppPage {
       },
       puzzleService,
       githubToolKitProvider,
-      explainerService,
+      plmService,
       {
         exportBlob: (blob, filename) => this.fileExporter.exportBlob(blob, filename),
         openDownloadedFile: (filename, mimeType) => this.fileExporter.openDownloadedFile(filename, mimeType),
@@ -136,8 +136,8 @@ export class MiniAppPage {
       this.p2p = p2p;
       const p2pApi = p2p.createApi();
       p2pApi.onEvent((event) => this.sandbox?.emitP2PEvent(event));
-      if (id === 'ai-say-problem' && this.explainerService) {
-        this.explainerModelDialog = new MiniAppExplainerModelDialog(this.root, this.explainerService, () => {});
+      if (id === 'ai-say-problem' && this.plmService) {
+        this.plmModelDialog = new MiniAppPlmModelDialog(this.root, this.plmService, () => {});
       }
       this.sandbox = new MiniAppSandbox(this.bridge.createApi(id, async (path, _label, query, handoff) => {
         if (typeof path !== 'string' || path.length > 2_048 || [...path].some(char => char.charCodeAt(0) < 32 || char.charCodeAt(0) === 127)) {
@@ -176,8 +176,8 @@ export class MiniAppPage {
         this.progress?.dismiss();
         await this.outputDialog?.show(request);
       }, audio, p2pApi, async () => {
-        if (id !== 'ai-say-problem' || !this.explainerModelDialog) throw new Error('宿主未提供模型选择弹层');
-        await this.explainerModelDialog.show();
+        if (id !== 'ai-say-problem' || !this.plmModelDialog) throw new Error('宿主未提供模型选择弹层');
+        await this.plmModelDialog.show();
       }),
       (executionId) => this.progress?.begin(executionId),
       (executionId, event) => this.progress?.handle(executionId, event),
@@ -236,8 +236,8 @@ export class MiniAppPage {
   }
 
   private closeApp(): void {
-    this.explainerModelDialog?.close();
-    this.explainerModelDialog = null;
+    this.plmModelDialog?.close();
+    this.plmModelDialog = null;
     this.resetMiniAppTheme();
     this.sandbox?.unmount();
     this.sandbox = null;
