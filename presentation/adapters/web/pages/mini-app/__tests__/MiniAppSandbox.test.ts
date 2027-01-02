@@ -49,9 +49,9 @@ function createHostApi() {
     get: vi.fn(async () => null),
     set: vi.fn(async () => {}),
     fetch: vi.fn(async () => ({ url: '', status: 200, statusText: 'OK', contentType: 'text/plain', ok: true, text: '' })),
-    explainer: {
-      status: vi.fn(async () => ({ available: true, model: { modelId: 'weiqi-explainer', version: '0.1.0' } })),
-      analyze: vi.fn(async (problem) => ({ understanding: { problemId: problem.problemId }, model: { modelId: 'weiqi-explainer', version: '0.1.0' } })),
+    plm: {
+      status: vi.fn(async () => ({ available: true, model: { modelId: 'weiqi-plm', version: '0.1.0' } })),
+      analyze: vi.fn(async (problem) => ({ understanding: { problemId: problem.problemId }, model: { modelId: 'weiqi-plm', version: '0.1.0' } })),
       openModelDialog: vi.fn(async () => {}),
     },
     github: {
@@ -264,22 +264,22 @@ describe('MiniAppSandbox execution progress visibility', () => {
     document.body.append(container);
     sandbox.mount(container, '<!doctype html><html><body></body></html>');
     const frame = container.querySelector('iframe')!;
-    expect(frame.srcdoc).toContain("analyze: (problem) => sendRequest('explainer.analyze'");
-    expect(frame.srcdoc).toContain("openModelDialog: () => sendRequest('explainer.open-model-dialog'");
+    expect(frame.srcdoc).toContain("analyze: (problem) => sendRequest('plm.analyze'");
+    expect(frame.srcdoc).toContain("openModelDialog: () => sendRequest('plm.open-model-dialog'");
     const send = (payload: Record<string, unknown>) => window.dispatchEvent(new MessageEvent('message', {
       source: frame.contentWindow,
       data: { channel: 'weiqi-mini-app:request', payload },
     }));
-    send({ id: 'explainer-status', type: 'explainer.status' });
-    await vi.waitFor(() => expect(api.explainer.status).toHaveBeenCalledTimes(1));
+    send({ id: 'plm-status', type: 'plm.status' });
+    await vi.waitFor(() => expect(api.plm.status).toHaveBeenCalledTimes(1));
     const problem = {
       problemId: 'p-1', boardSize: 9, nextPlayer: 'black',
       stones: [], variations: [],
     };
-    send({ id: 'explainer-analyze', type: 'explainer.analyze', problem });
-    await vi.waitFor(() => expect(api.explainer.analyze).toHaveBeenCalledWith(problem));
-    send({ id: 'explainer-dialog', type: 'explainer.open-model-dialog' });
-    await vi.waitFor(() => expect(api.explainer.openModelDialog).toHaveBeenCalledTimes(1));
+    send({ id: 'plm-analyze', type: 'plm.analyze', problem });
+    await vi.waitFor(() => expect(api.plm.analyze).toHaveBeenCalledWith(problem));
+    send({ id: 'plm-dialog', type: 'plm.open-model-dialog' });
+    await vi.waitFor(() => expect(api.plm.openModelDialog).toHaveBeenCalledTimes(1));
     sandbox.unmount();
     container.remove();
   });
