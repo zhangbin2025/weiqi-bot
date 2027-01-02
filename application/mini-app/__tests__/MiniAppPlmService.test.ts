@@ -44,6 +44,9 @@ describe('MiniAppPlmService', () => {
     const plm = runtime();
     const service = new MiniAppPlmService();
     await expect(service.status()).resolves.toEqual({ available: true, model });
+    expect(createPlmMock).toHaveBeenCalledWith({
+      assetBaseUrl: 'https://raw.githubusercontent.com/zhangbin2025/weiqi-plm/main/models/plm-v4-purpose/current/',
+    });
     const input = structuredClone(problem);
     const result = await service.analyze(input);
     expect(result.understanding).toMatchObject({ schemaVersion: '4.0.0', problemId: 'p-1', primaryConcept: '做眼' });
