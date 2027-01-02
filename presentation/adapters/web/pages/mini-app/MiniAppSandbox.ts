@@ -91,10 +91,10 @@ const BRIDGE_SCRIPT = [
   '  });',
   '  window.miniapp = Object.freeze({',
   "    puzzle: Object.freeze({ random: (options = {}) => sendRequest('puzzle.random', { options }), render: (position) => sendRequest('puzzle.render', { position }) }),",
-  '    explainer: Object.freeze({',
-  "      status: () => sendRequest('explainer.status', {}),",
-  "      analyze: (problem) => sendRequest('explainer.analyze', { problem }),",
-  "      openModelDialog: () => sendRequest('explainer.open-model-dialog', {}),",
+  '    plm: Object.freeze({',
+  "      status: () => sendRequest('plm.status', {}),",
+  "      analyze: (problem) => sendRequest('plm.analyze', { problem }),",
+  "      openModelDialog: () => sendRequest('plm.open-model-dialog', {}),",
   '    }),',
   '    github: Object.freeze({',
   "      status: () => sendRequest('github.status', {}),",
@@ -322,14 +322,14 @@ export class MiniAppSandbox {
         case 'puzzle.render':
           result = await this.hostApi.puzzle.render(request.position);
           break;
-        case 'explainer.status':
-          result = await this.hostApi.explainer.status();
+        case 'plm.status':
+          result = await this.hostApi.plm.status();
           break;
-        case 'explainer.analyze':
-          result = await this.hostApi.explainer.analyze(request.problem);
+        case 'plm.analyze':
+          result = await this.hostApi.plm.analyze(request.problem);
           break;
-        case 'explainer.open-model-dialog':
-          await this.hostApi.explainer.openModelDialog();
+        case 'plm.open-model-dialog':
+          await this.hostApi.plm.openModelDialog();
           result = true;
           break;
         case 'github.status':
